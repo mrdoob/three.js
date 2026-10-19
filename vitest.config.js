@@ -5,6 +5,7 @@ import { playwright } from '@vitest/browser-playwright';
 
 const source = file => fileURLToPath( new URL( `./src/${ file }`, import.meta.url ) );
 const browserTests = [
+	'test/unit/src/loaders/CompressedTextureLoader.tests.js',
 	'test/unit/src/loaders/ImageBitmapLoader.tests.js',
 	'test/unit/src/loaders/ImageLoader.tests.js',
 	'test/unit/src/nodes/display/ViewportDepthTextureNode.tests.js',
