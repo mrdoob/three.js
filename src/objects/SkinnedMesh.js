@@ -21,6 +21,9 @@ const _sphere = /*@__PURE__*/ new Sphere();
 const _inverseMatrix = /*@__PURE__*/ new Matrix4();
 const _ray = /*@__PURE__*/ new Ray();
 
+const _boneMatrices = [];
+let _cachedSkeleton = null;
+
 /**
  * A mesh that has a {@link Skeleton} that can then be used to animate the
  * vertices of the geometry with skinning/skeleton animation.
@@ -120,10 +123,20 @@ class SkinnedMesh extends Mesh {
 
 		const positionAttribute = geometry.getAttribute( 'position' );
 
-		for ( let i = 0; i < positionAttribute.count; i ++ ) {
+		computeBoneMatrices( this.skeleton );
 
-			this.getVertexPosition( i, _vertex );
-			this.boundingBox.expandByPoint( _vertex );
+		try {
+
+			for ( let i = 0; i < positionAttribute.count; i ++ ) {
+
+				this.getVertexPosition( i, _vertex );
+				this.boundingBox.expandByPoint( _vertex );
+
+			}
+
+		} finally {
+
+			_cachedSkeleton = null;
 
 		}
 
@@ -149,10 +162,20 @@ class SkinnedMesh extends Mesh {
 
 		const positionAttribute = geometry.getAttribute( 'position' );
 
-		for ( let i = 0; i < positionAttribute.count; i ++ ) {
+		computeBoneMatrices( this.skeleton );
 
-			this.getVertexPosition( i, _vertex );
-			this.boundingSphere.expandByPoint( _vertex );
+		try {
+
+			for ( let i = 0; i < positionAttribute.count; i ++ ) {
+
+				this.getVertexPosition( i, _vertex );
+				this.boundingSphere.expandByPoint( _vertex );
+
+			}
+
+		} finally {
+
+			_cachedSkeleton = null;
 
 		}
 
@@ -206,7 +229,17 @@ class SkinnedMesh extends Mesh {
 
 		// test for intersections with geometry
 
-		this._computeIntersections( raycaster, intersects, _ray );
+		computeBoneMatrices( this.skeleton );
+
+		try {
+
+			this._computeIntersections( raycaster, intersects, _ray );
+
+		} finally {
+
+			_cachedSkeleton = null;
+
+		}
 
 	}
 
@@ -346,9 +379,19 @@ class SkinnedMesh extends Mesh {
 
 				const boneIndex = _skinIndex.getComponent( i );
 
-				_matrix4.multiplyMatrices( skeleton.bones[ boneIndex ].matrixWorld, skeleton.boneInverses[ boneIndex ] );
+				let boneMatrix;
 
-				target.addScaledVector( _vector4.copy( _baseVector ).applyMatrix4( _matrix4 ), weight );
+				if ( skeleton === _cachedSkeleton && boneIndex < skeleton.bones.length && _boneMatrices[ boneIndex ] !== undefined ) {
+
+					boneMatrix = _boneMatrices[ boneIndex ];
+
+				} else {
+
+					boneMatrix = _matrix4.multiplyMatrices( skeleton.bones[ boneIndex ].matrixWorld, skeleton.boneInverses[ boneIndex ] );
+
+				}
+
+				target.addScaledVector( _vector4.copy( _baseVector ).applyMatrix4( boneMatrix ), weight );
 
 			}
 
@@ -364,6 +407,37 @@ class SkinnedMesh extends Mesh {
 		return target.applyMatrix4( this.bindMatrixInverse );
 
 	}
+
+}
+
+function computeBoneMatrices( skeleton ) {
+
+	if ( skeleton === undefined ) return;
+
+	const bones = skeleton.bones;
+	const boneInverses = skeleton.boneInverses;
+
+	for ( let i = 0, il = bones.length; i < il; i ++ ) {
+
+		const bone = bones[ i ];
+		const boneInverse = boneInverses[ i ];
+
+		if ( ! bone || ! boneInverse ) return;
+
+		let matrix = _boneMatrices[ i ];
+
+		if ( matrix === undefined ) {
+
+			matrix = new Matrix4();
+			_boneMatrices[ i ] = matrix;
+
+		}
+
+		matrix.multiplyMatrices( bone.matrixWorld, boneInverse );
+
+	}
+
+	_cachedSkeleton = skeleton;
 
 }
 
