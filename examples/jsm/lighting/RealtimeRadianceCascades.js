@@ -597,6 +597,26 @@ class RealtimeRadianceCascades {
 	}
 
 	/**
+	 * Renders the sky of `scene.background` for the rays again, after the background, its intensity or its
+	 * rotation changed. `setScene()` and `setSceneData()` render it once.
+	 *
+	 * @param {WebGPURenderer} renderer - The renderer.
+	 * @param {Scene} scene - The scene with the background.
+	 */
+	updateSky( renderer, scene ) {
+
+		const hadSky = this._skyTarget !== null;
+
+		this._setEnvironment( scene );
+		this._createSky( renderer );
+
+		// the passes sample the sky only if there is one when they are built
+
+		if ( hadSky !== ( this._skyTarget !== null ) ) this._disposeKernels( false );
+
+	}
+
+	/**
 	 * Returns a texture of the G-buffer: `'output'`, `'albedo'`, `'normal'`, `'depth'` or, with `velocity`,
 	 * `'velocity'`, e.g. for {@link TRAANode}.
 	 *
@@ -1702,12 +1722,17 @@ class RealtimeRadianceCascades {
 	 */
 	_createSky( renderer ) {
 
-		this._skyTarget?.dispose();
-		this._skyTarget = null;
+		if ( this._environment === null ) {
 
-		if ( this._environment === null ) return;
+			this._skyTarget?.dispose();
+			this._skyTarget = null;
+			return;
 
-		const target = new RenderTarget( 256, 128, { type: HalfFloatType, depthBuffer: false } );
+		}
+
+		// the texture is kept, so that the passes that sample it need not be built again when the sky changes
+
+		const target = this._skyTarget ?? new RenderTarget( 256, 128, { type: HalfFloatType, depthBuffer: false } );
 		const material = new NodeMaterial();
 
 		material.fragmentNode = Fn( () => {
