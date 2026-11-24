@@ -15,7 +15,7 @@
 				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Radiance Cascades</span>
 			</div>
 
-			<small>Real-time global illumination with <a href="https://arxiv.org/abs/2607.20384" target="_blank" rel="noopener">split radiance cascades</a>, after <a href="https://github.com/entropylost/chandra" target="_blank" rel="noopener">chandra</a>, traced through a BVH (<a href="https://github.com/gkjohnson/three-mesh-bvh" target="_blank" rel="noopener">three-mesh-bvh</a>).<br/>Sponza by Frank Meinl, Crytek (CC BY 3.0), with the materials of chandra.<br/><span id="status"></span></small>
+			<small>Real-time global illumination with <a href="https://arxiv.org/abs/2607.20384" target="_blank" rel="noopener">split radiance cascades</a>, after <a href="https://github.com/entropylost/chandra" target="_blank" rel="noopener">chandra</a>, traced through a BVH (<a href="https://github.com/gkjohnson/three-mesh-bvh" target="_blank" rel="noopener">three-mesh-bvh</a>).<br/>Sponza by Frank Meinl, Crytek (CC BY 3.0), with the materials of chandra. Dungeon by Warkarma. <a href="https://skfb.ly/6SqUF" target="_blank" rel="noopener">Space Ship Hallway</a> by <a href="https://sketchfab.com/yeeyeeman" target="_blank" rel="noopener">yeeyeeman</a> (CC BY 4.0).<br/><span id="status"></span></small>
 		</div>
 
 		<script type="importmap">
@@ -75,6 +75,8 @@
 				smoothing: 0.97,
 				probeSize: 12,
 				intensity: 1,
+				sun: true,
+				sky: true,
 				sunAngle: 40,
 				animateSun: false,
 				autoRotate: false
@@ -82,9 +84,9 @@
 
 			const rayStrides = { '1 per 4 pixels': 2, '1 per pixel': 1 };
 			const views = { 'Lit': 0, 'Indirect': 1, 'Irradiance': 2, 'Probes': 3, 'Levels': 4 };
-			const scenes = { 'Sponza': createSponza, 'Courtyard': createCourtyard, 'Cornell Box': () => createCornellBox( 'panel' ), 'Cornell Box (Rect Area Light)': () => createCornellBox( 'rect' ), 'Cornell Box (Spot Light)': () => createCornellBox( 'spot' ) };
+			const scenes = { 'Sponza': createSponza, 'Courtyard': createCourtyard, 'Cornell Box': createCornellBox, 'Dungeon': createDungeon, 'Hallway': createHallway, 'Emissive Rectangles': createRectangles };
 
-			let sponza = null, sky = null, rectAreaLights = null;
+			let sponza = null, sky = null, sunControls = [], skyControl = null;
 
 			init();
 
@@ -146,11 +148,17 @@
 				qualityFolder.add( params, 'secondary' ).name( 'Secondary Bounces' ).onChange( updateCascades );
 				qualityFolder.add( params, 'traa' ).name( 'TRAA' ).onChange( updateOutput );
 
+				const lightingFolder = gui.addFolder( 'Lighting' );
+				lightingFolder.add( params, 'intensity', 0, 4 ).name( 'Indirect' ).onChange( () => cascades.intensity.value = params.intensity );
+				sunControls = [
+					lightingFolder.add( params, 'sun' ).name( 'Sun' ).onChange( updateSun ),
+					lightingFolder.add( params, 'sunAngle', 5, 175 ).name( 'Sun Angle' ).onChange( updateSun ).listen(),
+					lightingFolder.add( params, 'animateSun' ).name( 'Animate Sun' )
+				];
+				skyControl = lightingFolder.add( params, 'sky' ).name( 'Sky' ).onChange( updateSky );
+
 				const visualizationFolder = gui.addFolder( 'Visualization' );
 				visualizationFolder.add( params, 'view', Object.keys( views ) ).name( 'View' ).onChange( () => cascades.mode.value = views[ params.view ] );
-				visualizationFolder.add( params, 'intensity', 0, 4 ).name( 'Indirect' ).onChange( () => cascades.intensity.value = params.intensity );
-				visualizationFolder.add( params, 'sunAngle', 5, 175 ).name( 'Sun Angle' ).onChange( updateSun ).listen();
-				visualizationFolder.add( params, 'animateSun' ).name( 'Animate Sun' );
 				visualizationFolder.add( params, 'autoRotate' ).name( 'Auto Rotate' ).onChange( () => controls.autoRotate = params.autoRotate );
 
 				await setScene();
@@ -196,6 +204,7 @@
 				scene ??= new THREE.Scene();
 				scene.clear();
 				scene.background = world.background ?? new THREE.Color( 0 );
+				scene.backgroundIntensity = params.sky ? 1 : 0;
 				scene.add( world.root );
 
 				const used = new Set();
@@ -224,6 +233,11 @@
 
 				renderer.toneMappingExposure = world.exposure ?? 1;
 				if ( world.sunAngle !== undefined ) params.sunAngle = world.sunAngle;
+
+				// the sun and the sky can be switched off where the scene has them
+
+				for ( const control of sunControls ) world.sun !== undefined ? control.show() : control.hide();
+				world.background?.isTexture === true ? skyControl.show() : skyControl.hide();
 
 				if ( cascades === undefined ) {
 
@@ -347,6 +361,8 @@
 
 				// the sun turns over the sky from the horizon on the side of its azimuth to the other one
 
+				world.sun.intensity = params.sun ? world.sunIntensity : 0;
+
 				const angle = THREE.MathUtils.degToRad( params.sunAngle );
 				const [ x, z ] = world.sunAzimuth ?? [ 0.5, 0.6 ];
 				world.sun.position.set( Math.cos( angle ) * x, Math.sin( angle ), Math.cos( angle ) * z ).normalize().multiplyScalar( world.sunDistance ?? 30 ).add( world.sun.target.position );
@@ -354,11 +370,21 @@
 
 			}
 
-			async function createCornellBox( light ) {
+			function updateSky() {
+
+				if ( world?.background?.isTexture !== true ) return;
+
+				// the sky lights the surfaces only through the rays, which sample it again
+
+				scene.backgroundIntensity = params.sky ? 1 : 0;
+				cascades.updateSky( renderer, scene );
+
+			}
+
+			async function createCornellBox() {
 
 				// the Cornell Box of webgpu_lightmap_baking, lit only by the emissive panel, whose light reaches the
-				// surfaces through the cascades, or by a rect area light of the same light or a spot light, which light
-				// them directly and bounce through the cascades. The front wall faces inwards, the camera sees through its back
+				// surfaces through the cascades. The front wall faces inwards, the camera sees through its back
 
 				const root = new THREE.Group();
 
@@ -391,46 +417,10 @@
 				sphere.position.set( 1, 0.65, 0.5 );
 				root.add( sphere );
 
-				if ( light === 'rect' ) {
-
-					// the textures of the direct light of rect area lights, the rays do not need them
-
-					rectAreaLights ??= Promise.all( [ import( 'three/addons/lights/RectAreaLightTexturesLib.js' ), import( 'three/addons/helpers/RectAreaLightHelper.js' ) ] ).then( ( [ { RectAreaLightTexturesLib }, { RectAreaLightHelper } ] ) => {
-
-						THREE.RectAreaLightNode.setLTC( RectAreaLightTexturesLib.init() );
-
-						return RectAreaLightHelper;
-
-					} );
-
-					const RectAreaLightHelper = await rectAreaLights;
-
-					// it shines down, and the rays leave out its helper
-
-					const rect = new THREE.RectAreaLight( 0xffffff, 20, 2, 2 );
-					rect.rotation.x = - Math.PI / 2;
-					rect.position.y = 4.99;
-					rect.add( new RectAreaLightHelper( rect ) );
-					root.add( rect );
-
-				} else if ( light === 'spot' ) {
-
-					const spot = new THREE.SpotLight( 0xffffff, 80, 0, Math.PI / 6, 0.5 );
-					spot.position.set( 0, 4.9, 0 );
-					spot.castShadow = true;
-					spot.shadow.mapSize.setScalar( 1024 );
-					spot.shadow.bias = - 0.0005;
-					spot.shadow.autoUpdate = false;
-					root.add( spot, spot.target );
-
-				} else {
-
-					const panel = new THREE.Mesh( new THREE.PlaneGeometry( 2, 2 ), new THREE.MeshStandardMaterial( { color: 0x000000, emissive: 0xffffff, emissiveIntensity: 20 } ) );
-					panel.rotation.x = Math.PI / 2;
-					panel.position.y = 4.99;
-					root.add( panel );
-
-				}
+				const panel = new THREE.Mesh( new THREE.PlaneGeometry( 2, 2 ), new THREE.MeshStandardMaterial( { color: 0x000000, emissive: 0xffffff, emissiveIntensity: 20 } ) );
+				panel.rotation.x = Math.PI / 2;
+				panel.position.y = 4.99;
+				root.add( panel );
 
 				return {
 					root, background: new THREE.Color( 0x111111 ),
@@ -558,9 +548,26 @@
 
 				// the sun lights the surfaces directly with a shadow map over the whole scene
 
-				const sphere = new THREE.Box3().setFromObject( gltf.scene ).getBoundingSphere( new THREE.Sphere() );
+				const sun = makeSun( root, gltf.scene, new THREE.Vector3( 0.5, 1, 0.1 ) );
+				const position = new THREE.Vector3( - 9.372, 6.134, - 0.945 );
 
-				const sun = new THREE.DirectionalLight( 0xffffff, 10 * Math.PI );
+				return {
+					root, background, ...sun,
+					camera: position, target: new THREE.Vector3( 0.879, - 0.457, 0.136 ).multiplyScalar( 6 ).add( position ),
+					levelDistance: 8, fov: THREE.MathUtils.radToDeg( 1.15 ), exposure: 0.3
+				};
+
+			}
+
+			function makeSun( root, object, toSun, intensity = 10 * Math.PI ) {
+
+				// the sun lights the surfaces directly with a shadow map over the whole scene. The scene does not move,
+				// so the shadow map renders again only when the sun does, see updateSun(), which spares drawing the scene
+				// twice in every frame
+
+				const sphere = new THREE.Box3().setFromObject( object ).getBoundingSphere( new THREE.Sphere() );
+
+				const sun = new THREE.DirectionalLight( 0xffffff, intensity );
 				sun.castShadow = true;
 				sun.shadow.mapSize.setScalar( 4096 );
 				sun.shadow.camera.left = sun.shadow.camera.bottom = - sphere.radius;
@@ -569,23 +576,101 @@
 				sun.shadow.camera.far = sphere.radius * 2 + 1;
 				sun.shadow.bias = - 0.0002;
 				sun.shadow.normalBias = 0.02;
+				sun.shadow.autoUpdate = false;
 				sun.target.position.copy( sphere.center );
 				root.add( sun, sun.target );
 
-				// the scene does not move, so the shadow map renders again only when the sun does, see updateSun(). That
-				// spares drawing the scene twice in every frame
+				const direction = toSun.clone().normalize();
+				const azimuth = new THREE.Vector2( direction.x, direction.z ).normalize();
 
-				sun.shadow.autoUpdate = false;
+				return { sun, sunIntensity: intensity, sunAzimuth: [ azimuth.x, azimuth.y ], sunAngle: THREE.MathUtils.radToDeg( Math.asin( direction.y ) ), sunDistance: sphere.radius + 0.5 };
 
-				const toSun = new THREE.Vector3( 0.5, 1, 0.1 ).normalize();
-				const azimuth = new THREE.Vector2( toSun.x, toSun.z ).normalize();
-				const position = new THREE.Vector3( - 9.372, 6.134, - 0.945 );
+			}
+
+			async function createDungeon() {
+
+				// the dungeon of webgpu_performance, with flat colors: the sun and the sky through its openings, and its
+				// torches as emitters
+
+				const [ gltf, background ] = await Promise.all( [ new GLTFLoader().setDRACOLoader( new DRACOLoader().setDecoderPath( DRACO_GLTF_CONFIG ) ).loadAsync( 'models/gltf/dungeon_warkarma.glb' ), loadSky() ] );
+
+				gltf.scene.scale.multiplyScalar( 0.1 );
+				gltf.scene.traverse( ( object ) => {
+
+					if ( object.isMesh !== true ) return;
+
+					object.castShadow = object.receiveShadow = true;
+
+					if ( object.material.name === 'Torch_Flame' ) object.material.emissiveIntensity = 120;
+
+				} );
+
+				const root = new THREE.Group();
+				root.add( gltf.scene );
+
+				const sun = makeSun( root, gltf.scene, new THREE.Vector3( - 10.9, 2.2, 10.75 ), 5 * Math.PI );
 
 				return {
-					root, sun, background,
-					camera: position, target: new THREE.Vector3( 0.879, - 0.457, 0.136 ).multiplyScalar( 6 ).add( position ),
-					levelDistance: 8, fov: THREE.MathUtils.radToDeg( 1.15 ), exposure: 0.3,
-					sunAzimuth: [ azimuth.x, azimuth.y ], sunAngle: THREE.MathUtils.radToDeg( Math.asin( toSun.y ) ), sunDistance: sphere.radius + 0.5
+					root, background, ...sun,
+					camera: new THREE.Vector3( 1.26, 0.54, - 0.27 ), target: new THREE.Vector3( 1.03, 0.27, - 1.08 ),
+					levelDistance: 4, exposure: 0.8
+				};
+
+			}
+
+			async function createHallway() {
+
+				// the corridor of webgpu_postprocessing_lensflare, lit by its vents and wall strips alone
+
+				const gltf = await new GLTFLoader().setDRACOLoader( new DRACOLoader().setDecoderPath( DRACO_GLTF_CONFIG ) ).loadAsync( 'models/gltf/space_ship_hallway.glb' );
+
+				gltf.scene.traverse( ( object ) => {
+
+					if ( object.isMesh !== true ) return;
+
+					const { material } = object;
+					if ( material.name === 'Vent_light' ) material.emissiveIntensity = 12;
+					if ( material.name === 'Wall_blue' ) material.emissiveIntensity = 0.3;
+
+				} );
+
+				const root = new THREE.Group();
+				root.add( gltf.scene );
+
+				return {
+					root, background: new THREE.Color( 0x000000 ),
+					camera: new THREE.Vector3( 20.12, - 1.33, - 2.25 ), target: new THREE.Vector3( 20.12, - 1.63, - 25.58 ),
+					levelDistance: 4, exposure: 0.6
+				};
+
+			}
+
+			async function createRectangles() {
+
+				// the three panels of webgpu_lights_rectarealight as emissive rectangles: they light the floor and the knot
+				// through the cascades, and the floor bounces their light back
+
+				const root = new THREE.Group();
+
+				for ( const [ color, x ] of [[ 0xff0000, - 5 ], [ 0x00ff00, 0 ], [ 0x0000ff, 5 ]] ) {
+
+					const panel = new THREE.Mesh( new THREE.PlaneGeometry( 4, 10 ), new THREE.MeshStandardMaterial( { color: 0x000000, emissive: color, emissiveIntensity: 5, side: THREE.DoubleSide } ) );
+					panel.position.set( x, 6, 5 );
+					root.add( panel );
+
+				}
+
+				const floor = new THREE.Mesh( new THREE.BoxGeometry( 400, 0.1, 400 ), new THREE.MeshStandardMaterial( { color: 0x888888, roughness: 0.4 } ) );
+				root.add( floor );
+
+				const knot = new THREE.Mesh( new THREE.TorusKnotGeometry( 1.5, 0.5, 200, 16 ), new THREE.MeshStandardMaterial( { color: 0xffffff, roughness: 0.3 } ) );
+				knot.position.set( 0, 5.5, 0 );
+				root.add( knot );
+
+				return {
+					root, background: new THREE.Color( 0x000000 ),
+					camera: new THREE.Vector3( - 14, 8, 6 ), target: new THREE.Vector3( 0, 5, 0 ),
+					levelDistance: 6
 				};
 
 			}
