@@ -1,6 +1,10 @@
 import Node from '../core/Node.js';
-import { addMethodChaining, nodeObject, vec4 } from '../tsl/TSLCore.js';
+import { addMethodChaining, float, nodeObject, vec4 } from '../tsl/TSLCore.js';
+import { abs, sign, sqrt } from '../math/MathNode.js';
 import { premultiplyAlpha, unpremultiplyAlpha } from './PremultiplyAlphaFunctions.js';
+import { screenCoordinate } from './ScreenNode.js';
+import { frameId } from '../utils/Timer.js';
+import { interleavedGradientNoise } from '../utils/PostProcessingUtils.js';
 
 import { NoColorSpace, NoToneMapping } from '../../constants.js';
 import { ColorManagement } from '../../math/ColorManagement.js';
@@ -79,6 +83,16 @@ class RenderOutputNode extends Node {
 		this.premultipliedAlpha = true;
 
 		/**
+		 * Whether a dither of one 8-bit step is added to the output, against the banding of
+		 * smooth gradients on 8-bit displays: triangular noise from interleaved gradient noise,
+		 * shifted every frame. Like `dithering` of the WebGL materials.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.dithering = false;
+
+		/**
 		 * This flag can be used for type testing.
 		 *
 		 * @type {boolean}
@@ -143,6 +157,17 @@ class RenderOutputNode extends Node {
 		if ( outputColorSpace !== NoColorSpace && outputColorSpace !== ColorManagement.workingColorSpace ) {
 
 			outputNode = outputNode.workingToColorSpace( outputColorSpace );
+
+		}
+
+		// dither in output color space, where the 8-bit steps are even
+		if ( this.dithering === true ) {
+
+			const noise = interleavedGradientNoise( screenCoordinate.xy.add( float( frameId.mod( 64 ) ).mul( 5.588238 ) ) );
+			const signedNoise = noise.mul( 2 ).sub( 1 );
+			const triangular = sign( signedNoise ).mul( sqrt( abs( signedNoise ).oneMinus() ).oneMinus() );
+
+			outputNode = vec4( outputNode.rgb.add( triangular.div( 255 ) ), outputNode.a );
 
 		}
 

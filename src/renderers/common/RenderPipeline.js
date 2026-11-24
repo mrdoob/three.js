@@ -76,6 +76,16 @@ class RenderPipeline {
 		this.outputColorTransform = true;
 
 		/**
+		 * Whether the output is dithered against the banding of smooth gradients on 8-bit
+		 * displays, see {@link RenderOutputNode#dithering}. Applies with
+		 * {@link RenderPipeline#outputColorTransform}.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.dithering = false;
+
+		/**
 		 * Must be set to `true` when the output node or
 		 * {@link RenderPipeline#outputColorTransform} changes.
 		 *
@@ -121,6 +131,14 @@ class RenderPipeline {
 		 * @type {ColorSpace}
 		 */
 		this._outputColorSpace = renderer.outputColorSpace;
+
+		/**
+		 * The current dithering.
+		 *
+		 * @private
+		 * @type {boolean}
+		 */
+		this._dithering = false;
 
 
 	}
@@ -195,6 +213,7 @@ class RenderPipeline {
 		if ( this.outputColorTransform === true ) {
 
 			outputNode = renderOutput( outputNode, toneMapping, outputColorSpace );
+			outputNode.dithering = this.dithering;
 
 		} else {
 
@@ -228,6 +247,13 @@ class RenderPipeline {
 		if ( this._outputColorSpace !== this.renderer.outputColorSpace ) {
 
 			this._outputColorSpace = this.renderer.outputColorSpace;
+			this.needsUpdate = true;
+
+		}
+
+		if ( this._dithering !== this.dithering ) {
+
+			this._dithering = this.dithering;
 			this.needsUpdate = true;
 
 		}
