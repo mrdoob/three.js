@@ -152,17 +152,20 @@ class VaryingNode extends Node {
 
 	setup( builder ) {
 
-		// the context can evaluate varyings directly in the fragment or compute stage, e.g. if the surface is reconstructed per fragment.
+		// the context can evaluate varyings directly in the fragment stage, e.g. if the surface is reconstructed per fragment.
 		// indices and attributes create their own varyings in the fragment stage, so their varyings are kept unless the
-		// context provides the attribute
+		// context provides the attribute. Compute has no vertex stage, so varyings are always evaluated directly there,
+		// where indices are read directly too
 
-		if ( builder.context.inlineVaryings === true && ( builder.shaderStage === 'fragment' || builder.shaderStage === 'compute' ) ) {
+		const isCompute = builder.shaderStage === 'compute';
+
+		if ( isCompute || ( builder.context.inlineVaryings === true && builder.shaderStage === 'fragment' ) ) {
 
 			let node = this.node;
 
 			while ( node.isSubBuildNode === true ) node = node.node;
 
-			if ( node.isIndexNode !== true && ( node.isAttributeNode !== true || node.getContextAttribute( builder ) ) ) return this.node;
+			if ( ( isCompute || node.isIndexNode !== true ) && ( node.isAttributeNode !== true || node.getContextAttribute( builder ) ) ) return this.node;
 
 		}
 
