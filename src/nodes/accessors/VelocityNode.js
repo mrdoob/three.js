@@ -29,7 +29,7 @@ class VelocityNode extends Node {
 	}
 
 	/**
-	 * Constructs a new vertex color node.
+	 * Constructs a new velocity node.
 	 */
 	constructor() {
 
@@ -206,9 +206,19 @@ function getData( object ) {
 export default VelocityNode;
 
 /**
- * TSL object that represents the velocity of a render pass.
+ * TSL object that represents the velocity of a render pass. The value is the difference
+ * between the current and previous position in NDC space (`xy`, Y up), not a uv offset.
  *
  * @tsl
  * @type {VelocityNode}
  */
 export const velocity = /*@__PURE__*/ nodeImmutable( VelocityNode );
+
+/**
+ * TSL object that represents the change of the view-space depth since the previous frame.
+ * It depends on the uniforms of {@link velocity}, so it must be used together with it in the same material.
+ *
+ * @tsl
+ * @type {Node<float>}
+ */
+export const velocityViewZ = /*@__PURE__*/ modelViewMatrix.mul( positionLocal ).z.sub( velocity.previousCameraViewMatrix.mul( velocity.previousModelWorldMatrix ).mul( positionPrevious ).z ).toVarying();

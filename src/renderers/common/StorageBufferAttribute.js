@@ -20,7 +20,7 @@ class StorageBufferAttribute extends BufferAttribute {
 	 * Constructs a new storage buffer attribute.
 	 *
 	 * @param {number|TypedArray} count - The item count. It is also valid to pass a typed array as an argument.
-	 * The subsequent parameters are then obsolete.
+	 * `typeClass` is then ignored but `itemSize` is still required.
 	 * @param {number} itemSize - The item size.
 	 * @param {TypedArray.constructor} [typeClass=Float32Array] - A typed array constructor.
 	 */
@@ -38,21 +38,6 @@ class StorageBufferAttribute extends BufferAttribute {
 		 * @default true
 		 */
 		this.isStorageBufferAttribute = true;
-
-	}
-
-	/**
-	 * Frees the GPU-related resources allocated by this instance. Available only in {@link WebGPURenderer}.
-	 */
-	dispose() {
-
-		if ( this.pbo !== undefined ) {
-
-			this.pbo.dispose();
-
-		}
-
-		super.dispose();
 
 	}
 

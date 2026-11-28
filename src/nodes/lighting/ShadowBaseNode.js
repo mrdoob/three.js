@@ -195,6 +195,14 @@ class ShadowBaseNode extends Node {
 
 	}
 
+	isDeadCode( builder ) {
+
+		// the shadow map is not rendered if the shadow is never used, e.g. if `outputNode` replaces the lighting
+
+		return builder.hasReadUsage( this ) === false;
+
+	}
+
 	/**
 	 * Retrieves or creates a shadow material for the shadow casting light source.
 	 *
@@ -322,7 +330,9 @@ class ShadowBaseNode extends Node {
 }
 
 /**
- * TSL object that represents the vertex position in world space during the shadow pass.
+ * TSL object that represents the world space position used to look up the shadow map when receiving
+ * shadows. Defaults to `positionWorld`. It is replaced by `material.receivedShadowPositionNode`
+ * if set, or by the ray sample position when rendering volumetric lighting.
  *
  * @tsl
  * @type {Node<vec3>}
