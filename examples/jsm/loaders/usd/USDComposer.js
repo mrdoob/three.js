@@ -3107,8 +3107,7 @@ class USDComposer {
 
 		const fields = this._getAttributes( shaderPath );
 
-		// UsdPreviewSurface leaves roughness unset by default, and its default is 0.5; a
-		// MeshPhysicalMaterial starts fully rough, and an authored value or map overrides this.
+		// UsdPreviewSurface roughness fallback
 		material.roughness = 0.5;
 
 		const applyTexture = ( attrName, textureProperty, colorSpace, valueCallback ) => {
@@ -3197,12 +3196,9 @@ class USDComposer {
 		if ( material.normalMap && material.normalMap.userData.scale ) {
 
 			const scale = material.normalMap.userData.scale;
-			const bias = material.normalMap.userData.bias;
 			// UsdUVTexture scale is float4 (r,g,b,a), use first two components for normalScale.
-			// A normal texture carries the usual n = 2t - 1 unpacking in its scale and bias, which
-			// the normal map already performs, so the strength left for normalScale is scale / 2.
-			const strength = bias && Math.abs( bias[ 0 ] + scale[ 0 ] / 2 ) < 1e-4 ? 0.5 : 1;
-			material.normalScale.set( scale[ 0 ] * strength, scale[ 1 ] * strength );
+			// The normal map already decodes 2t - 1, so the strength is half the scale.
+			material.normalScale.set( scale[ 0 ] / 2, scale[ 1 ] / 2 );
 
 		}
 
