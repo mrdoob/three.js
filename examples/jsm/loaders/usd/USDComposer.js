@@ -3107,6 +3107,9 @@ class USDComposer {
 
 		const fields = this._getAttributes( shaderPath );
 
+		// UsdPreviewSurface roughness fallback
+		material.roughness = 0.5;
+
 		const applyTexture = ( attrName, textureProperty, colorSpace, valueCallback ) => {
 
 			return this._applyTextureOrValue(
@@ -3193,8 +3196,9 @@ class USDComposer {
 		if ( material.normalMap && material.normalMap.userData.scale ) {
 
 			const scale = material.normalMap.userData.scale;
-			// UsdUVTexture scale is float4 (r,g,b,a), use first two components for normalScale
-			material.normalScale = new Vector2( scale[ 0 ], scale[ 1 ] );
+			// UsdUVTexture scale is float4 (r,g,b,a), use first two components for normalScale.
+			// The normal map already decodes 2t - 1, so the strength is half the scale.
+			material.normalScale.set( scale[ 0 ] / 2, scale[ 1 ] / 2 );
 
 		}
 
