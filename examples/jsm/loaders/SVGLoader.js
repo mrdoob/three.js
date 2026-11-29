@@ -152,7 +152,9 @@ class SVGLoader extends Loader {
 
 			if ( node.nodeType !== 1 ) return;
 
-			if ( parseStyle( node, style ).display === 'none' ) return;
+			style = parseStyle( node, style );
+
+			if ( style.display === 'none' ) return;
 
 			if ( node.hasAttribute( 'filter' ) ) {
 
@@ -168,50 +170,35 @@ class SVGLoader extends Loader {
 
 			switch ( node.nodeName ) {
 
-				case 'svg':
-					style = parseStyle( node, style );
-					break;
-
 				case 'style':
 					parseCSSStylesheet( node );
 					break;
 
-				case 'g':
-					style = parseStyle( node, style );
-					break;
-
 				case 'path':
-					style = parseStyle( node, style );
 					if ( node.hasAttribute( 'd' ) ) path = parsePathNode( node );
 					break;
 
 				case 'rect':
-					style = parseStyle( node, style );
 					path = parseRectNode( node );
 					break;
 
 				case 'polygon':
-					style = parseStyle( node, style );
 					path = parsePolygonNode( node );
 					break;
 
 				case 'polyline':
-					style = parseStyle( node, style );
 					path = parsePolylineNode( node );
 					break;
 
 				case 'circle':
-					style = parseStyle( node, style );
 					path = parseCircleNode( node );
 					break;
 
 				case 'ellipse':
-					style = parseStyle( node, style );
 					path = parseEllipseNode( node );
 					break;
 
 				case 'line':
-					style = parseStyle( node, style );
 					path = parseLineNode( node );
 					break;
 
@@ -224,8 +211,6 @@ class SVGLoader extends Loader {
 					break;
 
 				case 'use':
-					style = parseStyle( node, style );
-
 					const href = node.getAttributeNS( 'http://www.w3.org/1999/xlink', 'href' ) || node.getAttribute( 'href' ) || '';
 					const usedNodeId = href.substring( 1 );
 					const usedNode = node.viewportElement.getElementById( usedNodeId );
