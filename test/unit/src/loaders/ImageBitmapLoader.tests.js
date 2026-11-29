@@ -71,6 +71,43 @@ export default QUnit.module( 'Loaders', () => {
 
 		} );
 
+		QUnit.test( 'load preserves options for concurrent requests', async ( assert ) => {
+
+			const canvas = document.createElement( 'canvas' );
+			canvas.width = 8;
+			canvas.height = 8;
+
+			const firstURL = canvas.toDataURL( 'image/png' );
+			canvas.width = 16;
+			const secondURL = canvas.toDataURL( 'image/png' );
+
+			const loader = new ImageBitmapLoader();
+			const options = { resizeWidth: 2, resizeHeight: 2 };
+			loader.setOptions( options );
+			const first = loader.loadAsync( firstURL );
+
+			options.resizeWidth = 3;
+			options.resizeHeight = 3;
+			loader.setOptions( { resizeWidth: 4, resizeHeight: 4 } );
+			const second = loader.loadAsync( secondURL );
+
+			const bitmaps = await Promise.all( [ first, second ] );
+
+			try {
+
+				assert.strictEqual( bitmaps[ 0 ].width, 2, 'The first request keeps its original resize width.' );
+				assert.strictEqual( bitmaps[ 0 ].height, 2, 'The first request keeps its original resize height.' );
+				assert.strictEqual( bitmaps[ 1 ].width, 4, 'The second request uses the new resize width.' );
+				assert.strictEqual( bitmaps[ 1 ].height, 4, 'The second request uses the new resize height.' );
+
+			} finally {
+
+				for ( const bitmap of bitmaps ) bitmap.close();
+
+			}
+
+		} );
+
 		QUnit.test( 'load', async ( assert ) => {
 
 			const canvas = document.createElement( 'canvas' );

@@ -174,13 +174,15 @@ class ImageBitmapLoader extends Loader {
 		fetchOptions.cache = this.cache;
 		fetchOptions.signal = ( typeof AbortSignal.any === 'function' ) ? AbortSignal.any( [ this._abortController.signal, this.manager.abortController.signal ] ) : this._abortController.signal;
 
+		const options = Object.assign( {}, this.options, { colorSpaceConversion: 'none' } );
+
 		const promise = fetch( url, fetchOptions ).then( function ( res ) {
 
 			return res.blob();
 
 		} ).then( function ( blob ) {
 
-			return createImageBitmap( blob, Object.assign( {}, scope.options, { colorSpaceConversion: 'none' } ) );
+			return createImageBitmap( blob, options );
 
 		} ).then( function ( imageBitmap ) {
 
