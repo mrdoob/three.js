@@ -849,6 +849,7 @@ class RenderObject {
 
 						valueKey += value.mapping;
 						valueKey += value.channel;
+						valueKey += value.format;
 
 						// WebGPU must honor the sampler data because they are part of the bindings
 
