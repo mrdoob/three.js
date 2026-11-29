@@ -507,7 +507,9 @@ class WebGPUTextureUtils {
 
 		const textureData = this.backend.get( texture );
 
-		this._generateMipmaps( textureData.texture, encoder );
+		this._generateMipmaps( textureData.texture, encoder, textureData.mipmapLayers ?? null );
+
+		textureData.mipmapLayers = null;
 
 	}
 
@@ -681,6 +683,10 @@ class WebGPUTextureUtils {
 
 				}
 
+				// only the updated layers need their mipmaps regenerated
+
+				textureData.mipmapLayers = new Set( texture.layerUpdates );
+
 				texture.clearLayerUpdates();
 
 			} else {
@@ -690,6 +696,8 @@ class WebGPUTextureUtils {
 					this._copyBufferToTexture( options.image, textureData.texture, textureDescriptorGPU, i, texture.flipY, i );
 
 				}
+
+				textureData.mipmapLayers = null;
 
 			}
 
@@ -1067,10 +1075,11 @@ class WebGPUTextureUtils {
 	 * @private
 	 * @param {GPUTexture} textureGPU - The GPU texture object.
 	 * @param {?GPUCommandEncoder} [encoder=null] - An optional command encoder used to generate mipmaps.
+	 * @param {?Set<number>} [layers=null] - The array layers to generate mipmaps for. All layers if `null`.
 	 */
-	_generateMipmaps( textureGPU, encoder = null ) {
+	_generateMipmaps( textureGPU, encoder = null, layers = null ) {
 
-		this._getPassUtils().generateMipmaps( textureGPU, encoder );
+		this._getPassUtils().generateMipmaps( textureGPU, encoder, layers );
 
 	}
 

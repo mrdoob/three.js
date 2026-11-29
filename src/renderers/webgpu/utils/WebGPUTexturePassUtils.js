@@ -313,8 +313,9 @@ fn main_cube( Varys: VarysStruct ) -> @location( 0 ) vec4<f32> {
 	 *
 	 * @param {GPUTexture} textureGPU - The GPU texture object.
 	 * @param {?GPUCommandEncoder} [encoder=null] - An optional command encoder used to generate mipmaps.
+	 * @param {?Set<number>} [layers=null] - The array layers to generate mipmaps for. All layers if `null`.
 	 */
-	generateMipmaps( textureGPU, encoder = null ) {
+	generateMipmaps( textureGPU, encoder = null, layers = null ) {
 
 		const textureData = this.get( textureGPU );
 
@@ -330,7 +331,9 @@ fn main_cube( Varys: VarysStruct ) -> @location( 0 ) vec4<f32> {
 
 		}
 
-		this._mipmapRunBundles( commandEncoder, passes );
+		// the mipmaps of a layer depend on that layer only, so the passes of other layers can be skipped
+
+		this._mipmapRunBundles( commandEncoder, layers === null ? passes : passes.filter( ( pass ) => layers.has( pass.layer ) ) );
 
 		if ( encoder === null ) submit( this.device, commandEncoder.finish() );
 
@@ -412,7 +415,8 @@ fn main_cube( Varys: VarysStruct ) -> @location( 0 ) vec4<f32> {
 
 				passes.push( {
 					renderBundles: [ passEncoder.finish() ],
-					passDescriptor
+					passDescriptor,
+					layer: baseArrayLayer
 				} );
 
 			}
