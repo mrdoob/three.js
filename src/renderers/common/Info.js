@@ -1,4 +1,5 @@
 import { error } from '../../utils.js';
+import { getByteLength } from '../../extras/TextureUtils.js';
 import {
 	ByteType, UnsignedByteType, ShortType, UnsignedShortType, HalfFloatType,
 	IntType, UnsignedIntType, FloatType,
@@ -21,10 +22,11 @@ class Info {
 	constructor() {
 
 		/**
-		 * Whether frame related metrics should automatically
-		 * be resetted or not. This property should be set to `false`
-		 * by apps which manage their own animation loop. They must
-		 * then call `renderer.info.reset()` once per frame manually.
+		 * Whether frame related metrics should automatically be reset at the
+		 * start of each animation frame or not. The renderer runs its internal
+		 * animation loop once `render()` or `compute()` has been called, even
+		 * when the app manages its own animation loop. When set to `false`, the
+		 * app must call `renderer.info.reset()` manually.
 		 *
 		 * @type {boolean}
 		 * @default true
@@ -42,7 +44,7 @@ class Info {
 		this.frame = 0;
 
 		/**
-		 * The number of render calls since the
+		 * The number of render and compute calls since the
 		 * app has been started.
 		 *
 		 * @type {number}
@@ -62,7 +64,6 @@ class Info {
 		 * @property {number} triangles - The number of rendered triangle primitives of the current frame.
 		 * @property {number} points - The number of rendered point primitives of the current frame.
 		 * @property {number} lines - The number of rendered line primitives of the current frame.
-		 * @property {number} timestamp - The timestamp of the frame.
 		 */
 		this.render = {
 			calls: 0,
@@ -70,8 +71,7 @@ class Info {
 			drawCalls: 0,
 			triangles: 0,
 			points: 0,
-			lines: 0,
-			timestamp: 0,
+			lines: 0
 		};
 
 		/**
@@ -81,12 +81,10 @@ class Info {
 		 * @readonly
 		 * @property {number} calls - The number of compute calls since the app has been started.
 		 * @property {number} frameCalls - The number of compute calls of the current frame.
-		 * @property {number} timestamp - The timestamp of the frame when using `renderer.computeAsync()`.
 		 */
 		this.compute = {
 			calls: 0,
-			frameCalls: 0,
-			timestamp: 0
+			frameCalls: 0
 		};
 
 		/**
@@ -137,12 +135,74 @@ class Info {
 		};
 
 		/**
-		 * Map for storing calculated byte sizes of tracked objects.
+		 * The tracked GPU resources. `creator` is the stack of the render and compute calls
+		 * the resource was created in, see {@link Info#beginRender} and {@link Info#beginCompute},
+		 * or `null` outside of them.
 		 *
-		 * @type {WeakMap<Object, number>}
+		 * @type {Set<{type: string, name: string, size: number, creator: ?Array<Object>}>}
+		 * @readonly
+		 */
+		this.resources = new Set();
+
+		/**
+		 * Map for storing the data of tracked objects.
+		 *
+		 * @type {WeakMap<Object, Object>}
 		 * @private
 		 */
 		this.memoryMap = new WeakMap();
+
+		/**
+		 * The stack of the active render and compute calls.
+		 *
+		 * @type {Array<Object>}
+		 * @private
+		 */
+		this._calls = [];
+
+	}
+
+	/**
+	 * Called when a render call begins.
+	 *
+	 * @param {Object3D} scene - The scene or 3D object to render.
+	 * @param {Camera} camera - The camera.
+	 * @param {?RenderTarget} renderTarget - The render target.
+	 * @param {number} activeCubeFace - The active cube face.
+	 * @param {number} activeMipmapLevel - The active mipmap level.
+	 */
+	beginRender( scene, camera, renderTarget, activeCubeFace, activeMipmapLevel ) {
+
+		this._calls.push( { scene, camera, renderTarget, activeCubeFace, activeMipmapLevel } );
+
+	}
+
+	/**
+	 * Called when a render call ends.
+	 */
+	finishRender() {
+
+		this._calls.pop();
+
+	}
+
+	/**
+	 * Called when a compute call begins.
+	 *
+	 * @param {Node|Array<Node>} computeNode - The compute node(s).
+	 */
+	beginCompute( computeNode ) {
+
+		this._calls.push( { computeNode } );
+
+	}
+
+	/**
+	 * Called when a compute call ends.
+	 */
+	finishCompute() {
+
+		this._calls.pop();
 
 	}
 
@@ -209,15 +269,13 @@ class Info {
 		this.render.calls = 0;
 		this.compute.calls = 0;
 
-		this.render.timestamp = 0;
-		this.compute.timestamp = 0;
-
 		for ( const prop in this.memory ) {
 
 			this.memory[ prop ] = 0;
 
 		}
 
+		this.resources.clear();
 		this.memoryMap = new WeakMap();
 
 	}
@@ -226,15 +284,30 @@ class Info {
 	 * Tracks texture memory explicitly, updating counts and byte tracking.
 	 *
 	 * @param {Texture} texture
+	 * @param {Object} options - The texture's size and level information.
 	 */
-	createTexture( texture ) {
+	createTexture( texture, options ) {
 
-		const size = this._getTextureMemorySize( texture );
-		this.memoryMap.set( texture, size );
+		this._createResource( texture, 'textures', this._getTextureMemorySize( texture, options ) );
 
-		this.memory.textures ++;
-		this.memory.total += size;
-		this.memory.texturesSize += size;
+	}
+
+	/**
+	 * Updates the tracked memory of a texture when its default texture is replaced with the loaded one.
+	 *
+	 * @param {Texture} texture
+	 * @param {Object} options - The texture's size and level information.
+	 */
+	updateTexture( texture, options ) {
+
+		const data = this.memoryMap.get( texture );
+		const size = this._getTextureMemorySize( texture, options );
+		const delta = size - data.size;
+
+		data.size = size;
+
+		this.memory.total += delta;
+		this.memory.texturesSize += delta;
 
 	}
 
@@ -245,12 +318,7 @@ class Info {
 	 */
 	destroyTexture( texture ) {
 
-		const size = this.memoryMap.get( texture ) || 0;
-		this.memoryMap.delete( texture );
-
-		this.memory.textures --;
-		this.memory.total -= size;
-		this.memory.texturesSize -= size;
+		this._destroyResource( texture );
 
 	}
 
@@ -263,12 +331,7 @@ class Info {
 	 */
 	_createAttribute( attribute, type ) {
 
-		const size = this._getAttributeMemorySize( attribute );
-		this.memoryMap.set( attribute, { size, type } );
-
-		this.memory[ type ] ++;
-		this.memory.total += size;
-		this.memory[ type + 'Size' ] += size;
+		this._createResource( attribute, type, this._getAttributeMemorySize( attribute ) );
 
 	}
 
@@ -323,17 +386,7 @@ class Info {
 	 */
 	destroyAttribute( attribute ) {
 
-		const data = this.memoryMap.get( attribute );
-
-		if ( data ) {
-
-			this.memoryMap.delete( attribute );
-
-			this.memory[ data.type ] --;
-			this.memory.total -= data.size;
-			this.memory[ data.type + 'Size' ] -= data.size;
-
-		}
+		this._destroyResource( attribute );
 
 	}
 
@@ -344,12 +397,7 @@ class Info {
 	 */
 	createReadbackBuffer( readbackBuffer ) {
 
-		const maxByteLength = readbackBuffer.maxByteLength;
-		this.memoryMap.set( readbackBuffer, { size: maxByteLength, type: 'readbackBuffers' } );
-
-		this.memory.readbackBuffers ++;
-		this.memory.total += maxByteLength;
-		this.memory.readbackBuffersSize += maxByteLength;
+		this._createResource( readbackBuffer, 'readbackBuffers', readbackBuffer.maxByteLength );
 
 	}
 
@@ -360,12 +408,7 @@ class Info {
 	 */
 	destroyReadbackBuffer( readbackBuffer ) {
 
-		const { size } = this.memoryMap.get( readbackBuffer );
-		this.memoryMap.delete( readbackBuffer );
-
-		this.memory.readbackBuffers --;
-		this.memory.total -= size;
-		this.memory.readbackBuffersSize -= size;
+		this._destroyResource( readbackBuffer );
 
 	}
 
@@ -376,12 +419,7 @@ class Info {
 	 */
 	createUniformBuffer( uniformBuffer ) {
 
-		const size = uniformBuffer.byteLength;
-		this.memoryMap.set( uniformBuffer, { size, type: 'uniformBuffers' } );
-
-		this.memory.uniformBuffers ++;
-		this.memory.total += size;
-		this.memory.uniformBuffersSize += size;
+		this._createResource( uniformBuffer, 'uniformBuffers', uniformBuffer.byteLength );
 
 	}
 
@@ -392,17 +430,7 @@ class Info {
 	 */
 	destroyUniformBuffer( uniformBuffer ) {
 
-		const data = this.memoryMap.get( uniformBuffer );
-
-		if ( data ) {
-
-			this.memoryMap.delete( uniformBuffer );
-
-			this.memory.uniformBuffers --;
-			this.memory.total -= data.size;
-			this.memory.uniformBuffersSize -= data.size;
-
-		}
+		this._destroyResource( uniformBuffer );
 
 	}
 
@@ -413,13 +441,7 @@ class Info {
 	 */
 	createProgram( program ) {
 
-		const size = program.code.length; // Approx size
-
-		this.memoryMap.set( program, size );
-
-		this.memory.programs ++;
-		this.memory.total += size;
-		this.memory.programsSize += size;
+		this._createResource( program, 'programs', program.code.length ); // Approx size
 
 	}
 
@@ -430,12 +452,50 @@ class Info {
 	 */
 	destroyProgram( program ) {
 
-		const size = this.memoryMap.get( program ) || 0;
-		this.memoryMap.delete( program );
+		this._destroyResource( program );
 
-		this.memory.programs --;
-		this.memory.total -= size;
-		this.memory.programsSize -= size;
+	}
+
+	/**
+	 * Tracks the memory of a resource.
+	 *
+	 * @param {Object} resource - The resource to track.
+	 * @param {string} type - The memory type, see {@link Info#memory}.
+	 * @param {number} size - The memory size in bytes.
+	 * @private
+	 */
+	_createResource( resource, type, size ) {
+
+		const creator = this._calls.length > 0 ? this._calls.slice() : null;
+		const data = { type, name: resource.name || '', size, creator };
+
+		this.memoryMap.set( resource, data );
+		this.resources.add( data );
+
+		this.memory[ type ] ++;
+		this.memory.total += size;
+		this.memory[ type + 'Size' ] += size;
+
+	}
+
+	/**
+	 * Stops tracking the memory of a resource.
+	 *
+	 * @param {Object} resource - The tracked resource.
+	 * @private
+	 */
+	_destroyResource( resource ) {
+
+		const data = this.memoryMap.get( resource );
+
+		if ( data === undefined ) return;
+
+		this.memoryMap.delete( resource );
+		this.resources.delete( data );
+
+		this.memory[ data.type ] --;
+		this.memory.total -= data.size;
+		this.memory[ data.type + 'Size' ] -= data.size;
 
 	}
 
@@ -443,16 +503,11 @@ class Info {
 	 * Calculates the memory size of a texture in bytes.
 	 *
 	 * @param {Texture} texture - The texture to calculate the size for.
+	 * @param {Object} options - The texture's size and level information.
 	 * @return {number} The calculated size in bytes.
 	 * @private
 	 */
-	_getTextureMemorySize( texture ) {
-
-		if ( texture.isCompressedTexture ) {
-
-			return 1; // Fallback estimate since exact format decompressed isn't readily available without format maps
-
-		}
+	_getTextureMemorySize( texture, options ) {
 
 		let bytesPerChannel = 1;
 
@@ -472,42 +527,30 @@ class Info {
 		if ( texture.type === UnsignedShort4444Type || texture.type === UnsignedShort5551Type ) bytesPerPixel = 2;
 		else if ( texture.type === UnsignedInt248Type || texture.type === UnsignedInt5999Type || texture.type === UnsignedInt101111Type ) bytesPerPixel = 4;
 
-		const width = texture.width || 1;
-		const height = texture.height || 1;
-		const depth = texture.isCubeTexture ? 6 : ( texture.depth || 1 );
+		const { width, height, depth, levels } = options;
+		const is3D = texture.isData3DTexture === true || texture.is3DTexture === true;
 
-		let size = width * height * depth * bytesPerPixel;
-		const mipmaps = texture.mipmaps;
+		let size = 0;
 
-		if ( mipmaps && mipmaps.length > 0 ) {
+		for ( let i = 0; i < levels; i ++ ) {
 
-			let mipmapSize = 0;
-			for ( let i = 0; i < mipmaps.length; i ++ ) {
+			const levelWidth = Math.max( 1, width >> i );
+			const levelHeight = Math.max( 1, height >> i );
+			const levelDepth = is3D ? Math.max( 1, depth >> i ) : depth;
 
-				const mipmap = mipmaps[ i ];
-				if ( mipmap.data ) {
+			if ( texture.isCompressedTexture ) {
 
-					mipmapSize += mipmap.data.byteLength;
+				size += getByteLength( levelWidth, levelHeight, texture.format, texture.type ) * levelDepth;
 
-				} else {
+			} else {
 
-					const mipWidth = mipmap.width || Math.max( 1, width >> i );
-					const mipHeight = mipmap.height || Math.max( 1, height >> i );
-					mipmapSize += mipWidth * mipHeight * depth * bytesPerPixel;
-
-				}
+				size += levelWidth * levelHeight * levelDepth * bytesPerPixel;
 
 			}
 
-			size += mipmapSize;
-
-		} else if ( texture.generateMipmaps ) {
-
-			size = size * 1.333; // MiP chain approximation
-
 		}
 
-		return Math.round( size );
+		return size;
 
 	}
 

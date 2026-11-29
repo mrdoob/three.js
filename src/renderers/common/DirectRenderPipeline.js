@@ -6,13 +6,18 @@ import RenderPipeline from './RenderPipeline.js';
 /**
  * An alternative render pipeline that applies output processing directly in
  * material shaders. This avoids the intermediate framebuffer and output pass
- * used by {@link Renderer}, but changes blending and is not compatible with
- * materials that sample the framebuffer, such as transmissive materials.
+ * used by {@link Renderer}.
  *
  * ```js
  * const renderPipeline = new DirectRenderPipeline( renderer );
  * renderPipeline.render( scene, camera );
  * ```
+ *
+ * Limitations:
+ * - Blending of transparent materials is incorrect since it happens after output processing.
+ * - Materials that sample the framebuffer, such as transmissive materials, are not supported.
+ * - With the WebGL backend, `antialias` has no effect.
+ * - {@link Renderer#compileAsync} does not compile the pipelines used by this module.
  *
  * Note: This module can only be used with `WebGPURenderer`.
  *
@@ -24,7 +29,7 @@ class DirectRenderPipeline extends RenderPipeline {
 	 * Constructs a direct render pipeline.
 	 *
 	 * @param {Renderer} renderer - A reference to the renderer.
-	 * @param {Node<vec4>} outputNode - An optional output node.
+	 * @param {Node<vec4>} [outputNode=output] - An optional output node.
 	 */
 	constructor( renderer, outputNode = output ) {
 
@@ -90,6 +95,7 @@ class DirectRenderPipeline extends RenderPipeline {
 		let depthBuffer;
 		let toneMapping;
 		let outputColorSpace;
+		let dithering;
 
 		if ( backgroundNode !== null ) scene.backgroundNode = backgroundNode;
 
@@ -111,9 +117,11 @@ class DirectRenderPipeline extends RenderPipeline {
 
 			toneMapping = renderer.toneMapping;
 			outputColorSpace = renderer.outputColorSpace;
+			dithering = renderer.dithering;
 
 			renderer.toneMapping = NoToneMapping;
 			renderer.outputColorSpace = ColorManagement.workingColorSpace;
+			renderer.dithering = false;
 
 			if ( renderer.xr.enabled ) {
 
@@ -127,6 +135,7 @@ class DirectRenderPipeline extends RenderPipeline {
 
 			if ( toneMapping !== undefined ) renderer.toneMapping = toneMapping;
 			if ( outputColorSpace !== undefined ) renderer.outputColorSpace = outputColorSpace;
+			if ( dithering !== undefined ) renderer.dithering = dithering;
 
 			if ( backgroundNode !== null && scene.backgroundNode === backgroundNode ) scene.backgroundNode = currentBackgroundNode;
 
@@ -204,6 +213,7 @@ class DirectRenderPipeline extends RenderPipeline {
 		const pipelineOutputNode = this.outputNode;
 		const toneMapping = this._toneMapping;
 		const outputColorSpace = this._outputColorSpace;
+		const dithering = this._dithering;
 		const outputColorTransform = this.outputColorTransform;
 
 		this._contextNode = this._rendererContextNode.context( {
@@ -219,9 +229,12 @@ class DirectRenderPipeline extends RenderPipeline {
 
 				output.assign( materialOutputNode );
 
-				return outputColorTransform === true ?
-					renderOutput( pipelineOutputNode, toneMapping, outputColorSpace ) :
-					pipelineOutputNode;
+				if ( outputColorTransform === false ) return pipelineOutputNode;
+
+				const renderOutputNode = renderOutput( pipelineOutputNode, toneMapping, outputColorSpace, dithering );
+				renderOutputNode.premultipliedAlpha = builder.material.premultipliedAlpha;
+
+				return renderOutputNode;
 
 			}
 		} );

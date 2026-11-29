@@ -15,6 +15,7 @@ import {
 
 import {
 	Discard,
+	EPSILON,
 	Fn,
 	If,
 	atan,
@@ -432,6 +433,40 @@ class GaussianSplat extends Mesh {
 
 	}
 
+	/**
+	 * Frees the GPU-related resources allocated by this instance. Call this
+	 * method whenever the splat instance is no longer used in your app.
+	 */
+	dispose() {
+
+		this._buffers.centerAttribute.dispose();
+		this._buffers.covarianceAAttribute.dispose();
+		this._buffers.covarianceBAttribute.dispose();
+		this._buffers.colorAttribute.dispose();
+
+		for ( let degree = 1; degree <= this._buffers.sphericalHarmonicsDegree; degree ++ ) {
+
+			this._buffers[ `sphericalHarmonics${ degree }Attribute` ].dispose();
+
+		}
+
+		if ( this._buffers.sphericalHarmonicsContributionAttribute !== undefined ) {
+
+			this._buffers.sphericalHarmonicsContributionAttribute.dispose();
+
+		}
+
+		if ( this._sphericalHarmonicsComputeNode !== null ) this._sphericalHarmonicsComputeNode.dispose();
+
+		this._sort.dispose();
+
+		this.geometry.dispose();
+		this.material.dispose();
+
+		super.dispose();
+
+	}
+
 	_needsSort( camera ) {
 
 		_modelViewMatrix.multiplyMatrices( camera.matrixWorldInverse, this.matrixWorld );
@@ -668,10 +703,14 @@ function createStorageBuffers( count, centers, covariances, colors, sphericalHar
 		count,
 		sphericalHarmonicsDegree,
 		webGLBuffersEnabled: false,
-		centerRead: storage( centerAttribute, 'vec4', count ).toReadOnly(),
-		covarianceARead: storage( covarianceAAttribute, 'vec4', count ).toReadOnly(),
-		covarianceBRead: storage( covarianceBAttribute, 'vec4', count ).toReadOnly(),
-		colorRead: storage( colorAttribute, 'uint', count ).toReadOnly()
+		centerAttribute,
+		covarianceAAttribute,
+		covarianceBAttribute,
+		colorAttribute,
+		centerRead: storage( centerAttribute, 'vec4' ).toReadOnly(),
+		covarianceARead: storage( covarianceAAttribute, 'vec4' ).toReadOnly(),
+		covarianceBRead: storage( covarianceBAttribute, 'vec4' ).toReadOnly(),
+		colorRead: storage( colorAttribute, 'uint' ).toReadOnly()
 	};
 
 	for ( let degree = 1; degree <= sphericalHarmonicsDegree; degree ++ ) {
@@ -680,7 +719,7 @@ function createStorageBuffers( count, centers, covariances, colors, sphericalHar
 		const attribute = new StorageBufferAttribute( sphericalHarmonics[ `sh${ degree }` ], 1 );
 
 		buffers[ `sphericalHarmonics${ degree }Attribute` ] = attribute;
-		buffers[ `sphericalHarmonics${ degree }Read` ] = storage( attribute, 'uint', count * words ).toReadOnly();
+		buffers[ `sphericalHarmonics${ degree }Read` ] = storage( attribute, 'uint' ).toReadOnly();
 		buffers[ `sphericalHarmonics${ degree }Words` ] = words;
 
 	}
@@ -699,8 +738,9 @@ function ensureSphericalHarmonicsContributionBuffer( buffers ) {
 	// this additional buffer lazily only when the WebGPU pre-pass runs.
 	const attribute = new StorageBufferAttribute( new Float32Array( buffers.count * 4 ), 4 );
 
-	buffers.sphericalHarmonicsContributionRead = storage( attribute, 'vec4', buffers.count ).toReadOnly();
-	buffers.sphericalHarmonicsContributionWrite = storage( attribute, 'vec4', buffers.count );
+	buffers.sphericalHarmonicsContributionAttribute = attribute;
+	buffers.sphericalHarmonicsContributionRead = storage( attribute, 'vec4' ).toReadOnly();
+	buffers.sphericalHarmonicsContributionWrite = storage( attribute, 'vec4' );
 
 }
 
@@ -872,7 +912,7 @@ function createSphericalHarmonicsComputeNode( buffers, localCameraPosition ) {
 		applySphericalHarmonics( rgb, center, localCameraPosition, splatIndex, buffers );
 		buffers.sphericalHarmonicsContributionWrite.element( splatIndex ).assign( vec4( rgb, 0 ) );
 
-	} )().compute( buffers.count, [ WORKGROUP_SIZE ] ).setName( 'GaussianSplatSphericalHarmonics' );
+	} )().compute( buffers.count, [ WORKGROUP_SIZE ] ).setName( 'Gaussian Splats / Spherical Harmonics' );
 
 }
 
@@ -957,14 +997,14 @@ function createMaterialNodes( buffers, sort, localCameraPosition ) {
 		const c = cBase.add( KERNEL_2D_SIZE ).toVar( 'cov2dC' );
 		const detBase = aBase.mul( cBase ).sub( b.mul( b ) ).toVar( 'detBase' );
 		const det = a.mul( c ).sub( b.mul( b ) ).toVar( 'det' );
-		const alphaScale = sqrt( max( detBase.div( max( det, 0.000001 ) ), 0 ) ).toVar( 'alphaScale' );
+		const alphaScale = sqrt( max( detBase.div( max( det, EPSILON ) ), 0 ) ).toVar( 'alphaScale' );
 
 		splatColor.assign( vec4( rgb.clamp( 0, 1 ), color.a.mul( alphaScale ) ) );
 
 		const halfTrace = a.add( c ).mul( 0.5 ).toVar( 'halfTrace' );
-		const radius = sqrt( max( a.sub( c ).mul( 0.5 ).pow2().add( b.mul( b ) ), 0.0000001 ) ).toVar( 'radius' );
-		const lambda1 = max( halfTrace.add( radius ), 0.0000001 ).toVar( 'lambda1' );
-		const lambda2 = max( halfTrace.sub( radius ), 0.0000001 ).toVar( 'lambda2' );
+		const radius = sqrt( max( a.sub( c ).mul( 0.5 ).pow2().add( b.mul( b ) ), EPSILON ) ).toVar( 'radius' );
+		const lambda1 = max( halfTrace.add( radius ), EPSILON ).toVar( 'lambda1' );
+		const lambda2 = max( halfTrace.sub( radius ), EPSILON ).toVar( 'lambda2' );
 		const axis1 = vec2( 1, 0 ).toVar( 'axis1' );
 
 		If( radius.greaterThan( 0.00001 ), () => {

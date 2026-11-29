@@ -1,8 +1,11 @@
-import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, TempNode, NodeUpdateType, Matrix4, DepthTexture, FloatType } from 'three/webgpu';
-import { add, float, If, Fn, max, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, getViewPosition, viewZToPerspectiveDepth, struct, ivec2, mix, logarithmicDepthToViewZ, viewZToOrthographicDepth, context, OnBeforeRenderPipeline, OnAfterRenderPipeline } from 'three/tsl';
+import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
+import { float, Fn, max, texture, uniform, uv, vec4, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline } from 'three/tsl';
+import { clipAABB, computeHaltonOffsets, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
+import { Reprojection } from '../../utils/Reprojection.js';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
+const _jitterMatrix = /*@__PURE__*/ new Matrix4();
 
 let _rendererState;
 
@@ -16,10 +19,10 @@ let _rendererState;
  *
  * Note: MSAA must be disabled when TRAA is in use.
  *
- * @augments TempNode
+ * @augments Node
  * @three_import import { traa } from 'three/addons/tsl/display/TRAANode.js';
  */
-class TRAANode extends TempNode {
+class TRAANode extends Node {
 
 	static get type() {
 
@@ -142,8 +145,8 @@ class TRAANode extends TempNode {
 		 * @private
 		 * @type {?RenderTarget}
 		 */
-		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, depthTexture: new DepthTexture() } );
-		this._historyRenderTarget.texture.name = 'TRAANode.history';
+		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
+		this._historyRenderTarget.texture.name = 'TRAA / History';
 
 		/**
 		 * The render target for the resolve.
@@ -152,7 +155,7 @@ class TRAANode extends TempNode {
 		 * @type {?RenderTarget}
 		 */
 		this._resolveRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._resolveRenderTarget.texture.name = 'TRAANode.resolve';
+		this._resolveRenderTarget.texture.name = 'TRAA / Resolve';
 
 		/**
 		 * Material used for the resolve step.
@@ -161,7 +164,7 @@ class TRAANode extends TempNode {
 		 * @type {NodeMaterial}
 		 */
 		this._resolveMaterial = new NodeMaterial();
-		this._resolveMaterial.name = 'TRAA.resolve';
+		this._resolveMaterial.name = 'TRAA / Resolve';
 
 		/**
 		 * The result of the effect is represented as a separate texture node.
@@ -180,6 +183,15 @@ class TRAANode extends TempNode {
 		this._originalProjectionMatrix = new Matrix4();
 
 		/**
+		 * Whether the jitter is currently applied to the camera.
+		 *
+		 * @private
+		 * @type {boolean}
+		 * @default false
+		 */
+		this._viewOffsetEnabled = false;
+
+		/**
 		 * A uniform node holding the camera's near and far.
 		 *
 		 * @private
@@ -188,60 +200,21 @@ class TRAANode extends TempNode {
 		this._cameraNearFar = uniform( new Vector2() );
 
 		/**
-		 * A uniform node holding the camera world matrix.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._cameraWorldMatrix = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the camera world matrix inverse.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._cameraWorldMatrixInverse = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the camera projection matrix inverse.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._cameraProjectionMatrixInverse = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the previous frame's view matrix.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._previousCameraWorldMatrix = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the previous frame's projection matrix inverse.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._previousCameraProjectionMatrixInverse = uniform( new Matrix4() );
-
-		/**
-		 * A texture node for the previous depth buffer.
+		 * A texture node for the history.
 		 *
 		 * @private
 		 * @type {TextureNode}
 		 */
-		this._previousDepthNode = texture( new DepthTexture( 1, 1 ) );
+		this._historyTextureNode = texture( this._historyRenderTarget.texture );
 
 		/**
-		 * Sync the post processing stack with the TRAA node.
+		 * Maps the current frame to the previous one.
 		 *
 		 * @private
-		 * @type {boolean}
+		 * @type {Reprojection}
 		 */
-		this._needsPostProcessingSync = false;
+		this._reprojection = new Reprojection( depthNode, velocityNode, camera );
+		this._reprojection.previousDepthNode.value.name = 'TRAA / Previous Depth';
 
 		/**
 		 * The node used to render the scene's velocity.
@@ -280,8 +253,8 @@ class TRAANode extends TempNode {
 	}
 
 	/**
-	 * Defines the TRAA's current jitter as a view offset
-	 * to the scene's camera.
+	 * Applies the TRAA's current jitter to the projection
+	 * matrix of the scene's camera.
 	 *
 	 * @param {number} width - The width of the effect.
 	 * @param {number} height - The height of the effect.
@@ -290,51 +263,45 @@ class TRAANode extends TempNode {
 
 		// save original/unjittered projection matrix for velocity pass
 
-		this.camera.updateProjectionMatrix();
 		this._originalProjectionMatrix.copy( this.camera.projectionMatrix );
+		this._viewOffsetEnabled = true;
 
 		this._velocityNode.setProjectionMatrix( this._originalProjectionMatrix );
 
 		//
 
-		const viewOffset = {
-
-			fullWidth: width,
-			fullHeight: height,
-			offsetX: 0,
-			offsetY: 0,
-			width: width,
-			height: height
-
-		};
-
 		const jitterOffset = _haltonOffsets[ this._jitterIndex ];
 
-		this.camera.setViewOffset(
+		this.camera.projectionMatrix.premultiply( _jitterMatrix.makeTranslation(
 
-			viewOffset.fullWidth, viewOffset.fullHeight,
+			- 2 * ( jitterOffset[ 0 ] - 0.5 ) / width,
+			2 * ( jitterOffset[ 1 ] - 0.5 ) / height,
+			0
 
-			viewOffset.offsetX + jitterOffset[ 0 ] - 0.5, viewOffset.offsetY + jitterOffset[ 1 ] - 0.5,
+		) );
 
-			viewOffset.width, viewOffset.height
-
-		);
+		this.camera.projectionMatrixInverse.copy( this.camera.projectionMatrix ).invert();
 
 	}
 
 	/**
-	 * Clears the view offset from the scene's camera.
+	 * Restores the original projection matrix of the scene's camera.
 	 */
 	clearViewOffset() {
 
-		this.camera.clearViewOffset();
+		if ( this._viewOffsetEnabled === false ) return;
+
+		this._viewOffsetEnabled = false;
+
+		this.camera.projectionMatrix.copy( this._originalProjectionMatrix );
+		this.camera.projectionMatrixInverse.copy( this._originalProjectionMatrix ).invert();
 
 		this._velocityNode.setProjectionMatrix( null );
 
 		// update jitter index
 
 		this._jitterIndex ++;
-		this._jitterIndex = this._jitterIndex % ( _haltonOffsets.length - 1 );
+		this._jitterIndex = this._jitterIndex % _haltonOffsets.length;
 
 	}
 
@@ -347,17 +314,7 @@ class TRAANode extends TempNode {
 
 		const { renderer } = frame;
 
-		// store previous frame matrices before updating current ones
-
-		this._previousCameraWorldMatrix.value.copy( this._cameraWorldMatrix.value );
-		this._previousCameraProjectionMatrixInverse.value.copy( this._cameraProjectionMatrixInverse.value );
-
-		// update camera matrices uniforms
-
 		this._cameraNearFar.value.set( this.camera.near, this.camera.far );
-		this._cameraWorldMatrix.value.copy( this.camera.matrixWorld );
-		this._cameraWorldMatrixInverse.value.copy( this.camera.matrixWorldInverse );
-		this._cameraProjectionMatrixInverse.value.copy( this.camera.projectionMatrixInverse );
 
 		// keep the TRAA in sync with the dimensions of the beauty node
 
@@ -366,31 +323,26 @@ class TRAANode extends TempNode {
 		const width = beautyRenderTarget.texture.width;
 		const height = beautyRenderTarget.texture.height;
 
-		//
-
-		if ( this._needsPostProcessingSync === true ) {
-
-			this.setViewOffset( width, height );
-
-			this._needsPostProcessingSync = false;
-
-		}
-
 		_rendererState = RendererUtils.resetRendererState( renderer, _rendererState );
 
 		//
 
-		const needsRestart = this._historyRenderTarget.width !== width || this._historyRenderTarget.height !== height;
+		const needsRestart = this._reprojection.needsHistoryReset() ||
+			this._historyRenderTarget.width !== width || this._historyRenderTarget.height !== height;
 		this.setSize( width, height );
+
+		// swap history and resolve
+
+		const historyRenderTarget = this._historyRenderTarget;
+		this._historyRenderTarget = this._resolveRenderTarget;
+		this._resolveRenderTarget = historyRenderTarget;
+
+		this._historyTextureNode.value = this._historyRenderTarget.texture;
+		this._textureNode.value = this._resolveRenderTarget.texture;
 
 		// every time when the dimensions change we need fresh history data
 
 		if ( needsRestart === true ) {
-
-			// make sure render targets are initialized after the resize which triggers a dispose()
-
-			renderer.initRenderTarget( this._historyRenderTarget );
-			renderer.initRenderTarget( this._resolveRenderTarget );
 
 			// make sure to reset the history with the contents of the beauty buffer otherwise subsequent frames after the
 			// resize will fade from a darker color to the correct one because the history was cleared with black.
@@ -407,26 +359,9 @@ class TRAANode extends TempNode {
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
 
-		// update history
+		// store the depth and camera matrices for the next frame
 
-		renderer.copyTextureToTexture( this._resolveRenderTarget.texture, this._historyRenderTarget.texture );
-
-		// Copy current depth to previous depth buffer
-
-		const size = renderer.getDrawingBufferSize( _size );
-
-		// only allow the depth copy if the dimensions of the history render target match with the drawing
-		// render buffer and thus the depth texture of the scene. For some reasons, there are timing issues
-		// with WebGPU resulting in different size of the drawing buffer and the beauty render target when
-		// resizing the browser window. This does not happen with the WebGL backend
-
-		if ( this._historyRenderTarget.height === size.height && this._historyRenderTarget.width === size.width ) {
-
-			const currentDepth = this.depthNode.value;
-			renderer.copyTextureToTexture( currentDepth, this._historyRenderTarget.depthTexture );
-			this._previousDepthNode.value = this._historyRenderTarget.depthTexture;
-
-		}
+		this._reprojection.update( renderer );
 
 		// restore
 
@@ -442,11 +377,13 @@ class TRAANode extends TempNode {
 	 */
 	setup( builder ) {
 
+		this.depthNode.build( builder );
+		this.velocityNode.build( builder );
+		this.beautyNode.build( builder );
+
 		if ( builder.renderPipeline && ! builder.context.renderPipelineState.viewOffsetOwner ) {
 
 			builder.context.renderPipelineState.viewOffsetOwner = this;
-
-			this._needsPostProcessingSync = true;
 
 			OnBeforeRenderPipeline( () => {
 
@@ -463,12 +400,6 @@ class TRAANode extends TempNode {
 
 		}
 
-		if ( builder.renderer.reversedDepthBuffer === true ) {
-
-			this._historyRenderTarget.depthTexture.type = FloatType;
-
-		}
-
 		if ( builder.context.velocity !== undefined ) {
 
 			this._velocityNode = builder.context.velocity;
@@ -478,100 +409,6 @@ class TRAANode extends TempNode {
 			this._velocityNode = velocity;
 
 		}
-
-		const logarithmicToPerspectiveDepth = ( depth ) => {
-
-			const { x: near, y: far } = this._cameraNearFar;
-			const viewZ = logarithmicDepthToViewZ( depth, near, far );
-			return viewZToPerspectiveDepth( viewZ, near, far );
-
-		};
-
-		const currentDepthStruct = struct( {
-
-			closestDepth: 'float',
-			closestPositionTexel: 'vec2',
-			farthestDepth: 'float',
-
-		} );
-
-		// Samples 3×3 neighborhood pixels and returns the closest and farthest depths.
-		const sampleCurrentDepth = Fn( ( [ positionTexel ] ) => {
-
-			const closestDepth = float( 2 ).toVar();
-			const closestPositionTexel = vec2( 0 ).toVar();
-			const farthestDepth = float( - 1 ).toVar();
-
-			for ( let x = - 1; x <= 1; ++ x ) {
-
-				for ( let y = - 1; y <= 1; ++ y ) {
-
-					const neighbor = positionTexel.add( vec2( x, y ) ).toVar();
-					let depth = this.depthNode.load( neighbor ).r;
-					if ( builder.renderer.reversedDepthBuffer ) depth = depth.oneMinus();
-					if ( builder.renderer.logarithmicDepthBuffer ) depth = logarithmicToPerspectiveDepth( depth );
-					depth = depth.toVar();
-
-					If( depth.lessThan( closestDepth ), () => {
-
-						closestDepth.assign( depth );
-						closestPositionTexel.assign( neighbor );
-
-					} );
-
-					If( depth.greaterThan( farthestDepth ), () => {
-
-						farthestDepth.assign( depth );
-
-					} );
-
-				}
-
-			}
-
-			return currentDepthStruct( closestDepth, closestPositionTexel, farthestDepth );
-
-		} );
-
-		// Samples a previous depth and reproject it using the current camera matrices.
-		const samplePreviousDepth = ( uv ) => {
-
-			let depth = this._previousDepthNode.sample( uv ).r;
-			if ( builder.renderer.logarithmicDepthBuffer ) depth = logarithmicToPerspectiveDepth( depth );
-			const positionView = getViewPosition( uv, depth, this._previousCameraProjectionMatrixInverse );
-			const positionWorld = this._previousCameraWorldMatrix.mul( vec4( positionView, 1 ) ).xyz;
-			const viewZ = this._cameraWorldMatrixInverse.mul( vec4( positionWorld, 1 ) ).z;
-			return this.camera.isOrthographicCamera
-				? viewZToOrthographicDepth( viewZ, this._cameraNearFar.x, this._cameraNearFar.y )
-				: viewZToPerspectiveDepth( viewZ, this._cameraNearFar.x, this._cameraNearFar.y );
-
-		};
-
-		// Optimized version of AABB clipping.
-		// Reference: https://github.com/playdeadgames/temporal
-		const clipAABB = Fn( ( [ currentColor, historyColor, minColor, maxColor ] ) => {
-
-			const pClip = maxColor.rgb.add( minColor.rgb ).mul( 0.5 );
-			const eClip = maxColor.rgb.sub( minColor.rgb ).mul( 0.5 ).add( 1e-7 );
-			const vClip = historyColor.sub( vec4( pClip, currentColor.a ) );
-			const vUnit = vClip.xyz.div( eClip );
-			const absUnit = vUnit.abs();
-			const maxUnit = max( absUnit.x, absUnit.y, absUnit.z );
-			return maxUnit.greaterThan( 1 ).select(
-				vec4( pClip, currentColor.a ).add( vClip.div( maxUnit ) ),
-				historyColor
-			);
-
-		} ).setLayout( {
-			name: 'clipAABB',
-			type: 'vec4',
-			inputs: [
-				{ name: 'currentColor', type: 'vec4' },
-				{ name: 'historyColor', type: 'vec4' },
-				{ name: 'minColor', type: 'vec4' },
-				{ name: 'maxColor', type: 'vec4' }
-			]
-		} );
 
 		// Performs variance clipping.
 		// See: https://developer.download.nvidia.com/gameworks/events/GDC2016/msalvi_temporal_supersampling.pdf
@@ -618,33 +455,9 @@ class TRAANode extends TempNode {
 			const weight = max( phase, phase.oneMinus() );
 			return weight.x.mul( weight.y ).oneMinus().div( 0.75 );
 
-		} ).setLayout( {
-			name: 'subpixelCorrection',
-			type: 'float',
-			inputs: [
-				{ name: 'velocityUV', type: 'vec2' },
-				{ name: 'textureSize', type: 'ivec2' }
-			]
-		} );
+		}, { velocityUV: 'vec2', textureSize: 'ivec2', return: 'float' } );
 
-		// Flicker reduction based on luminance weighing.
-		const flickerReduction = Fn( ( [ currentColor, historyColor, currentWeight ] ) => {
-
-			const historyWeight = currentWeight.oneMinus();
-			const compressedCurrent = currentColor.mul( float( 1 ).div( ( max( currentColor.r, currentColor.g, currentColor.b ).add( 1 ) ) ) );
-			const compressedHistory = historyColor.mul( float( 1 ).div( ( max( historyColor.r, historyColor.g, historyColor.b ).add( 1 ) ) ) );
-
-			const luminanceCurrent = luminance( compressedCurrent.rgb );
-			const luminanceHistory = luminance( compressedHistory.rgb );
-
-			currentWeight.mulAssign( float( 1 ).div( luminanceCurrent.add( 1 ) ) );
-			historyWeight.mulAssign( float( 1 ).div( luminanceHistory.add( 1 ) ) );
-
-			return add( currentColor.mul( currentWeight ), historyColor.mul( historyWeight ) ).div( max( currentWeight.add( historyWeight ), 0.00001 ) ).toVar();
-
-		} );
-
-		const historyNode = texture( this._historyRenderTarget.texture );
+		const historyNode = this._historyTextureNode;
 
 		const resolve = Fn( () => {
 
@@ -654,19 +467,15 @@ class TRAANode extends TempNode {
 
 			// sample the closest and farthest depths in the current buffer
 
-			const currentDepth = sampleCurrentDepth( positionTexel );
+			const currentDepth = sampleCurrentDepth( this.depthNode, positionTexel, this._cameraNearFar );
 			const closestDepth = currentDepth.get( 'closestDepth' );
 			const closestPositionTexel = currentDepth.get( 'closestPositionTexel' );
 			const farthestDepth = currentDepth.get( 'farthestDepth' );
 
-			// convert the NDC offset to UV offset
-
-			const offsetUV = this.velocityNode.load( closestPositionTexel ).xy.mul( vec2( 0.5, - 0.5 ) );
-
 			// sample the previous depth
 
-			const historyUV = uvNode.sub( offsetUV );
-			const previousDepth = samplePreviousDepth( historyUV );
+			const historyUV = this._reprojection.getHistoryUV( uvNode, closestPositionTexel ).toConst();
+			const previousDepth = this._reprojection.getPreviousDepth( historyUV, this._cameraNearFar );
 
 			// history is considered valid when the UV is in range and there's no disocclusion except on edges
 
@@ -678,7 +487,7 @@ class TRAANode extends TempNode {
 			// sample the current and previous colors
 
 			const currentColor = this.beautyNode.sample( uvNode );
-			const historyColor = historyNode.sample( uvNode.sub( offsetUV ) );
+			const historyColor = historyNode.sample( historyUV );
 
 			// increase the weight towards the current frame under motion
 
@@ -688,7 +497,7 @@ class TRAANode extends TempNode {
 			if ( this.useSubpixelCorrection ) {
 
 				// Increase the minimum weight towards the current frame when the velocity is more subpixel.
-				currentWeight.addAssign( subpixelCorrection( offsetUV, textureSize ).mul( 0.25 ) );
+				currentWeight.addAssign( subpixelCorrection( uvNode.sub( historyUV ), textureSize ).mul( 0.25 ) );
 
 			}
 
@@ -703,14 +512,14 @@ class TRAANode extends TempNode {
 
 			const output = flickerReduction( currentColor, clippedHistoryColor, currentWeight );
 
-			return output;
+			return vec4( output.rgb, 1 );
 
 		} );
 
 		// materials
 
 		this._resolveMaterial.contextNode = context( builder.getSharedContext() );
-		this._resolveMaterial.colorNode = resolve();
+		this._resolveMaterial.fragmentNode = resolve();
 
 		return this._textureNode;
 
@@ -727,6 +536,8 @@ class TRAANode extends TempNode {
 		this._historyRenderTarget.dispose();
 		this._resolveRenderTarget.dispose();
 
+		this._reprojection.dispose();
+
 		this._resolveMaterial.dispose();
 
 	}
@@ -735,26 +546,7 @@ class TRAANode extends TempNode {
 
 export default TRAANode;
 
-function _halton( index, base ) {
-
-	let fraction = 1;
-	let result = 0;
-	while ( index > 0 ) {
-
-		fraction /= base;
-		result += fraction * ( index % base );
-		index = Math.floor( index / base );
-
-	}
-
-	return result;
-
-}
-
-const _haltonOffsets = /*@__PURE__*/ Array.from(
-	{ length: 32 },
-	( _, index ) => [ _halton( index + 1, 2 ), _halton( index + 1, 3 ) ]
-);
+const _haltonOffsets = /*@__PURE__*/ computeHaltonOffsets( 32 );
 
 /**
  * TSL function for creating a TRAA node for Temporal Reprojection Anti-Aliasing.

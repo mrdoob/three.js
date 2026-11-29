@@ -115,16 +115,26 @@ class Mesh extends Object3D {
 
 			this.morphTargetInfluences = source.morphTargetInfluences.slice();
 
+		} else {
+
+			this.morphTargetInfluences = undefined;
+
 		}
 
 		if ( source.morphTargetDictionary !== undefined ) {
 
 			this.morphTargetDictionary = Object.assign( {}, source.morphTargetDictionary );
 
+		} else {
+
+			this.morphTargetDictionary = undefined;
+
 		}
 
 		this.material = Array.isArray( source.material ) ? source.material.slice() : source.material;
 		this.geometry = source.geometry;
+
+		this.count = source.count;
 
 		return this;
 
@@ -230,7 +240,7 @@ class Mesh extends Object3D {
 	}
 
 	/**
-	 * Computes intersection points between a casted ray and this line.
+	 * Computes intersection points between a casted ray and this mesh.
 	 *
 	 * @param {Raycaster} raycaster - The raycaster.
 	 * @param {Array<Object>} intersects - The target array that holds the intersection points.

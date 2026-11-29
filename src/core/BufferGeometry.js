@@ -18,6 +18,8 @@ const _offset = /*@__PURE__*/ new Vector3();
 const _box = /*@__PURE__*/ new Box3();
 const _boxMorphTargets = /*@__PURE__*/ new Box3();
 const _vector = /*@__PURE__*/ new Vector3();
+const _min = /*@__PURE__*/ new Vector3();
+const _max = /*@__PURE__*/ new Vector3();
 
 /**
  * A representation of mesh, line, or point geometry. Includes vertex
@@ -156,8 +158,9 @@ class BufferGeometry extends EventDispatcher {
 		 *
 		 * Use `addGroup()` and `clearGroups()` to edit groups, rather than modifying this array directly.
 		 *
-		 * Every vertex and index must belong to exactly one group — groups must not share vertices or
-		 * indices, and must not leave vertices or indices unused.
+		 * Groups are only used when the 3D object has an array of materials. Groups should not overlap,
+		 * since overlapping ranges are rendered (and raycast) more than once. Vertices or indices that are
+		 * not part of any group are not rendered.
 		 *
 		 * @type {Array<Object>}
 		 */
@@ -275,7 +278,7 @@ class BufferGeometry extends EventDispatcher {
 	 *
 	 * @param {string} name - The attribute name.
 	 * @return {BufferAttribute|InterleavedBufferAttribute|undefined} The buffer attribute.
-	 * Returns `undefined` if not attribute has been found.
+	 * Returns `undefined` if no attribute has been found.
 	 */
 	getAttribute( name ) {
 
@@ -328,7 +331,7 @@ class BufferGeometry extends EventDispatcher {
 	 * Adds a group to this geometry.
 	 *
 	 * @param {number} start - The first element in this draw call. That is the first
-	 * vertex for non-indexed geometry, otherwise the first triangle index.
+	 * vertex for non-indexed geometry, otherwise the offset (in indices) into the index buffer.
 	 * @param {number} count - Specifies how many vertices (or indices) are part of this group.
 	 * @param {number} [materialIndex=0] - The material array index to use.
 	 */
@@ -356,7 +359,7 @@ class BufferGeometry extends EventDispatcher {
 	/**
 	 * Sets the draw range for this geometry.
 	 *
-	 * @param {number} start - The first vertex for non-indexed geometry, otherwise the first triangle index.
+	 * @param {number} start - The first vertex for non-indexed geometry, otherwise the offset (in indices) into the index buffer.
 	 * @param {number} count - For non-indexed BufferGeometry, `count` is the number of vertices to render.
 	 * For indexed BufferGeometry, `count` is the number of indices to render.
 	 */
@@ -504,7 +507,7 @@ class BufferGeometry extends EventDispatcher {
 	/**
 	 * Translates the geometry. This is typically done as a one time
 	 * operation, and not during a loop. Use {@link Object3D#position} for typical
-	 * real-time mesh rotation.
+	 * real-time mesh translation.
 	 *
 	 * @param {number} x - The x offset.
 	 * @param {number} y - The y offset.
@@ -526,7 +529,7 @@ class BufferGeometry extends EventDispatcher {
 	/**
 	 * Scales the geometry. This is typically done as a one time
 	 * operation, and not during a loop. Use {@link Object3D#scale} for typical
-	 * real-time mesh rotation.
+	 * real-time mesh scaling.
 	 *
 	 * @param {number} x - The x scale.
 	 * @param {number} y - The y scale.
@@ -679,11 +682,11 @@ class BufferGeometry extends EventDispatcher {
 
 					if ( this.morphTargetsRelative ) {
 
-						_vector.addVectors( this.boundingBox.min, _box.min );
-						this.boundingBox.expandByPoint( _vector );
+						_min.addVectors( this.boundingBox.min, _box.min );
+						_max.addVectors( this.boundingBox.max, _box.max );
 
-						_vector.addVectors( this.boundingBox.max, _box.max );
-						this.boundingBox.expandByPoint( _vector );
+						this.boundingBox.expandByPoint( _min );
+						this.boundingBox.expandByPoint( _max );
 
 					} else {
 
@@ -755,11 +758,11 @@ class BufferGeometry extends EventDispatcher {
 
 					if ( this.morphTargetsRelative ) {
 
-						_vector.addVectors( _box.min, _boxMorphTargets.min );
-						_box.expandByPoint( _vector );
+						_min.addVectors( _box.min, _boxMorphTargets.min );
+						_max.addVectors( _box.max, _boxMorphTargets.max );
 
-						_vector.addVectors( _box.max, _boxMorphTargets.max );
-						_box.expandByPoint( _vector );
+						_box.expandByPoint( _min );
+						_box.expandByPoint( _max );
 
 					} else {
 
@@ -832,7 +835,7 @@ class BufferGeometry extends EventDispatcher {
 	 *
 	 * The computation is only supported for indexed geometries and if position, normal, and uv attributes
 	 * are defined. When using a tangent space normal map, prefer the MikkTSpace algorithm provided by
-	 * {@link BufferGeometryUtils#computeMikkTSpaceTangents} instead.
+	 * {@link module:BufferGeometryUtils~computeMikkTSpaceTangents | BufferGeometryUtils.computeMikkTSpaceTangents()} instead.
 	 */
 	computeTangents() {
 
@@ -866,6 +869,7 @@ class BufferGeometry extends EventDispatcher {
 		}
 
 		const tan1 = [], tan2 = [];
+		const used = new Uint8Array( positionAttribute.count );
 
 		for ( let i = 0; i < positionAttribute.count; i ++ ) {
 
@@ -886,6 +890,8 @@ class BufferGeometry extends EventDispatcher {
 			tdir = new Vector3();
 
 		function handleTriangle( a, b, c ) {
+
+			used[ a ] = used[ b ] = used[ c ] = 1;
 
 			vA.fromBufferAttribute( positionAttribute, a );
 			vB.fromBufferAttribute( positionAttribute, b );
@@ -938,7 +944,7 @@ class BufferGeometry extends EventDispatcher {
 			const start = group.start;
 			const count = group.count;
 
-			for ( let j = start, jl = start + count; j < jl; j += 3 ) {
+			for ( let j = start, jl = Math.min( index.count, start + count ); j < jl; j += 3 ) {
 
 				handleTriangle(
 					index.getX( j + 0 ),
@@ -965,6 +971,24 @@ class BufferGeometry extends EventDispatcher {
 			tmp.copy( t );
 			tmp.sub( n.multiplyScalar( n.dot( t ) ) ).normalize();
 
+			// Degenerate uvs give no tangent direction, so use any direction perpendicular to the normal
+
+			if ( tmp.lengthSq() === 0 ) {
+
+				if ( Math.abs( n2.x ) < 0.9 ) {
+
+					tmp.set( 1, 0, 0 );
+
+				} else {
+
+					tmp.set( 0, 1, 0 );
+
+				}
+
+				tmp.crossVectors( n2, tmp ).normalize();
+
+			}
+
 			// Calculate handedness
 
 			tmp2.crossVectors( n2, t );
@@ -975,20 +999,9 @@ class BufferGeometry extends EventDispatcher {
 
 		}
 
-		for ( let i = 0, il = groups.length; i < il; ++ i ) {
+		for ( let i = 0, il = positionAttribute.count; i < il; ++ i ) {
 
-			const group = groups[ i ];
-
-			const start = group.start;
-			const count = group.count;
-
-			for ( let j = start, jl = start + count; j < jl; j += 3 ) {
-
-				handleVertex( index.getX( j + 0 ) );
-				handleVertex( index.getX( j + 1 ) );
-				handleVertex( index.getX( j + 2 ) );
-
-			}
+			if ( used[ i ] ) handleVertex( i );
 
 		}
 
@@ -1116,7 +1129,7 @@ class BufferGeometry extends EventDispatcher {
 
 	/**
 	 * Return a new non-index version of this indexed geometry. If the geometry
-	 * is already non-indexed, the method is a NOOP.
+	 * is already non-indexed, the method is a NOOP and returns this instance.
 	 *
 	 * @return {BufferGeometry} The non-indexed version of this indexed geometry.
 	 */

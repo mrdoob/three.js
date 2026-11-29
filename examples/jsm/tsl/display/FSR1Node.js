@@ -1,4 +1,4 @@
-import { HalfFloatType, RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, TempNode, NodeUpdateType } from 'three/webgpu';
+import { HalfFloatType, RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType } from 'three/webgpu';
 import { Fn, float, vec2, vec3, vec4, ivec2, int, uv, floor, fract, abs, max, min, clamp, saturate, sqrt, select, exp2, nodeObject, passTexture, textureSize, textureLoad, convertToTexture, context } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -23,10 +23,10 @@ let _rendererState;
  *
  * Reference: {@link https://gpuopen.com/fidelityfx-superresolution/}.
  *
- * @augments TempNode
+ * @augments Node
  * @three_import import { fsr1 } from 'three/addons/tsl/display/fsr1/FSR1Node.js';
  */
-class FSR1Node extends TempNode {
+class FSR1Node extends Node {
 
 	static get type() {
 
@@ -73,7 +73,7 @@ class FSR1Node extends TempNode {
 		 * @type {RenderTarget}
 		 */
 		this._easuRT = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._easuRT.texture.name = 'FSR1Node.easu';
+		this._easuRT.texture.name = 'FSR1 / EASU';
 
 		/**
 		 * The render target for the RCAS sharpen pass.
@@ -82,7 +82,7 @@ class FSR1Node extends TempNode {
 		 * @type {RenderTarget}
 		 */
 		this._rcasRT = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._rcasRT.texture.name = 'FSR1Node.rcas';
+		this._rcasRT.texture.name = 'FSR1 / RCAS';
 
 		/**
 		 * The result of the effect as a texture node.
@@ -153,7 +153,7 @@ class FSR1Node extends TempNode {
 		renderer.setRenderTarget( this._easuRT );
 
 		_quadMesh.material = this._easuMaterial;
-		_quadMesh.name = 'FSR1 [ EASU Pass ]';
+		_quadMesh.name = 'FSR1 / EASU';
 		_quadMesh.render( renderer );
 
 		// RCAS pass
@@ -161,7 +161,7 @@ class FSR1Node extends TempNode {
 		renderer.setRenderTarget( this._rcasRT );
 
 		_quadMesh.material = this._rcasMaterial;
-		_quadMesh.name = 'FSR1 [ RCAS Pass ]';
+		_quadMesh.name = 'FSR1 / RCAS';
 		_quadMesh.render( renderer );
 
 		//

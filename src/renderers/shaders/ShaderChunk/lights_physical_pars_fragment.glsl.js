@@ -16,6 +16,10 @@ struct PhysicalMaterial {
 	vec2 dfg;
 	vec3 multiScatteringCompensation;
 
+	#ifdef USE_DIFFUSE_ROUGHNESS
+		float diffuseRoughness;
+	#endif
+
 	#ifdef USE_RETROREFLECTION
 		float retroreflectivity;
 	#endif
@@ -76,6 +80,66 @@ vec3 Schlick_to_F0( const in vec3 f, const in float f90, const in float dotVH ) 
     return ( f - vec3( f90 ) * x5 ) / ( 1.0 - x5 );
 }
 
+#ifdef USE_DIFFUSE_ROUGHNESS
+
+	// Portsmouth et al. 2025, "EON: A Practical Energy-Preserving Rough Diffuse BRDF"
+	// https://jcgt.org/published/0014/01/06/
+	const float EON_EPSILON = 1e-7;
+
+	float FON_DirectionalAlbedo( const in float mu, const in float roughness, const in float A ) {
+
+		float muComp = 1.0 - mu;
+		float gOverPi = muComp * ( 0.0571085289 + muComp * ( 0.491881867 + muComp * ( - 0.332181442 + muComp * 0.0714429953 ) ) );
+
+		return A * ( 1.0 + roughness * gOverPi );
+
+	}
+
+	vec3 BRDF_EON( const in vec3 lightDir, const in vec3 viewDir, const in vec3 normal, const in vec3 diffuseColor, const in float roughness ) {
+
+		vec3 rho = saturate( diffuseColor );
+
+		if ( roughness <= EON_EPSILON ) return BRDF_Lambert( rho );
+
+		float dotNL = saturate( dot( normal, lightDir ) );
+		float dotNV = saturate( dot( normal, viewDir ) );
+		float s = dot( lightDir, viewDir ) - dotNL * dotNV;
+		float sOverT = ( s > 0.0 ) ? s / max( max( dotNL, dotNV ), EON_EPSILON ) : s;
+
+		float A = 1.0 / ( 1.0 + ( 0.5 - 2.0 / ( 3.0 * PI ) ) * roughness );
+		vec3 singleScatter = rho * RECIPROCAL_PI * A * ( 1.0 + roughness * sOverT );
+
+		float averageAlbedo = A * ( 1.0 + ( 2.0 / 3.0 - 28.0 / ( 15.0 * PI ) ) * roughness );
+		float albedoV = FON_DirectionalAlbedo( dotNV, roughness, A );
+		float albedoL = FON_DirectionalAlbedo( dotNL, roughness, A );
+
+		vec3 rhoMultiScatter = rho * rho * averageAlbedo / max( vec3( EON_EPSILON ), vec3( 1.0 ) - rho * ( 1.0 - averageAlbedo ) );
+		vec3 multiScatter = rhoMultiScatter * RECIPROCAL_PI
+			* max( EON_EPSILON, 1.0 - albedoV )
+			* max( EON_EPSILON, 1.0 - albedoL )
+			/ max( EON_EPSILON, 1.0 - averageAlbedo );
+
+		return singleScatter + multiScatter;
+
+	}
+
+	vec3 EON_DirectionalAlbedo( const in vec3 diffuseColor, const in float roughness, const in float dotNV ) {
+
+		vec3 rho = saturate( diffuseColor );
+
+		if ( roughness <= EON_EPSILON ) return rho;
+
+		float A = 1.0 / ( 1.0 + ( 0.5 - 2.0 / ( 3.0 * PI ) ) * roughness );
+		float directionalAlbedo = FON_DirectionalAlbedo( dotNV, roughness, A );
+		float averageAlbedo = A * ( 1.0 + ( 2.0 / 3.0 - 28.0 / ( 15.0 * PI ) ) * roughness );
+		vec3 rhoMultiScatter = rho * rho * averageAlbedo / max( vec3( EON_EPSILON ), vec3( 1.0 ) - rho * ( 1.0 - averageAlbedo ) );
+
+		return rho * directionalAlbedo + rhoMultiScatter * ( 1.0 - directionalAlbedo );
+
+	}
+
+#endif
+
 // Moving Frostbite to Physically Based Rendering 3.0 - page 12, listing 2
 // https://seblagarde.files.wordpress.com/2015/07/course_notes_moving_frostbite_to_pbr_v32.pdf
 float V_GGX_SmithCorrelated( const in float alpha, const in float dotNL, const in float dotNV ) {
@@ -132,7 +196,7 @@ float D_GGX( const in float alpha, const in float dotNH ) {
 
 		vec3 f0 = material.clearcoatF0;
 		float f90 = material.clearcoatF90;
-		float roughness = material.clearcoatRoughness;
+		float roughness = max( material.clearcoatRoughness, 0.045 ); // punctual lights need a minimum roughness to show a highlight
 
 		float alpha = pow2( roughness ); // UE4's roughness
 
@@ -159,7 +223,7 @@ vec3 BRDF_GGX( const in vec3 lightDir, const in vec3 viewDir, const in vec3 norm
 
 	vec3 f0 = material.specularColorBlended;
 	float f90 = material.specularF90;
-	float roughness = material.roughness;
+	float roughness = max( material.roughness, 0.045 ); // punctual lights need a minimum roughness to show a highlight
 
 	float alpha = pow2( roughness ); // UE4's roughness
 
@@ -187,9 +251,11 @@ vec3 BRDF_GGX( const in vec3 lightDir, const in vec3 viewDir, const in vec3 norm
 		float dotBV = dot( material.anisotropyB, viewDir );
 		float dotBH = dot( material.anisotropyB, halfDir );
 
-		float V = V_GGX_SmithCorrelated_Anisotropic( material.alphaT, alpha, dotTV, dotBV, dotTL, dotBL, dotNV, dotNL );
+		float alphaT = max( material.alphaT, alpha );
 
-		float D = D_GGX_Anisotropic( material.alphaT, alpha, dotNH, dotTH, dotBH );
+		float V = V_GGX_SmithCorrelated_Anisotropic( alphaT, alpha, dotTV, dotBV, dotTL, dotBL, dotNV, dotNL );
+
+		float D = D_GGX_Anisotropic( alphaT, alpha, dotNH, dotTH, dotBH );
 
 	#else
 
@@ -322,7 +388,7 @@ vec3 LTC_Evaluate( const in vec3 N, const in vec3 V, const in vec3 P, const in m
 
 #if defined( USE_SHEEN )
 
-// https://github.com/google/filament/blob/master/shaders/src/brdf.fs
+// https://github.com/google/filament/blob/main/shaders/src/surface_brdf.fs
 float D_Charlie( float roughness, float dotNH ) {
 
 	float alpha = pow2( roughness );
@@ -336,7 +402,7 @@ float D_Charlie( float roughness, float dotNH ) {
 
 }
 
-// https://github.com/google/filament/blob/master/shaders/src/brdf.fs
+// https://github.com/google/filament/blob/main/shaders/src/surface_brdf.fs
 float V_Neubelt( float dotNV, float dotNL ) {
 
 	// Neubelt and Pettineo 2013, "Crafting a Next-gen Material Pipeline for The Order: 1886"
@@ -382,7 +448,7 @@ float IBLSheenBRDF( const in vec3 normal, const in vec3 viewDir, const in float 
 vec3 EnvironmentBRDF( const in vec3 normal, const in vec3 viewDir, const in vec3 specularColor, const in float specularF90, const in float roughness ) {
 
 	float dotNV = saturate( dot( normal, viewDir ) );
-	vec2 fab = texture2D( dfgLUT, vec2( roughness, dotNV ) ).rg;
+	vec2 fab = textureLod( dfgLUT, vec2( roughness, dotNV ), 0.0 ).rg;
 
 	return specularColor * fab.x + specularF90 * fab.y;
 
@@ -441,8 +507,8 @@ void computeMultiscattering( const in vec2 fab, const in vec3 specularColor, con
 
 		vec2 uv = LTC_Uv( normal, viewDir, roughness );
 
-		vec4 t1 = texture2D( ltc_1, uv );
-		vec4 t2 = texture2D( ltc_2, uv );
+		vec4 t1 = textureLod( ltc_1, uv, 0.0 );
+		vec4 t2 = textureLod( ltc_2, uv, 0.0 );
 
 		mat3 mInv = mat3(
 			vec3( t1.x, 0, t1.y ),
@@ -464,8 +530,8 @@ void computeMultiscattering( const in vec2 fab, const in vec3 specularColor, con
 
 			vec2 uvClearcoat = LTC_Uv( Ncc, viewDir, material.clearcoatRoughness );
 
-			vec4 t1Clearcoat = texture2D( ltc_1, uvClearcoat );
-			vec4 t2Clearcoat = texture2D( ltc_2, uvClearcoat );
+			vec4 t1Clearcoat = textureLod( ltc_1, uvClearcoat, 0.0 );
+			vec4 t2Clearcoat = textureLod( ltc_2, uvClearcoat, 0.0 );
 
 			mat3 mInvClearcoat = mat3(
 				vec3( t1Clearcoat.x, 0, t1Clearcoat.y ),
@@ -543,7 +609,17 @@ void RE_Direct_Physical( const in IncidentLight directLight, const in vec3 geome
 
 	#endif
 
-	reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );
+	#ifdef USE_DIFFUSE_ROUGHNESS
+
+		vec3 diffuseBRDF = BRDF_EON( directLight.direction, geometryViewDir, geometryNormal, material.diffuseColor, material.diffuseRoughness ) * ( 1.0 - material.metalness );
+
+	#else
+
+		vec3 diffuseBRDF = BRDF_Lambert( material.diffuseContribution );
+
+	#endif
+
+	reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );
 }
 
 void RE_IndirectDiffuse_Physical( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
@@ -562,7 +638,19 @@ void RE_IndirectDiffuse_Physical( const in vec3 irradiance, const in vec3 geomet
 
 	#endif
 
-	vec3 diffuse = irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - singleScattering - multiScattering );
+	#ifdef USE_DIFFUSE_ROUGHNESS
+
+		float dotNV = saturate( dot( geometryNormal, geometryViewDir ) );
+		// Irradiance has already integrated the cosine term, so use the directional
+		// albedo to approximate EON under locally uniform incident radiance.
+		vec3 diffuseAlbedo = EON_DirectionalAlbedo( material.diffuseColor, material.diffuseRoughness, dotNV ) * ( 1.0 - material.metalness );
+		vec3 diffuse = irradiance * RECIPROCAL_PI * diffuseAlbedo * ( 1.0 - singleScattering - multiScattering );
+
+	#else
+
+		vec3 diffuse = irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - singleScattering - multiScattering );
+
+	#endif
 
 	#ifdef USE_SHEEN
 
@@ -580,7 +668,7 @@ void RE_IndirectDiffuse_Physical( const in vec3 irradiance, const in vec3 geomet
 
 }
 
-void RE_IndirectSpecular_Physical( const in vec3 radiance, const in vec3 irradiance, const in vec3 clearcoatRadiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+void RE_IndirectSpecular_Physical( const in vec3 radiance, const in vec3 clearcoatRadiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
 
 	#ifdef USE_CLEARCOAT
 
@@ -588,13 +676,6 @@ void RE_IndirectSpecular_Physical( const in vec3 radiance, const in vec3 irradia
 
 	#endif
 
-	#ifdef USE_SHEEN
-
-		sheenSpecularIndirect += irradiance * material.sheenColor * IBLSheenBRDF( geometryNormal, geometryViewDir, material.sheenRoughness ) * RECIPROCAL_PI;
-
- 	#endif
-
-	// Both indirect specular and indirect diffuse light accumulate here
 	// Compute multiscattering separately for dielectric and metallic, then mix
 
 	vec3 singleScatteringDielectric = vec3( 0.0 );
@@ -619,16 +700,9 @@ void RE_IndirectSpecular_Physical( const in vec3 radiance, const in vec3 irradia
 	vec3 singleScattering = mix( singleScatteringDielectric, singleScatteringMetallic, material.metalness );
 	vec3 multiScattering = mix( multiScatteringDielectric, multiScatteringMetallic, material.metalness );
 
-	// Diffuse energy conservation uses dielectric path
-	vec3 totalScatteringDielectric = singleScatteringDielectric + multiScatteringDielectric;
-	vec3 diffuse = material.diffuseContribution * ( 1.0 - totalScatteringDielectric );
-
-	vec3 cosineWeightedIrradiance = irradiance * RECIPROCAL_PI;
-
-	vec3 indirectSpecular = radiance * singleScattering;
-	indirectSpecular += multiScattering * cosineWeightedIrradiance;
-
-	vec3 indirectDiffuse = diffuse * cosineWeightedIrradiance;
+	// The multiple scattering lobe has the shape of the single scattering lobe, so it scales the radiance, see
+	// Turquin, "Practical multiple scattering compensation for microfacet models"
+	vec3 indirectSpecular = radiance * ( singleScattering + multiScattering );
 
 	#ifdef USE_SHEEN
 
@@ -637,12 +711,10 @@ void RE_IndirectSpecular_Physical( const in vec3 radiance, const in vec3 irradia
 		float sheenEnergyComp = 1.0 - max3( material.sheenColor ) * sheenAlbedo;
 
 		indirectSpecular *= sheenEnergyComp;
-		indirectDiffuse *= sheenEnergyComp;
 
 	#endif
 
 	reflectedLight.indirectSpecular += indirectSpecular;
-	reflectedLight.indirectDiffuse += indirectDiffuse;
 
 }
 
@@ -655,6 +727,18 @@ void RE_IndirectSpecular_Physical( const in vec3 radiance, const in vec3 irradia
 float computeSpecularOcclusion( const in float dotNV, const in float ambientOcclusion, const in float roughness ) {
 
 	return saturate( pow( dotNV + ambientOcclusion, exp2( - 16.0 * roughness - 1.0 ) ) - 1.0 + ambientOcclusion );
+
+}
+
+// Jimenez et al. 2016, "Practical Realtime Strategies for Accurate Indirect Occlusion"
+// Light surfaces bounce light back into their crevices, so they darken less
+vec3 computeMultiBounceOcclusion( const in float visibility, const in vec3 albedo ) {
+
+	vec3 a = 2.0404 * albedo - 0.3324;
+	vec3 b = - 4.7951 * albedo + 0.6417;
+	vec3 c = 2.7552 * albedo + 0.6903;
+
+	return max( vec3( visibility ), ( ( visibility * a + b ) * visibility + c ) * visibility );
 
 }
 `;

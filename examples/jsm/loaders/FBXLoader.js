@@ -114,6 +114,8 @@ class FBXLoader extends Loader {
 		const path = ( scope.path === '' ) ? LoaderUtils.extractUrlBase( url ) : scope.path;
 
 		const loader = new FileLoader( this.manager );
+		loader.setPriority( this.priority );
+		loader.setCache( this.cache );
 		loader.setPath( scope.path );
 		loader.setResponseType( 'arraybuffer' );
 		loader.setRequestHeader( scope.requestHeader );
@@ -181,6 +183,8 @@ class FBXLoader extends Loader {
 		// console.log( fbxTree );
 
 		const textureLoader = new TextureLoader( this.manager ).setPath( this.resourcePath || path ).setCrossOrigin( this.crossOrigin );
+		textureLoader.setPriority( this.priority );
+		textureLoader.setCache( this.cache );
 
 		return new FBXTreeParser( textureLoader, this.manager, this.trimAnimationClips ).parse( fbxTree );
 
@@ -2738,6 +2742,8 @@ class AnimationParser {
 				const animationCurveID = relationships.parents[ 0 ].ID;
 				const animationCurveRelationship = relationships.parents[ 0 ].relationship;
 
+				if ( ! curveNodesMap.has( animationCurveID ) ) continue;
+
 				if ( animationCurveRelationship.match( /X/ ) ) {
 
 					curveNodesMap.get( animationCurveID ).curves[ 'x' ] = animationCurve;
@@ -2750,7 +2756,7 @@ class AnimationParser {
 
 					curveNodesMap.get( animationCurveID ).curves[ 'z' ] = animationCurve;
 
-				} else if ( animationCurveRelationship.match( /DeformPercent/ ) && curveNodesMap.has( animationCurveID ) ) {
+				} else if ( animationCurveRelationship.match( /DeformPercent/ ) ) {
 
 					curveNodesMap.get( animationCurveID ).curves[ 'morph' ] = animationCurve;
 
@@ -4073,7 +4079,12 @@ class BinaryParser {
 
 				}
 
-				const data = unzlibSync( new Uint8Array( reader.getArrayBuffer( compressedLength ) ) );
+				const elementSize = ( type === 'b' || type === 'c' ) ? 1 : ( type === 'f' || type === 'i' ) ? 4 : 8;
+
+				const compressed = new Uint8Array( reader.getArrayBuffer( compressedLength ) );
+				const out = new Uint8Array( arrayLength * elementSize );
+
+				const data = unzlibSync( compressed, { out } );
 				const reader2 = new BinaryReader( data.buffer );
 
 				switch ( type ) {

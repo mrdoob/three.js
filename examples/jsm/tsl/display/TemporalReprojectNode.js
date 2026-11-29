@@ -1,5 +1,6 @@
-import { EPSILON, Fn, If, abs, convertToTexture, dFdx, dFdy, dot, exp, float, floor, fwidth, getViewPosition, ivec2, luminance, max, min, mix, nodeObject, normalize, passTexture, screenCoordinate, select, smoothstep, sqrt, struct, texture, textureLoad, uniform, unpackRGBToNormal, uv, vec2, vec3, vec4, velocity, context, OnBeforeRenderPipeline, OnAfterRenderPipeline } from 'three/tsl';
-import { DepthTexture, HalfFloatType, Matrix4, NodeMaterial, NodeUpdateType, QuadMesh, RenderTarget, RendererUtils, TempNode, Vector2, Vector3 } from 'three/webgpu';
+import { EPSILON, Fn, If, abs, convertToTexture, dFdx, dFdy, dot, exp, float, floor, fwidth, getViewPosition, ivec2, luminance, max, min, mix, nodeObject, normalize, passTexture, screenCoordinate, select, smoothstep, sqrt, struct, texture, textureLoad, uniform, unpackRGBToNormal, uv, vec2, vec3, vec4, velocity, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, isBackgroundDepth } from 'three/tsl';
+import { HalfFloatType, Matrix4, NodeMaterial, NodeUpdateType, QuadMesh, RenderTarget, RendererUtils, Node, Vector2 } from 'three/webgpu';
+import { Reprojection } from '../../utils/Reprojection.js';
 import { ENV_RAY_LENGTH, ENV_RAY_LENGTH_THRESHOLD } from '../utils/SpecularHelpers.js';
 
 // Reprojection helpers
@@ -13,15 +14,7 @@ const beautyTexelFromScreen = Fn( ( [ screenTexel, beautySize, resolveSize ] ) =
 
 	return ivec2( floor( vec2( screenTexel ).mul( beautySize ).div( resolveSize ) ) );
 
-} ).setLayout( {
-	name: 'beautyTexelFromScreen',
-	type: 'ivec2',
-	inputs: [
-		{ name: 'screenTexel', type: 'ivec2' },
-		{ name: 'beautySize', type: 'vec2' },
-		{ name: 'resolveSize', type: 'vec2' }
-	]
-} );
+}, { screenTexel: 'ivec2', beautySize: 'vec2', resolveSize: 'vec2', return: 'ivec2' } );
 
 /**
  * Projects a world-space position into previous-frame UV coordinates.
@@ -45,15 +38,7 @@ const projectWorldToUV = Fn( ( [ worldPos, previousViewMatrix, previousProjectio
 
 	return resultUV;
 
-} ).setLayout( {
-	name: 'projectWorldToUV',
-	type: 'vec2',
-	inputs: [
-		{ name: 'worldPos', type: 'vec3' },
-		{ name: 'previousViewMatrix', type: 'mat4' },
-		{ name: 'previousProjectionMatrix', type: 'mat4' }
-	]
-} );
+}, { worldPos: 'vec3', previousViewMatrix: 'mat4', previousProjectionMatrix: 'mat4', return: 'vec2' } );
 
 // YCoCg variance clipping
 
@@ -112,15 +97,7 @@ const clipToAABB = Fn( ( [ history, boxMin, boxMax ] ) => {
 
 	return maxUnit.greaterThan( 1 ).select( pClip.add( vClip.div( maxUnit ) ), history );
 
-} ).setLayout( {
-	name: 'clipToAABB',
-	type: 'vec3',
-	inputs: [
-		{ name: 'history', type: 'vec3' },
-		{ name: 'boxMin', type: 'vec3' },
-		{ name: 'boxMax', type: 'vec3' }
-	]
-} );
+}, { history: 'vec3', boxMin: 'vec3', boxMax: 'vec3', return: 'vec3' } );
 
 const neighborhoodStruct = struct( {
 	mean: 'vec3',
@@ -238,7 +215,7 @@ const historyResultStruct = struct( { color: 'vec4', tapConfidence: 'float', min
  *
  * @tsl
  */
-const sampleBilinearTap = Fn( ( [
+const createSampleBilinearTap = ( normalDecode ) => Fn( ( [
 	historyTexture,
 	previousDepthNode,
 	previousNormalNode,
@@ -256,7 +233,7 @@ const sampleBilinearTap = Fn( ( [
 	const reprojDepth = textureLoad( previousDepthNode, tapCoord ).r;
 	const reprojViewPos = getViewPosition( vec2( tapCoord ).add( 0.5 ).div( resolution ), reprojDepth, previousProjectionMatrixInverse );
 	const reprojWorldPos = previousCameraWorldMatrix.mul( vec4( reprojViewPos, 1.0 ) ).xyz;
-	const reprojWorldNorm = unpackRGBToNormal( textureLoad( previousNormalNode, tapCoord ).rgb ).transformNormalByInverseViewMatrix( previousCameraViewMatrix );
+	const reprojWorldNorm = normalDecode( textureLoad( previousNormalNode, tapCoord ) ).transformNormalByInverseViewMatrix( previousCameraViewMatrix );
 
 	const planeDiff = abs( dot( reprojWorldPos.sub( worldPosition ), worldNormal ) ).toVar();
 	planeDiff.divAssign( abs( reprojViewPos.z ) );
@@ -275,7 +252,7 @@ const sampleBilinearTap = Fn( ( [
  */
 function bilinearHistoryTap( ctx, tapOffset, bilinearWeight ) {
 
-	return sampleBilinearTap(
+	return ctx.sampleBilinearTap(
 		ctx.historyTexture,
 		ctx.previousDepthNode,
 		ctx.previousNormalNode,
@@ -296,7 +273,7 @@ function bilinearHistoryTap( ctx, tapOffset, bilinearWeight ) {
  *
  * @tsl
  */
-const sampleHistory4Tap = Fn( ( [
+const createSampleHistory4Tap = ( normalDecode ) => Fn( ( [
 	historyTexture,
 	previousDepthNode,
 	previousNormalNode,
@@ -310,6 +287,8 @@ const sampleHistory4Tap = Fn( ( [
 	inputColor
 ] ) => {
 
+	const sampleBilinearTap = createSampleBilinearTap( normalDecode );
+
 	const reprojPixelCoord = reprojUV.mul( resolution ).sub( 0.5 ).toVar();
 	const reprojICoord = ivec2( floor( reprojPixelCoord ) );
 	const fCoord = reprojPixelCoord.fract();
@@ -322,6 +301,7 @@ const sampleHistory4Tap = Fn( ( [
 	const f11 = fx.mul( fy );
 
 	const tapCtx = {
+		sampleBilinearTap,
 		historyTexture,
 		previousDepthNode,
 		previousNormalNode,
@@ -387,7 +367,7 @@ const reprojectionStretchConfidence = Fn( ( [ historyUV, resolution ] ) => {
 
 	return sigMin.saturate();
 
-} );
+}, { historyUV: 'vec2', resolution: 'vec2', return: 'float' } );
 
 // Specular reprojection
 
@@ -409,73 +389,14 @@ const reprojectHitPoint = Fn( ( [
 
 	return projectWorldToUV( parallaxHitPoint, previousViewMatrix, previousProjectionMatrix );
 
+}, {
+	rayOrig: 'vec3',
+	rayLength: 'float',
+	cameraWorldPosition: 'vec3',
+	previousViewMatrix: 'mat4',
+	previousProjectionMatrix: 'mat4',
+	return: 'vec2'
 } );
-
-/**
- * Converts screen-space velocity (NDC derivative) to a UV reprojection offset.
- *
- * @tsl
- */
-const velocityToUVOffset = Fn( ( [ velocity ] ) => {
-
-	return velocity.mul( vec2( 0.5, - 0.5 ) );
-
-} ).setLayout( {
-	name: 'velocityToUVOffset',
-	type: 'vec2',
-	inputs: [ { name: 'velocity', type: 'vec2' } ]
-} );
-
-/**
- * Current and previous-frame camera matrices for temporal reprojection passes.
- *
- * @param {Camera} camera
- */
-function bindTemporalCameraUniforms( camera ) {
-
-	const worldMatrix = uniform( new Matrix4().copy( camera.matrixWorld ) );
-	const viewMatrix = uniform( new Matrix4().copy( camera.matrixWorldInverse ) );
-	const projectionMatrix = uniform( new Matrix4().copy( camera.projectionMatrix ) );
-	const projectionMatrixInverse = uniform( new Matrix4().copy( camera.projectionMatrixInverse ) );
-	const worldPosition = uniform( new Vector3().copy( camera.position ) );
-
-	const previousWorldMatrix = uniform( new Matrix4().copy( camera.matrixWorld ) );
-	const previousViewMatrix = uniform( new Matrix4().copy( camera.matrixWorldInverse ) );
-	const previousProjectionMatrix = uniform( new Matrix4().copy( camera.projectionMatrix ) );
-	const previousProjectionMatrixInverse = uniform( new Matrix4().copy( camera.projectionMatrixInverse ) );
-
-	/**
-	 * @param {Camera} cam
-	 */
-	function updateFromCamera( cam ) {
-
-		previousWorldMatrix.value.copy( worldMatrix.value );
-		previousViewMatrix.value.copy( viewMatrix.value );
-		previousProjectionMatrix.value.copy( projectionMatrix.value );
-		previousProjectionMatrixInverse.value.copy( projectionMatrixInverse.value );
-
-		worldMatrix.value.copy( cam.matrixWorld );
-		viewMatrix.value.copy( cam.matrixWorldInverse );
-		projectionMatrix.value.copy( cam.projectionMatrix );
-		projectionMatrixInverse.value.copy( cam.projectionMatrixInverse );
-		worldPosition.value.copy( cam.position );
-
-	}
-
-	return {
-		worldMatrix,
-		viewMatrix,
-		projectionMatrix,
-		projectionMatrixInverse,
-		worldPosition,
-		previousWorldMatrix,
-		previousViewMatrix,
-		previousProjectionMatrix,
-		previousProjectionMatrixInverse,
-		updateFromCamera
-	};
-
-}
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -496,6 +417,7 @@ const VARIANCE_GAMMA_MAX = 1;
  * @property {boolean} [hitPointReprojection] - Parallax hit-point reprojection (specular mode only). Defaults to `true` in specular mode.
  * @property {boolean} [accumulate=false] - When `true`, history is stored in this pass (classic temporal resolve). When `false`,
  * use {@link TemporalReprojectNode#setHistoryTexture} to read history from another pass (e.g. denoise output).
+ * @property {Function} [normalDecode] - Decodes a sample of the normal texture into a unit view-space normal. Defaults to {@link unpackRGBToNormal}.
  */
 
 /**
@@ -513,10 +435,10 @@ const VARIANCE_GAMMA_MAX = 1;
  * - {@link https://alextardif.com/TAA.html}
  * - {@link https://www.elopezr.com/temporal-aa-and-the-quest-for-the-holy-trail/}
  *
- * @augments TempNode
+ * @augments Node
  * @three_import import { temporalReproject } from 'three/addons/tsl/display/TemporalReprojectNode.js';
  */
-class TemporalReprojectNode extends TempNode {
+class TemporalReprojectNode extends Node {
 
 	static get type() {
 
@@ -539,7 +461,8 @@ class TemporalReprojectNode extends TempNode {
 		const {
 			mode = 'diffuse',
 			hitPointReprojection = mode === 'specular',
-			accumulate = false
+			accumulate = false,
+			normalDecode = ( value ) => unpackRGBToNormal( value.rgb )
 		} = options;
 
 		if ( mode !== 'specular' && mode !== 'diffuse' ) {
@@ -554,6 +477,7 @@ class TemporalReprojectNode extends TempNode {
 		this.beautyNode = beautyNode;
 		this.depthNode = depthNode;
 		this.normalNode = normalNode;
+		this.normalDecode = normalDecode;
 		this.velocityNode = velocityNode;
 		this.camera = camera;
 
@@ -574,19 +498,20 @@ class TemporalReprojectNode extends TempNode {
 
 		this._resolution = uniform( new Vector2() );
 
-		this._cameraUniforms = bindTemporalCameraUniforms( camera );
+		this._reprojection = new Reprojection( depthNode, velocityNode, camera );
+		this._reprojection.previousDepthNode.value.name = 'Temporal Reproject / Previous Depth';
 
 		this.maxFrames = uniform( 32 );
 		this.hitPointReprojection = uniform( hitPointReprojection, 'bool' );
 		this.clampIntensity = uniform( 1 );
 		this.flickerSuppression = uniform( 1 );
 
-		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, depthTexture: new DepthTexture() } );
-		this._historyRenderTarget.texture.name = 'TemporalReprojectNode.history';
+		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
+		this._historyRenderTarget.texture.name = 'Temporal Reproject / History';
 		this._historyTextureNode = texture( this._historyRenderTarget.texture );
 
 		this._resolveRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._resolveRenderTarget.texture.name = 'TemporalReprojectNode.resolve';
+		this._resolveRenderTarget.texture.name = 'Temporal Reproject / Resolve';
 
 		this._resolveMaterial = new NodeMaterial();
 		this._resolveMaterial.name = 'TemporalReproject.resolve';
@@ -598,8 +523,6 @@ class TemporalReprojectNode extends TempNode {
 
 		this._originalProjectionMatrix = new Matrix4();
 
-		this._placeholderPreviousDepthTexture = new DepthTexture( 1, 1 );
-		this._previousDepthNode = texture( this._placeholderPreviousDepthTexture );
 		this._previousNormalTexture = normalNode.value.clone();
 		this._previousNormalNode = texture( this._previousNormalTexture );
 
@@ -629,7 +552,6 @@ class TemporalReprojectNode extends TempNode {
 
 	setViewOffset() {
 
-		this.camera.updateProjectionMatrix();
 		this._originalProjectionMatrix.copy( this.camera.projectionMatrix );
 		velocity.setProjectionMatrix( this._originalProjectionMatrix );
 
@@ -645,8 +567,6 @@ class TemporalReprojectNode extends TempNode {
 
 		const { renderer } = frame;
 
-		this._cameraUniforms.updateFromCamera( this.camera );
-
 		const drawingBufferSize = renderer.getDrawingBufferSize( _size );
 		const width = drawingBufferSize.width;
 		const height = drawingBufferSize.height;
@@ -660,21 +580,19 @@ class TemporalReprojectNode extends TempNode {
 
 		_rendererState = RendererUtils.resetRendererState( renderer, _rendererState );
 
-		const needsRestart = this._historyRenderTarget.width !== width || this._historyRenderTarget.height !== height;
+		const needsRestart = this._reprojection.needsHistoryReset() ||
+			this._historyRenderTarget.width !== width || this._historyRenderTarget.height !== height;
 		this.setSize( width, height );
 
 		let historySwappedForRestart = false;
 
 		if ( needsRestart === true ) {
 
-			renderer.initRenderTarget( this._historyRenderTarget );
-			renderer.initRenderTarget( this._resolveRenderTarget );
-
 			this._previousNormalTexture.dispose();
 			this._previousNormalTexture = this.normalNode.value.clone();
 			this._previousNormalNode.value = this._previousNormalTexture;
 
-			// External history (e.g. denoise feedback) is stale at the old resolution — use
+			// External history (e.g. denoise feedback) is incompatible after a restart — use
 			// freshly seeded internal history for this frame instead.
 			if ( this.accumulate === false && this._externalHistoryTexture !== null ) {
 
@@ -685,7 +603,7 @@ class TemporalReprojectNode extends TempNode {
 
 			renderer.setRenderTarget( this._historyRenderTarget );
 			_quadMesh.material = this._seedMaterial;
-			_quadMesh.name = 'TemporalReproject.seed';
+			_quadMesh.name = 'Temporal Reproject / Seed';
 			_quadMesh.render( renderer );
 			renderer.setRenderTarget( null );
 
@@ -694,7 +612,7 @@ class TemporalReprojectNode extends TempNode {
 		renderer.setRenderTarget( this._resolveRenderTarget );
 
 		_quadMesh.material = this._resolveMaterial;
-		_quadMesh.name = 'TemporalReproject';
+		_quadMesh.name = 'Temporal Reproject';
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
 
@@ -708,24 +626,20 @@ class TemporalReprojectNode extends TempNode {
 
 		}
 
-		const currentDepth = this.depthNode.value;
-		const srcW = currentDepth.image !== null && currentDepth.image !== undefined ? currentDepth.image.width : 0;
-		const srcH = currentDepth.image !== null && currentDepth.image !== undefined ? currentDepth.image.height : 0;
+		// store the depth, camera matrices and normals for the next frame
 
-		if ( srcW > 0 && srcH > 0 ) {
-
-			renderer.copyTextureToTexture( currentDepth, this._historyRenderTarget.depthTexture );
-			renderer.copyTextureToTexture( this.normalNode.value, this._previousNormalTexture );
-
-			this._previousDepthNode.value = this._historyRenderTarget.depthTexture;
-
-		}
+		this._reprojection.update( renderer );
+		renderer.copyTextureToTexture( this.normalNode.value, this._previousNormalTexture );
 
 		RendererUtils.restoreRendererState( renderer, _rendererState );
 
 	}
 
 	setup( builder ) {
+
+		// Ensures the pass providing the depth updates before this node.
+
+		this.depthNode.build( builder );
 
 		const sharedContext = context( builder.getSharedContext() );
 
@@ -780,7 +694,8 @@ class TemporalReprojectNode extends TempNode {
 	_buildResolve() {
 
 		const isSpecular = this.mode === 'specular';
-		const cameraUniforms = this._cameraUniforms;
+		const reprojection = this._reprojection;
+		const sampleHistory4Tap = createSampleHistory4Tap( this.normalDecode );
 
 		const resolve = Fn( () => {
 
@@ -788,29 +703,29 @@ class TemporalReprojectNode extends TempNode {
 
 			const screenTexel = ivec2( floor( screenCoordinate.xy.sub( 0.5 ) ) );
 			const depth = textureLoad( this.depthNode, screenTexel ).r.toVar();
-			depth.greaterThanEqual( 1.0 ).discard();
+			isBackgroundDepth( depth ).discard();
 
 			const beautySize = this.beautyNode.size();
 			const beautyTexel = beautyTexelFromScreen( screenTexel, beautySize, this._resolution );
 
 			const inputColor = textureLoad( this.beautyNode, beautyTexel ).max( 0 ).toVar();
-			const viewNormal = unpackRGBToNormal( textureLoad( this.normalNode, screenTexel ).rgb ).toVar();
+			const viewNormal = this.normalDecode( textureLoad( this.normalNode, screenTexel ) ).toVar();
 
 			// Shared 3×3 beauty fetch: feeds both the variance-clip box and the SSR ray-length stats.
 			const neighborhood = collectNeighborhood( this.beautyNode, beautyTexel, inputColor, this.flickerSuppression );
-			const worldNormal = viewNormal.transformNormalByInverseViewMatrix( cameraUniforms.viewMatrix ).toVar();
+			const worldNormal = viewNormal.transformNormalByInverseViewMatrix( reprojection.cameraViewMatrix ).toVar();
 
-			const viewPosition = getViewPosition( uvNode, depth, cameraUniforms.projectionMatrixInverse ).toVar();
-			const worldPosition = cameraUniforms.worldMatrix.mul( vec4( viewPosition, 1.0 ) ).xyz.toVar();
+			const viewPosition = getViewPosition( uvNode, depth, reprojection.cameraProjectionMatrixInverse ).toVar();
+			const worldPosition = reprojection.cameraWorldMatrix.mul( vec4( viewPosition, 1.0 ) ).xyz.toVar();
 
 			const sampleHistory = ( reprojUV ) => sampleHistory4Tap(
 				this._historyTextureNode,
-				this._previousDepthNode,
+				reprojection.previousDepthNode,
 				this._previousNormalNode,
 				this._resolution,
-				cameraUniforms.previousProjectionMatrixInverse,
-				cameraUniforms.previousWorldMatrix,
-				cameraUniforms.previousViewMatrix,
+				reprojection.previousCameraProjectionMatrixInverse,
+				reprojection.previousCameraWorldMatrix,
+				reprojection.previousCameraViewMatrix,
 				reprojUV,
 				worldPosition,
 				worldNormal,
@@ -819,10 +734,9 @@ class TemporalReprojectNode extends TempNode {
 
 			// Surface-velocity reprojection — the base history for both modes. `historyUV` is
 			// reused below for the stretch guard, so it is computed once here.
-			const velocityOff = velocityToUVOffset( textureLoad( this.velocityNode, screenTexel ).xy ).toVar();
-			const motionFactor = velocityOff.mul( this._resolution ).length().div( float( this.maxVelocityLength ) ).saturate();
+			const historyUV = reprojection.getHistoryUV( uvNode, screenTexel ).toVar();
+			const motionFactor = uvNode.sub( historyUV ).mul( this._resolution ).length().div( float( this.maxVelocityLength ) ).saturate();
 
-			const historyUV = uvNode.sub( velocityOff ).toVar();
 			const surf = sampleHistory( historyUV );
 
 			const historyColor = surf.get( 'color' ).toVar();
@@ -839,9 +753,9 @@ class TemporalReprojectNode extends TempNode {
 				const historyUV_hit = reprojectHitPoint(
 					worldPosition,
 					neighborhood.get( 'rayLength' ),
-					cameraUniforms.worldPosition,
-					cameraUniforms.previousViewMatrix,
-					cameraUniforms.previousProjectionMatrix
+					reprojection.cameraWorldMatrix.element( 3 ).xyz,
+					reprojection.previousCameraViewMatrix,
+					reprojection.previousCameraProjectionMatrix
 				).toVar();
 
 				const hitValid = historyUV_hit.x.greaterThanEqual( 0 ).and( historyUV_hit.x.lessThanEqual( 1 ) )
@@ -987,18 +901,7 @@ class TemporalReprojectNode extends TempNode {
 
 		this._previousNormalTexture.dispose();
 
-		if ( this._previousDepthNode.value !== this._historyRenderTarget.depthTexture ) {
-
-			this._previousDepthNode.value.dispose();
-
-		}
-
-		if ( this._placeholderPreviousDepthTexture !== this._historyRenderTarget.depthTexture ) {
-
-			this._placeholderPreviousDepthTexture.dispose();
-
-		}
-
+		this._reprojection.dispose();
 		this._historyRenderTarget.dispose();
 		this._resolveRenderTarget.dispose();
 		this._resolveMaterial.dispose();
@@ -1019,11 +922,11 @@ export default TemporalReprojectNode;
  * @param {TemporalReprojectNodeOptions} [options]
  * @returns {TemporalReprojectNode}
  */
-export const temporalReproject = ( beautyNode, depthNode, normalNode, velocityNode, camera, options = {} ) => nodeObject( new TemporalReprojectNode(
+export const temporalReproject = ( beautyNode, depthNode, normalNode, velocityNode, camera, options = {} ) => new TemporalReprojectNode(
 	convertToTexture( beautyNode ),
 	nodeObject( depthNode ),
 	nodeObject( normalNode ),
 	nodeObject( velocityNode ),
 	camera,
 	options
-) );
+);

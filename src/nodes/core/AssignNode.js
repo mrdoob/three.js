@@ -1,14 +1,56 @@
-import TempNode from '../core/TempNode.js';
+import Node from '../core/Node.js';
 import { addMethodChaining, nodeProxy } from '../tsl/TSLCore.js';
 import { vectorComponents } from '../core/constants.js';
+
+/**
+ * Returns the node whose value is changed by an assignment to the given target node,
+ * e.g. the variable of `value.x`, `struct.get( 'member' )` or `array.element( index )`.
+ * The node is marked as assigned, so it is declared as a variable.
+ *
+ * @private
+ * @param {NodeBuilder} builder - The current node builder.
+ * @param {Node} node - The target node of the assignment.
+ * @return {Node} The scope of the assignment.
+ */
+function getScope( builder, node ) {
+
+	while ( true ) {
+
+		if ( node.isContextNode === true || node.isSplitNode === true ) {
+
+			node = node.node;
+
+		} else if ( node.isMemberNode === true ) {
+
+			node = node.structNode;
+
+		} else if ( node.isStackNode === true ) {
+
+			node = node.outputNode;
+
+		} else if ( node.isArrayElementNode === true ) {
+
+			// an element redirected to a buffer, e.g. a storage buffer returned by a function
+
+			node = node.getOutputNode( builder ) || node.node;
+
+		} else {
+
+			return node;
+
+		}
+
+	}
+
+}
 
 /**
  * These node represents an assign operation. Meaning a node is assigned
  * to another node.
  *
- * @augments TempNode
+ * @augments Node
  */
-class AssignNode extends TempNode {
+class AssignNode extends Node {
 
 	static get type() {
 
@@ -51,13 +93,19 @@ class AssignNode extends TempNode {
 
 	}
 
+	isDeadCode( builder ) {
+
+		return getScope( builder, this.targetNode ).isDeadCode( builder );
+
+	}
+
 	/**
-	 * Whether this node is used more than once in context of other nodes. This method
-	 * is overwritten since it always returns `false` (assigns are unique).
+	 * Assignments must not be cached in temporary variables.
 	 *
-	 * @return {boolean} A flag that indicates if there is more than one dependency to other nodes. Always `false`.
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Always `false`.
 	 */
-	hasDependencies() {
+	isCacheable( /*builder*/ ) {
 
 		return false;
 
@@ -97,7 +145,7 @@ class AssignNode extends TempNode {
 
 		const { targetNode, sourceNode } = this;
 
-		const scope = targetNode.getScope();
+		const scope = getScope( builder, targetNode );
 
 		const scopeData = builder.getDataFromNode( scope );
 		scopeData.assign = true;
@@ -126,7 +174,7 @@ class AssignNode extends TempNode {
 
 		let snippet;
 
-		if ( nodeData.initialized === true ) {
+		if ( nodeData.propertyName !== undefined ) {
 
 			if ( output !== 'void' ) {
 
@@ -178,7 +226,8 @@ class AssignNode extends TempNode {
 
 		}
 
-		nodeData.initialized = true;
+		// The value of an assignment is its target.
+		nodeData.propertyName = target;
 
 		return builder.format( snippet, targetType, output );
 

@@ -1,4 +1,4 @@
-import TempNode from './TempNode.js';
+import Node from './Node.js';
 import { addMethodChaining, nodeObject } from '../tsl/TSLCore.js';
 
 /**
@@ -10,12 +10,12 @@ import { addMethodChaining, nodeObject } from '../tsl/TSLCore.js';
  * 	vec3( 0, 0, 1 )
  * ] );
  *
- * const redColor = tintColors.element( 0 );
+ * const redColor = colors.element( 0 );
  * ```
  *
- * @augments TempNode
+ * @augments Node
  */
-class ArrayNode extends TempNode {
+class ArrayNode extends Node {
 
 	static get type() {
 

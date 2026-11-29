@@ -74,6 +74,9 @@ class Material extends EventDispatcher {
 		 * {@link Material#blendSrc}, {@link Material#blendDst} or {@link Material#blendEquation}
 		 * should have any effect.
 		 *
+		 * `SubtractiveBlending` and `MultiplyBlending` require {@link Material#premultipliedAlpha}
+		 * to be `true`.
+		 *
 		 * @type {(NoBlending|NormalBlending|AdditiveBlending|SubtractiveBlending|MultiplyBlending|CustomBlending)}
 		 * @default NormalBlending
 		 */
@@ -212,7 +215,9 @@ class Material extends EventDispatcher {
 
 		/**
 		 * Whether to have depth test enabled when rendering this material.
-		 * When the depth test is disabled, the depth write will also be implicitly disabled.
+		 * With `WebGLRenderer`, disabling the depth test also implicitly disables the depth write.
+		 * With the WebGPU backend of `WebGPURenderer`, depth is still written unless
+		 * {@link Material#depthWrite} is set to `false`.
 		 *
 		 * @type {boolean}
 		 * @default true
@@ -305,6 +310,8 @@ class Material extends EventDispatcher {
 		 * (not rendered). This requires {@link WebGLRenderer#localClippingEnabled} to
 		 * be `true`.
 		 *
+		 * Only supported with `WebGLRenderer`. With `WebGPURenderer`, use {@link ClippingGroup}.
+		 *
 		 * @type {?Array<Plane>}
 		 * @default null
 		 */
@@ -312,7 +319,7 @@ class Material extends EventDispatcher {
 
 		/**
 		 * Changes the behavior of clipping planes so that only their intersection is
-		 * clipped, rather than their union.
+		 * clipped, rather than their union. Only supported with `WebGLRenderer`.
 		 *
 		 * @type {boolean}
 		 * @default false
@@ -321,7 +328,7 @@ class Material extends EventDispatcher {
 
 		/**
 		 * Defines whether to clip shadows according to the clipping planes specified
-		 * on this material.
+		 * on this material. Only supported with `WebGLRenderer`.
 		 *
 		 * @type {boolean}
 		 * @default false
@@ -336,6 +343,8 @@ class Material extends EventDispatcher {
 		 * - When {@link Material#side} is set to `BackSide`, the front side cast shadows.
 		 * - When {@link Material#side} is set to `DoubleSide`, both sides cast shadows.
 		 *
+		 * With `VSMShadowMap`, the side casting shadows matches {@link Material#side} instead.
+		 *
 		 * @type {?(FrontSide|BackSide|DoubleSide)}
 		 * @default null
 		 */
@@ -344,7 +353,7 @@ class Material extends EventDispatcher {
 		/**
 		 * Whether to render the material's color.
 		 *
-		 * This can be used in conjunction with {@link Object3D#renderOder} to create invisible
+		 * This can be used in conjunction with {@link Object3D#renderOrder} to create invisible
 		 * objects that occlude other objects.
 		 *
 		 * @type {boolean}
@@ -483,7 +492,6 @@ class Material extends EventDispatcher {
 	 * will not be rendered if the opacity is lower than this value.
 	 *
 	 * @type {number}
-	 * @readonly
 	 * @default 0
 	 */
 	get alphaTest() {
@@ -702,6 +710,13 @@ class Material extends EventDispatcher {
 		if ( this.shininess !== undefined ) data.shininess = this.shininess;
 		if ( this.clearcoat !== undefined ) data.clearcoat = this.clearcoat;
 		if ( this.clearcoatRoughness !== undefined ) data.clearcoatRoughness = this.clearcoatRoughness;
+		if ( this.diffuseRoughness !== undefined ) data.diffuseRoughness = this.diffuseRoughness;
+
+		if ( this.diffuseRoughnessMap && this.diffuseRoughnessMap.isTexture ) {
+
+			data.diffuseRoughnessMap = this.diffuseRoughnessMap.toJSON( meta ).uuid;
+
+		}
 
 		if ( this.clearcoatMap && this.clearcoatMap.isTexture ) {
 
@@ -739,7 +754,8 @@ class Material extends EventDispatcher {
 
 		if ( this.iridescence !== undefined ) data.iridescence = this.iridescence;
 		if ( this.iridescenceIOR !== undefined ) data.iridescenceIOR = this.iridescenceIOR;
-		if ( this.iridescenceThicknessRange !== undefined ) data.iridescenceThicknessRange = this.iridescenceThicknessRange;
+		if ( this.iridescenceThicknessMinimum !== undefined ) data.iridescenceThicknessMinimum = this.iridescenceThicknessMinimum;
+		if ( this.iridescenceThicknessMaximum !== undefined ) data.iridescenceThicknessMaximum = this.iridescenceThicknessMaximum;
 
 		if ( this.iridescenceMap && this.iridescenceMap.isTexture ) {
 
@@ -926,11 +942,21 @@ class Material extends EventDispatcher {
 		if ( json.shininess !== undefined ) this.shininess = json.shininess;
 		if ( json.clearcoat !== undefined ) this.clearcoat = json.clearcoat;
 		if ( json.clearcoatRoughness !== undefined ) this.clearcoatRoughness = json.clearcoatRoughness;
+		if ( json.diffuseRoughness !== undefined ) this.diffuseRoughness = json.diffuseRoughness;
 		if ( json.dispersion !== undefined ) this.dispersion = json.dispersion;
 		if ( json.retroreflectivity !== undefined ) this.retroreflectivity = json.retroreflectivity;
 		if ( json.iridescence !== undefined ) this.iridescence = json.iridescence;
 		if ( json.iridescenceIOR !== undefined ) this.iridescenceIOR = json.iridescenceIOR;
-		if ( json.iridescenceThicknessRange !== undefined ) this.iridescenceThicknessRange = json.iridescenceThicknessRange;
+		if ( json.iridescenceThicknessMinimum !== undefined ) this.iridescenceThicknessMinimum = json.iridescenceThicknessMinimum;
+		if ( json.iridescenceThicknessMaximum !== undefined ) this.iridescenceThicknessMaximum = json.iridescenceThicknessMaximum;
+
+		if ( json.iridescenceThicknessRange !== undefined ) { // @deprecated r187
+
+			this.iridescenceThicknessMinimum = json.iridescenceThicknessRange[ 0 ];
+			this.iridescenceThicknessMaximum = json.iridescenceThicknessRange[ 1 ];
+
+		}
+
 		if ( json.transmission !== undefined ) this.transmission = json.transmission;
 		if ( json.thickness !== undefined ) this.thickness = json.thickness;
 		if ( json.attenuationDistance !== undefined ) this.attenuationDistance = json.attenuationDistance;
@@ -1083,6 +1109,7 @@ class Material extends EventDispatcher {
 		if ( json.clearcoatRoughnessMap !== undefined ) this.clearcoatRoughnessMap = textures[ json.clearcoatRoughnessMap ] || null;
 		if ( json.clearcoatNormalMap !== undefined ) this.clearcoatNormalMap = textures[ json.clearcoatNormalMap ] || null;
 		if ( json.clearcoatNormalScale !== undefined ) this.clearcoatNormalScale = new Vector2().fromArray( json.clearcoatNormalScale );
+		if ( json.diffuseRoughnessMap !== undefined ) this.diffuseRoughnessMap = textures[ json.diffuseRoughnessMap ] || null;
 
 		if ( json.iridescenceMap !== undefined ) this.iridescenceMap = textures[ json.iridescenceMap ] || null;
 		if ( json.iridescenceThicknessMap !== undefined ) this.iridescenceThicknessMap = textures[ json.iridescenceThicknessMap ] || null;

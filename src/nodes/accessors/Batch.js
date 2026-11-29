@@ -7,10 +7,8 @@ import { textureSize } from './TextureSizeNode.js';
 import { tangentLocal } from './Tangent.js';
 import { instanceIndex, drawIndex } from '../core/IndexNode.js';
 import { varyingProperty } from '../core/PropertyNode.js';
-import { OnAfterObjectUpdate } from '../utils/EventNode.js';
+import { OnObjectUpdate, OnAfterObjectUpdate } from '../utils/EventNode.js';
 import { DataTexture } from '../../textures/DataTexture.js';
-
-const _previousBatchingMatrices = /*@__PURE__*/ new WeakMap();
 
 /**
  * TSL function that retrieves the batching color for a given instance ID from a colors texture.
@@ -32,16 +30,16 @@ const getBatchingColor = /*@__PURE__*/ Fn( ( [ colorsTexture, id ] ) => {
 /**
  * TSL function that retrieves the indirect index for a given batch ID.
  *
- * @param {BatchedMesh} batchMesh - The batched mesh.
+ * @param {TextureNode} indirectTextureNode - The indirect texture node.
  * @param {Node<int>} id - The draw or instance ID.
  * @returns {Node<uint>} The indirect index.
  */
-const getIndirectIndex = /*@__PURE__*/ Fn( ( [ indirectTexture, id ] ) => {
+const getIndirectIndex = /*@__PURE__*/ Fn( ( [ indirectTextureNode, id ] ) => {
 
-	const size = int( textureSize( textureLoad( indirectTexture ), 0 ).x ).toConst();
+	const size = int( textureSize( indirectTextureNode, 0 ).x ).toConst();
 	const x = int( id ).mod( size ).toConst();
 	const y = int( id ).div( size ).toConst();
-	return textureLoad( indirectTexture, ivec2( x, y ) ).x;
+	return textureLoad( indirectTextureNode, ivec2( x, y ) ).x;
 
 } );
 
@@ -70,33 +68,47 @@ function createBatchingMatrixNode( matricesTexture, id ) {
 }
 
 /**
- * Retrieves or initializes the previous frame batching matrix node for motion vectors.
- * Uses a WeakMap to cache previous frame matrices textures and their TSL nodes.
+ * Returns the batching matrices texture of the previous frame for motion vectors.
+ * It is created on first use and again after the batched mesh released it.
  *
  * @param {BatchedMesh} batchMesh - The batched mesh.
- * @param {Node<uint>} id - The indirect instance ID.
- * @returns {Node<mat4>} The previous frame batching matrix node.
+ * @returns {DataTexture} The previous frame matrices texture.
  */
-function getPreviousNode( batchMesh, id ) {
+function getPreviousMatricesTexture( batchMesh ) {
 
-	let data = _previousBatchingMatrices.get( batchMesh );
+	let previousMatricesTexture = batchMesh._previousMatricesTexture;
 
-	if ( data === undefined ) {
+	if ( previousMatricesTexture === null ) {
 
-		const { image, format, type } = batchMesh._matricesTexture;
+		const { image, format, type, version } = batchMesh._matricesTexture;
 
-		const previousMatricesTexture = new DataTexture( image.data.slice(), image.width, image.height, format, type );
+		previousMatricesTexture = new DataTexture( image.data.slice(), image.width, image.height, format, type );
+		previousMatricesTexture.version = version;
 
-		data = {
-			previousMatricesTexture,
-			node: createBatchingMatrixNode( previousMatricesTexture, id )
-		};
-
-		_previousBatchingMatrices.set( batchMesh, data );
+		batchMesh._previousMatricesTexture = previousMatricesTexture;
 
 	}
 
-	return data.node;
+	return previousMatricesTexture;
+
+}
+
+/**
+ * Returns the indirect texture for the given call depth of the renderer. With the WebGPU backend,
+ * nested renders write their draw order into their own texture since the draws of the outer render
+ * are executed when its pass is submitted.
+ *
+ * @param {BatchedMesh} batchMesh - The batched mesh.
+ * @param {number} callDepth - The call depth of the renderer.
+ * @returns {DataTexture} The indirect texture.
+ */
+function getIndirectTexture( batchMesh, callDepth ) {
+
+	// without culling and sorting, the draw order is the same for all cameras so the main texture can be shared
+
+	if ( batchMesh.perObjectFrustumCulled === false && batchMesh.sortObjects === false ) return batchMesh._indirectTexture;
+
+	return batchMesh._getIndirectTexture( callDepth );
 
 }
 
@@ -127,7 +139,9 @@ export const batch = /*@__PURE__*/ Fn( ( [ batchMesh ], builder ) => {
 
 	const batchingIdNode = builder.getDrawIndex() === null ? instanceIndex : drawIndex;
 
-	const indirectId = getIndirectIndex( batchMesh._indirectTexture, int( batchingIdNode ) );
+	const indirectTextureNode = textureLoad( batchMesh._indirectTexture );
+
+	const indirectId = getIndirectIndex( indirectTextureNode, int( batchingIdNode ) );
 
 	batchIndirectIndex.assign( indirectId );
 
@@ -151,14 +165,19 @@ export const batch = /*@__PURE__*/ Fn( ( [ batchMesh ], builder ) => {
 
 		OnAfterObjectUpdate( ( { object } ) => {
 
-			const previousBatchData = _previousBatchingMatrices.get( object );
+			const previousMatricesTexture = getPreviousMatricesTexture( object );
+			const matricesTexture = object._matricesTexture;
 
-			previousBatchData.previousMatricesTexture.image.data.set( object._matricesTexture.image.data );
-			previousBatchData.previousMatricesTexture.needsUpdate = true;
+			if ( previousMatricesTexture.version !== matricesTexture.version ) {
+
+				previousMatricesTexture.image.data.set( matricesTexture.image.data );
+				previousMatricesTexture.version = matricesTexture.version;
+
+			}
 
 		} );
 
-		const previousBatchingMatrixNode = getPreviousNode( batchMesh, indirectId );
+		const previousBatchingMatrixNode = createBatchingMatrixNode( getPreviousMatricesTexture( batchMesh ), indirectId );
 		positionPrevious.assign( previousBatchingMatrixNode.mul( positionPrevious ).xyz );
 
 	}
@@ -171,9 +190,21 @@ export const batch = /*@__PURE__*/ Fn( ( [ batchMesh ], builder ) => {
 
 	if ( builder.hasGeometryAttribute( 'tangent' ) ) {
 
-		tangentLocal.mulAssign( bm );
+		tangentLocal.assign( bm.mul( tangentLocal ) );
 
 	}
+
+	const drawFormat = builder.renderer.backend.isWebGPUBackend === true ? 'merged' : 'multiDraw';
+
+	OnObjectUpdate( ( { object, camera, material, renderer } ) => {
+
+		const indirectTexture = drawFormat === 'merged' ? getIndirectTexture( object, renderer._callDepth ) : object._indirectTexture;
+
+		indirectTextureNode.value = indirectTexture;
+
+		object._updateDrawParameters( camera, object.geometry, material, drawFormat, indirectTexture );
+
+	} );
 
 }, 'void' );
 

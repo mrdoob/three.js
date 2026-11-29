@@ -9,6 +9,7 @@ import { Settings } from './tabs/Settings.js';
 import { Viewer } from './tabs/Viewer.js';
 import { Timeline } from './tabs/Timeline.js';
 import { setText } from './ui/utils.js';
+import { getItem, setItem } from './Storage.js';
 
 import { setConsoleFunction, getConsoleFunction, REVISION } from 'three/webgpu';
 
@@ -310,8 +311,6 @@ class Inspector extends RendererInspector {
 
 					if ( renderer.hasInitialized() === false ) await renderer.init();
 
-					renderer.backend.trackTimestamp = true;
-
 					if ( renderer.hasFeature( 'timestamp-query' ) !== true ) {
 
 						this.console.addMessage( 'error', 'THREE.Inspector: GPU Timestamp Queries not available.' );
@@ -467,19 +466,14 @@ class Inspector extends RendererInspector {
 
 		data.cpu = this.getAverageDeltaTime( data, 'cpu' );
 		data.gpu = this.getAverageDeltaTime( data, 'gpu' );
-		data.total = data.cpu + data.gpu;
+		data.cpuOffset = this.getAverageDeltaTime( data, 'cpuOffset' );
+		data.gpuOffset = stats.gpuOffset >= 0 ? this.getAverageDeltaTime( data, 'gpuOffset' ) : null;
 
-		// children
+		// children: the CPU and GPU time of a render or compute call include the calls nested in it
 
 		for ( const child of stats.children ) {
 
 			this.resolveStats( child );
-
-			const childData = this.getStatsData( child.cid );
-
-			data.cpu += childData.cpu;
-			data.gpu += childData.gpu;
-			data.total += childData.total;
 
 		}
 
@@ -503,7 +497,7 @@ class Inspector extends RendererInspector {
 			const stats = statsArray[ i ];
 			const value = stats[ property ];
 
-			if ( value > 0 ) {
+			if ( value >= 0 && ( property !== 'gpu' || stats.gpuNotAvailable === false ) ) {
 
 				// ignore invalid values
 
@@ -551,8 +545,6 @@ class Inspector extends RendererInspector {
 		if ( ! previousFrame ) return;
 
 		frame.cpu = 0;
-		frame.gpu = 0;
-		frame.total = 0;
 
 		for ( const stats of frame.children ) {
 
@@ -561,14 +553,16 @@ class Inspector extends RendererInspector {
 			const data = this.getStatsData( stats.cid );
 
 			frame.cpu += data.cpu;
-			frame.gpu += data.gpu;
-			frame.total += data.total;
 
 		}
 
-		// improve stats using previous frame
+		const frames = this.frames.filter( ( sample ) => sample.frameId <= frame.frameId && sample.gpuSpanTime !== undefined && sample.children.length > 0 ).slice( - Math.max( Math.ceil( this.fps ), 1 ) );
 
-		frame.deltaTime = frame.startTime - previousFrame.startTime;
+		frame.gpu = frames.length > 0 ? frames.reduce( ( sum, sample ) => sum + sample.gpuSpanTime, 0 ) / frames.length : 0;
+		frame.total = frame.cpu + frame.gpu;
+
+		// the time since the last frame which rendered, see RendererInspector.finish()
+
 		frame.miscellaneous = frame.deltaTime - frame.total;
 
 		if ( frame.miscellaneous < 0 ) {
@@ -638,46 +632,6 @@ class Inspector extends RendererInspector {
 		this.setRenderer( null );
 
 	}
-
-}
-
-function getItem( id ) {
-
-	const data = JSON.parse( localStorage.getItem( 'threejs-inspector' ) || '{}' );
-
-	if ( data.version !== REVISION ||
-		 data.settings && ( data.settings.storage === 'url' && data.settings.url !== location.href ) ) {
-
-		localStorage.removeItem( 'threejs-inspector' );
-
-		return {};
-
-	}
-
-	return data[ id ] || {};
-
-}
-
-function setItem( id, state ) {
-
-	const data = JSON.parse( localStorage.getItem( 'threejs-inspector' ) || '{}' );
-
-	if ( state === null ) {
-
-		delete data[ id ];
-
-	} else {
-
-		data[ id ] = state;
-
-	}
-
-	data.settings = data.settings || {};
-	data.settings.url = data.settings.url || location.href;
-	data.settings.storage = data.settings.storage || 'url';
-	data.version = REVISION;
-
-	localStorage.setItem( 'threejs-inspector', JSON.stringify( data ) );
 
 }
 

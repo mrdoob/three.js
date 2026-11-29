@@ -178,13 +178,10 @@ function WebGLLights( extensions ) {
 			numDirectionalShadows: - 1,
 			numPointShadows: - 1,
 			numSpotShadows: - 1,
-			numSpotMaps: - 1,
-
-			numLightProbes: - 1
+			numSpotMaps: - 1
 		},
 
 		ambient: [ 0, 0, 0 ],
-		probe: [],
 		sun: [],
 		sunShadow: [],
 		sunShadowMap: [],
@@ -207,12 +204,9 @@ function WebGLLights( extensions ) {
 		pointShadowMap: [],
 		pointShadowMatrix: [],
 		hemi: [],
-		numSpotLightShadowsWithMaps: 0,
-		numLightProbes: 0
+		numSpotLightShadowsWithMaps: 0
 
 	};
-
-	for ( let i = 0; i < 9; i ++ ) state.probe.push( new Vector3() );
 
 	const vector3 = new Vector3();
 	const matrix4 = new Matrix4();
@@ -222,10 +216,9 @@ function WebGLLights( extensions ) {
 
 		let r = 0, g = 0, b = 0;
 
-		for ( let i = 0; i < 9; i ++ ) state.probe[ i ].set( 0, 0, 0 );
-
 		let sunLength = 0;
 		let numSunShadows = 0;
+		let numSunShadowCascades = 0;
 		let directionalLength = 0;
 		let pointLength = 0;
 		let spotLength = 0;
@@ -237,8 +230,6 @@ function WebGLLights( extensions ) {
 		let numSpotShadows = 0;
 		let numSpotMaps = 0;
 		let numSpotShadowsWithMaps = 0;
-
-		let numLightProbes = 0;
 
 		// ordering : [shadow casting + map texturing, map texturing, shadow casting, none ]
 		lights.sort( shadowCastingAndTexturingLightsFirst );
@@ -275,16 +266,6 @@ function WebGLLights( extensions ) {
 				g += color.g * intensity;
 				b += color.b * intensity;
 
-			} else if ( light.isLightProbe ) {
-
-				for ( let j = 0; j < 9; j ++ ) {
-
-					state.probe[ j ].addScaledVector( light.sh.coefficients[ j ], intensity );
-
-				}
-
-				numLightProbes ++;
-
 			} else if ( light.isSunLight ) {
 
 				const uniforms = cache.get( light );
@@ -306,15 +287,16 @@ function WebGLLights( extensions ) {
 					state.sunShadow[ numSunShadows ] = shadowUniforms;
 					state.sunShadowMap[ numSunShadows ] = shadowMap;
 
-					// two cascades per sun light, matching the sun shadow shader chunks
+					const cascadeCount = shadow.getViewportCount();
 
-					for ( let j = 0; j < 2; j ++ ) {
+					for ( let j = 0; j < cascadeCount; j ++ ) {
 
-						state.sunShadowMatrix[ numSunShadows * 2 + j ] = shadow.getMatrix( j );
-						state.sunShadowCascade[ numSunShadows * 2 + j ] = shadow._cascadeData[ j ];
+						state.sunShadowMatrix[ numSunShadowCascades + j ] = shadow.getMatrix( j );
+						state.sunShadowCascade[ numSunShadowCascades + j ] = shadow._cascadeData[ j ];
 
 					}
 
+					numSunShadowCascades += cascadeCount;
 					numSunShadows ++;
 
 				}
@@ -498,8 +480,7 @@ function WebGLLights( extensions ) {
 			hash.numDirectionalShadows !== numDirectionalShadows ||
 			hash.numPointShadows !== numPointShadows ||
 			hash.numSpotShadows !== numSpotShadows ||
-			hash.numSpotMaps !== numSpotMaps ||
-			hash.numLightProbes !== numLightProbes ) {
+			hash.numSpotMaps !== numSpotMaps ) {
 
 			state.sun.length = sunLength;
 			state.directional.length = directionalLength;
@@ -510,8 +491,8 @@ function WebGLLights( extensions ) {
 
 			state.sunShadow.length = numSunShadows;
 			state.sunShadowMap.length = numSunShadows;
-			state.sunShadowMatrix.length = numSunShadows * 2;
-			state.sunShadowCascade.length = numSunShadows * 2;
+			state.sunShadowMatrix.length = numSunShadowCascades;
+			state.sunShadowCascade.length = numSunShadowCascades;
 			state.directionalShadow.length = numDirectionalShadows;
 			state.directionalShadowMap.length = numDirectionalShadows;
 			state.directionalShadowMatrix.length = numDirectionalShadows;
@@ -523,7 +504,6 @@ function WebGLLights( extensions ) {
 			state.spotLightMatrix.length = numSpotShadows + numSpotMaps - numSpotShadowsWithMaps;
 			state.spotLightMap.length = numSpotMaps;
 			state.numSpotLightShadowsWithMaps = numSpotShadowsWithMaps;
-			state.numLightProbes = numLightProbes;
 
 			hash.sunLength = sunLength;
 			hash.directionalLength = directionalLength;
@@ -537,8 +517,6 @@ function WebGLLights( extensions ) {
 			hash.numPointShadows = numPointShadows;
 			hash.numSpotShadows = numSpotShadows;
 			hash.numSpotMaps = numSpotMaps;
-
-			hash.numLightProbes = numLightProbes;
 
 			state.version = nextVersion ++;
 

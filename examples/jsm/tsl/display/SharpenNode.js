@@ -1,4 +1,4 @@
-import { HalfFloatType, RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, TempNode, NodeUpdateType } from 'three/webgpu';
+import { HalfFloatType, RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType } from 'three/webgpu';
 import { Fn, float, vec3, vec4, ivec2, int, uv, floor, abs, max, min, exp2, nodeObject, passTexture, textureSize, textureLoad, convertToTexture, context } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -11,10 +11,10 @@ let _rendererState;
  *
  * Reference: {@link https://gpuopen.com/fidelityfx-superresolution/}.
  *
- * @augments TempNode
+ * @augments Node
  * @three_import import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
  */
-class SharpenNode extends TempNode {
+class SharpenNode extends Node {
 
 	static get type() {
 
@@ -72,7 +72,7 @@ class SharpenNode extends TempNode {
 		 * @type {RenderTarget}
 		 */
 		this._renderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._renderTarget.texture.name = 'SharpenNode.output';
+		this._renderTarget.texture.name = 'Sharpen / Output';
 
 		/**
 		 * The result of the effect as a texture node.
@@ -132,7 +132,7 @@ class SharpenNode extends TempNode {
 		renderer.setRenderTarget( this._renderTarget );
 
 		_quadMesh.material = this._material;
-		_quadMesh.name = 'Sharpen [ RCAS ]';
+		_quadMesh.name = 'Sharpen';
 		_quadMesh.render( renderer );
 
 		//

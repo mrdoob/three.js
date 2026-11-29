@@ -1,4 +1,4 @@
-import TempNode from '../core/TempNode.js';
+import Node from '../core/Node.js';
 import { NodeUpdateType } from '../core/constants.js';
 import { nodeProxy } from '../tsl/TSLBase.js';
 import { CubeTexture } from '../../textures/CubeTexture.js';
@@ -12,9 +12,9 @@ const _cache = new WeakMap();
  * This node can be used to automatically convert environment maps in the
  * equirectangular format into the cube map format.
  *
- * @augments TempNode
+ * @augments Node
  */
-class CubeMapNode extends TempNode {
+class CubeMapNode extends Node {
 
 	static get type() {
 
@@ -99,7 +99,7 @@ class CubeMapNode extends TempNode {
 
 					if ( _cache.has( texture ) ) {
 
-						const cubeMap = _cache.get( texture );
+						const cubeMap = _cache.get( texture ).texture;
 
 						mapTextureMapping( cubeMap, texture.mapping );
 						this._cubeTexture = cubeMap;
@@ -118,7 +118,7 @@ class CubeMapNode extends TempNode {
 							mapTextureMapping( renderTarget.texture, texture.mapping );
 							this._cubeTexture = renderTarget.texture;
 
-							_cache.set( texture, renderTarget.texture );
+							_cache.set( texture, renderTarget );
 
 							texture.addEventListener( 'dispose', onTextureDispose );
 

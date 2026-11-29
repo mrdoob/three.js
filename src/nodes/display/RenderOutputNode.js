@@ -1,6 +1,7 @@
-import TempNode from '../core/TempNode.js';
+import Node from '../core/Node.js';
 import { addMethodChaining, nodeObject, vec4 } from '../tsl/TSLCore.js';
 import { premultiplyAlpha, unpremultiplyAlpha } from './PremultiplyAlphaFunctions.js';
+import { dither } from './DitherFunctions.js';
 
 import { NoColorSpace, NoToneMapping } from '../../constants.js';
 import { ColorManagement } from '../../math/ColorManagement.js';
@@ -26,9 +27,9 @@ import { ColorManagement } from '../../math/ColorManagement.js';
  * postProcessing.outputNode = outputPass;
  * ```
  *
- * @augments TempNode
+ * @augments Node
  */
-class RenderOutputNode extends TempNode {
+class RenderOutputNode extends Node {
 
 	static get type() {
 
@@ -42,8 +43,9 @@ class RenderOutputNode extends TempNode {
 	 * @param {Node} colorNode - The color node to process.
 	 * @param {?number} toneMapping - The tone mapping type.
 	 * @param {?string} outputColorSpace - The output color space.
+	 * @param {?boolean} [dithering=null] - Whether to apply dithering or not.
 	 */
-	constructor( colorNode, toneMapping, outputColorSpace ) {
+	constructor( colorNode, toneMapping, outputColorSpace, dithering = null ) {
 
 		super( 'vec4' );
 
@@ -70,6 +72,23 @@ class RenderOutputNode extends TempNode {
 		this.outputColorSpace = outputColorSpace;
 
 		/**
+		 * Whether to apply dithering or not.
+		 *
+		 * @type {?boolean}
+		 * @default null
+		 */
+		this.dithering = dithering;
+
+		/**
+		 * Whether the color node uses premultiplied alpha. The output
+		 * uses the same alpha mode.
+		 *
+		 * @type {boolean}
+		 * @default true
+		 */
+		this.premultipliedAlpha = true;
+
+		/**
 		 * This flag can be used for type testing.
 		 *
 		 * @type {boolean}
@@ -84,7 +103,7 @@ class RenderOutputNode extends TempNode {
 	 * Sets the tone mapping type.
 	 *
 	 * @param {number} value - The tone mapping type.
-	 * @return {ToneMappingNode} A reference to this node.
+	 * @return {RenderOutputNode} A reference to this node.
 	 */
 	setToneMapping( value ) {
 
@@ -113,12 +132,18 @@ class RenderOutputNode extends TempNode {
 		outputNode = vec4( outputNode.rgb, outputNode.a.clamp( 0.0, 1.0 ) );
 
 		// unpremultiply
-		outputNode = unpremultiplyAlpha( outputNode );
+		if ( this.premultipliedAlpha === true ) {
+
+			outputNode = unpremultiplyAlpha( outputNode );
+
+		}
 
 		// tone mapping
 		const toneMapping = ( this._toneMapping !== null ? this._toneMapping : context.toneMapping ) || NoToneMapping;
 
 		const outputColorSpace = ( this.outputColorSpace !== null ? this.outputColorSpace : context.outputColorSpace ) || NoColorSpace;
+
+		const dithering = ( this.dithering !== null ? this.dithering : context.dithering ) || false;
 
 		if ( toneMapping !== NoToneMapping ) {
 
@@ -134,7 +159,17 @@ class RenderOutputNode extends TempNode {
 		}
 
 		// premultiply in output color space
-		outputNode = premultiplyAlpha( outputNode );
+		if ( this.premultipliedAlpha === true ) {
+
+			outputNode = premultiplyAlpha( outputNode );
+
+		}
+
+		if ( dithering === true ) {
+
+			outputNode = dither( outputNode );
+
+		}
 
 		return outputNode;
 
@@ -152,8 +187,9 @@ export default RenderOutputNode;
  * @param {Node} color - The color node to process.
  * @param {?number} [toneMapping=null] - The tone mapping type.
  * @param {?string} [outputColorSpace=null] - The output color space.
+ * @param {?boolean} [dithering=null] - Whether to apply dithering or not.
  * @returns {RenderOutputNode}
  */
-export const renderOutput = ( color, toneMapping = null, outputColorSpace = null ) => new RenderOutputNode( nodeObject( color ), toneMapping, outputColorSpace );
+export const renderOutput = ( color, toneMapping = null, outputColorSpace = null, dithering = null ) => new RenderOutputNode( nodeObject( color ), toneMapping, outputColorSpace, dithering );
 
 addMethodChaining( 'renderOutput', renderOutput );

@@ -63,6 +63,28 @@ class LightShadow {
 		this.biasNode = null;
 
 		/**
+		 * A custom shadow filter function. Only supported with `WebGPURenderer`.
+		 *
+		 * If a filter node is defined, it replaces the filter selected by the
+		 * renderer's shadow map type.
+		 *
+		 * @type {?Function}
+		 * @default null
+		 */
+		this.filterNode = null;
+
+		/**
+		 * A custom shadow node that replaces the default shadow node of the light.
+		 * Only supported with `WebGPURenderer`.
+		 *
+		 * The node is bound to its light, so `copy()` and `clone()` do not transfer it.
+		 *
+		 * @type {?Node}
+		 * @default null
+		 */
+		this.shadowNode = null;
+
+		/**
 		 * Defines how much the position used to query the shadow map is offset along
 		 * the object normal. The default is `0`. Increasing this value can be used to
 		 * reduce shadow acne especially in large scenes where light shines onto
@@ -96,7 +118,7 @@ class LightShadow {
 
 		/**
 		 * Defines the width and height of the shadow map. Higher values give better quality
-		 * shadows at the cost of computation time. Values must be powers of two.
+		 * shadows at the cost of computation time. Point light shadows only use the width.
 		 *
 		 * @type {Vector2}
 		 * @default (512,512)
@@ -104,7 +126,8 @@ class LightShadow {
 		this.mapSize = new Vector2( 512, 512 );
 
 		/**
-		 * The type of shadow texture. The default is `UnsignedByteType`.
+		 * The type of the shadow map's color texture. The default is `UnsignedByteType`.
+		 * Only supported with `WebGPURenderer`, and not for point light shadows.
 		 *
 		 * @type {number}
 		 * @default UnsignedByteType
@@ -331,8 +354,10 @@ class LightShadow {
 		this.blurSamples = source.blurSamples;
 
 		this.mapSize.copy( source.mapSize );
+		this.mapType = source.mapType;
 
 		this.biasNode = source.biasNode;
+		this.filterNode = source.filterNode;
 
 		return this;
 
@@ -365,6 +390,7 @@ class LightShadow {
 		object.radius = this.radius;
 		object.blurSamples = this.blurSamples;
 		object.mapSize = this.mapSize.toArray();
+		object.mapType = this.mapType;
 
 		object.camera = this.camera.toJSON( false ).object;
 		delete object.camera.matrix;

@@ -1,5 +1,5 @@
 import { AdditiveBlending, Color, Vector2, PassNode, QuadMesh, NodeMaterial } from 'three/webgpu';
-import { uniform, mrt, texture, getTextureIndex, unpremultiplyAlpha } from 'three/tsl';
+import { uniform, mrt, texture, unpremultiplyAlpha } from 'three/tsl';
 
 const _size = /*@__PURE__*/ new Vector2();
 const _clearColor = /*@__PURE__*/ new Color();
@@ -99,9 +99,7 @@ class SSAAPassNode extends PassNode {
 
 		//
 
-		this._pixelRatio = renderer.getPixelRatio();
-
-		const size = renderer.getSize( _size );
+		const size = renderer.getDrawingBufferSize( _size );
 
 		this.setSize( size.width, size.height );
 		this._sampleRenderTarget.setSize( this.renderTarget.width, this.renderTarget.height );
@@ -142,8 +140,12 @@ class SSAAPassNode extends PassNode {
 
 		// render the scene multiple times, each slightly jitter offset from the last and accumulate the results.
 
+		const sceneName = scene.name;
+		const passName = this.name || 'SSAA';
+
 		for ( let i = 0; i < jitterOffsets.length; i ++ ) {
 
+			const sampleName = `${ passName } / ${ i + 1 }`;
 			const jitterOffset = jitterOffsets[ i ];
 
 			if ( camera.setViewOffset ) {
@@ -175,7 +177,9 @@ class SSAAPassNode extends PassNode {
 
 			renderer.setRenderTarget( this._sampleRenderTarget );
 			renderer.clear();
+			scene.name = `${ sampleName } / Sample`;
 			renderer.render( scene, camera );
+			scene.name = sceneName;
 
 			// accumulation
 
@@ -190,6 +194,7 @@ class SSAAPassNode extends PassNode {
 
 			}
 
+			this._quadMesh.name = `${ sampleName } / Accumulate`;
 			this._quadMesh.render( renderer );
 
 		}
@@ -244,15 +249,9 @@ class SSAAPassNode extends PassNode {
 
 			const outputs = {};
 
-			for ( const name in passMRT.outputNodes ) {
+			for ( const sampleTarget of this._sampleRenderTarget.textures ) {
 
-				const index = getTextureIndex( this._sampleRenderTarget.textures, name );
-
-				if ( index >= 0 ) {
-
-					outputs[ name ] = texture( this._sampleRenderTarget.textures[ index ] ).mul( this.sampleWeight );
-
-				}
+				outputs[ sampleTarget.name ] = texture( sampleTarget ).mul( this.sampleWeight );
 
 			}
 

@@ -294,9 +294,9 @@
 				randomizeDataArray( array );
 
 				const currentElementsBuffer = new THREE.StorageInstancedBufferAttribute( array, 1 );
-				const currentElementsStorage = storage( currentElementsBuffer, 'uint', size ).setPBO( true ).setName( 'Elements' );
+				const currentElementsStorage = storage( currentElementsBuffer, 'uint' ).setPBO( true ).setName( 'Elements' );
 				const randomizedElementsBuffer = new THREE.StorageInstancedBufferAttribute( size, 1 );
-				const randomizedElementsStorage = storage( randomizedElementsBuffer, 'uint', size ).setPBO( true ).setName( 'RandomizedElements' );
+				const randomizedElementsStorage = storage( randomizedElementsBuffer, 'uint' ).setPBO( true ).setName( 'RandomizedElements' );
 
 				const computeInitFn = Fn( () => {
 
@@ -337,8 +337,8 @@
 				scene.add( createDisplayMesh2( currentElementsStorage, bitonicSortModule.infoStorage ) );
 
 				// Initialize each value in the elements buffer.
-				const computeInit = computeInitFn().compute( size );
-				const computeReset = computeResetBuffersFn().compute( size );
+				const computeInit = computeInitFn().compute( size ).setName( 'Bitonic Sort / Initialize' );
+				const computeReset = computeResetBuffersFn().compute( size ).setName( 'Bitonic Sort / Reset Buffers' );
 
 				renderer.compute( computeInit );
 
@@ -404,11 +404,11 @@
 
 				const infoArray = new Uint32Array( [ 3, 2, 2 ] );
 				const infoBuffer = new THREE.StorageInstancedBufferAttribute( infoArray, 1 );
-				const infoStorage = storage( infoBuffer, 'uint', infoBuffer.count ).setPBO( true ).setName( 'TheInfo' );
+				const infoStorage = storage( infoBuffer, 'uint' ).setPBO( true ).setName( 'TheInfo' );
 
 				const nextBlockHeightBuffer = new THREE.StorageInstancedBufferAttribute( new Uint32Array( 1 ).fill( 2 ), 1 );
-				const nextBlockHeightStorage = storage( nextBlockHeightBuffer, 'uint', nextBlockHeightBuffer.count ).setPBO( true ).setName( 'NextBlockHeight' );
-				const nextBlockHeightRead = storage( nextBlockHeightBuffer, 'uint', nextBlockHeightBuffer.count ).setPBO( true ).setName( 'NextBlockHeight' ).toReadOnly();
+				const nextBlockHeightStorage = storage( nextBlockHeightBuffer, 'uint' ).setPBO( true ).setName( 'NextBlockHeight' );
+				const nextBlockHeightRead = storage( nextBlockHeightBuffer, 'uint' ).setPBO( true ).setName( 'NextBlockHeight' ).toReadOnly();
 
 				const array = new Uint32Array( Array.from( { length: size }, ( _, i ) => {
 
@@ -419,11 +419,11 @@
 				randomizeDataArray( array );
 
 				const currentElementsBuffer = new THREE.StorageInstancedBufferAttribute( array, 1 );
-				const currentElementsStorage = storage( currentElementsBuffer, 'uint', size ).setPBO( true ).setName( 'Elements' );
+				const currentElementsStorage = storage( currentElementsBuffer, 'uint' ).setPBO( true ).setName( 'Elements' );
 				const tempBuffer = new THREE.StorageInstancedBufferAttribute( array, 1 );
-				const tempStorage = storage( tempBuffer, 'uint', size ).setPBO( true ).setName( 'Temp' );
+				const tempStorage = storage( tempBuffer, 'uint' ).setPBO( true ).setName( 'Temp' );
 				const randomizedElementsBuffer = new THREE.StorageInstancedBufferAttribute( size, 1 );
-				const randomizedElementsStorage = storage( randomizedElementsBuffer, 'uint', size ).setPBO( true ).setName( 'RandomizedElements' );
+				const randomizedElementsStorage = storage( randomizedElementsBuffer, 'uint' ).setPBO( true ).setName( 'RandomizedElements' );
 
 				// Swap the elements in local storage
 				const globalCompareAndSwap = ( idxBefore, idxAfter ) => {
@@ -530,16 +530,16 @@
 				} );
 
 				// Initialize each value in the elements buffer.
-				const computeInit = computeInitFn().compute( size );
+				const computeInit = computeInitFn().compute( size ).setName( 'Bitonic Sort / Initialize' );
 				// Swap a pair of elements in the elements buffer.
-				const computeBitonicStep = computeBitonicStepFn().compute( size / 2 );
+				const computeBitonicStep = computeBitonicStepFn().compute( size / 2 ).setName( 'Bitonic Sort / Compare and Swap' );
 				// Set the conditions for the next swap.
-				const computeSetAlgo = computeSetAlgoFn().compute( 1 );
+				const computeSetAlgo = computeSetAlgoFn().compute( 1 ).setName( 'Bitonic Sort / Advance Step' );
 				// Align the current buffer with the temp buffer if the previous sort was executed in a global scope.
-				const computeAlignCurrent = computeAlignCurrentFn().compute( size );
+				const computeAlignCurrent = computeAlignCurrentFn().compute( size ).setName( 'Bitonic Sort / Copy Buffer' );
 				// Reset the buffers and algorithm information after a full bitonic sort has been completed.
-				const computeResetBuffers = computeResetBuffersFn().compute( size );
-				const computeResetAlgo = computeResetAlgoFn().compute( 1 );
+				const computeResetBuffers = computeResetBuffersFn().compute( size ).setName( 'Bitonic Sort / Reset Buffers' );
+				const computeResetAlgo = computeResetAlgoFn().compute( 1 ).setName( 'Bitonic Sort / Reset Step' );
 
 				scene.add( createDisplayMesh( currentElementsStorage, infoStorage, nextBlockHeightRead ) );
 

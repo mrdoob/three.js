@@ -26,7 +26,6 @@ import { RectAreaLight } from '../../../lights/RectAreaLight.js';
 import { SpotLight } from '../../../lights/SpotLight.js';
 import { AmbientLight } from '../../../lights/AmbientLight.js';
 import { HemisphereLight } from '../../../lights/HemisphereLight.js';
-import { LightProbe } from '../../../lights/LightProbe.js';
 import IESSpotLight from '../../../lights/webgpu/IESSpotLight.js';
 import ProjectorLight from '../../../lights/webgpu/ProjectorLight.js';
 import {
@@ -36,7 +35,6 @@ import {
 	SpotLightNode,
 	AmbientLightNode,
 	HemisphereLightNode,
-	LightProbeNode,
 	IESSpotLightNode,
 	ProjectorLightNode
 } from '../../../nodes/Nodes.js';
@@ -44,6 +42,15 @@ import {
 // Tone Mapping
 import { LinearToneMapping, ReinhardToneMapping, CineonToneMapping, ACESFilmicToneMapping, AgXToneMapping, NeutralToneMapping } from '../../../constants.js';
 import { linearToneMapping, reinhardToneMapping, cineonToneMapping, acesFilmicToneMapping, agxToneMapping, neutralToneMapping } from '../../../nodes/display/ToneMappingFunctions.js';
+
+PointLight.registerNode( PointLightNode );
+DirectionalLight.registerNode( DirectionalLightNode );
+RectAreaLight.registerNode( RectAreaLightNode );
+SpotLight.registerNode( SpotLightNode );
+AmbientLight.registerNode( AmbientLightNode );
+HemisphereLight.registerNode( HemisphereLightNode );
+IESSpotLight.registerNode( IESSpotLightNode );
+ProjectorLight.registerNode( ProjectorLightNode );
 
 /**
  * This version of a node library represents the standard version
@@ -74,16 +81,6 @@ class StandardNodeLibrary extends NodeLibrary {
 		this.addMaterial( PointsNodeMaterial, 'PointsMaterial' );
 		this.addMaterial( SpriteNodeMaterial, 'SpriteMaterial' );
 		this.addMaterial( ShadowNodeMaterial, 'ShadowMaterial' );
-
-		this.addLight( PointLightNode, PointLight );
-		this.addLight( DirectionalLightNode, DirectionalLight );
-		this.addLight( RectAreaLightNode, RectAreaLight );
-		this.addLight( SpotLightNode, SpotLight );
-		this.addLight( AmbientLightNode, AmbientLight );
-		this.addLight( HemisphereLightNode, HemisphereLight );
-		this.addLight( LightProbeNode, LightProbe );
-		this.addLight( IESSpotLightNode, IESSpotLight );
-		this.addLight( ProjectorLightNode, ProjectorLight );
 
 		this.addToneMapping( linearToneMapping, LinearToneMapping );
 		this.addToneMapping( reinhardToneMapping, ReinhardToneMapping );

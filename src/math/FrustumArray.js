@@ -17,7 +17,8 @@ class FrustumArray {
 	constructor() {
 
 		/**
-		 * The coordinate system to use.
+		 * The coordinate system. Note that it is not used by the culling tests: each frustum
+		 * uses the coordinate system of its sub camera, see {@link FrustumArray#setFromArrayCamera}.
 		 *
 		 * @type {WebGLCoordinateSystem|WebGPUCoordinateSystem}
 		 * @default WebGLCoordinateSystem
@@ -72,6 +73,18 @@ class FrustumArray {
 		this._count = cameras.length;
 
 		return this;
+
+	}
+
+	/**
+	 * Returns the cached frustum for the sub-camera at the given index.
+	 *
+	 * @param {number} index - The sub-camera index.
+	 * @return {Frustum|undefined} The cached frustum.
+	 */
+	getFrustum( index ) {
+
+		return this._frustums[ index ];
 
 	}
 
