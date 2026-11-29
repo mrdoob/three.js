@@ -4,6 +4,7 @@ import { premultiplyAlpha, unpremultiplyAlpha } from './PremultiplyAlphaFunction
 import { dither } from './DitherFunctions.js';
 
 import { NoColorSpace, NoToneMapping } from '../../constants.js';
+import { min } from '../math/MathNode.js';
 import { ColorManagement } from '../../math/ColorManagement.js';
 
 /**
@@ -168,6 +169,12 @@ class RenderOutputNode extends Node {
 		if ( dithering === true ) {
 
 			outputNode = dither( outputNode );
+
+			if ( this.premultipliedAlpha ) {
+
+				outputNode = vec4( min( outputNode.rgb, outputNode.a ), outputNode.a );
+
+			}
 
 		}
 
