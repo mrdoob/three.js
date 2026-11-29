@@ -1007,6 +1007,7 @@ class ObjectLoader extends Loader {
 				object = new InstancedMesh( geometry, material, count );
 				object.instanceMatrix = new InstancedBufferAttribute( new Float32Array( instanceMatrix.array ), 16 );
 				if ( instanceColor !== undefined ) object.instanceColor = new InstancedBufferAttribute( new Float32Array( instanceColor.array ), instanceColor.itemSize );
+				if ( data.morphTexture !== undefined ) object.morphTexture = getTexture( data.morphTexture.uuid );
 
 				break;
 
