@@ -2,7 +2,7 @@ import { Cache } from './Cache.js';
 import { Loader } from './Loader.js';
 import { warn } from '../utils.js';
 
-const loading = {};
+const loading = Object.create( null );
 
 class HttpError extends Error {
 
