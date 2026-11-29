@@ -170,10 +170,6 @@ class SVGLoader extends Loader {
 
 			switch ( node.nodeName ) {
 
-				case 'style':
-					parseCSSStylesheet( node );
-					break;
-
 				case 'path':
 					if ( node.hasAttribute( 'd' ) ) path = parsePathNode( node );
 					break;
@@ -256,14 +252,7 @@ class SVGLoader extends Loader {
 
 				const node = childNodes[ i ];
 
-				if ( isDefsNode && node.nodeName !== 'style' && node.nodeName !== 'defs' ) {
-
-					// Ignore everything in defs except CSS style definitions
-					// and nested defs, because it is OK by the standard to have
-					// <style/> there.
-					continue;
-
-				}
+				if ( isDefsNode ) continue;
 
 				if ( node.nodeName === 'symbol' ) continue; // only rendered when referenced by a use element
 
@@ -2116,6 +2105,8 @@ class SVGLoader extends Loader {
 		const xml = new DOMParser().parseFromString( text, 'image/svg+xml' ); // application/xml
 
 		parseGradients( xml );
+
+		xml.querySelectorAll( 'style' ).forEach( parseCSSStylesheet );
 
 		parseNode( xml.documentElement, {
 			fill: '#000',
