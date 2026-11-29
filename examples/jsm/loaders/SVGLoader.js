@@ -152,6 +152,8 @@ class SVGLoader extends Loader {
 
 			if ( node.nodeType !== 1 ) return;
 
+			if ( parseStyle( node, style ).display === 'none' ) return;
+
 			if ( node.hasAttribute( 'filter' ) ) {
 
 				console.warn( 'THREE.SVGLoader: Filters are not supported.' );
@@ -1247,6 +1249,7 @@ class SVGLoader extends Loader {
 			addStyle( 'stroke-linecap', 'strokeLineCap' );
 			addStyle( 'stroke-miterlimit', 'strokeMiterLimit', positive );
 			addStyle( 'visibility', 'visibility' );
+			addStyle( 'display', 'display' );
 
 			return style;
 
