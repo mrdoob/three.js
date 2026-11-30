@@ -27,6 +27,7 @@ import {
 	REVISION,
 	ImageUtils
 } from 'three';
+import { gltfMeshGroups, gltfNodes } from '../utils/GLTFUtils.js';
 
 /**
  * The KHR_mesh_quantization extension allows these extra attribute component types
@@ -100,7 +101,7 @@ const KHR_mesh_quantization_ExtraAttrTypes = {
  * ```
  *
  * To write several drawables as one glTF mesh, put them in a {@link Group} and
- * set `group.userData.gltfMesh = true`. The direct drawable children become
+ * set `group.gltfMesh = true`. The direct drawable children become
  * primitives, and their `userData` becomes primitive metadata. The group's name
  * and `userData` become mesh metadata. Drawable children must have identity
  * local transforms, no children, and compatible skin, morph and instancing data.
@@ -220,6 +221,8 @@ class GLTFExporter {
 	 * Registers a plugin callback. This API is internally used to implement the various
 	 * glTF extensions but can also used by third-party code to add additional logic
 	 * to the exporter.
+	 * For a grouped mesh, the plugin's `writeMesh` hook receives the first
+	 * exported drawable and the full glTF mesh definition.
 	 *
 	 * @param {function(writer:GLTFWriter)} callback - The callback function to register.
 	 * @return {GLTFExporter} A reference to this exporter.
@@ -418,10 +421,14 @@ function isDrawable( object ) {
 
 function isMeshGroup( object ) {
 
-	if ( ! object.isGroup ) return false;
+	return object.isGroup && ( object.gltfMesh === true || gltfMeshGroups.has( object ) );
 
-	const marker = object.userData.gltfMesh;
-	return marker === true || typeof marker?.objectName === 'string';
+}
+
+function getNodeName( object ) {
+
+	const source = gltfNodes.get( object );
+	return source && source.objectName === object.name ? source.name : object.name;
 
 }
 
@@ -798,9 +805,8 @@ class GLTFWriter {
 	 *
 	 * @param {THREE.Object3D|THREE.Material|THREE.BufferGeometry|THREE.AnimationClip} object
 	 * @param {Object} objectDef
-	 * @param {boolean} [omitMeshMarker=false] - Whether to omit internal mesh group metadata.
 	 */
-	serializeUserData( object, objectDef, omitMeshMarker = false ) {
+	serializeUserData( object, objectDef ) {
 
 		if ( Object.keys( object.userData ).length === 0 ) return;
 
@@ -810,8 +816,6 @@ class GLTFWriter {
 		try {
 
 			const json = JSON.parse( JSON.stringify( object.userData ) );
-
-			if ( omitMeshMarker ) delete json.gltfMesh;
 
 			if ( options.includeCustomExtensions && json.gltfExtensions ) {
 
@@ -1916,21 +1920,43 @@ class GLTFWriter {
 	async processMeshGroupAsync( group, meshes ) {
 
 		const meshDef = {};
-		const marker = group.userData.gltfMesh;
-		const name = marker.objectName === group.name ? marker.name : group.name;
+		const source = gltfMeshGroups.get( group );
+		const name = source && source.objectName === group.name ? source.name : group.name;
 		if ( name ) meshDef.name = name;
-		this.serializeUserData( group, meshDef, true );
+		this.serializeUserData( group, meshDef );
 
 		const primitives = [];
+		let firstMesh;
 
 		for ( const mesh of meshes ) {
 
 			const result = await this.processMeshPrimitivesAsync( mesh, meshDef, true );
-			if ( result !== null ) primitives.push( ...result );
+			if ( result !== null ) {
+
+				firstMesh ??= mesh;
+				primitives.push( ...result );
+
+			}
 
 		}
 
-		return primitives.length > 0 ? await this.writeMeshAsync( group, meshDef, primitives ) : null;
+		if ( primitives.length === 0 ) return null;
+
+		if ( source && meshDef.weights ) {
+
+			if ( source.weights === undefined ) {
+
+				delete meshDef.weights;
+
+			} else if ( source.weights.length === meshDef.weights.length ) {
+
+				meshDef.weights = source.weights.slice();
+
+			}
+
+		}
+
+		return await this.writeMeshAsync( firstMesh, meshDef, primitives, true );
 
 	}
 
@@ -2233,7 +2259,7 @@ class GLTFWriter {
 
 	}
 
-	async writeMeshAsync( object, meshDef, primitives ) {
+	async writeMeshAsync( mesh, meshDef, primitives, grouped = false ) {
 
 		const json = this.json;
 		meshDef.primitives = primitives;
@@ -2242,11 +2268,11 @@ class GLTFWriter {
 
 		await this._invokeAllAsync( function ( ext ) {
 
-			return ext.writeMesh && ext.writeMesh( object, meshDef );
+			return ext.writeMesh && ext.writeMesh( mesh, meshDef );
 
 		} );
 
-		if ( isMeshGroup( object ) ) {
+		if ( grouped ) {
 
 			const key = JSON.stringify( meshDef );
 			const cache = this.cache.meshGroups;
@@ -2665,6 +2691,15 @@ class GLTFWriter {
 				mesh = primitives[ 0 ];
 				excluded = new Set( group === object ? primitives : [ group ] );
 
+				const weights = mesh.morphTargetInfluences;
+				if ( weights?.length && gltfMeshGroups.has( group ) ) {
+
+					const defaults = this.json.meshes[ meshIndex ].weights;
+					const overrides = defaults ? ! equalArray( weights, defaults ) : weights.some( weight => weight !== 0 );
+					if ( overrides || gltfNodes.get( object )?.hasWeights ) nodeDef.weights = weights.slice();
+
+				}
+
 				for ( const primitive of primitives ) {
 
 					this.primitiveNodes.set( primitive, primitive === mesh ? nodeIndex : null );
@@ -2764,13 +2799,14 @@ class GLTFWriter {
 		}
 
 		// We don't export empty strings name because it represents no-name in Three.js.
-		if ( object.name !== '' ) nodeDef.name = String( object.name );
+		const name = getNodeName( object );
+		if ( name !== undefined && name !== '' ) nodeDef.name = String( name );
 
 		const nodeIndex = json.nodes.push( nodeDef ) - 1;
 		nodeMap.set( object, nodeIndex );
 
 		const { mesh, excluded, group } = await this.processNodeMeshAsync( object, nodeDef, nodeIndex );
-		if ( group !== object ) this.serializeUserData( object, nodeDef, isMeshGroup( object ) );
+		if ( group !== object ) this.serializeUserData( object, nodeDef );
 		await this.processNodeChildrenAsync( object, nodeDef, excluded );
 
 		await this._invokeAllAsync( function ( ext ) {
@@ -2828,7 +2864,8 @@ class GLTFWriter {
 		// Store pivot in extras for round-trip reconstruction
 		containerDef.extras = { pivot: pivot.toArray() };
 
-		if ( object.name !== '' ) containerDef.name = String( object.name );
+		const name = getNodeName( object );
+		if ( name !== undefined && name !== '' ) containerDef.name = String( name );
 
 		const containerIndex = json.nodes.push( containerDef ) - 1;
 
@@ -2848,7 +2885,7 @@ class GLTFWriter {
 
 		const childIndex = json.nodes.push( childDef ) - 1;
 		const { mesh, excluded, group } = await this.processNodeMeshAsync( object, childDef, childIndex );
-		if ( group !== object ) this.serializeUserData( object, containerDef, isMeshGroup( object ) );
+		if ( group !== object ) this.serializeUserData( object, containerDef );
 		await this.processNodeChildrenAsync( object, childDef, excluded );
 		containerDef.children = [ childIndex ];
 

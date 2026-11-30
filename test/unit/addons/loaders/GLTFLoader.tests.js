@@ -1,3 +1,4 @@
+import { Group, Mesh } from 'three';
 import { GLTFLoader } from '../../../../examples/jsm/loaders/GLTFLoader.js';
 import { GLTFGaussianSplatLoaderExtension } from '../../../../examples/jsm/loaders/GLTFGaussianSplatLoaderExtension.js';
 import { GLTFExporter } from '../../../../examples/jsm/exporters/GLTFExporter.js';
@@ -151,12 +152,12 @@ export default QUnit.module( 'Addons', () => {
 					asset: { version: '2.0' },
 					scenes: [ { nodes: [ 0, 2 ] } ],
 					nodes: [
-						{ mesh: 0, name: 'Root', children: [ 1 ], translation: [ 1, 2, 3 ], extras: { value: 'node' }, extensions: extension( 'node' ) },
+						{ mesh: 0, name: 'Root', children: [ 1 ], translation: [ 1, 2, 3 ], extras: { value: 'node', gltfMesh: true }, extensions: extension( 'node' ) },
 						{ mesh: 1, name: 'Child' },
 						{ mesh: 0, name: 'Other' }
 					],
 					meshes: [
-						{ name: 'Shared mesh', primitives: [ primitive( 'first' ), primitive( 'second' ) ], extras: { value: 'mesh' }, extensions: extension( 'mesh' ) },
+						{ name: 'Shared mesh', primitives: [ primitive( 'first' ), primitive( 'second' ) ], extras: { value: 'mesh', gltfMesh: { name: 'custom' } }, extensions: extension( 'mesh' ) },
 						{ name: 'ChildMesh', primitives: [ primitive( 'third' ) ] }
 					],
 					accessors: [ { componentType: FLOAT, count: 3, type: 'VEC3', min: [ 0, 0, 0 ], max: [ 0, 0, 0 ] } ],
@@ -164,8 +165,14 @@ export default QUnit.module( 'Addons', () => {
 				};
 
 				const loader = new GLTFLoader();
+				const exporter = new GLTFExporter();
 				const legacy = await loader.parseAsync( json, '' );
 				assert.ok( legacy.scene.getObjectByName( 'Child' ).isMesh, 'the default still returns a single primitive directly' );
+				const legacyExport = await exporter.parseAsync( legacy.scene );
+				const legacyRoot = legacyExport.nodes.find( node => node.name === 'Root' );
+				assert.strictEqual( legacyRoot.mesh, undefined, 'node extras do not group drawables in the default path' );
+				assert.strictEqual( legacyRoot.children.length, 3 );
+				assert.strictEqual( legacyRoot.extras.gltfMesh, true );
 
 				const { scene, parser } = await loader.setPreserveMeshStructure( true ).parseAsync( json, '' );
 				const [ root, other ] = scene.children;
@@ -175,12 +182,11 @@ export default QUnit.module( 'Addons', () => {
 				const c = childMesh.children[ 0 ];
 
 				assert.deepEqual( root.position.toArray(), [ 1, 2, 3 ] );
-				assert.deepEqual( root.userData, { value: 'node', gltfExtensions: extension( 'node' ) } );
+				assert.deepEqual( root.userData, { ...json.nodes[ 0 ].extras, gltfExtensions: extension( 'node' ) } );
 				assert.strictEqual( child.name, 'Child' );
 				assert.ok( shared.isGroup && childMesh.isGroup, 'each mesh has a group, including a single primitive' );
 				assert.strictEqual( childMesh.name, 'ChildMesh' );
-				assert.strictEqual( shared.userData.value, 'mesh' );
-				assert.deepEqual( shared.userData.gltfExtensions, extension( 'mesh' ) );
+				assert.deepEqual( shared.userData, { ...json.meshes[ 0 ].extras, gltfExtensions: extension( 'mesh' ) } );
 				assert.deepEqual( a.userData, { value: 'first', gltfExtensions: extension( 'first' ) } );
 				assert.deepEqual( b.userData, { value: 'second', gltfExtensions: extension( 'second' ) } );
 				assert.deepEqual( c.userData, { value: 'third', gltfExtensions: extension( 'third' ) } );
@@ -190,7 +196,6 @@ export default QUnit.module( 'Addons', () => {
 				assert.deepEqual( parser.associations.get( shared ), { meshes: 0 } );
 				assert.deepEqual( parser.associations.get( b ), { meshes: 0, primitives: 1 } );
 
-				const exporter = new GLTFExporter();
 				const exported = await exporter.parseAsync( scene, { includeCustomExtensions: true } );
 				const rootDef = exported.nodes.find( node => node.name === 'Root' );
 				const otherDef = exported.nodes.find( node => node.name === 'Other' );
@@ -211,6 +216,128 @@ export default QUnit.module( 'Addons', () => {
 				const edited = await exporter.parseAsync( scene );
 				assert.notStrictEqual( edited.nodes.find( node => node.name === 'Root' ).mesh,
 					edited.nodes.find( node => node.name === 'Other' ).mesh, 'editing instance metadata creates a distinct mesh' );
+
+			} );
+
+			QUnit.test( 'shared mesh morph defaults and node overrides round trip independently', async ( assert ) => {
+
+				const primitive = { attributes: { POSITION: 0 }, targets: [ { POSITION: 0 } ] };
+				const json = {
+					asset: { version: '2.0' },
+					scenes: [ { nodes: [ 0, 1, 2, 3 ] }, { nodes: [ 0 ] } ],
+					nodes: [
+						{ name: 'First', mesh: 0, weights: [ 0.25 ] },
+						{ name: 'Second', mesh: 0, weights: [ 0.75 ] },
+						{ name: 'Default', mesh: 0 },
+						{ name: 'Explicit zero', mesh: 1, weights: [ 0 ] }
+					],
+					meshes: [
+						{ primitives: [ primitive, primitive ], weights: [ 0.5 ] },
+						{ primitives: [ primitive ] }
+					],
+					accessors: [ { componentType: FLOAT, count: 3, type: 'VEC3', min: [ 0, 0, 0 ], max: [ 0, 0, 0 ] } ]
+				};
+
+				const loader = new GLTFLoader().setPreserveMeshStructure( true );
+				const { scene, scenes } = await loader.parseAsync( json, '' );
+				const getDrawables = node => node.children[ 0 ].children;
+				assert.deepEqual( getDrawables( scene.children[ 0 ] ).map( mesh => mesh.morphTargetInfluences ), [[ 0.25 ], [ 0.25 ]] );
+				assert.deepEqual( getDrawables( scene.children[ 2 ] ).map( mesh => mesh.morphTargetInfluences ), [[ 0.5 ], [ 0.5 ]] );
+
+				for ( const mesh of getDrawables( scene.children[ 1 ] ) ) mesh.morphTargetInfluences[ 0 ] = 0.875;
+
+				const exporter = new GLTFExporter();
+				const exported = await exporter.parseAsync( scene );
+				const [ first, second, defaults, explicitZero ] = exported.nodes.slice( 1 );
+				assert.strictEqual( exported.meshes.length, 2 );
+				assert.strictEqual( first.mesh, second.mesh );
+				assert.strictEqual( first.mesh, defaults.mesh );
+				assert.deepEqual( exported.meshes[ first.mesh ].weights, [ 0.5 ] );
+				assert.deepEqual( first.weights, [ 0.25 ] );
+				assert.deepEqual( second.weights, [ 0.875 ] );
+				assert.strictEqual( defaults.weights, undefined );
+				assert.strictEqual( exported.meshes[ explicitZero.mesh ].weights, undefined );
+				assert.deepEqual( explicitZero.weights, [ 0 ] );
+
+				const cloned = await exporter.parseAsync( scenes[ 1 ] );
+				assert.deepEqual( cloned.nodes[ 1 ].weights, [ 0.25 ], 'shared nodes retain overrides in the second scene' );
+				assert.deepEqual( cloned.meshes[ cloned.nodes[ 1 ].mesh ].weights, [ 0.5 ] );
+
+			} );
+
+			QUnit.test( 'duplicate source node names and user renames are exported', async ( assert ) => {
+
+				const json = {
+					asset: { version: '2.0' },
+					scenes: [ { nodes: [ 0, 1 ] } ],
+					nodes: [
+						{ name: 'Node One', mesh: 0, extras: { name: 'extra' } },
+						{ name: 'Node One', mesh: 0 }
+					],
+					meshes: [ { primitives: [ { attributes: { POSITION: 0 } } ] } ],
+					accessors: [ { componentType: FLOAT, count: 3, type: 'VEC3', min: [ 0, 0, 0 ], max: [ 0, 0, 0 ] } ]
+				};
+
+				const { scene } = await new GLTFLoader().setPreserveMeshStructure( true ).parseAsync( json, '' );
+				assert.deepEqual( scene.children.map( node => node.name ), [ 'Node_One', 'Node_One_1' ] );
+
+				const exporter = new GLTFExporter();
+				const original = await exporter.parseAsync( scene );
+				assert.deepEqual( original.nodes.slice( 1 ).map( node => node.name ), [ 'Node One', 'Node One' ] );
+				assert.deepEqual( original.nodes[ 1 ].extras, { name: 'extra' } );
+
+				scene.children[ 1 ].name = 'Edited Name';
+				const renamed = await exporter.parseAsync( scene );
+				assert.deepEqual( renamed.nodes.slice( 1 ).map( node => node.name ), [ 'Node One', 'Edited Name' ] );
+
+			} );
+
+			QUnit.test( 'loadMesh plugins retain primitive geometry extras and their own hierarchy', async ( assert ) => {
+
+				const primitives = [
+					{ attributes: { POSITION: 0 }, extras: { value: 'first' } },
+					{ attributes: { POSITION: 0 }, extras: { value: 'second' } }
+				];
+				const json = {
+					asset: { version: '2.0' },
+					scenes: [ { nodes: [ 0, 1 ] } ],
+					nodes: [ { name: 'Plugin', mesh: 0 }, { name: 'Built-in', mesh: 1 } ],
+					meshes: [ { primitives }, { primitives } ],
+					accessors: [ { componentType: FLOAT, count: 3, type: 'VEC3', min: [ 0, 0, 0 ], max: [ 0, 0, 0 ] } ]
+				};
+
+				const loader = new GLTFLoader().setPreserveMeshStructure( true );
+				loader.register( parser => ( {
+					name: 'TEST_loadMesh',
+					loadMesh( index ) {
+
+						if ( index !== 0 ) return null;
+
+						return parser.loadGeometries( parser.json.meshes[ index ].primitives ).then( geometries => {
+
+							const group = new Group().add( ...geometries.map( geometry => new Mesh( geometry ) ) );
+							group.name = 'Custom';
+							return group;
+
+						} );
+
+					}
+				} ) );
+
+				const { scene } = await loader.parseAsync( json, '' );
+				const [ plugin, builtIn ] = scene.children.map( node => node.children[ 0 ] );
+				const extras = primitives.map( primitive => primitive.extras );
+				assert.strictEqual( plugin.name, 'Custom' );
+				assert.deepEqual( plugin.children.map( mesh => mesh.geometry.userData ), extras );
+				assert.deepEqual( builtIn.children.map( mesh => mesh.userData ), extras );
+				assert.deepEqual( builtIn.children.map( mesh => mesh.geometry.userData ), [ {}, {} ] );
+
+				const exported = await new GLTFExporter().parseAsync( scene );
+				const custom = exported.nodes.find( node => node.name === 'Custom' );
+				assert.strictEqual( custom.children.length, 2, 'the plugin group retains its drawable nodes' );
+				assert.deepEqual( custom.children.map( index => exported.meshes[ exported.nodes[ index ].mesh ].primitives[ 0 ].extras ), extras );
+				const builtInDef = exported.nodes.find( node => node.name === 'Built-in' );
+				assert.strictEqual( exported.meshes[ builtInDef.mesh ].primitives.length, 2 );
 
 			} );
 

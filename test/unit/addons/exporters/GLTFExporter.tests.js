@@ -30,7 +30,7 @@ function createTriangle() {
 function createMeshGroup( ...children ) {
 
 	const group = new Group();
-	group.userData.gltfMesh = true;
+	group.gltfMesh = true;
 	group.add( ...children );
 	return group;
 
@@ -98,7 +98,7 @@ export default QUnit.module( 'Addons', () => {
 				assert.deepEqual( json.nodes[ 0 ].children, [ 1, 2 ] );
 				assert.strictEqual( json.nodes[ 1 ].mesh, json.nodes[ 2 ].mesh, 'the mesh cache is shared by ordinary nodes' );
 
-				group.userData.gltfMesh = true;
+				group.gltfMesh = true;
 				second.matrixAutoUpdate = false;
 				second.matrix.makeTranslation( 2, 0, 0 );
 
@@ -111,6 +111,36 @@ export default QUnit.module( 'Addons', () => {
 				json = await exporter.parseAsync( group, { animations: [ new AnimationClip( 'Move', - 1, [ track ] ) ] } );
 				assert.strictEqual( json.nodes.length, 3, 'a drawable with its own transform animation retains its node' );
 				assert.strictEqual( json.animations[ 0 ].channels[ 0 ].target.node, 2 );
+
+			} );
+
+			QUnit.test( 'the writeMesh hook receives a drawable for grouped meshes', async ( assert ) => {
+
+				const first = new Mesh( createTriangle() );
+				const second = new Line( createTriangle() );
+				const group = createMeshGroup( first, second );
+				const exporter = new GLTFExporter();
+				const drawables = [];
+
+				exporter.register( () => ( {
+					writeMesh( mesh, meshDef ) {
+
+						drawables.push( mesh );
+						meshDef.extras = { vertexCount: mesh.geometry.getAttribute( 'position' ).count };
+
+					}
+				} ) );
+
+				const grouped = await exporter.parseAsync( group );
+				assert.strictEqual( drawables.length, 1 );
+				assert.strictEqual( drawables[ 0 ], first );
+				assert.strictEqual( grouped.meshes[ 0 ].primitives.length, 2 );
+				assert.deepEqual( grouped.meshes[ 0 ].extras, { vertexCount: 3 } );
+
+				const single = await exporter.parseAsync( second );
+				assert.strictEqual( drawables.length, 2 );
+				assert.strictEqual( drawables[ 1 ], second );
+				assert.deepEqual( single.meshes[ 0 ].extras, { vertexCount: 3 } );
 
 			} );
 

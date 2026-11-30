@@ -66,6 +66,7 @@ import {
 	InstancedBufferAttribute
 } from 'three';
 import { toTrianglesDrawMode } from '../utils/BufferGeometryUtils.js';
+import { gltfMeshGroups, gltfNodes } from '../utils/GLTFUtils.js';
 import { clone } from '../utils/SkeletonUtils.js';
 
 /**
@@ -396,6 +397,9 @@ class GLTFLoader extends Loader {
 	 * meshes with one primitive. The group contains the drawable primitives.
 	 * Mesh and primitive extras are assigned to their respective objects'
 	 * `userData`. The group is marked for export by {@link GLTFExporter}.
+	 * Meshes supplied by a `loadMesh` plugin keep their plugin-defined hierarchy
+	 * and geometry extras. Plugins can delegate to the parser's `loadMesh`
+	 * method to use the built-in grouping.
 	 *
 	 * @param {boolean} value - Whether to preserve the mesh structure. The default is `false`.
 	 * @return {GLTFLoader} A reference to this loader.
@@ -2452,6 +2456,22 @@ function assignExtrasToUserData( object, gltfDef ) {
 
 }
 
+function copyGLTFMetadata( source, target ) {
+
+	const mesh = gltfMeshGroups.get( source );
+	const node = gltfNodes.get( source );
+
+	if ( mesh !== undefined ) gltfMeshGroups.set( target, mesh );
+	if ( node !== undefined ) gltfNodes.set( target, node );
+
+	for ( let i = 0; i < source.children.length; i ++ ) {
+
+		copyGLTFMetadata( source.children[ i ], target.children[ i ] );
+
+	}
+
+}
+
 /**
  * Specification: https://github.com/KhronosGroup/glTF/blob/master/specification/2.0/README.md#morph-targets
  *
@@ -2958,11 +2978,11 @@ class GLTFParser {
 
 		updateMappings( object, ref );
 
-		if ( this.options.preserveMeshStructure && cache === this.meshCache && ref.isGroup &&
-			typeof ref.userData.gltfMesh?.objectName === 'string' ) {
+		const mesh = gltfMeshGroups.get( object );
+		if ( cache === this.meshCache && mesh !== undefined ) {
 
 			if ( ref.name ) ref.name = this.createUniqueName( ref.name );
-			ref.userData.gltfMesh.objectName = ref.name;
+			gltfMeshGroups.set( ref, { ...mesh, objectName: ref.name } );
 
 			for ( const primitive of ref.children ) {
 
@@ -3901,19 +3921,23 @@ class GLTFParser {
 	 *
 	 * @private
 	 * @param {Array<GLTF.Primitive>} primitives
+	 * @param {boolean} [includeExtras=true] - Whether to assign primitive extras to the geometry.
 	 * @return {Promise<Array<BufferGeometry>>}
 	 */
-	loadGeometries( primitives ) {
+	loadGeometries( primitives, includeExtras = true ) {
 
 		const parser = this;
 		const extensions = this.extensions;
 		const cache = this.primitiveCache;
 
-		function createDracoPrimitive( primitive ) {
+		function createDracoPrimitive( primitive, keepExtras ) {
 
 			return extensions[ EXTENSIONS.KHR_DRACO_MESH_COMPRESSION ]
 				.decodePrimitive( primitive, parser )
 				.then( function ( geometry ) {
+
+					// The decoder may reuse a geometry shared with the built-in mesh path.
+					if ( parser.options.preserveMeshStructure && keepExtras ) geometry = geometry.clone();
 
 					return addPrimitiveAttributes( geometry, primitive, parser );
 
@@ -3926,7 +3950,14 @@ class GLTFParser {
 		for ( let i = 0, il = primitives.length; i < il; i ++ ) {
 
 			const primitive = primitives[ i ];
-			const cacheKey = createPrimitiveKey( primitive );
+			const keepExtras = includeExtras && primitive.extras !== undefined;
+			let cacheKey = createPrimitiveKey( primitive );
+
+			if ( this.options.preserveMeshStructure && keepExtras ) {
+
+				cacheKey += ':extras:' + JSON.stringify( primitive.extras );
+
+			}
 
 			// See if we've already created this geometry
 			const cached = cache[ cacheKey ];
@@ -3943,7 +3974,7 @@ class GLTFParser {
 				if ( primitive.extensions && primitive.extensions[ EXTENSIONS.KHR_DRACO_MESH_COMPRESSION ] ) {
 
 					// Use DRACO geometry if available
-					geometryPromise = createDracoPrimitive( primitive );
+					geometryPromise = createDracoPrimitive( primitive, keepExtras );
 
 				} else {
 
@@ -3961,6 +3992,17 @@ class GLTFParser {
 				} else if ( primitive.mode === WEBGL_CONSTANTS.TRIANGLE_FAN ) {
 
 					geometryPromise = geometryPromise.then( geometry => toTrianglesDrawMode( geometry, TriangleFanDrawMode ) );
+
+				}
+
+				if ( keepExtras ) {
+
+					geometryPromise = geometryPromise.then( geometry => {
+
+						assignExtrasToUserData( geometry, primitive );
+						return geometry;
+
+					} );
 
 				}
 
@@ -4006,7 +4048,7 @@ class GLTFParser {
 
 		}
 
-		pending.push( parser.loadGeometries( primitives ) );
+		pending.push( parser.loadGeometries( primitives, ! preserveMeshStructure ) );
 
 		return Promise.all( pending ).then( async function ( results ) {
 
@@ -4116,7 +4158,11 @@ class GLTFParser {
 
 				group.name = groupName;
 				assignExtrasToUserData( group, meshDef );
-				group.userData.gltfMesh = { name: meshDef.name, objectName: groupName };
+				gltfMeshGroups.set( group, {
+					name: meshDef.name,
+					objectName: groupName,
+					weights: meshDef.weights?.slice()
+				} );
 
 			}
 
@@ -4568,6 +4614,16 @@ class GLTFParser {
 
 			}
 
+			if ( parser.options.preserveMeshStructure ) {
+
+				gltfNodes.set( node, {
+					name: nodeDef.name,
+					objectName: node.name,
+					hasWeights: nodeDef.weights !== undefined
+				} );
+
+			}
+
 			assignExtrasToUserData( node, nodeDef );
 
 			if ( nodeDef.extensions ) addUnknownExtensionsToUserData( extensions, node, nodeDef );
@@ -4664,7 +4720,9 @@ class GLTFParser {
 				// See: https://github.com/mrdoob/three.js/issues/27993
 				if ( node.parent !== null ) {
 
-					scene.add( clone( node ) );
+					const clonedNode = clone( node );
+					if ( parser.options.preserveMeshStructure ) copyGLTFMetadata( node, clonedNode );
+					scene.add( clonedNode );
 
 				} else {
 
@@ -5036,8 +5094,6 @@ function addPrimitiveAttributes( geometry, primitiveDef, parser ) {
 		console.warn( `THREE.GLTFLoader: Converting vertex colors from "srgb-linear" to "${ColorManagement.workingColorSpace}" not supported.` );
 
 	}
-
-	if ( ! parser.options.preserveMeshStructure ) assignExtrasToUserData( geometry, primitiveDef );
 
 	computeBounds( geometry, primitiveDef, parser );
 
