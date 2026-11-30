@@ -9,6 +9,7 @@ import { sub } from '../math/OperatorNode.js';
 import { renderGroup } from '../core/UniformGroupNode.js';
 
 const _objectData = new WeakMap();
+const _cameraData = new WeakMap();
 
 /**
  * A node for representing motion or velocity vectors. Foundation
@@ -102,7 +103,7 @@ class VelocityNode extends Node {
 	 */
 	update( { frameId, camera, object } ) {
 
-		const objectData = getData( object );
+		const objectData = getObjectData( object, camera );
 
 		if ( objectData.frameId !== frameId ) {
 
@@ -129,7 +130,7 @@ class VelocityNode extends Node {
 
 		//
 
-		const cameraData = getData( camera );
+		const cameraData = getCameraData( camera );
 
 		if ( cameraData.frameId !== frameId ) {
 
@@ -156,11 +157,11 @@ class VelocityNode extends Node {
 			cameraData.currentProjectionMatrix.copy( this.projectionMatrix || camera.projectionMatrix );
 			cameraData.currentCameraViewMatrix.copy( camera.matrixWorldInverse );
 
-			this.previousProjectionMatrix.value.copy( cameraData.previousProjectionMatrix );
-			this.previousCameraViewMatrix.value.copy( cameraData.previousCameraViewMatrix );
-			this.currentProjectionMatrix.value.copy( cameraData.currentProjectionMatrix );
-
 		}
+
+		this.previousProjectionMatrix.value.copy( cameraData.previousProjectionMatrix );
+		this.previousCameraViewMatrix.value.copy( cameraData.previousCameraViewMatrix );
+		this.currentProjectionMatrix.value.copy( cameraData.currentProjectionMatrix );
 
 	}
 
@@ -188,18 +189,42 @@ class VelocityNode extends Node {
 
 }
 
-function getData( object ) {
+function getObjectData( object, camera ) {
 
-	let objectData = _objectData.get( object );
+	let cameraMap = _objectData.get( object );
+
+	if ( cameraMap === undefined ) {
+
+		cameraMap = new WeakMap();
+		_objectData.set( object, cameraMap );
+
+	}
+
+	let objectData = cameraMap.get( camera );
 
 	if ( objectData === undefined ) {
 
 		objectData = {};
-		_objectData.set( object, objectData );
+		cameraMap.set( camera, objectData );
 
 	}
 
 	return objectData;
+
+}
+
+function getCameraData( camera ) {
+
+	let cameraData = _cameraData.get( camera );
+
+	if ( cameraData === undefined ) {
+
+		cameraData = {};
+		_cameraData.set( camera, cameraData );
+
+	}
+
+	return cameraData;
 
 }
 
