@@ -1,6 +1,5 @@
 import ShadowNode from './ShadowNode.js';
 import { Loop } from '../utils/LoopNode.js';
-import { uniform } from '../core/UniformNode.js';
 import { float, vec3, If, Fn } from '../tsl/TSLBase.js';
 import { reference } from '../accessors/ReferenceNode.js';
 import { cubeTexture } from '../accessors/CubeTextureNode.js';
@@ -162,8 +161,8 @@ const pointShadowFilter = /*@__PURE__*/ Fn( ( { filterFn, depthTexture, shadowCo
 	const shadowPositionAbs = shadowPosition.abs().toConst();
 	const viewZ = shadowPositionAbs.x.max( shadowPositionAbs.y ).max( shadowPositionAbs.z );
 
-	const shadowCameraNear = uniform( 'float' ).setGroup( renderGroup ).onRenderUpdate( () => shadow.camera.near );
-	const shadowCameraFar = uniform( 'float' ).setGroup( renderGroup ).onRenderUpdate( () => shadow.camera.far );
+	const shadowCameraNear = reference( 'near', 'float', shadow.camera ).setGroup( renderGroup );
+	const shadowCameraFar = reference( 'far', 'float', shadow.camera ).setGroup( renderGroup );
 	const bias = reference( 'bias', 'float', shadow ).setGroup( renderGroup );
 
 	const result = float( 1.0 ).toVar();
