@@ -99,6 +99,18 @@ const KHR_mesh_quantization_ExtraAttrTypes = {
  * const data = await exporter.parseAsync( scene, options );
  * ```
  *
+ * To write several drawables as one glTF mesh, put them in a {@link Group} and
+ * set `group.userData.gltfMesh = true`. The direct drawable children become
+ * primitives, and their `userData` becomes primitive metadata. The group's name
+ * and `userData` become mesh metadata. Drawable children must have identity
+ * local transforms, no children, and compatible skin, morph and instancing data.
+ * If the drawable children are incompatible, they are exported as separate nodes.
+ *
+ * A marked group with only drawable children and an identity local transform
+ * can act as the mesh of an unmarked parent node. The parent must have no
+ * geometry of its own and only one marked group. {@link GLTFLoader#setPreserveMeshStructure}
+ * uses this layout to keep node, mesh and primitive metadata separate.
+ *
  * @three_import import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
  */
 class GLTFExporter {
@@ -398,6 +410,21 @@ function equalArray( array1, array2 ) {
 
 }
 
+function isDrawable( object ) {
+
+	return object.isMesh || object.isLine || object.isPoints;
+
+}
+
+function isMeshGroup( object ) {
+
+	if ( ! object.isGroup ) return false;
+
+	const marker = object.userData.gltfMesh;
+	return marker === true || typeof marker?.objectName === 'string';
+
+}
+
 /**
  * Converts a string to an ArrayBuffer.
  *
@@ -596,6 +623,8 @@ class GLTFWriter {
 		this.buffers = [];
 		this.nodeMap = new Map();
 		this.skins = [];
+		this.primitiveNodes = new Map();
+		this.animationTracks = null;
 
 		this.extensionsUsed = {};
 		this.extensionsRequired = {};
@@ -612,6 +641,7 @@ class GLTFWriter {
 
 		this.cache = {
 			meshes: new Map(),
+			meshGroups: new Map(),
 			attributes: new Map(),
 			attributesNormalized: new Map(),
 			materials: new Map(),
@@ -768,8 +798,9 @@ class GLTFWriter {
 	 *
 	 * @param {THREE.Object3D|THREE.Material|THREE.BufferGeometry|THREE.AnimationClip} object
 	 * @param {Object} objectDef
+	 * @param {boolean} [omitMeshMarker=false] - Whether to omit internal mesh group metadata.
 	 */
-	serializeUserData( object, objectDef ) {
+	serializeUserData( object, objectDef, omitMeshMarker = false ) {
 
 		if ( Object.keys( object.userData ).length === 0 ) return;
 
@@ -779,6 +810,8 @@ class GLTFWriter {
 		try {
 
 			const json = JSON.parse( JSON.stringify( object.userData ) );
+
+			if ( omitMeshMarker ) delete json.gltfMesh;
 
 			if ( options.includeCustomExtensions && json.gltfExtensions ) {
 
@@ -795,7 +828,7 @@ class GLTFWriter {
 
 			}
 
-			if ( Object.keys( json ).length > 0 ) objectDef.extras = json;
+			if ( Object.keys( json ).length > 0 ) objectDef.extras = { ...objectDef.extras, ...json };
 
 		} catch ( error ) {
 
@@ -1330,9 +1363,10 @@ class GLTFWriter {
 	 * @param {?BufferGeometry} [geometry] Geometry used for truncated draw range
 	 * @param {number} [start=0]
 	 * @param {number} [count=Infinity]
+	 * @param {boolean} [isIndex] Whether the attribute is used for primitive indices.
 	 * @return {?number} Index of the processed accessor on the "accessors" array
 	 */
-	processAccessor( attribute, geometry, start, count ) {
+	processAccessor( attribute, geometry, start, count, isIndex = attribute === geometry?.index ) {
 
 		const json = this.json;
 
@@ -1397,7 +1431,7 @@ class GLTFWriter {
 		// animation samplers, target must not be set.
 		if ( geometry !== undefined ) {
 
-			bufferViewTarget = attribute === geometry.index ? WEBGL_CONSTANTS.ELEMENT_ARRAY_BUFFER : WEBGL_CONSTANTS.ARRAY_BUFFER;
+			bufferViewTarget = isIndex ? WEBGL_CONSTANTS.ELEMENT_ARRAY_BUFFER : WEBGL_CONSTANTS.ARRAY_BUFFER;
 
 		}
 
@@ -1848,7 +1882,6 @@ class GLTFWriter {
 	async processMeshAsync( mesh ) {
 
 		const cache = this.cache;
-		const json = this.json;
 
 		const meshCacheKeyParts = [ mesh.geometry.uuid ];
 
@@ -1870,6 +1903,40 @@ class GLTFWriter {
 
 		if ( cache.meshes.has( meshCacheKey ) ) return cache.meshes.get( meshCacheKey );
 
+		const meshDef = {};
+		const primitives = await this.processMeshPrimitivesAsync( mesh, meshDef );
+		if ( primitives === null ) return null;
+
+		const index = await this.writeMeshAsync( mesh, meshDef, primitives );
+		cache.meshes.set( meshCacheKey, index );
+		return index;
+
+	}
+
+	async processMeshGroupAsync( group, meshes ) {
+
+		const meshDef = {};
+		const marker = group.userData.gltfMesh;
+		const name = marker.objectName === group.name ? marker.name : group.name;
+		if ( name ) meshDef.name = name;
+		this.serializeUserData( group, meshDef, true );
+
+		const primitives = [];
+
+		for ( const mesh of meshes ) {
+
+			const result = await this.processMeshPrimitivesAsync( mesh, meshDef, true );
+			if ( result !== null ) primitives.push( ...result );
+
+		}
+
+		return primitives.length > 0 ? await this.writeMeshAsync( group, meshDef, primitives ) : null;
+
+	}
+
+	async processMeshPrimitivesAsync( mesh, meshDef, useObjectUserData = false ) {
+
+		const cache = this.cache;
 		const geometry = mesh.geometry;
 
 		let mode;
@@ -1897,7 +1964,6 @@ class GLTFWriter {
 
 		}
 
-		const meshDef = {};
 		const attributes = {};
 		const primitives = [];
 		const targets = [];
@@ -2040,10 +2106,12 @@ class GLTFWriter {
 					// https://github.com/KhronosGroup/glTF/tree/master/specification/2.0#morph-targets
 
 					const baseAttribute = geometry.attributes[ attributeName ];
+					const relativeUID = this.getUID( attribute, true );
+					const cacheKey = geometry.morphTargetsRelative ? relativeUID : relativeUID + ':' + this.getUID( baseAttribute );
 
-					if ( cache.attributes.has( this.getUID( attribute, true ) ) ) {
+					if ( cache.attributes.has( cacheKey ) ) {
 
-						target[ gltfAttributeName ] = cache.attributes.get( this.getUID( attribute, true ) );
+						target[ gltfAttributeName ] = cache.attributes.get( cacheKey );
 						continue;
 
 					}
@@ -2069,7 +2137,7 @@ class GLTFWriter {
 					}
 
 					target[ gltfAttributeName ] = this.processAccessor( relativeAttribute, geometry );
-					cache.attributes.set( this.getUID( baseAttribute, true ), target[ gltfAttributeName ] );
+					cache.attributes.set( cacheKey, target[ gltfAttributeName ] );
 
 				}
 
@@ -2085,7 +2153,7 @@ class GLTFWriter {
 
 			if ( targetNames.length > 0 ) {
 
-				meshDef.extras = {};
+				meshDef.extras = meshDef.extras || {};
 				meshDef.extras.targetNames = targetNames;
 
 			}
@@ -2096,21 +2164,20 @@ class GLTFWriter {
 
 		if ( isMultiMaterial && geometry.groups.length === 0 ) return null;
 
-		let didForceIndices = false;
+		let index = geometry.index;
 
-		if ( isMultiMaterial && geometry.index === null ) {
+		if ( isMultiMaterial && index === null ) {
 
-			const indices = [];
+			const count = geometry.attributes.position.count;
+			const indices = count > 65535 ? new Uint32Array( count ) : new Uint16Array( count );
 
-			for ( let i = 0, il = geometry.attributes.position.count; i < il; i ++ ) {
+			for ( let i = 0; i < count; i ++ ) {
 
 				indices[ i ] = i;
 
 			}
 
-			geometry.setIndex( indices );
-
-			didForceIndices = true;
+			index = new BufferAttribute( indices, 1 );
 
 		}
 
@@ -2125,12 +2192,13 @@ class GLTFWriter {
 			};
 
 			this.serializeUserData( geometry, primitive );
+			if ( useObjectUserData ) this.serializeUserData( mesh, primitive );
 
 			if ( targets.length > 0 ) primitive.targets = targets;
 
-			if ( geometry.index !== null ) {
+			if ( index !== null ) {
 
-				let cacheKey = this.getUID( geometry.index );
+				let cacheKey = this.getUID( index );
 
 				if ( groups[ i ].start !== undefined || groups[ i ].count !== undefined ) {
 
@@ -2144,7 +2212,7 @@ class GLTFWriter {
 
 				} else {
 
-					primitive.indices = this.processAccessor( geometry.index, geometry, groups[ i ].start, groups[ i ].count );
+					primitive.indices = this.processAccessor( index, geometry, groups[ i ].start, groups[ i ].count, true );
 					cache.attributes.set( cacheKey, primitive.indices );
 
 				}
@@ -2161,25 +2229,33 @@ class GLTFWriter {
 
 		}
 
-		if ( didForceIndices === true ) {
+		return primitives;
 
-			geometry.setIndex( null );
+	}
 
-		}
+	async writeMeshAsync( object, meshDef, primitives ) {
 
+		const json = this.json;
 		meshDef.primitives = primitives;
 
 		if ( ! json.meshes ) json.meshes = [];
 
 		await this._invokeAllAsync( function ( ext ) {
 
-			ext.writeMesh && ext.writeMesh( mesh, meshDef );
+			return ext.writeMesh && ext.writeMesh( object, meshDef );
 
 		} );
 
-		const index = json.meshes.push( meshDef ) - 1;
-		cache.meshes.set( meshCacheKey, index );
-		return index;
+		if ( isMeshGroup( object ) ) {
+
+			const key = JSON.stringify( meshDef );
+			const cache = this.cache.meshGroups;
+			if ( cache.has( key ) ) return cache.get( key );
+			cache.set( key, json.meshes.length );
+
+		}
+
+		return json.meshes.push( meshDef ) - 1;
 
 	}
 
@@ -2303,8 +2379,6 @@ class GLTFWriter {
 		const json = this.json;
 		const nodeMap = this.nodeMap;
 
-		if ( ! json.animations ) json.animations = [];
-
 		clip = GLTFExporter.Utils.mergeMorphTargetTracks( clip.clone(), root );
 
 		const tracks = clip.tracks;
@@ -2338,6 +2412,12 @@ class GLTFWriter {
 				continue;
 
 			}
+
+			const primitiveNode = this.primitiveNodes.get( trackNode );
+			if ( primitiveNode === null ) continue;
+
+			const targetNode = primitiveNode ?? nodeMap.get( trackNode );
+			if ( targetNode === undefined ) continue;
 
 			const inputItemSize = 1;
 			let outputItemSize = track.values.length / track.times.length;
@@ -2383,12 +2463,15 @@ class GLTFWriter {
 			channels.push( {
 				sampler: samplers.length - 1,
 				target: {
-					node: nodeMap.get( trackNode ),
+					node: targetNode,
 					path: trackProperty
 				}
 			} );
 
 		}
+
+		if ( channels.length === 0 ) return null;
+		if ( ! json.animations ) json.animations = [];
 
 		const animationDef = {
 			name: clip.name || 'clip_' + json.animations.length,
@@ -2405,15 +2488,14 @@ class GLTFWriter {
 	}
 
 	/**
-	 * @param {THREE.Object3D} object
+	 * @param {THREE.SkinnedMesh} object
+	 * @param {Object} node
 	 * @return {?number}
 	 */
-	 processSkin( object ) {
+	processSkin( object, node ) {
 
 		const json = this.json;
 		const nodeMap = this.nodeMap;
-
-		const node = json.nodes[ nodeMap.get( object ) ];
 
 		const skeleton = object.skeleton;
 
@@ -2446,6 +2528,176 @@ class GLTFWriter {
 		const skinIndex = node.skin = json.skins.length - 1;
 
 		return skinIndex;
+
+	}
+
+	getAnimationTracks() {
+
+		if ( this.animationTracks !== null ) return this.animationTracks;
+
+		const tracksByObject = new Map();
+
+		for ( const [ clip, root ] of this.animations ) {
+
+			for ( const track of clip.tracks ) {
+
+				const binding = PropertyBinding.parseTrackName( track.name );
+				const object = PropertyBinding.findNode( root, binding.nodeName );
+				if ( ! object ) continue;
+
+				if ( ! tracksByObject.has( object ) ) tracksByObject.set( object, new Map() );
+				const tracks = tracksByObject.get( object );
+
+				const isWeights = binding.propertyName === 'morphTargetInfluences' &&
+					binding.propertyIndex === undefined && binding.objectName === undefined;
+
+				// A primitive can share a node only if its sole track on that node animates weights.
+				tracks.set( clip, isWeights && ! tracks.has( clip ) ? track : null );
+
+			}
+
+		}
+
+		this.animationTracks = tracksByObject;
+		return tracksByObject;
+
+	}
+
+	hasIdentityTransform( object ) {
+
+		if ( object.pivot !== null ) return false;
+		if ( ! object.matrixAutoUpdate ) return isIdentityMatrix( object.matrix );
+
+		return equalArray( object.position.toArray(), [ 0, 0, 0 ] ) &&
+			equalArray( object.quaternion.toArray(), [ 0, 0, 0, 1 ] ) &&
+			equalArray( object.scale.toArray(), [ 1, 1, 1 ] );
+
+	}
+
+	getMeshGroupPrimitives( group ) {
+
+		const meshes = group.children.filter( child => isDrawable( child ) && ( child.visible || ! this.options.onlyVisible ) );
+		if ( meshes.length === 0 ) return null;
+
+		const first = meshes[ 0 ];
+		const weights = first.morphTargetInfluences || [];
+		const targetNames = JSON.stringify( first.morphTargetDictionary );
+		const tracksByObject = this.getAnimationTracks();
+		const firstTracks = tracksByObject.get( first );
+
+		for ( const mesh of meshes ) {
+
+			if ( mesh.children.length > 0 || mesh.isBatchedMesh || ! this.hasIdentityTransform( mesh ) ) return null;
+
+			if ( !! mesh.isSkinnedMesh !== !! first.isSkinnedMesh ||
+				( mesh.isSkinnedMesh && ( mesh.skeleton !== first.skeleton || mesh.bindMode !== first.bindMode ||
+					! mesh.bindMatrix.equals( first.bindMatrix ) ) ) ) return null;
+
+			if ( !! mesh.isInstancedMesh !== !! first.isInstancedMesh ||
+				( mesh.isInstancedMesh && ( mesh.count !== first.count ||
+					! equalArray( mesh.instanceMatrix.array, first.instanceMatrix.array ) ||
+					! equalArray( mesh.instanceColor?.array || [], first.instanceColor?.array || [] ) ) ) ) return null;
+
+			if ( ! equalArray( mesh.morphTargetInfluences || [], weights ) ||
+				JSON.stringify( mesh.morphTargetDictionary ) !== targetNames ) return null;
+
+			const tracks = tracksByObject.get( mesh );
+			if ( tracks?.size !== firstTracks?.size ) return null;
+			if ( tracks === undefined ) continue;
+
+			for ( const [ clip, track ] of tracks ) {
+
+				const other = firstTracks.get( clip );
+				if ( ! track || ! other ) return null;
+
+				const sameInterpolation = track.createInterpolant === other.createInterpolant ||
+					( track.createInterpolant.isInterpolantFactoryMethodGLTFCubicSpline &&
+						other.createInterpolant.isInterpolantFactoryMethodGLTFCubicSpline );
+
+				if ( ! sameInterpolation ||
+					! equalArray( track.times, other.times ) || ! equalArray( track.values, other.values ) ) return null;
+
+			}
+
+		}
+
+		return meshes;
+
+	}
+
+	async processNodeMeshAsync( object, nodeDef, nodeIndex ) {
+
+		let group = null;
+		let mesh = null;
+		let excluded = null;
+
+		if ( isMeshGroup( object ) ) {
+
+			group = object;
+
+		} else if ( isDrawable( object ) ) {
+
+			mesh = object;
+
+		} else if ( object.children.length > 0 ) {
+
+			const groups = object.children.filter( child => isMeshGroup( child ) && ( child.visible || ! this.options.onlyVisible ) );
+
+			if ( groups.length === 1 && groups[ 0 ].children.every( isDrawable ) &&
+				this.hasIdentityTransform( groups[ 0 ] ) && ! this.getAnimationTracks().has( groups[ 0 ] ) ) {
+
+				group = groups[ 0 ];
+
+			}
+
+		}
+
+		const primitives = group && this.getMeshGroupPrimitives( group );
+		const meshIndex = primitives ? await this.processMeshGroupAsync( group, primitives ) :
+			mesh ? await this.processMeshAsync( mesh ) : null;
+
+		if ( meshIndex !== null ) {
+
+			nodeDef.mesh = meshIndex;
+
+			if ( primitives ) {
+
+				mesh = primitives[ 0 ];
+				excluded = new Set( group === object ? primitives : [ group ] );
+
+				for ( const primitive of primitives ) {
+
+					this.primitiveNodes.set( primitive, primitive === mesh ? nodeIndex : null );
+
+				}
+
+			}
+
+		}
+
+		if ( object.isCamera ) nodeDef.camera = this.processCamera( object );
+		if ( mesh?.isSkinnedMesh ) this.skins.push( { mesh, nodeDef } );
+
+		return { mesh, excluded, group: primitives && meshIndex !== null ? group : null };
+
+	}
+
+	async processNodeChildrenAsync( object, nodeDef, excluded ) {
+
+		const children = [];
+
+		for ( const child of object.children ) {
+
+			if ( ! excluded?.has( child ) && ( child.visible || ! this.options.onlyVisible ) ) {
+
+				const childNodeIndex = await this.processNodeAsync( child );
+				if ( childNodeIndex !== null ) children.push( childNodeIndex );
+
+			}
+
+		}
+
+		if ( children.length > 0 ) nodeDef.children = children;
 
 	}
 
@@ -2514,50 +2766,16 @@ class GLTFWriter {
 		// We don't export empty strings name because it represents no-name in Three.js.
 		if ( object.name !== '' ) nodeDef.name = String( object.name );
 
-		this.serializeUserData( object, nodeDef );
-
-		if ( object.isMesh || object.isLine || object.isPoints ) {
-
-			const meshIndex = await this.processMeshAsync( object );
-
-			if ( meshIndex !== null ) nodeDef.mesh = meshIndex;
-
-		} else if ( object.isCamera ) {
-
-			nodeDef.camera = this.processCamera( object );
-
-		}
-
-		if ( object.isSkinnedMesh ) this.skins.push( object );
-
 		const nodeIndex = json.nodes.push( nodeDef ) - 1;
 		nodeMap.set( object, nodeIndex );
 
-		if ( object.children.length > 0 ) {
-
-			const children = [];
-
-			for ( let i = 0, l = object.children.length; i < l; i ++ ) {
-
-				const child = object.children[ i ];
-
-				if ( child.visible || options.onlyVisible === false ) {
-
-					const childNodeIndex = await this.processNodeAsync( child );
-
-					if ( childNodeIndex !== null ) children.push( childNodeIndex );
-
-				}
-
-			}
-
-			if ( children.length > 0 ) nodeDef.children = children;
-
-		}
+		const { mesh, excluded, group } = await this.processNodeMeshAsync( object, nodeDef, nodeIndex );
+		if ( group !== object ) this.serializeUserData( object, nodeDef, isMeshGroup( object ) );
+		await this.processNodeChildrenAsync( object, nodeDef, excluded );
 
 		await this._invokeAllAsync( function ( ext ) {
 
-			ext.writeNode && ext.writeNode( object, nodeDef );
+			ext.writeNode && ext.writeNode( object, nodeDef, mesh );
 
 		} );
 
@@ -2573,7 +2791,6 @@ class GLTFWriter {
 	async _processNodeWithPivotAsync( object ) {
 
 		const json = this.json;
-		const options = this.options;
 		const nodeMap = this.nodeMap;
 
 		const pivot = object.pivot;
@@ -2613,8 +2830,6 @@ class GLTFWriter {
 
 		if ( object.name !== '' ) containerDef.name = String( object.name );
 
-		this.serializeUserData( object, containerDef );
-
 		const containerIndex = json.nodes.push( containerDef ) - 1;
 
 		// Map original object to container so animations target it
@@ -2631,53 +2846,15 @@ class GLTFWriter {
 
 		}
 
-		if ( object.isMesh || object.isLine || object.isPoints ) {
-
-			const meshIndex = await this.processMeshAsync( object );
-
-			if ( meshIndex !== null ) childDef.mesh = meshIndex;
-
-		} else if ( object.isCamera ) {
-
-			childDef.camera = this.processCamera( object );
-
-		}
-
-		if ( object.isSkinnedMesh ) this.skins.push( object );
-
 		const childIndex = json.nodes.push( childDef ) - 1;
-
-		// Build children array for container
-		const containerChildren = [ childIndex ];
-
-		// Process object's children as children of the child node
-		if ( object.children.length > 0 ) {
-
-			const grandchildren = [];
-
-			for ( let i = 0, l = object.children.length; i < l; i ++ ) {
-
-				const child = object.children[ i ];
-
-				if ( child.visible || options.onlyVisible === false ) {
-
-					const childNodeIndex = await this.processNodeAsync( child );
-
-					if ( childNodeIndex !== null ) grandchildren.push( childNodeIndex );
-
-				}
-
-			}
-
-			if ( grandchildren.length > 0 ) childDef.children = grandchildren;
-
-		}
-
-		containerDef.children = containerChildren;
+		const { mesh, excluded, group } = await this.processNodeMeshAsync( object, childDef, childIndex );
+		if ( group !== object ) this.serializeUserData( object, containerDef, isMeshGroup( object ) );
+		await this.processNodeChildrenAsync( object, childDef, excluded );
+		containerDef.children = [ childIndex ];
 
 		await this._invokeAllAsync( function ( ext ) {
 
-			ext.writeNode && ext.writeNode( object, containerDef );
+			ext.writeNode && ext.writeNode( object, containerDef, mesh, childDef );
 
 		} );
 
@@ -2765,6 +2942,15 @@ class GLTFWriter {
 
 		} );
 
+		this.animations = [];
+
+		for ( let i = 0; i < input.length; i ++ ) {
+
+			const clips = input.length === 1 ? options.animations : options.animations[ i ] || [];
+			for ( const clip of clips ) this.animations.push( [ clip, input[ i ] ] );
+
+		}
+
 		const objectsWithoutScene = [];
 
 		for ( let i = 0; i < input.length; i ++ ) {
@@ -2787,41 +2973,8 @@ class GLTFWriter {
 
 		}
 
-		for ( let i = 0; i < this.skins.length; ++ i ) {
-
-			this.processSkin( this.skins[ i ] );
-
-		}
-
-		// animations
-
-		if ( input.length === 1 ) {
-
-			// default: single input, flat animations array
-
-			for ( let i = 0; i < options.animations.length; ++ i ) {
-
-				this.processAnimation( options.animations[ i ], input[ 0 ] );
-
-			}
-
-		} else {
-
-			// multi-input with multi-dimensional animations array
-
-			for ( let i = 0; i < input.length; i ++ ) {
-
-				const animations = options.animations[ i ] || [];
-
-				for ( let j = 0; j < animations.length; ++ j ) {
-
-					this.processAnimation( animations[ j ], input[ i ] );
-
-				}
-
-			}
-
-		}
+		for ( const { mesh, nodeDef } of this.skins ) this.processSkin( mesh, nodeDef );
+		for ( const [ clip, root ] of this.animations ) this.processAnimation( clip, root );
 
 		await this._invokeAllAsync( function ( ext ) {
 
@@ -3556,13 +3709,10 @@ class GLTFMeshGpuInstancing {
 
 	}
 
-	writeNode( object, nodeDef ) {
+	writeNode( object, nodeDef, mesh = object, meshNodeDef = nodeDef ) {
 
-		if ( ! object.isInstancedMesh ) return;
-
+		if ( ! mesh?.isInstancedMesh ) return;
 		const writer = this.writer;
-
-		const mesh = object;
 
 		const translationAttr = new Float32Array( mesh.count * 3 );
 		const rotationAttr = new Float32Array( mesh.count * 4 );
@@ -3602,8 +3752,8 @@ class GLTFMeshGpuInstancing {
 		if ( colorAttr !== null )
 			attributes._COLOR_0 = writer.processAccessor( new BufferAttribute( colorAttr, 3 ) );
 
-		nodeDef.extensions = nodeDef.extensions || {};
-		nodeDef.extensions[ this.name ] = { attributes };
+		meshNodeDef.extensions = meshNodeDef.extensions || {};
+		meshNodeDef.extensions[ this.name ] = { attributes };
 
 		writer.extensionsUsed[ this.name ] = true;
 		writer.extensionsRequired[ this.name ] = true;

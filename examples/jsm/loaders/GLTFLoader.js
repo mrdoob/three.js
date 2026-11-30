@@ -141,6 +141,7 @@ class GLTFLoader extends Loader {
 		this.dracoLoader = null;
 		this.ktx2Loader = null;
 		this.meshoptDecoder = null;
+		this.preserveMeshStructure = false;
 
 		this.pluginCallbacks = [];
 
@@ -391,6 +392,22 @@ class GLTFLoader extends Loader {
 	}
 
 	/**
+	 * Retains each glTF mesh as a separate {@link Group} under its node, even for
+	 * meshes with one primitive. The group contains the drawable primitives.
+	 * Mesh and primitive extras are assigned to their respective objects'
+	 * `userData`. The group is marked for export by {@link GLTFExporter}.
+	 *
+	 * @param {boolean} value - Whether to preserve the mesh structure. The default is `false`.
+	 * @return {GLTFLoader} A reference to this loader.
+	 */
+	setPreserveMeshStructure( value ) {
+
+		this.preserveMeshStructure = value;
+		return this;
+
+	}
+
+	/**
 	 * Registers a plugin callback. This API is internally used to implement the various
 	 * glTF extensions but can also used by third-party code to add additional logic
 	 * to the loader.
@@ -495,7 +512,8 @@ class GLTFLoader extends Loader {
 			requestHeader: this.requestHeader,
 			manager: this.manager,
 			ktx2Loader: this.ktx2Loader,
-			meshoptDecoder: this.meshoptDecoder
+			meshoptDecoder: this.meshoptDecoder,
+			preserveMeshStructure: this.preserveMeshStructure
 
 		} );
 
@@ -1892,6 +1910,12 @@ class GLTFMeshGpuInstancing {
 				// Just in case
 				Object3D.prototype.copy.call( instancedMesh, mesh );
 
+				if ( this.parser.options.preserveMeshStructure ) {
+
+					this.parser.associations.set( instancedMesh, this.parser.associations.get( mesh ) );
+
+				}
+
 				this.parser.assignFinalMaterial( instancedMesh );
 
 				instancedMeshes.push( instancedMesh );
@@ -2671,6 +2695,7 @@ class GLTFParser {
 
 		// Node cache
 		this.nodeCache = {};
+		this.nodeMeshes = new WeakMap();
 
 		// Object3D instance caches
 		this.meshCache = { refs: {}, uses: {} };
@@ -2933,7 +2958,23 @@ class GLTFParser {
 
 		updateMappings( object, ref );
 
-		ref.name += '_instance_' + ( cache.uses[ index ] ++ );
+		if ( this.options.preserveMeshStructure && cache === this.meshCache && ref.isGroup &&
+			typeof ref.userData.gltfMesh?.objectName === 'string' ) {
+
+			if ( ref.name ) ref.name = this.createUniqueName( ref.name );
+			ref.userData.gltfMesh.objectName = ref.name;
+
+			for ( const primitive of ref.children ) {
+
+				if ( primitive.name ) primitive.name = this.createUniqueName( primitive.name );
+
+			}
+
+		} else {
+
+			ref.name += '_instance_' + ( cache.uses[ index ] ++ );
+
+		}
 
 		return ref;
 
@@ -3951,6 +3992,7 @@ class GLTFParser {
 
 		const meshDef = json.meshes[ meshIndex ];
 		const primitives = meshDef.primitives;
+		const preserveMeshStructure = this.options.preserveMeshStructure;
 
 		const pending = [];
 
@@ -3972,6 +4014,7 @@ class GLTFParser {
 			const geometries = results[ results.length - 1 ];
 
 			const meshes = [];
+			const groupName = preserveMeshStructure && meshDef.name ? parser.createUniqueName( meshDef.name ) : '';
 
 			for ( let i = 0, il = geometries.length; i < il; i ++ ) {
 
@@ -4040,7 +4083,7 @@ class GLTFParser {
 
 				mesh.name = parser.createUniqueName( meshDef.name || ( 'mesh_' + meshIndex ) );
 
-				assignExtrasToUserData( mesh, meshDef );
+				assignExtrasToUserData( mesh, preserveMeshStructure ? primitive : meshDef );
 
 				if ( primitive.extensions ) addUnknownExtensionsToUserData( extensions, mesh, primitive );
 
@@ -4059,7 +4102,7 @@ class GLTFParser {
 
 			}
 
-			if ( meshes.length === 1 ) {
+			if ( meshes.length === 1 && ! preserveMeshStructure ) {
 
 				if ( meshDef.extensions ) addUnknownExtensionsToUserData( extensions, meshes[ 0 ], meshDef );
 
@@ -4068,6 +4111,14 @@ class GLTFParser {
 			}
 
 			const group = new Group();
+
+			if ( preserveMeshStructure ) {
+
+				group.name = groupName;
+				assignExtrasToUserData( group, meshDef );
+				group.userData.gltfMesh = { name: meshDef.name, objectName: groupName };
+
+			}
 
 			if ( meshDef.extensions ) addUnknownExtensionsToUserData( extensions, group, meshDef );
 
@@ -4310,7 +4361,7 @@ class GLTFParser {
 
 				node.traverse( function ( o ) {
 
-					if ( ! o.isMesh ) return;
+					if ( o.morphTargetInfluences === undefined ) return;
 
 					for ( let i = 0, il = nodeDef.weights.length; i < il; i ++ ) {
 
@@ -4484,7 +4535,7 @@ class GLTFParser {
 
 				node = new Group();
 
-			} else if ( objects.length === 1 ) {
+			} else if ( objects.length === 1 && ! ( meshPromise && parser.options.preserveMeshStructure ) ) {
 
 				node = objects[ 0 ];
 
@@ -4504,9 +4555,15 @@ class GLTFParser {
 
 			}
 
+			if ( meshPromise && parser.options.preserveMeshStructure ) {
+
+				parser.nodeMeshes.set( node, objects[ 0 ] );
+
+			}
+
 			if ( nodeDef.name ) {
 
-				node.userData.name = nodeDef.name;
+				if ( ! parser.options.preserveMeshStructure ) node.userData.name = nodeDef.name;
 				node.name = nodeName;
 
 			}
@@ -4677,13 +4734,17 @@ class GLTFParser {
 
 		if ( PATH_PROPERTIES[ target.path ] === PATH_PROPERTIES.weights ) {
 
-			collectMorphTargets( node );
+			const mesh = this.nodeMeshes.get( node );
 
-			// for multi-primitive meshes, the node is a Group containing the sub-meshes
+			if ( mesh ) {
 
-			if ( node.isGroup ) {
+				mesh.traverse( collectMorphTargets );
 
-				node.children.forEach( collectMorphTargets );
+			} else {
+
+				collectMorphTargets( node );
+
+				if ( node.isGroup ) node.children.forEach( collectMorphTargets );
 
 			}
 
@@ -4976,7 +5037,7 @@ function addPrimitiveAttributes( geometry, primitiveDef, parser ) {
 
 	}
 
-	assignExtrasToUserData( geometry, primitiveDef );
+	if ( ! parser.options.preserveMeshStructure ) assignExtrasToUserData( geometry, primitiveDef );
 
 	computeBounds( geometry, primitiveDef, parser );
 

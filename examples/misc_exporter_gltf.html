@@ -491,7 +491,7 @@
 				const ktx2Loader = new KTX2Loader()
 					.detectSupport( renderer );
 
-				const gltfLoader = new GLTFLoader().setPath( 'models/gltf/' );
+				const gltfLoader = new GLTFLoader().setPath( 'models/gltf/' ).setPreserveMeshStructure( true );
 				gltfLoader.setKTX2Loader( ktx2Loader );
 				gltfLoader.setMeshoptDecoder( MeshoptDecoder );
 				gltfLoader.load( 'coffeemat.glb', function ( gltf ) {

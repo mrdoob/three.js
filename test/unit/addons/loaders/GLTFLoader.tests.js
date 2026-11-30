@@ -1,5 +1,6 @@
 import { GLTFLoader } from '../../../../examples/jsm/loaders/GLTFLoader.js';
 import { GLTFGaussianSplatLoaderExtension } from '../../../../examples/jsm/loaders/GLTFGaussianSplatLoaderExtension.js';
+import { GLTFExporter } from '../../../../examples/jsm/exporters/GLTFExporter.js';
 import { makeClipAdditive } from '../../../../src/animation/AnimationUtils.js';
 import { unpackSphericalHarmonicsBand } from '../utils/GaussianSplatTestUtils.js';
 
@@ -140,6 +141,78 @@ export default QUnit.module( 'Addons', () => {
 	QUnit.module( 'Loaders', () => {
 
 		QUnit.module( 'GLTFLoader', () => {
+
+			QUnit.test( 'preserve mesh structure separates nodes, meshes, and primitives', async ( assert ) => {
+
+				const extensionName = 'VENDOR_metadata';
+				const extension = value => ( { [ extensionName ]: { value } } );
+				const primitive = value => ( { attributes: { POSITION: 0 }, extras: { value }, extensions: extension( value ) } );
+				const json = {
+					asset: { version: '2.0' },
+					scenes: [ { nodes: [ 0, 2 ] } ],
+					nodes: [
+						{ mesh: 0, name: 'Root', children: [ 1 ], translation: [ 1, 2, 3 ], extras: { value: 'node' }, extensions: extension( 'node' ) },
+						{ mesh: 1, name: 'Child' },
+						{ mesh: 0, name: 'Other' }
+					],
+					meshes: [
+						{ name: 'Shared mesh', primitives: [ primitive( 'first' ), primitive( 'second' ) ], extras: { value: 'mesh' }, extensions: extension( 'mesh' ) },
+						{ name: 'ChildMesh', primitives: [ primitive( 'third' ) ] }
+					],
+					accessors: [ { componentType: FLOAT, count: 3, type: 'VEC3', min: [ 0, 0, 0 ], max: [ 0, 0, 0 ] } ],
+					extensionsUsed: [ extensionName ]
+				};
+
+				const loader = new GLTFLoader();
+				const legacy = await loader.parseAsync( json, '' );
+				assert.ok( legacy.scene.getObjectByName( 'Child' ).isMesh, 'the default still returns a single primitive directly' );
+
+				const { scene, parser } = await loader.setPreserveMeshStructure( true ).parseAsync( json, '' );
+				const [ root, other ] = scene.children;
+				const [ shared, child ] = root.children;
+				const [ a, b ] = shared.children;
+				const childMesh = child.children[ 0 ];
+				const c = childMesh.children[ 0 ];
+
+				assert.deepEqual( root.position.toArray(), [ 1, 2, 3 ] );
+				assert.deepEqual( root.userData, { value: 'node', gltfExtensions: extension( 'node' ) } );
+				assert.strictEqual( child.name, 'Child' );
+				assert.ok( shared.isGroup && childMesh.isGroup, 'each mesh has a group, including a single primitive' );
+				assert.strictEqual( childMesh.name, 'ChildMesh' );
+				assert.strictEqual( shared.userData.value, 'mesh' );
+				assert.deepEqual( shared.userData.gltfExtensions, extension( 'mesh' ) );
+				assert.deepEqual( a.userData, { value: 'first', gltfExtensions: extension( 'first' ) } );
+				assert.deepEqual( b.userData, { value: 'second', gltfExtensions: extension( 'second' ) } );
+				assert.deepEqual( c.userData, { value: 'third', gltfExtensions: extension( 'third' ) } );
+				assert.strictEqual( a.geometry, c.geometry, 'primitive metadata does not affect geometry caching' );
+				assert.notStrictEqual( a.name, other.children[ 0 ].children[ 0 ].name, 'shared meshes have uniquely named drawable instances' );
+				assert.deepEqual( parser.associations.get( root ), { nodes: 0 } );
+				assert.deepEqual( parser.associations.get( shared ), { meshes: 0 } );
+				assert.deepEqual( parser.associations.get( b ), { meshes: 0, primitives: 1 } );
+
+				const exporter = new GLTFExporter();
+				const exported = await exporter.parseAsync( scene, { includeCustomExtensions: true } );
+				const rootDef = exported.nodes.find( node => node.name === 'Root' );
+				const otherDef = exported.nodes.find( node => node.name === 'Other' );
+				const meshDef = exported.meshes[ rootDef.mesh ];
+				const childDef = exported.nodes[ rootDef.children[ 0 ] ];
+				assert.deepEqual( rootDef.extras, json.nodes[ 0 ].extras );
+				assert.deepEqual( rootDef.extensions, json.nodes[ 0 ].extensions );
+				assert.strictEqual( otherDef.mesh, rootDef.mesh, 'unchanged mesh instances reuse the exported mesh' );
+				assert.strictEqual( childDef.name, 'Child' );
+				assert.strictEqual( exported.meshes[ childDef.mesh ].primitives.length, 1 );
+				assert.strictEqual( meshDef.name, 'Shared mesh', 'the original glTF mesh name is retained' );
+				assert.deepEqual( meshDef.extras, json.meshes[ 0 ].extras );
+				assert.deepEqual( meshDef.extensions, json.meshes[ 0 ].extensions );
+				assert.deepEqual( meshDef.primitives.map( item => item.extras ), json.meshes[ 0 ].primitives.map( item => item.extras ) );
+				assert.deepEqual( meshDef.primitives.map( item => item.extensions ), json.meshes[ 0 ].primitives.map( item => item.extensions ) );
+
+				other.children[ 0 ].children[ 0 ].userData.value = 'edited';
+				const edited = await exporter.parseAsync( scene );
+				assert.notStrictEqual( edited.nodes.find( node => node.name === 'Root' ).mesh,
+					edited.nodes.find( node => node.name === 'Other' ).mesh, 'editing instance metadata creates a distinct mesh' );
+
+			} );
 
 			QUnit.test( 'child credentials', async ( assert ) => {
 
