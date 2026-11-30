@@ -1130,9 +1130,10 @@ class NodeMaterialObserver {
 	 * fully refreshed.
 	 *
 	 * @param {RenderObject} renderObject - The render object.
+	 * @param {NodeFrame} nodeFrame - The current node frame.
 	 * @return {?Array<Node>} The node inputs.
 	 */
-	getNodeInputs( renderObject ) {
+	getNodeInputs( renderObject, nodeFrame ) {
 
 		if ( this.nodeInputs !== undefined ) return this.nodeInputs;
 
@@ -1144,19 +1145,19 @@ class NodeMaterialObserver {
 
 		for ( const node of nodeBuilderState.updateBeforeNodes ) {
 
-			if ( node.getUpdateBeforeType() === NodeUpdateType.OBJECT ) supported = false;
+			if ( node.getUpdateBeforeType( nodeFrame ) === NodeUpdateType.OBJECT ) supported = false;
 
 		}
 
 		for ( const node of nodeBuilderState.updateAfterNodes ) {
 
-			if ( node.getUpdateAfterType() === NodeUpdateType.OBJECT ) supported = false;
+			if ( node.getUpdateAfterType( nodeFrame ) === NodeUpdateType.OBJECT ) supported = false;
 
 		}
 
 		for ( const node of nodeBuilderState.updateNodes ) {
 
-			const updateType = node.getUpdateType();
+			const updateType = node.getUpdateType( nodeFrame );
 
 			if ( node.isUniformGroup === true ) continue;
 
@@ -1215,9 +1216,9 @@ class NodeMaterialObserver {
 					if ( binding.store === true || binding.textureNode.value.isStorageTexture === true ) supported = false; // e.g. mipmaps generated with the refresh
 					else if ( outputs.has( binding.textureNode ) === false ) inputs.add( binding.textureNode );
 
-				} else if ( binding.isNodeUniformBuffer === true && binding.nodeUniform.node.isArrayBufferNode === true ) {
+				} else if ( binding.isNodeUniformBuffer === true && binding.nodeUniform.isArrayBufferNode === true ) {
 
-					inputs.add( binding.nodeUniform.node ); // uniform arrays
+					inputs.add( binding.nodeUniform ); // uniform arrays
 
 				} else {
 
@@ -1261,7 +1262,7 @@ class NodeMaterialObserver {
 
 		}
 
-		if ( node.getUpdateType() !== NodeUpdateType.NONE ) nodeFrame.updateNode( node );
+		if ( node.getUpdateType( nodeFrame ) !== NodeUpdateType.NONE ) nodeFrame.updateNode( node );
 
 		return node.value;
 
@@ -1278,7 +1279,7 @@ class NodeMaterialObserver {
 	 */
 	equalsNodeInputs( renderObject, nodeFrame, renderObjectData = this.getRenderObjectData( renderObject ) ) {
 
-		const inputs = this.getNodeInputs( renderObject );
+		const inputs = this.getNodeInputs( renderObject, nodeFrame );
 
 		if ( inputs === null ) return false;
 
@@ -1426,6 +1427,11 @@ class NodeMaterialObserver {
 	needsRefresh( renderObject, nodeFrame ) {
 
 		if ( this.hasAnimation || this.hasDynamicInstancing( renderObject.object ) || this.needsVelocity( nodeFrame.renderer ) )
+			return RenderObjectRefreshType.FULL;
+
+		// render objects with a custom lights node, e.g. a dummy node passed to renderer.renderObject(), can not be observed
+
+		if ( this.hasNode === true && typeof renderObject.lightsNode.getBuiltinLights !== 'function' )
 			return RenderObjectRefreshType.FULL;
 
 		const renderObjectData = this.renderObjects.get( renderObject );

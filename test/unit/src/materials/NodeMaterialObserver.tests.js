@@ -27,7 +27,7 @@ function createRenderObject( material, updateNodes, uniforms = [], textureNodes 
 	const bindings = [
 		{ isNodeUniformsGroup: true, groupNode, uniforms: uniforms.map( node => ( { nodeUniform: { node } } ) ) },
 		...textureNodes.map( textureNode => ( { isSampledTexture: true, groupNode, textureNode } ) ),
-		...arrayNodes.map( node => ( { isNodeUniformBuffer: true, groupNode, nodeUniform: { node } } ) )
+		...arrayNodes.map( node => ( { isNodeUniformBuffer: true, groupNode, nodeUniform: node } ) )
 	];
 	const state = { updateNodes, updateBeforeNodes, updateAfterNodes: [] };
 	const object = { matrixWorld: new Matrix4() };
@@ -81,7 +81,7 @@ export default QUnit.module( 'Materials', () => {
 
 			const observer = createObserver();
 
-			assert.strictEqual( observer.getNodeInputs( renderObject ).length, 2, 'Reference nodes are monitored, object nodes follow the world matrix' );
+			assert.strictEqual( observer.getNodeInputs( renderObject, frame ).length, 2, 'Reference nodes are monitored, object nodes follow the world matrix' );
 			assert.notOk( check( observer, renderObject, frame ), 'First check takes the snapshot and refreshes' );
 			assert.ok( check( observer, renderObject, frame ), 'Nothing changed' );
 
@@ -165,7 +165,7 @@ export default QUnit.module( 'Materials', () => {
 			const frame = createFrame( renderObject );
 			const observer = createObserver();
 
-			assert.strictEqual( observer.getNodeInputs( renderObject ), null );
+			assert.strictEqual( observer.getNodeInputs( renderObject, frame ), null );
 			assert.notOk( check( observer, renderObject, frame ) );
 			assert.notOk( check( observer, renderObject, frame ) );
 
@@ -177,7 +177,7 @@ export default QUnit.module( 'Materials', () => {
 			const observer = createObserver();
 			observer.hasContextNode = true;
 
-			assert.strictEqual( observer.getNodeInputs( renderObject ), null );
+			assert.strictEqual( observer.getNodeInputs( renderObject, createFrame( renderObject ) ), null );
 
 		} );
 
