@@ -172,6 +172,8 @@ class RenderOutputNode extends Node {
 
 			if ( this.premultipliedAlpha === true ) {
 
+				// dithering can push RGB above alpha, which is invalid for premultiplied output, see #35742
+
 				outputNode = vec4( min( outputNode.rgb, outputNode.a ), outputNode.a );
 
 			}
