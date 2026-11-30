@@ -119,7 +119,6 @@
 				quality: 0.25,
 				mirrorBias: 0,
 				maxDistance: 0.4,
-				intensity: 1,
 				thickness: 0.1,
 				maxLuminance: 35,
 				binaryRefine: false,
@@ -283,10 +282,13 @@
 				binaryRefine: params.ssr.binaryRefine
 			} ).toInspector( 'SSR' );
 
+			const ssrHitDistance = ssrNode.getHitDistanceNode();
+
 			temporalReprojectNode = temporalReproject( ssrNode, scenePassDepth, scenePassNormal, scenePassVelocity, camera, {
 				mode: 'specular',
 				accumulate: false,
-				normalDecode: normalDecode
+				normalDecode: normalDecode,
+				hitDistance: ssrHitDistance
 			} );
 			temporalReprojectNode.toInspector( 'Temporal Reproject' );
 
@@ -294,11 +296,11 @@
 				depth: scenePassDepth,
 				normal: sceneNormal,
 				raw: ssrNode,
+				hitDistance: ssrHitDistance,
 				metalRoughness: scenePassMetalRough,
 				mode: 'specular',
 				accumulate: true,
 			} );
-			denoiseNode.alphaSource = 'raylength'; // SSR alpha channel contains ray length
 			denoiseNode.toInspector( 'Denoise' );
 			// feed the denoised result + velocity back into SSR for multi-bounce reflections
 			ssrNode.setHistory( denoiseNode, scenePassVelocity );
@@ -356,7 +358,6 @@
 			displayGui.add( params.post, 'traa' ).name( 'TRAA' ).onChange( updateOutputNode );
 
 			const ssrGui = renderer.inspector.createParameters( 'SSR' );
-			ssrGui.add( params.ssr, 'intensity', 0, 4 ).name( 'Intensity' ).onChange( applyParams );
 			ssrGui.add( params.ssr, 'quality', 0, 1, 0.01 ).name( 'Quality' ).onChange( applyParams );
 			ssrGui.add( params.ssr, 'binaryRefine' ).name( 'Binary refine' ).onChange( applyParams );
 			ssrGui.add( params.ssr, 'maxDistance', 0, 5 ).name( 'Max distance' ).onChange( applyParams );
@@ -421,7 +422,6 @@
 			ssrNode.stepExponent = params.ssr.stepExponent;
 			ssrNode.binaryRefine = params.ssr.binaryRefine;
 			ssrNode.maxDistance.value = params.ssr.maxDistance;
-			ssrNode.intensity.value = params.ssr.intensity;
 			ssrNode.thickness.value = params.ssr.thickness;
 			ssrNode.maxLuminance.value = params.ssr.maxLuminance;
 			ssrNode.screenEdgeFade.value = params.ssr.screenEdgeFade;
@@ -507,7 +507,7 @@
 				case 1: node = applyGrading( vec4( ssrNode.rgb, 1 ) ); break; // SSR
 				case 4: node = applyGrading( vec4( denoiseNode.rgb, 1 ) ); break; // SSR DN
 				case 6: node = vec4( denoiseNode.aaa, 1 ); break; // Accumulation Speed (Alpha)
-				case 7: node = vec4( ssrNode.aaa, 1 ); break; // Ray Length
+				case 7: node = vec4( ssrNode.getHitDistanceNode().rrr, 1 ); break; // Ray Length
 				case OUTPUT_COMPARE_DENOISE:
 					node = buildCompareNode(
 						applyGrading( vec4( denoiseNode.rgb, 1 ) ),

@@ -226,13 +226,15 @@
 				} ).toInspector( 'SSR' );
 
 				const ssrTexture = ssrNode.getTextureNode();
+				const ssrHitDistance = ssrNode.getHitDistanceNode();
 
 				// denoise
 
 				const temporalReprojectNode = temporalReproject( ssrNode, scenePassDepth, scenePassNormal, scenePassVelocity, camera, {
 					mode: 'specular',
 					accumulate: false,
-					normalDecode: normalDecode
+					normalDecode: normalDecode,
+					hitDistance: ssrHitDistance
 				} );
 				temporalReprojectNode.maxFrames.value = 16;
 				temporalReprojectNode.clampIntensity.value = 0.25;
@@ -241,6 +243,7 @@
 					depth: scenePassDepth,
 					normal: sceneNormal,
 					raw: ssrNode,
+					hitDistance: ssrHitDistance,
 					metalRoughness: sceneMetalRough,
 					mode: 'specular',
 					accumulate: true
