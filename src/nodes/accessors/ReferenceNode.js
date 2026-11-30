@@ -116,6 +116,15 @@ class ReferenceNode extends Node {
 		 */
 		this.updateType = NodeUpdateType.OBJECT;
 
+		/**
+		 * This flag can be used for type testing.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 * @default true
+		 */
+		this.isReferenceNode = true;
+
 	}
 
 	isCacheable( /*builder*/ ) {

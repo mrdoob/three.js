@@ -1,4 +1,6 @@
 import { RenderObjectRefreshType, DynamicDrawUsage } from '../../../constants.js';
+import { NodeUpdateType } from '../../../nodes/core/constants.js';
+import { modelNormalMatrix, modelWorldMatrixInverse } from '../../../nodes/accessors/ModelNode.js';
 
 const refreshUniforms = [
 	'alphaMap',
@@ -82,6 +84,22 @@ const refreshUniforms = [
 
 
 /**
+ * The material properties monitored for node materials with monitored node inputs.
+ *
+ * @private
+ * @type {Array<string>}
+ */
+const nodeRefreshUniforms = [ 'wireframe' ];
+
+/**
+ * Holds the material data of node materials with monitored node inputs.
+ *
+ * @private
+ * @type {WeakMap<Material,Object>}
+ */
+const _nodeMaterialCache = new WeakMap();
+
+/**
  * A WeakMap to cache lights data for node materials.
  * Cache lights data by render ID to avoid unnecessary recalculations.
  *
@@ -150,6 +168,31 @@ class NodeMaterialObserver {
 		 * @type {boolean}
 		 */
 		this.hasNode = this.containsNode( builder );
+
+		/**
+		 * Whether the node builder's context uses node objects or not.
+		 *
+		 * @type {boolean}
+		 */
+		this.hasContextNode = this.containsContextNode( builder );
+
+		/**
+		 * The node inputs of the material which are monitored per render object.
+		 * `null` if the inputs can not be monitored. Resolved with the first refresh check.
+		 *
+		 * @type {?Array<Node>|undefined}
+		 */
+		this.nodeInputs = undefined;
+
+		/**
+		 * The material data of this observer, `null` for the shared material data.
+		 * Node materials with monitored node inputs have their own material data,
+		 * see {@link NodeMaterialObserver#getNodeInputs}.
+		 *
+		 * @type {?WeakMap<Material,Object>}
+		 * @default null
+		 */
+		this.materialCache = null;
 
 		/**
 		 * Whether the node builder's 3D object is animated or not.
@@ -398,10 +441,21 @@ class NodeMaterialObserver {
 
 		// context
 
-		if ( builder.context.modelViewMatrix || builder.context.modelNormalViewMatrix || builder.context.getAO || builder.context.getShadow || builder.context.getGI )
-			return true;
+		return this.containsContextNode( builder );
 
-		return false;
+	}
+
+	/**
+	 * Returns `true` if the node builder's context uses node properties.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the node builder's context uses node properties or not.
+	 */
+	containsContextNode( builder ) {
+
+		const context = builder.context;
+
+		return !! ( context.modelViewMatrix || context.modelNormalViewMatrix || context.getAO || context.getShadow || context.getGI );
 
 	}
 
@@ -532,17 +586,21 @@ class NodeMaterialObserver {
 	 */
 	getMaterialData( material ) {
 
-		let data = _materialCache.get( material );
+		const materialCache = this.materialCache !== null ? this.materialCache : _materialCache;
+
+		let data = materialCache.get( material );
 
 		if ( data === undefined ) {
 
-			data = { _renderId: - 1, _version: 0 };
+			data = { _renderId: - 1, _version: 0, _properties: [] };
 
 			for ( const property of this.refreshUniforms ) {
 
 				const value = material[ property ];
 
 				if ( value === undefined ) continue;
+
+				data._properties.push( property );
 
 				if ( value === null ) {
 
@@ -568,7 +626,7 @@ class NodeMaterialObserver {
 
 			}
 
-			_materialCache.set( material, data );
+			materialCache.set( material, data );
 
 		}
 
@@ -582,13 +640,12 @@ class NodeMaterialObserver {
 	 * @param {RenderObject} renderObject - The render object.
 	 * @param {Array<Object>} lightsData - The lights data of the current material lights.
 	 * @param {number} renderId - The current render ID.
+	 * @param {Object} [renderObjectData] - The monitoring data of the render object.
 	 * @return {boolean} Whether the given render object is equal to its cached state or not.
 	 */
-	equals( renderObject, lightsData, renderId ) {
+	equals( renderObject, lightsData, renderId, renderObjectData = this.getRenderObjectData( renderObject ) ) {
 
 		const { object, material, geometry } = renderObject;
-
-		const renderObjectData = this.getRenderObjectData( renderObject );
 
 		// world matrix
 
@@ -612,13 +669,13 @@ class NodeMaterialObserver {
 
 			let changed = false;
 
-			for ( const property in materialData ) {
+			const properties = materialData._properties;
 
+			for ( let i = 0; i < properties.length; i ++ ) {
+
+				const property = properties[ i ];
 				const value = materialData[ property ];
 				const mtlValue = material[ property ];
-
-				if ( property === '_renderId' ) continue;
-				if ( property === '_version' ) continue;
 
 				if ( value === null || mtlValue === null || mtlValue === undefined ) {
 
@@ -1065,6 +1122,301 @@ class NodeMaterialObserver {
 	}
 
 	/**
+	 * Returns the inputs of the node material that the observer has to monitor in addition
+	 * to the object, material and geometry state. These are the reference nodes, the uniform
+	 * and texture nodes in object scope and the uniform arrays. `null` is returned if the
+	 * material uses a node which values can not be monitored, e.g. a buffer or a node with
+	 * an update per object which is not a uniform. In this case, the render object is always
+	 * fully refreshed.
+	 *
+	 * @param {RenderObject} renderObject - The render object.
+	 * @return {?Array<Node>} The node inputs.
+	 */
+	getNodeInputs( renderObject ) {
+
+		if ( this.nodeInputs !== undefined ) return this.nodeInputs;
+
+		const nodeBuilderState = renderObject.getNodeBuilderState();
+		const inputs = new Set();
+		const outputs = new Set(); // uniforms which values are computed by update nodes
+
+		let supported = this.hasContextNode === false;
+
+		for ( const node of nodeBuilderState.updateBeforeNodes ) {
+
+			if ( node.getUpdateBeforeType() === NodeUpdateType.OBJECT ) supported = false;
+
+		}
+
+		for ( const node of nodeBuilderState.updateAfterNodes ) {
+
+			if ( node.getUpdateAfterType() === NodeUpdateType.OBJECT ) supported = false;
+
+		}
+
+		for ( const node of nodeBuilderState.updateNodes ) {
+
+			const updateType = node.getUpdateType();
+
+			if ( node.isUniformGroup === true ) continue;
+
+			if ( updateType !== NodeUpdateType.OBJECT ) {
+
+				// frame and render updates are processed with RenderObjectRefreshType.SHARED,
+				// uniforms in object scope must be monitored per render object
+
+				if ( node.isUniformNode === true && node.groupNode.shared !== true ) inputs.add( node );
+
+			} else if ( node.isReferenceNode === true && node.count === null && node.node !== null && node.node.isUniformNode === true && node.node.isBufferNode !== true ) {
+
+				inputs.add( node );
+				outputs.add( node.node );
+
+			} else if ( node.type === 'ModelNode' && node.scope !== 'viewPosition' && node.scope !== 'radius' ) {
+
+				outputs.add( node.uniformNode ); // only depends on the world matrix
+
+			} else if ( node === modelNormalMatrix || node === modelWorldMatrixInverse ) {
+
+				outputs.add( node ); // only depends on the world matrix
+
+			} else if ( node.isUniformNode === true && node.isBufferNode !== true ) {
+
+				inputs.add( node ); // custom updates are evaluated and their values are compared
+
+			} else {
+
+				supported = false;
+
+			}
+
+		}
+
+		// uniforms and textures without update nodes, their values can be changed at any time
+
+		for ( const bindGroup of renderObject.getBindings() ) {
+
+			for ( const binding of bindGroup.bindings ) {
+
+				if ( binding.groupNode === undefined || binding.groupNode.shared === true ) continue;
+
+				if ( binding.isNodeUniformsGroup === true ) {
+
+					for ( const uniform of binding.uniforms ) {
+
+						const node = uniform.nodeUniform.node;
+
+						if ( outputs.has( node ) === false ) inputs.add( node );
+
+					}
+
+				} else if ( binding.textureNode !== undefined ) {
+
+					if ( binding.store === true || binding.textureNode.value.isStorageTexture === true ) supported = false; // e.g. mipmaps generated with the refresh
+					else if ( outputs.has( binding.textureNode ) === false ) inputs.add( binding.textureNode );
+
+				} else if ( binding.isNodeUniformBuffer === true && binding.nodeUniform.node.isArrayBufferNode === true ) {
+
+					inputs.add( binding.nodeUniform.node ); // uniform arrays
+
+				} else {
+
+					supported = false; // e.g. buffers and storage
+
+				}
+
+			}
+
+		}
+
+		this.nodeInputs = supported === true ? Array.from( inputs ) : null;
+
+		if ( this.nodeInputs !== null ) {
+
+			// with monitored node inputs, the material properties reach the shader through reference nodes which
+			// are node inputs now. Other material properties are part of the render object cache key. Only the
+			// properties used outside of the shader, like the wireframe geometry, must still be monitored.
+
+			this.refreshUniforms = nodeRefreshUniforms;
+			this.materialCache = _nodeMaterialCache;
+
+		}
+
+		return this.nodeInputs;
+
+	}
+
+	/**
+	 * Returns the current value of the given node input.
+	 *
+	 * @param {Node} node - The node input.
+	 * @param {NodeFrame} nodeFrame - The current node frame.
+	 * @return {any} The value.
+	 */
+	getNodeInputValue( node, nodeFrame ) {
+
+		if ( node.isReferenceNode === true ) {
+
+			return node.getValueFromReference( node.updateReference( nodeFrame ) );
+
+		}
+
+		if ( node.getUpdateType() !== NodeUpdateType.NONE ) nodeFrame.updateNode( node );
+
+		return node.value;
+
+	}
+
+	/**
+	 * Returns `true` if the node inputs of the given render object have not changed
+	 * since its last refresh.
+	 *
+	 * @param {RenderObject} renderObject - The render object.
+	 * @param {NodeFrame} nodeFrame - The current node frame.
+	 * @param {Object} [renderObjectData] - The monitoring data of the render object.
+	 * @return {boolean} Whether the node inputs are equal to their cached state or not.
+	 */
+	equalsNodeInputs( renderObject, nodeFrame, renderObjectData = this.getRenderObjectData( renderObject ) ) {
+
+		const inputs = this.getNodeInputs( renderObject );
+
+		if ( inputs === null ) return false;
+
+		// update before nodes can change inputs (e.g. a regenerated PMREM texture) so they are processed first.
+		// They are updated once per frame or render so the renderer does not process them again.
+
+		const updateBeforeNodes = renderObject.getNodeBuilderState().updateBeforeNodes;
+
+		for ( let i = 0; i < updateBeforeNodes.length; i ++ ) {
+
+			nodeFrame.updateBeforeNode( updateBeforeNodes[ i ] );
+
+		}
+
+		let values = renderObjectData.nodeInputs;
+
+		if ( values === undefined ) {
+
+			// first observation, the values might have changed since the first initialization
+
+			values = renderObjectData.nodeInputs = [];
+
+			for ( const node of inputs ) {
+
+				values.push( this.getNodeInputData( this.getNodeInputValue( node, nodeFrame ) ) );
+
+			}
+
+			return false;
+
+		}
+
+		let equal = true;
+
+		for ( let i = 0; i < inputs.length; i ++ ) {
+
+			const value = this.getNodeInputValue( inputs[ i ], nodeFrame );
+			const data = values[ i ];
+
+			if ( this.equalsNodeInputData( data, value ) === false ) {
+
+				values[ i ] = this.getNodeInputData( value );
+
+				equal = false;
+
+			}
+
+		}
+
+		return equal;
+
+	}
+
+	/**
+	 * Returns a data structure holding the given node input value for monitoring.
+	 *
+	 * @param {any} value - The node input value.
+	 * @return {Object} An object for monitoring the value.
+	 */
+	getNodeInputData( value ) {
+
+		if ( value !== null && typeof value === 'object' ) {
+
+			if ( ArrayBuffer.isView( value ) === true ) {
+
+				return { value, array: value.slice() };
+
+			}
+
+			if ( value.isTexture === true ) {
+
+				return { value, version: value.version, cacheVersion: this.getTextureData( value )._version, transform: this.getTextureTransformData( value ) };
+
+			}
+
+			if ( value.clone !== undefined && value.equals !== undefined ) {
+
+				return { value, copy: value.clone() };
+
+			}
+
+			return { value, unknown: true };
+
+		}
+
+		return { value };
+
+	}
+
+	/**
+	 * Returns `true` if the given node input value has not changed.
+	 *
+	 * @param {Object} data - The monitored node input value.
+	 * @param {any} value - The current node input value.
+	 * @return {boolean} Whether the value has not changed or not.
+	 */
+	equalsNodeInputData( data, value ) {
+
+		if ( data.value !== value ) {
+
+			if ( data.copy !== undefined && value !== null && typeof value === 'object' && value.isTexture !== true && data.copy.equals( value ) === true ) {
+
+				data.value = value;
+				return true;
+
+			}
+
+			return false;
+
+		}
+
+		if ( data.copy !== undefined ) return data.copy.equals( value );
+
+		if ( data.array !== undefined ) {
+
+			const array = data.array;
+
+			for ( let i = 0; i < array.length; i ++ ) {
+
+				if ( array[ i ] !== value[ i ] ) return false;
+
+			}
+
+			return true;
+
+		}
+
+		if ( data.version !== undefined ) {
+
+			return data.version === value.version && data.cacheVersion === this.getTextureData( value )._version && this.equalsTextureTransform( data.transform, value );
+
+		}
+
+		return data.unknown !== true; // objects without equals() are always refreshed
+
+	}
+
+	/**
 	 * Checks if the given render object requires a refresh.
 	 *
 	 * @param {RenderObject} renderObject - The render object.
@@ -1073,8 +1425,22 @@ class NodeMaterialObserver {
 	 */
 	needsRefresh( renderObject, nodeFrame ) {
 
-		if ( this.hasNode || this.hasAnimation || this.hasDynamicInstancing( renderObject.object ) || this.firstInitialization( renderObject ) || this.needsVelocity( nodeFrame.renderer ) )
+		if ( this.hasAnimation || this.hasDynamicInstancing( renderObject.object ) || this.needsVelocity( nodeFrame.renderer ) )
 			return RenderObjectRefreshType.FULL;
+
+		const renderObjectData = this.renderObjects.get( renderObject );
+
+		if ( renderObjectData === undefined ) {
+
+			// first initialization, the node inputs are observed from now on
+
+			const data = this.getRenderObjectData( renderObject );
+
+			if ( this.hasNode === true ) this.equalsNodeInputs( renderObject, nodeFrame, data );
+
+			return RenderObjectRefreshType.FULL;
+
+		}
 
 		const { renderId } = nodeFrame;
 
@@ -1095,7 +1461,6 @@ class NodeMaterialObserver {
 
 		// bindings might refer to per-target resources so a target switch needs a full refresh
 
-		const renderObjectData = this.getRenderObjectData( renderObject );
 		const outputTarget = this.getOutputTarget( nodeFrame.renderer );
 
 		if ( renderObjectData.outputTarget !== outputTarget ) {
@@ -1119,14 +1484,27 @@ class NodeMaterialObserver {
 		const isStatic = renderObject.object.static === true;
 		const isBundle = renderObject.bundle !== null && renderObject.bundle.static === true && renderObjectData.version === renderObject.bundle.version;
 
-		if ( isStatic || isBundle )
-			return refreshType;
+		if ( isStatic || isBundle ) {
 
-		const lightsData = this.getLights( renderObject.lightsNode, renderId );
+			if ( this.hasNode === false ) return refreshType;
 
-		if ( this.equals( renderObject, lightsData, renderId ) === false ) {
+		} else {
 
-			refreshType = RenderObjectRefreshType.FULL;
+			const lightsData = this.getLights( renderObject.lightsNode, renderId );
+
+			if ( this.equals( renderObject, lightsData, renderId, renderObjectData ) === false ) {
+
+				return RenderObjectRefreshType.FULL;
+
+			}
+
+		}
+
+		// node inputs
+
+		if ( this.hasNode === true && this.equalsNodeInputs( renderObject, nodeFrame, renderObjectData ) === false ) {
+
+			return RenderObjectRefreshType.FULL;
 
 		}
 
