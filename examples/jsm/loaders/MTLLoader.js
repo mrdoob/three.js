@@ -13,6 +13,24 @@ import {
 	SRGBColorSpace
 } from 'three';
 
+// The options a texture map statement can have before its file name, with the
+// number of arguments each one takes. -o, -s and -t take one to three numbers.
+const _textureOptions = {
+	'-blendu': 1,
+	'-blendv': 1,
+	'-boost': 1,
+	'-bm': 1,
+	'-cc': 1,
+	'-clamp': 1,
+	'-imfchan': 1,
+	'-mm': 2,
+	'-o': 3,
+	'-s': 3,
+	'-t': 3,
+	'-texres': 1,
+	'-type': 1
+};
+
 /**
  * A loader for the MTL format.
  *
@@ -529,46 +547,69 @@ class MaterialCreator {
 		 };
 
 		const items = value.split( /\s+/ );
-		let pos;
+		const url = [];
 
-		pos = items.indexOf( '-bm' );
+		for ( let i = 0; i < items.length; i ++ ) {
 
-		if ( pos >= 0 ) {
+			const option = items[ i ];
+			const argCount = _textureOptions[ option ];
 
-			matParams.bumpScale = parseFloat( items[ pos + 1 ] );
-			items.splice( pos, 2 );
+			if ( argCount === undefined ) {
+
+				// not an option, so part of the file name, which may contain spaces
+				url.push( option );
+				continue;
+
+			}
+
+			const args = [];
+
+			if ( option === '-o' || option === '-s' || option === '-t' ) {
+
+				// u is required, v and w are optional
+				while ( args.length < argCount && i + 1 < items.length && items[ i + 1 ] !== '' && ! isNaN( Number( items[ i + 1 ] ) ) ) {
+
+					args.push( parseFloat( items[ ++ i ] ) );
+
+				}
+
+			} else {
+
+				for ( let j = 0; j < argCount && i + 1 < items.length; j ++ ) {
+
+					args.push( items[ ++ i ] );
+
+				}
+
+			}
+
+			switch ( option ) {
+
+				case '-bm':
+					matParams.bumpScale = parseFloat( args[ 0 ] );
+					break;
+
+				case '-mm':
+					matParams.displacementBias = parseFloat( args[ 0 ] );
+					matParams.displacementScale = parseFloat( args[ 1 ] );
+					break;
+
+				case '-s':
+					texParams.scale.set( args[ 0 ] ?? 1, args[ 1 ] ?? 1 );
+					break;
+
+				case '-o':
+					texParams.offset.set( args[ 0 ] ?? 0, args[ 1 ] ?? 0 );
+					break;
+
+				// the other options are not supported and are skipped
+
+			}
 
 		}
 
-		pos = items.indexOf( '-mm' );
+		texParams.url = url.join( ' ' ).trim();
 
-		if ( pos >= 0 ) {
-
-			matParams.displacementBias = parseFloat( items[ pos + 1 ] );
-			matParams.displacementScale = parseFloat( items[ pos + 2 ] );
-			items.splice( pos, 3 );
-
-		}
-
-		pos = items.indexOf( '-s' );
-
-		if ( pos >= 0 ) {
-
-			texParams.scale.set( parseFloat( items[ pos + 1 ] ), parseFloat( items[ pos + 2 ] ) );
-			items.splice( pos, 4 ); // we expect 3 parameters here!
-
-		}
-
-		pos = items.indexOf( '-o' );
-
-		if ( pos >= 0 ) {
-
-			texParams.offset.set( parseFloat( items[ pos + 1 ] ), parseFloat( items[ pos + 2 ] ) );
-			items.splice( pos, 4 ); // we expect 3 parameters here!
-
-		}
-
-		texParams.url = items.join( ' ' ).trim();
 		return texParams;
 
 	}
