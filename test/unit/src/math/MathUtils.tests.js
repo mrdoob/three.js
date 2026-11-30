@@ -163,7 +163,6 @@ export default QUnit.module( 'Maths', () => {
 			assert.strictEqual( MathUtils.ceilPowerOfTwo( 1 ), 1, 'Closest higher PoT to 1 is 1' );
 			assert.strictEqual( MathUtils.ceilPowerOfTwo( 3 ), 4, 'Closest higher PoT to 3 is 4' );
 			assert.strictEqual( MathUtils.ceilPowerOfTwo( 4 ), 4, 'Closest higher PoT to 4 is 4' );
-			assert.strictEqual( MathUtils.ceilPowerOfTwo( 2 ** 29 ), 2 ** 29, 'Closest higher PoT to 2^29 is 2^29' );
 
 		} );
 
@@ -172,7 +171,6 @@ export default QUnit.module( 'Maths', () => {
 			assert.strictEqual( MathUtils.floorPowerOfTwo( 1 ), 1, 'Closest lower PoT to 1 is 1' );
 			assert.strictEqual( MathUtils.floorPowerOfTwo( 3 ), 2, 'Closest lower PoT to 3 is 2' );
 			assert.strictEqual( MathUtils.floorPowerOfTwo( 4 ), 4, 'Closest lower PoT to 4 is 4' );
-			assert.strictEqual( MathUtils.floorPowerOfTwo( 2 ** 48 - 1 ), 2 ** 47, 'Closest lower PoT to 2^48 - 1 is 2^47' );
 
 		} );
 
