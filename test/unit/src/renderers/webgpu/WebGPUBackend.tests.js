@@ -1,5 +1,5 @@
 import { mrt, vec4 } from 'three/tsl';
-import { HalfFloatType, NodeMaterial, QuadMesh, RenderTarget, UnsignedByteType } from 'three/webgpu';
+import { BundleGroup, Group, HalfFloatType, Mesh, MeshBasicMaterial, NodeMaterial, OrthographicCamera, PlaneGeometry, QuadMesh, RenderTarget, Scene, UnsignedByteType } from 'three/webgpu';
 import { getSharedRenderer } from '../../nodes/tsl/gpu-test-utils.js';
 
 export default QUnit.module( 'Renderers', () => {
@@ -7,6 +7,79 @@ export default QUnit.module( 'Renderers', () => {
 	QUnit.module( 'WebGPU', () => {
 
 		QUnit.module( 'WebGPUBackend', () => {
+
+			QUnit.test( 'opaque bundles render before transparent draws on recording and replay', async ( assert ) => {
+
+				const renderer = await getSharedRenderer( 'webgpu' );
+
+				if ( renderer === null || renderer.backend.isWebGPUBackend !== true ) {
+
+					assert.ok( true, 'SKIPPED: WebGPU is not available.' );
+					return;
+
+				}
+
+				const target = new RenderTarget( 1, 1 );
+				const camera = new OrthographicCamera( - 1, 1, 1, - 1, 0.1, 10 );
+				camera.position.z = 3;
+
+				const geometry = new PlaneGeometry( 2, 2 );
+				const black = new MeshBasicMaterial( { color: 0x000000 } );
+				const blue = new MeshBasicMaterial( { color: 0x0000ff } );
+				const red = new MeshBasicMaterial( { color: 0xff0000, transparent: true, opacity: 0.5, depthWrite: false } );
+				const green = new MeshBasicMaterial( { color: 0x00ff00, transparent: true, opacity: 0.5, depthWrite: false } );
+				let expected;
+
+				renderer.setRenderTarget( target );
+
+				try {
+
+					for ( const Container of [ Group, BundleGroup ] ) {
+
+						const scene = new Scene();
+						const background = new Mesh( geometry, black );
+						background.position.z = - 1;
+						const middle = new Mesh( geometry, red );
+						middle.position.z = 1;
+						const front = new Mesh( geometry, green );
+						front.position.z = 2;
+						scene.add( background, new Container().add( front ), middle, new Container().add( new Mesh( geometry, blue ) ) );
+
+						await renderer.compileAsync( scene, camera );
+
+						for ( let frame = 0; frame < 2; frame ++ ) {
+
+							renderer.render( scene, camera );
+							const pixel = await renderer.readRenderTargetPixelsAsync( target, 0, 0, 1, 1 );
+
+							if ( expected === undefined ) {
+
+								expected = Array.from( pixel );
+								assert.ok( pixel[ 0 ] > 0 && pixel[ 2 ] > 0 && pixel[ 1 ] > pixel[ 0 ], 'All three layers contribute, with green in front.' );
+
+							} else {
+
+								assert.deepEqual( Array.from( pixel ), expected, `${ Container.name }, frame ${ frame }` );
+
+							}
+
+						}
+
+					}
+
+				} finally {
+
+					renderer.setRenderTarget( null );
+					target.dispose();
+					geometry.dispose();
+					black.dispose();
+					blue.dispose();
+					red.dispose();
+					green.dispose();
+
+				}
+
+			} );
 
 			QUnit.test( 'render pipelines honor the formats of all color attachments', async ( assert ) => {
 

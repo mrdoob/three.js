@@ -2808,7 +2808,52 @@ class WebGPUBackend extends Backend {
 
 		const renderContextData = this.get( renderContext );
 
-		renderContextData.renderBundles.push( this.get( bundle ).bundleGPU );
+		const bundleData = this.get( bundle );
+
+		if ( bundleData.hasTransparent ) {
+
+			renderContextData.renderBundles.push( bundleData.bundleGPU );
+
+		} else {
+
+			renderContextData.opaqueBundles ??= [];
+			renderContextData.opaqueBundles.push( bundleData.bundleGPU );
+
+		}
+
+	}
+
+	/**
+	 * Executes opaque-only bundles before regular transparent draws. Bundles that
+	 * contain transparency keep their existing end-of-pass ordering.
+	 *
+	 * @param {RenderContext} renderContext - The render context.
+	 */
+	drawOpaqueBundles( renderContext ) {
+
+		const data = this.get( renderContext );
+		const bundles = data.opaqueBundles;
+		if ( bundles === undefined || bundles.length === 0 ) return;
+
+		if ( renderContext.occlusionQueryCount > 0 ) {
+
+			const occlusionData = this.getOcclusionData( renderContext );
+
+			if ( occlusionData.lastOcclusionObject?.occlusionTest === true ) {
+
+				data.currentPass.endOcclusionQuery();
+				occlusionData.occlusionQueryIndex ++;
+				occlusionData.lastOcclusionObject = null;
+
+			}
+
+		}
+
+		data.currentPass.executeBundles( bundles );
+		bundles.length = 0;
+
+		// executeBundles clears pipeline, bind group, vertex and index state on the pass.
+		data.currentSets = { attributes: {}, bindingGroups: [], pipeline: null, index: null };
 
 	}
 

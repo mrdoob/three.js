@@ -1767,6 +1767,7 @@ class Renderer {
 
 			//
 
+			renderBundleData.hasTransparent = this.transparent === true && transparentObjects.length > 0;
 			this.backend.finishBundle( renderContext, renderBundle );
 
 		} else {
@@ -2239,6 +2240,7 @@ class Renderer {
 
 		if ( bundles.length > 0 ) this._renderBundles( bundles, sceneRef, lightsNode );
 		if ( this.opaque === true && opaqueObjects.length > 0 ) this._renderObjects( opaqueObjects, camera, sceneRef, lightsNode );
+		if ( bundles.length > 0 ) this.backend.drawOpaqueBundles( renderContext );
 		if ( this.transparent === true && transparentObjects.length > 0 ) this._renderTransparents( transparentObjects, transparentDoublePassObjects, camera, sceneRef, lightsNode );
 
 		// finish render pass
