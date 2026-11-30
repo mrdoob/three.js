@@ -9,18 +9,38 @@
 		<meta property="og:url" content="https://threejs.org/examples/webgl_simple_gi.html">
 		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgl_simple_gi.jpg">
 		<link type="text/css" rel="stylesheet" href="main.css">
+		<style>
+
+			#controls {
+				position: fixed;
+				bottom: 20px;
+				left: 0;
+				width: 100%;
+			}
+
+			#progressBar {
+				display: block;
+				margin: 0 auto 10px;
+			}
+
+		</style>
 	</head>
 	<body>
 
 		<div id="info">
-			<a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> - simple global illumination (<a href="https://iquilezles.org/articles/simplegi/">article</a>)
+			<a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> - simple global illumination (<a href="https://www.ppsloan.org/publications/vb-egsr11.pdf" target="_blank" rel="noopener">vertex baking</a>)
+			<div id="controls">
+				<progress id="progressBar" value="0" max="1"></progress>
+				<button id="resetButton">Reset</button>
+			</div>
 		</div>
 
 		<script type="importmap">
 			{
 				"imports": {
 					"three": "../build/three.module.js",
-					"three/addons/": "./jsm/"
+					"three/addons/": "./jsm/",
+					"three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.10/build/index.module.js"
 				}
 			}
 		</script>
@@ -29,181 +49,426 @@
 
 			import * as THREE from 'three';
 
+			import { MeshBVH } from 'three-mesh-bvh';
+
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-			class GIMesh extends THREE.Mesh {
-
-				copy( source ) {
-
-					super.copy( source );
-
-					this.geometry = source.geometry.clone();
-
-					return this;
-
-				}
-
-			}
-
+			// Bakes the light of a scene made of basic materials into its vertex colors: the
+			// materials with vertexColors receive and bounce light, the others emit it.
 			//
+			// The light is gathered at points spread over the triangles, and each vertex gets
+			// the average of the points around it, weighted by how close they are.
 
-			const SimpleGI = function ( renderer, scene ) {
+			const SimpleGI = function ( scene ) {
 
-				const SIZE = 32, SIZE2 = SIZE * SIZE;
+				const SWEEPS = 32; // points per triangle
+				const WARMUP = 4; // sweeps that bounce the light before adding up
+				const RAYS = 4; // per point
+				const ITERATIONS = 16; // steps of the smoothing
+				const SMOOTHNESS = 0.1; // how much the noise is smoothed
+				const BIAS = 0.001; // distance from the surface the rays start at
+				const BUDGET = 12; // milliseconds per frame
 
-				const camera = new THREE.PerspectiveCamera( 90, 1, 0.01, 100 );
+				// collect the triangles in world space, welding the vertices that share a position
+				// and a normal
 
-				scene.updateMatrixWorld( true );
-
-				let clone = scene.clone();
-				clone.matrixWorldAutoUpdate = false;
-
-				const rt = new THREE.WebGLRenderTarget( SIZE, SIZE );
+				const ids = new Map();
+				const positions = [];
+				const normals = [];
+				const indices = [];
+				const materials = [];
+				const outputs = [];
 
 				const normalMatrix = new THREE.Matrix3();
 
-				const position = new THREE.Vector3();
-				const normal = new THREE.Vector3();
+				scene.updateMatrixWorld();
 
-				let bounces = 0;
-				let currentVertex = 0;
+				scene.traverseVisible( function ( mesh ) {
 
-				const color = new Float32Array( 3 );
-				const buffer = new Uint8Array( SIZE2 * 4 );
+					if ( mesh.isMesh !== true ) return;
 
-				function compute() {
+					const { index, attributes, groups } = mesh.geometry;
 
-					if ( bounces === 3 ) return;
+					const position = attributes.position.clone().applyMatrix4( mesh.matrixWorld );
+					const normal = attributes.normal.clone().applyNormalMatrix( normalMatrix.getNormalMatrix( mesh.matrixWorld ) );
 
-					const object = scene.children[ 0 ]; // torusKnot
-					const geometry = object.geometry;
+					const vertices = [];
 
-					const attributes = geometry.attributes;
-					const positions = attributes.position.array;
-					const normals = attributes.normal.array;
+					for ( let i = 0; i < position.count; i ++ ) {
 
-					if ( attributes.color === undefined ) {
+						const values = [ position, normal ].flatMap( attribute => [ attribute.getX( i ), attribute.getY( i ), attribute.getZ( i ) ] );
+						const key = values.map( value => Math.round( value * 1e3 ) ).join();
 
-						const colors = new Float32Array( positions.length );
-						geometry.setAttribute( 'color', new THREE.BufferAttribute( colors, 3 ).setUsage( THREE.DynamicDrawUsage ) );
+						if ( ids.has( key ) === false ) {
 
-					}
-
-					const colors = attributes.color.array;
-
-					const startVertex = currentVertex;
-					const totalVertex = positions.length / 3;
-
-					for ( let i = 0; i < 32; i ++ ) {
-
-						if ( currentVertex >= totalVertex ) break;
-
-						position.fromArray( positions, currentVertex * 3 );
-						position.applyMatrix4( object.matrixWorld );
-
-						normal.fromArray( normals, currentVertex * 3 );
-						normal.applyMatrix3( normalMatrix.getNormalMatrix( object.matrixWorld ) ).normalize();
-
-						camera.position.copy( position );
-						camera.lookAt( position.add( normal ) );
-
-						renderer.setRenderTarget( rt );
-						renderer.render( clone, camera );
-
-						renderer.readRenderTargetPixels( rt, 0, 0, SIZE, SIZE, buffer );
-
-						color[ 0 ] = 0;
-						color[ 1 ] = 0;
-						color[ 2 ] = 0;
-
-						for ( let k = 0, kl = buffer.length; k < kl; k += 4 ) {
-
-							color[ 0 ] += buffer[ k + 0 ];
-							color[ 1 ] += buffer[ k + 1 ];
-							color[ 2 ] += buffer[ k + 2 ];
+							ids.set( key, ids.size );
+							positions.push( ...values.slice( 0, 3 ) );
+							normals.push( ...values.slice( 3 ) );
 
 						}
 
-						colors[ currentVertex * 3 + 0 ] = color[ 0 ] / ( SIZE2 * 255 );
-						colors[ currentVertex * 3 + 1 ] = color[ 1 ] / ( SIZE2 * 255 );
-						colors[ currentVertex * 3 + 2 ] = color[ 2 ] / ( SIZE2 * 255 );
-
-						currentVertex ++;
+						vertices.push( ids.get( key ) );
 
 					}
 
-					attributes.color.addUpdateRange( startVertex * 3, ( currentVertex - startVertex ) * 3 );
-					attributes.color.needsUpdate = true;
+					const multi = Array.isArray( mesh.material );
+					const ranges = multi ? groups : [ { start: 0, count: ( index || position ).count } ];
 
-					if ( currentVertex >= totalVertex ) {
+					for ( const { start, count, materialIndex } of ranges ) {
 
-						clone = scene.clone();
-						clone.matrixWorldAutoUpdate = false;
+						const material = multi ? mesh.material[ materialIndex ] : mesh.material;
 
-						bounces ++;
-						currentVertex = 0;
+						for ( let i = start; i < start + count; i += 3 ) {
+
+							const [ a, b, c ] = [ i, i + 1, i + 2 ].map( j => vertices[ index ? index.getX( j ) : j ] );
+
+							if ( a === b || b === c || c === a ) continue;
+
+							if ( material.side === THREE.BackSide ) indices.push( a, c, b );
+							else indices.push( a, b, c );
+
+							materials.push( material );
+
+						}
 
 					}
 
-					requestAnimationFrame( compute );
+					const color = new THREE.Float32BufferAttribute( position.count * 3, 3 ).setUsage( THREE.DynamicDrawUsage );
+					mesh.geometry.setAttribute( 'color', color );
+
+					outputs.push( { color, vertices } );
+
+				} );
+
+				const geometry = new THREE.BufferGeometry();
+				geometry.setAttribute( 'position', new THREE.Float32BufferAttribute( positions, 3 ) );
+				geometry.setAttribute( 'normal', new THREE.Float32BufferAttribute( normals, 3 ) );
+				geometry.setIndex( indices );
+
+				const bvh = new MeshBVH( geometry, { indirect: true } ); // indirect keeps the order of the triangles
+
+				const vertexCount = ids.size;
+				const receivers = [ ...materials.keys() ].filter( t => materials[ t ].vertexColors );
+
+				const colors = new THREE.Float32BufferAttribute( vertexCount * 3, 3 );
+				const light = new Float32Array( vertexCount * 3 );
+				const weight = new Float32Array( vertexCount );
+
+				const ray = new THREE.Ray();
+				const triangle = new THREE.Triangle();
+				const faceNormal = new THREE.Vector3();
+				const normal = new THREE.Vector3();
+				const barycoord = new THREE.Vector3();
+				const gathered = new THREE.Vector3();
+				const radiance = new THREE.Vector3();
+				const cached = new THREE.Vector3();
+
+				// how strongly the smoothing couples the ends of each edge, by the angle opposite to it
+
+				const couplings = new Float32Array( indices.length );
+				const stiffness = new Float32Array( vertexCount );
+				const differences = new Float32Array( vertexCount * 3 );
+
+				for ( const t of receivers ) {
+
+					const { a, b, c } = getTriangle( t );
+					const corners = [ a, b, c ];
+
+					for ( let i = 0; i < 3; i ++ ) {
+
+						const j = ( i + 1 ) % 3, k = ( i + 2 ) % 3;
+
+						normal.subVectors( corners[ j ], corners[ i ] );
+						gathered.subVectors( corners[ k ], corners[ i ] );
+
+						const coupling = Math.max( 0, normal.dot( gathered ) ) / 4 * SMOOTHNESS;
+
+						couplings[ t * 3 + i ] = coupling;
+						stiffness[ indices[ t * 3 + j ] ] += coupling;
+						stiffness[ indices[ t * 3 + k ] ] += coupling;
+
+					}
 
 				}
 
-				requestAnimationFrame( compute );
+				function getTriangle( t ) {
+
+					return triangle.setFromAttributeAndIndices( geometry.attributes.position, indices[ t * 3 ], indices[ t * 3 + 1 ], indices[ t * 3 + 2 ] );
+
+				}
+
+				function interpolate( attribute, a, b, c, coords, target ) {
+
+					return THREE.Triangle.getInterpolatedAttribute( attribute, a, b, c, coords, target );
+
+				}
+
+				// gathers the light at a random point of a triangle and adds it to its vertices
+
+				function gather( t ) {
+
+					const a = indices[ t * 3 ], b = indices[ t * 3 + 1 ], c = indices[ t * 3 + 2 ];
+
+					getTriangle( t ).getNormal( faceNormal );
+
+					let v = Math.random(), w = Math.random();
+
+					if ( v + w > 1 ) {
+
+						v = 1 - v;
+						w = 1 - w;
+
+					}
+
+					barycoord.set( 1 - v - w, v, w );
+
+					interpolate( geometry.attributes.position, a, b, c, barycoord, ray.origin ).addScaledVector( faceNormal, BIAS );
+					interpolate( geometry.attributes.normal, a, b, c, barycoord, normal ).normalize();
+
+					if ( normal.dot( faceNormal ) < 0 ) normal.negate();
+
+					gathered.set( 0, 0, 0 );
+
+					let traced = 0, inside = 0;
+
+					for ( let i = 0; i < RAYS; i ++ ) {
+
+						// cosine distribution, from a low-discrepancy sequence ( R2 )
+
+						const phi = Math.acos( 2 * ( rays * 0.7548776662466927 % 1 ) - 1 );
+						const theta = 2 * Math.PI * ( rays * 0.5698402909980532 % 1 );
+
+						rays ++;
+
+						ray.direction.setFromSphericalCoords( 1, phi, theta ).add( normal ).normalize();
+
+						if ( ray.direction.dot( faceNormal ) <= 0 ) continue;
+
+						traced ++;
+
+						const hit = bvh.raycastFirst( ray, THREE.DoubleSide );
+
+						if ( hit === null ) continue;
+
+						const { face, faceIndex } = hit;
+						const material = materials[ faceIndex ];
+
+						if ( face.normal.dot( ray.direction ) > 0 && material.side !== THREE.DoubleSide ) {
+
+							inside ++;
+							continue;
+
+						}
+
+						radiance.setFromColor( material.color );
+
+						if ( material.vertexColors ) radiance.multiply( interpolate( colors, face.a, face.b, face.c, hit.barycoord, cached ) );
+
+						gathered.add( radiance );
+
+					}
+
+					if ( inside * 2 >= traced ) return; // the point is inside something
+
+					const area = triangle.getArea();
+
+					for ( let i = 0; i < 3; i ++ ) {
+
+						const vertex = indices[ t * 3 + i ];
+						const w = area * barycoord.getComponent( i );
+
+						weight[ vertex ] += w;
+
+						for ( let k = 0; k < 3; k ++ ) light[ vertex * 3 + k ] += w * gathered.getComponent( k ) / traced;
+
+					}
+
+				}
+
+				// starts at the average of the points and smooths it with damped Jacobi steps, which
+				// also fill the vertices no point reached from their neighbors
+
+				function solve( samples ) {
+
+					const x = colors.array;
+
+					for ( let i = 0; i < x.length; i ++ ) {
+
+						const w = weight[ ( i / 3 ) | 0 ];
+						if ( w > 0 ) x[ i ] = light[ i ] / w;
+
+					}
+
+					for ( let n = 0; n < ITERATIONS; n ++ ) {
+
+						differences.fill( 0 );
+
+						for ( const t of receivers ) {
+
+							for ( let i = 0; i < 3; i ++ ) {
+
+								const a = indices[ t * 3 + ( i + 1 ) % 3 ] * 3;
+								const b = indices[ t * 3 + ( i + 2 ) % 3 ] * 3;
+
+								for ( let k = 0; k < 3; k ++ ) {
+
+									const difference = ( x[ a + k ] - x[ b + k ] ) * couplings[ t * 3 + i ];
+
+									differences[ a + k ] += difference;
+									differences[ b + k ] -= difference;
+
+								}
+
+							}
+
+						}
+
+						for ( let i = 0; i < x.length; i ++ ) {
+
+							const vertex = ( i / 3 ) | 0;
+							const w = weight[ vertex ] / samples;
+							const diagonal = w + stiffness[ vertex ];
+
+							if ( diagonal > 0 ) x[ i ] = Math.max( 0, x[ i ] + 0.8 * ( light[ i ] / samples - w * x[ i ] - differences[ i ] ) / diagonal );
+
+						}
+
+					}
+
+					for ( const { color, vertices } of outputs ) {
+
+						for ( let i = 0; i < vertices.length; i ++ ) {
+
+							color.setXYZ( i, colors.getX( vertices[ i ] ), colors.getY( vertices[ i ] ), colors.getZ( vertices[ i ] ) );
+
+						}
+
+						color.needsUpdate = true;
+
+					}
+
+				}
+
+				let sweep = 0;
+				let current = 0;
+				let rays = 0;
+
+				this.progress = 0;
+
+				this.update = function () {
+
+					const start = performance.now();
+
+					while ( sweep < SWEEPS && performance.now() - start < BUDGET ) {
+
+						gather( receivers[ current ++ ] );
+
+						if ( current < receivers.length ) continue;
+
+						solve( Math.max( 1, sweep - WARMUP + 1 ) );
+
+						current = 0;
+						sweep ++;
+
+						if ( sweep <= WARMUP ) {
+
+							light.fill( 0 );
+							weight.fill( 0 );
+
+						}
+
+					}
+
+					this.progress = ( sweep + current / receivers.length ) / SWEEPS;
+
+				};
 
 			};
 
 			//
 
-			let camera, scene, renderer;
+			let camera, scene, renderer, torusKnot, gi;
+
+			// tube, tubularSegments, radialSegments, p, q ( thin enough for light to get between the strands )
+			// the sign of q picks the twist that splits most quads along their short diagonal, which shades smoother
+
+			const knots = [
+				[ 0.3, 128, 32, 1, - 3 ],
+				[ 0.26, 180, 28, 2, - 3 ],
+				[ 0.2, 224, 20, 2, - 5 ],
+				[ 0.23, 160, 24, 1, - 4 ],
+				[ 0.2, 220, 22, 3, 2 ],
+				[ 0.18, 256, 20, 3, - 4 ]
+			];
+
+			const materials = [];
+
+			const progressBar = document.getElementById( 'progressBar' );
 
 			init();
 
 			function init() {
 
 				camera = new THREE.PerspectiveCamera( 70, window.innerWidth / window.innerHeight, 0.1, 100 );
-				camera.position.z = 4;
+				camera.position.z = 4.5;
 
 				scene = new THREE.Scene();
 
 				// torus knot
 
-				const torusGeometry = new THREE.TorusKnotGeometry( 0.75, 0.3, 128, 32, 1 );
-				const material = new THREE.MeshBasicMaterial( { vertexColors: true } );
-
-				const torusKnot = new GIMesh( torusGeometry, material );
+				torusKnot = new THREE.Mesh( new THREE.BufferGeometry(), new THREE.MeshBasicMaterial( { vertexColors: true } ) );
 				scene.add( torusKnot );
 
-				// room
+				// room, lit by its ceiling
 
-				const materials = [];
+				for ( let i = 0; i < 6; i ++ ) {
 
-				for ( let i = 0; i < 8; i ++ ) {
-
-					materials.push( new THREE.MeshBasicMaterial( { color: Math.random() * 0xffffff, side: THREE.BackSide } ) );
+					materials.push( new THREE.MeshBasicMaterial( { vertexColors: i !== 2, side: THREE.BackSide } ) );
 
 				}
 
-				const boxGeometry = new THREE.BoxGeometry( 3, 3, 3 );
+				const boxGeometry = new THREE.BoxGeometry( 3, 3, 3, 16, 16, 16 ); // enough vertices to hold the light
 
 				const box = new THREE.Mesh( boxGeometry, materials );
 				scene.add( box );
 
 				//
 
-				renderer = new THREE.WebGLRenderer();
+				renderer = new THREE.WebGLRenderer( { antialias: true } );
+				renderer.toneMapping = THREE.NeutralToneMapping;
 				renderer.setPixelRatio( window.devicePixelRatio );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				renderer.setAnimationLoop( animate );
 				document.body.appendChild( renderer.domElement );
 
-				new SimpleGI( renderer, scene );
+				reset();
 
 				const controls = new OrbitControls( camera, renderer.domElement );
 				controls.minDistance = 1;
 				controls.maxDistance = 10;
 
+				document.getElementById( 'resetButton' ).addEventListener( 'click', reset );
+
 				window.addEventListener( 'resize', onWindowResize );
+
+			}
+
+			function reset() {
+
+				const knot = knots.shift();
+				knots.push( knot );
+
+				torusKnot.geometry.dispose();
+				torusKnot.geometry = new THREE.TorusKnotGeometry( 0.75, ...knot );
+
+				for ( const material of materials ) {
+
+					if ( material.vertexColors ) material.color.setHex( Math.random() * 0xffffff );
+					else material.color.setScalar( 3 );
+
+				}
+
+				gi = new SimpleGI( scene );
 
 			}
 
@@ -218,7 +483,9 @@
 
 			function animate() {
 
-				renderer.setRenderTarget( null );
+				gi.update();
+				progressBar.value = gi.progress;
+
 				renderer.render( scene, camera );
 
 			}
