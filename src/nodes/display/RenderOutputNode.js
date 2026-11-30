@@ -170,7 +170,7 @@ class RenderOutputNode extends Node {
 
 			outputNode = dither( outputNode );
 
-			if ( this.premultipliedAlpha ) {
+			if ( this.premultipliedAlpha === true ) {
 
 				outputNode = vec4( min( outputNode.rgb, outputNode.a ), outputNode.a );
 
