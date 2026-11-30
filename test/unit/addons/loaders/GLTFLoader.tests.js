@@ -226,13 +226,13 @@ export default QUnit.module( 'Addons', () => {
 					asset: { version: '2.0' },
 					scenes: [ { nodes: [ 0, 1, 2, 3 ] }, { nodes: [ 0 ] } ],
 					nodes: [
-						{ name: 'First', mesh: 0, weights: [ 0.25 ] },
-						{ name: 'Second', mesh: 0, weights: [ 0.75 ] },
+						{ name: 'First node', mesh: 0, weights: [ 0.25 ], extras: { gltfMesh: true } },
+						{ name: 'Second node', mesh: 0, weights: [ 0.75 ] },
 						{ name: 'Default', mesh: 0 },
 						{ name: 'Explicit zero', mesh: 1, weights: [ 0 ] }
 					],
 					meshes: [
-						{ primitives: [ primitive, primitive ], weights: [ 0.5 ] },
+						{ name: 'Shared mesh', primitives: [ primitive, primitive ], weights: [ 0.5 ], extras: { gltfMesh: false } },
 						{ primitives: [ primitive ] }
 					],
 					accessors: [ { componentType: FLOAT, count: 3, type: 'VEC3', min: [ 0, 0, 0 ], max: [ 0, 0, 0 ] } ]
@@ -262,6 +262,48 @@ export default QUnit.module( 'Addons', () => {
 				const cloned = await exporter.parseAsync( scenes[ 1 ] );
 				assert.deepEqual( cloned.nodes[ 1 ].weights, [ 0.25 ], 'shared nodes retain overrides in the second scene' );
 				assert.deepEqual( cloned.meshes[ cloned.nodes[ 1 ].mesh ].weights, [ 0.5 ] );
+
+				const exportedClone = await exporter.parseAsync( scene.clone() );
+				const [ firstClone, secondClone, defaultClone, explicitZeroClone ] = exportedClone.nodes.slice( 1 );
+				assert.strictEqual( exportedClone.nodes.length, 5, 'cloning keeps primitives grouped' );
+				assert.deepEqual( [ firstClone.name, secondClone.name ], [ 'First node', 'Second node' ] );
+				assert.strictEqual( firstClone.mesh, secondClone.mesh );
+				assert.strictEqual( firstClone.mesh, defaultClone.mesh );
+				const sharedMesh = exportedClone.meshes[ firstClone.mesh ];
+				assert.strictEqual( sharedMesh?.name, 'Shared mesh' );
+				assert.strictEqual( sharedMesh?.primitives.length, 2 );
+				assert.deepEqual( sharedMesh?.weights, [ 0.5 ] );
+				assert.deepEqual( firstClone.weights, [ 0.25 ] );
+				assert.deepEqual( secondClone.weights, [ 0.875 ] );
+				assert.strictEqual( defaultClone.weights, undefined );
+				assert.deepEqual( explicitZeroClone.weights, [ 0 ] );
+				assert.deepEqual( firstClone.extras, { gltfMesh: true } );
+				assert.deepEqual( sharedMesh?.extras, { gltfMesh: false, targetNames: [ '0' ] }, 'only mesh extras and morph target names are exported' );
+
+			} );
+
+			QUnit.test( 'duplicate mesh morph target names survive a round trip', async ( assert ) => {
+
+				const primitive = { attributes: { POSITION: 0 }, targets: [ { POSITION: 0 }, { POSITION: 0 } ] };
+				const extras = { targetNames: [ 'Smile', 'Smile' ], value: 'mesh' };
+				const json = {
+					asset: { version: '2.0' },
+					scenes: [ { nodes: [ 0 ] } ],
+					nodes: [ { mesh: 0 } ],
+					meshes: [ { primitives: [ primitive, primitive ], extras } ],
+					accessors: [ { componentType: FLOAT, count: 3, type: 'VEC3', min: [ 0, 0, 0 ], max: [ 0, 0, 0 ] } ]
+				};
+
+				const { scene } = await new GLTFLoader().setPreserveMeshStructure( true ).parseAsync( json, '' );
+				const exporter = new GLTFExporter();
+				const roundTrip = await exporter.parseAsync( scene );
+				assert.deepEqual( roundTrip.meshes[ 0 ].extras, extras, 'repeated target names are retained' );
+
+				const group = scene.children[ 0 ].children[ 0 ];
+				for ( const mesh of group.children ) mesh.morphTargetDictionary.Frown = 0;
+
+				const edited = await exporter.parseAsync( scene );
+				assert.deepEqual( edited.meshes[ 0 ].extras, { ...extras, targetNames: [ 'Frown', 'Smile' ] }, 'dictionary edits update the exported names' );
 
 			} );
 

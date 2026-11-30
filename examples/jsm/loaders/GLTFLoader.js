@@ -66,7 +66,7 @@ import {
 	InstancedBufferAttribute
 } from 'three';
 import { toTrianglesDrawMode } from '../utils/BufferGeometryUtils.js';
-import { gltfMeshGroups, gltfNodes } from '../utils/GLTFUtils.js';
+import { gltfMeshGroups, gltfNodes, setGLTFMetadata } from '../utils/GLTFUtils.js';
 import { clone } from '../utils/SkeletonUtils.js';
 
 /**
@@ -396,7 +396,8 @@ class GLTFLoader extends Loader {
 	 * Retains each glTF mesh as a separate {@link Group} under its node, even for
 	 * meshes with one primitive. The group contains the drawable primitives.
 	 * Mesh and primitive extras are assigned to their respective objects'
-	 * `userData`. The group is marked for export by {@link GLTFExporter}.
+	 * `userData`. The group is marked for export by {@link GLTFExporter} and
+	 * retains the mark when cloned.
 	 * Meshes supplied by a `loadMesh` plugin keep their plugin-defined hierarchy
 	 * and geometry extras. Plugins can delegate to the parser's `loadMesh`
 	 * method to use the built-in grouping.
@@ -2456,22 +2457,6 @@ function assignExtrasToUserData( object, gltfDef ) {
 
 }
 
-function copyGLTFMetadata( source, target ) {
-
-	const mesh = gltfMeshGroups.get( source );
-	const node = gltfNodes.get( source );
-
-	if ( mesh !== undefined ) gltfMeshGroups.set( target, mesh );
-	if ( node !== undefined ) gltfNodes.set( target, node );
-
-	for ( let i = 0; i < source.children.length; i ++ ) {
-
-		copyGLTFMetadata( source.children[ i ], target.children[ i ] );
-
-	}
-
-}
-
 /**
  * Specification: https://github.com/KhronosGroup/glTF/blob/master/specification/2.0/README.md#morph-targets
  *
@@ -2978,11 +2963,11 @@ class GLTFParser {
 
 		updateMappings( object, ref );
 
-		const mesh = gltfMeshGroups.get( object );
+		const mesh = gltfMeshGroups.get( ref );
 		if ( cache === this.meshCache && mesh !== undefined ) {
 
 			if ( ref.name ) ref.name = this.createUniqueName( ref.name );
-			gltfMeshGroups.set( ref, { ...mesh, objectName: ref.name } );
+			setGLTFMetadata( ref, gltfMeshGroups, { ...mesh, objectName: ref.name } );
 
 			for ( const primitive of ref.children ) {
 
@@ -4158,7 +4143,7 @@ class GLTFParser {
 
 				group.name = groupName;
 				assignExtrasToUserData( group, meshDef );
-				gltfMeshGroups.set( group, {
+				setGLTFMetadata( group, gltfMeshGroups, {
 					name: meshDef.name,
 					objectName: groupName,
 					weights: meshDef.weights?.slice()
@@ -4616,7 +4601,7 @@ class GLTFParser {
 
 			if ( parser.options.preserveMeshStructure ) {
 
-				gltfNodes.set( node, {
+				setGLTFMetadata( node, gltfNodes, {
 					name: nodeDef.name,
 					objectName: node.name,
 					hasWeights: nodeDef.weights !== undefined
@@ -4720,9 +4705,7 @@ class GLTFParser {
 				// See: https://github.com/mrdoob/three.js/issues/27993
 				if ( node.parent !== null ) {
 
-					const clonedNode = clone( node );
-					if ( parser.options.preserveMeshStructure ) copyGLTFMetadata( node, clonedNode );
-					scene.add( clonedNode );
+					scene.add( clone( node ) );
 
 				} else {
 

@@ -432,6 +432,17 @@ function getNodeName( object ) {
 
 }
 
+function matchesMorphTargetNames( names, dictionary, count ) {
+
+	if ( ! Array.isArray( names ) || names.length !== count ) return false;
+
+	// The loader maps repeated names to their last index.
+	const entries = Object.entries( Object.fromEntries( names.map( ( name, index ) => [ name, index ] ) ) );
+	return entries.length === Object.keys( dictionary ).length &&
+		entries.every( ( [ name, index ] ) => Object.hasOwn( dictionary, name ) && dictionary[ name ] === index );
+
+}
+
 /**
  * Converts a string to an ArrayBuffer.
  *
@@ -2177,7 +2188,7 @@ class GLTFWriter {
 
 			meshDef.weights = weights;
 
-			if ( targetNames.length > 0 ) {
+			if ( targetNames.length > 0 && ! matchesMorphTargetNames( meshDef.extras?.targetNames, mesh.morphTargetDictionary, targetNames.length ) ) {
 
 				meshDef.extras = meshDef.extras || {};
 				meshDef.extras.targetNames = targetNames;
