@@ -111,7 +111,7 @@
 					planet: 'Earth',
 					elevation: 3,
 					azimuth: - 150,
-					exposure: 0.05,
+					exposure: 1,
 					showSunDisc: true
 				};
 
@@ -171,7 +171,7 @@
 				gui.add( effectController, 'elevation', 0, 90, 0.1 ).onChange( guiChanged );
 				gui.add( effectController, 'azimuth', - 180, 180, 0.1 ).onChange( guiChanged );
 				controllers.sunSize = gui.add( effectController, 'sunSize', 0.05, 2, 0.01 ).onChange( guiChanged );
-				gui.add( effectController, 'exposure', 0, 1, 0.0001 ).onChange( guiChanged );
+				gui.add( effectController, 'exposure', 0, 10, 0.01 ).onChange( guiChanged );
 				gui.add( effectController, 'showSunDisc' ).onChange( guiChanged );
 
 				const folderClouds = gui.addFolder( 'Clouds' );
