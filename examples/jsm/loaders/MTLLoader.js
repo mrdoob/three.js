@@ -125,7 +125,8 @@ class MTLLoader extends Loader {
 
 			}
 
-			const pos = line.indexOf( ' ' );
+			// the key may be followed by any whitespace, not only a space
+			const pos = line.search( /\s/ );
 
 			let key = ( pos >= 0 ) ? line.substring( 0, pos ) : line;
 			key = key.toLowerCase();
