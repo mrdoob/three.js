@@ -13,7 +13,7 @@ import {
 	warnOnce
 } from 'three/webgpu';
 
-import { Fn, float, floor, fract, vec2, vec3, abs, add, mul, clamp, dot, exp, inverseSqrt, max, min, mix, modelViewProjection, normalize, positionWorld, smoothstep, sqrt, sub, varyingProperty, vec4, uniform, cameraPosition, time, If, Loop, rtt, uv, log2, luminance } from 'three/tsl';
+import { Fn, float, floor, fract, vec2, vec3, abs, add, atan, mul, clamp, dot, exp, inverseSqrt, max, min, mix, modelViewProjection, normalize, positionWorld, smoothstep, sqrt, sub, varyingProperty, vec4, uniform, cameraPosition, time, If, Loop, rtt, uv, log2, luminance } from 'three/tsl';
 
 // The cloud noise is baked into a texture of NOISE_SIZE texels that tiles over NOISE_CELLS noise cells.
 const NOISE_SIZE = 512;
@@ -104,17 +104,65 @@ const sunlightTransmittance = /*@__PURE__*/ Fn( ( [ height, zenithCos, betaR, be
 
 }, { height: 'float', zenithCos: 'float', betaR: 'vec3', betaM: 'vec3', ozoneDepth: 'vec3', return: 'vec3' } );
 
-// Signed area of the unit disc between the origin and each of four corners.
-const discArea = /*@__PURE__*/ Fn( ( [ x, y ] ) => {
+const cross2 = ( a, b ) => a.x.mul( b.y ).sub( a.y.mul( b.x ) );
 
-	const u = min( abs( x ), 1.0 ).toVar();
-	const v = min( abs( y ), 1.0 ).toVar();
-	const split = min( u, sqrt( sub( 1.0, v.mul( v ) ) ) ).toVar();
-	const integral = t => t.asin().add( t.mul( sqrt( sub( 1.0, t.mul( t ) ) ) ) ).mul( 0.5 );
+// Signed area of the unit disc within the triangle formed by an edge and the
+// origin. The section inside the circle gives a triangle and the sections
+// outside it give circular sectors. Summing the edges gives the overlap area.
+const discEdgeArea = /*@__PURE__*/ Fn( ( [ a, b ] ) => {
 
-	return x.sign().mul( y.sign() ).mul( split.mul( v ).add( integral( u ).sub( integral( split ) ) ) );
+	const edge = b.sub( a ).toVar();
+	const lengthSquared = max( dot( edge, edge ), 1e-12 ).toVar();
+	const closest = dot( a, edge ).negate().div( lengthSquared ).toVar();
+	const edgeCross = cross2( a, edge ).toVar();
+	const halfSpan = sqrt( max( 0.0, lengthSquared.sub( edgeCross.mul( edgeCross ) ) ) ).div( lengthSquared );
+	const start = clamp( closest.sub( halfSpan ), 0.0, 1.0 ).toVar();
+	const end = clamp( closest.add( halfSpan ), 0.0, 1.0 ).toVar();
+	const area = edgeCross.mul( end.sub( start ) ).toVar();
 
-}, { x: 'vec4', y: 'vec4', return: 'vec4' } );
+	If( start.greaterThan( 0.0 ), () => {
+
+		area.addAssign( atan( edgeCross.mul( start ), dot( a, mix( a, b, start ) ) ) );
+
+	} );
+
+	If( end.lessThan( 1.0 ), () => {
+
+		area.addAssign( atan( edgeCross.mul( sub( 1.0, end ) ), dot( mix( a, b, end ), b ) ) );
+
+	} );
+
+	return area.mul( 0.5 );
+
+}, { a: 'vec2', b: 'vec2', return: 'float' } );
+
+// Keep the visible part of the edge and close the clipped polygon along the
+// horizon. The horizon segments meet at the same point for every edge.
+const visibleDiscEdgeArea = /*@__PURE__*/ Fn( ( [ a, b, horizon ] ) => {
+
+	const heightA = dot( a, horizon.xy ).add( horizon.z ).toVar();
+	const heightB = dot( b, horizon.xy ).add( horizon.z ).toVar();
+	const aboveA = heightA.greaterThanEqual( 0.0 ).toVar();
+	const aboveB = heightB.greaterThanEqual( 0.0 ).toVar();
+	const area = float( 0.0 ).toVar();
+
+	If( aboveA.and( aboveB ), () => {
+
+		area.assign( discEdgeArea( a, b ) );
+
+	} ).ElseIf( aboveA.or( aboveB ), () => {
+
+		const crossing = mix( a, b, heightA.div( heightA.sub( heightB ) ) ).toVar();
+		const foot = horizon.xy.mul( horizon.z.negate().div( dot( horizon.xy, horizon.xy ) ) ).toVar();
+		const start = aboveA.select( a, foot );
+		const end = aboveB.select( b, foot );
+		area.assign( discEdgeArea( start, crossing ).add( discEdgeArea( crossing, end ) ) );
+
+	} );
+
+	return area;
+
+}, { a: 'vec2', b: 'vec2', horizon: 'vec3', return: 'float' } );
 
 // warns when the deprecated uniform is set, reads stay silent for the renderer
 function deprecateValue( uniform, message ) {
@@ -459,7 +507,7 @@ class SkyMesh extends Mesh {
 		const viewDirection = new Vector3( 0, 0, - 1 );
 		const cameraDirection = uniform( viewDirection ).onRenderUpdate( ( { camera } ) => viewDirection.setFromMatrixColumn( camera.matrixWorld, 2 ).negate() );
 
-		const colorNode = /*@__PURE__*/ Fn( () => {
+		const colorNode = /*@__PURE__*/ Fn( ( { camera } ) => {
 
 			const direction = normalize( positionWorld.sub( cameraPosition ) );
 			const viewCos = max( 0.0, direction.y );
@@ -539,40 +587,56 @@ class SkyMesh extends Mesh {
 			} );
 
 			// Derivatives must be evaluated before the per-fragment disc branch.
-			const dx = direction.dFdx().toVar();
-			const dy = direction.dFdy().toVar();
+			// Rays on the perspective camera plane vary linearly across a pixel,
+			// so adjacent pixels and cubemap faces project to matching edges.
+			const ray = ( camera.isOrthographicCamera ? direction : direction.div( max( 1e-6, dot( direction, cameraDirection ) ) ) ).toVar();
+			const dx = ray.dFdx().toVar();
+			const dy = ray.dFdy().toVar();
 			const sunRadius = this.sunSize.mul( SOLAR_RADIUS );
 			const sunDelta = vSunDirection.sub( direction ).toVar();
 			const distanceSquared = dot( sunDelta, sunDelta ).toVar();
-			const pixelWidth = vec2( dx.length(), dy.length() ).toVar();
+			const pixelWidth = vec2( dx.length(), dy.length() ).div( ray.length() ).toVar();
 			const bounds = sunRadius.add( pixelWidth.x ).add( pixelWidth.y ).toVar();
 
-			If( this.sunSize.greaterThan( 0.0 ).and( this.showSunDisc.notEqual( 0.0 ) ).and( direction.y.greaterThanEqual( 0.0 ) )
+			If( this.sunSize.greaterThan( 0.0 ).and( this.showSunDisc.notEqual( 0.0 ) )
 				.and( vSunDirection.y.greaterThan( sunRadius.negate() ) ).and( distanceSquared.lessThan( bounds.mul( bounds ) ) ), () => {
 
-				// Project the disc into pixel coordinates. Approximate its footprint by an
-				// axis-aligned ellipse with the same area, accounting for skewed pixels.
-				const pixelNormal = dx.cross( dy ).toVar();
-				const pixelArea = max( pixelNormal.length(), 1e-12 ).toVar();
-				const normal = pixelNormal.div( pixelArea );
-				const offset = abs( vec2( dot( sunDelta, dy.cross( normal ) ), dot( sunDelta, normal.cross( dx ) ) ).div( pixelArea ) );
-				const halfSize = sunRadius.mul( sqrt( pixelWidth.x.mul( pixelWidth.y ).div( pixelArea ) ) ).div( max( pixelWidth, vec2( 1e-8 ) ) ).toVar();
-				const inner = offset.sub( 0.5 ).div( max( halfSize, vec2( 1e-8 ) ) );
-				const outer = offset.add( 0.5 ).div( max( halfSize, vec2( 1e-8 ) ) ).toVar();
-				const coverage = float( 1.0 ).toVar();
+				// Project the pixel onto the plane tangent to the sun direction, in
+				// units of the disc radius. Its four corners retain the pixel skew.
+				const axis = abs( vSunDirection.y ).lessThan( 0.99 ).select( vec3( 0.0, 1.0, 0.0 ), vec3( 1.0, 0.0, 0.0 ) );
+				const right = normalize( axis.cross( vSunDirection ) ).toVar();
+				const up = vSunDirection.cross( right ).toVar();
+				const radius = max( sunRadius, 1e-8 ).toVar();
+				const project = corner => vec2( dot( corner, right ), dot( corner, up ) ).div( max( dot( corner, vSunDirection ), 1e-6 ).mul( radius ) ).toVar();
+				const x = dx.mul( 0.5 ).toVar();
+				const y = dy.mul( 0.5 ).toVar();
+				const a = project( ray.sub( x ).sub( y ) );
+				const b = project( ray.add( x ).sub( y ) );
+				const c = project( ray.add( x ).add( y ) );
+				const d = project( ray.sub( x ).add( y ) );
+				const pixelArea = abs( cross2( c.sub( a ), d.sub( b ) ) ).mul( 0.5 ).toVar();
+				const area = pixelArea.toVar();
 
-				If( dot( outer, outer ).greaterThan( 1.0 ), () => {
+				If( vSunDirection.y.lessThan( sunRadius ), () => {
 
-					const areas = discArea( vec4( outer.x, inner.x, outer.x, inner.x ), vec4( outer.y, outer.y, inner.y, inner.y ) );
-					coverage.assign( clamp( dot( areas, vec4( 1.0, - 1.0, - 1.0, 1.0 ) ).mul( halfSize.x ).mul( halfSize.y ), 0.0, 1.0 ) );
+					const horizon = vec3( right.y, up.y, vSunDirection.y.div( radius ) ).toVar();
+					area.assign( abs( visibleDiscEdgeArea( a, b, horizon ).add( visibleDiscEdgeArea( b, c, horizon ) )
+						.add( visibleDiscEdgeArea( c, d, horizon ) ).add( visibleDiscEdgeArea( d, a, horizon ) ) ) );
+
+				} ).ElseIf( max( max( dot( a, a ), dot( b, b ) ), max( dot( c, c ), dot( d, d ) ) ).greaterThan( 1.0 ), () => {
+
+					area.assign( abs( discEdgeArea( a, b ).add( discEdgeArea( b, c ) ).add( discEdgeArea( c, d ) ).add( discEdgeArea( d, a ) ) ) );
 
 				} );
+
+				const coverage = clamp( area.div( max( pixelArea, 1e-12 ) ), 0.0, 1.0 );
 
 				// Use the mean disc luminance for unresolved discs, and sample the
 				// normalized limb-darkening profile when several pixels span the radius.
 				const muSquared = clamp( sub( 1.0, distanceSquared.div( max( 1e-12, sunRadius.mul( sunRadius ) ) ) ), 0.0, 1.0 );
 				const limbDarkening = vec3( 0.561, 0.479, 0.3568 ).add( vec3( 0.6585, 0.7815, 0.9648 ).mul( sqrt( muSquared ) ) );
-				const limb = mix( vec3( 1.0 ), limbDarkening, smoothstep( 1.0, 3.0, min( halfSize.x, halfSize.y ) ) );
+				const radiusInPixels = sunRadius.div( max( max( pixelWidth.x, pixelWidth.y ), 1e-8 ) );
+				const limb = mix( vec3( 1.0 ), limbDarkening, smoothstep( 1.0, 3.0, radiusInPixels ) );
 				texColor.addAssign( viewTransmittance.mul( limb ).mul( coverage ).mul( this.showSunDisc ).mul( SOLAR_LUMINANCE ) );
 
 			} );

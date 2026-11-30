@@ -1,10 +1,48 @@
-import { DataUtils, FloatType, HalfFloatType, PerspectiveCamera, RenderTarget, Scene } from 'three/webgpu';
+import { CubeCamera, CubeRenderTarget, DataUtils, FloatType, HalfFloatType, MathUtils, PerspectiveCamera, RenderTarget, Scene, Vector3 } from 'three/webgpu';
 import { SkyMesh } from '../../../../examples/jsm/objects/SkyMesh.js';
 import { getSharedRenderer } from '../../src/nodes/tsl/gpu-test-utils.js';
 
 function luminance( [ r, g, b ] ) {
 
 	return r * 0.2126 + g * 0.7152 + b * 0.0722;
+
+}
+
+async function captureSolarIlluminance( renderer, cubeCamera, scene, sunDirection ) {
+
+	const target = cubeCamera.renderTarget;
+	const size = target.width;
+	const region = 8;
+	const pixelWidth = 2 / size;
+	const forward = new Vector3();
+	const projected = new Vector3();
+	let illuminance = 0;
+
+	cubeCamera.update( renderer, scene );
+
+	for ( const [ face, camera ] of cubeCamera.children.entries() ) {
+
+		// Skip faces that point too far away to contain the disc.
+		if ( camera.getWorldDirection( forward ).dot( sunDirection ) < 0.5 ) continue;
+
+		projected.copy( sunDirection ).project( camera );
+		const x = MathUtils.clamp( Math.floor( ( 0.5 + 0.5 * projected.x ) * size ) - region / 2, 0, size - region );
+		const y = MathUtils.clamp( Math.floor( ( 0.5 - 0.5 * projected.y ) * size ) - region / 2, 0, size - region );
+		const pixels = await renderer.readRenderTargetPixelsAsync( target, x, y, region, region, 0, face );
+
+		for ( let i = 0; i < pixels.length; i += 4 ) {
+
+			const u = ( x + i / 4 % region + 0.5 ) * pixelWidth - 1;
+			const v = ( y + Math.floor( i / ( 4 * region ) ) + 0.5 ) * pixelWidth - 1;
+			const solidAngle = pixelWidth ** 2 / ( 1 + u * u + v * v ) ** 1.5;
+			const rgb = Array.from( pixels.subarray( i, i + 3 ), DataUtils.fromHalfFloat );
+			illuminance += luminance( rgb ) * solidAngle;
+
+		}
+
+	}
+
+	return illuminance;
 
 }
 
@@ -27,6 +65,8 @@ export default QUnit.module( 'Addons', () => {
 
 				const target = new RenderTarget( 1, 1, { type: FloatType } );
 				const halfFloatTarget = new RenderTarget( 1, 1, { type: HalfFloatType } );
+				const evenTarget = new CubeRenderTarget( 256, { type: HalfFloatType } );
+				const oddTarget = new CubeRenderTarget( 255, { type: HalfFloatType } );
 				const scene = new Scene();
 				const sky = new SkyMesh();
 				sky.scale.setScalar( 10 );
@@ -98,34 +138,47 @@ export default QUnit.module( 'Addons', () => {
 					const emptySky = await sample( 90, true );
 					assert.ok( emptySky >= 0 && emptySky < 0.01, 'zero disc size and zero scattering give finite, dark output' );
 
-					// A 90° camera and 256² target match the zenith face of the example's cubemap.
-					const size = 256;
-					const pixelWidth = 2 / size;
-					halfFloatTarget.setSize( size, size );
-					camera.fov = 90;
-					camera.updateProjectionMatrix();
-					camera.lookAt( 0, 1, 0 );
+					// Capture the same half-float cubemap size as the example with extinction disabled.
+					const cubeCamera = new CubeCamera( 0.1, 100, evenTarget );
+					const pixelWidth = 2 / evenTarget.width;
 					sky.sunSize.value = 1;
 					sky.absorptionScale.value = 0;
 					sky.luminanceScale.value = 1e-5;
+					const capture = async ( x, y, z ) => {
 
-					for ( const [ x, y ] of [[ 0, 0 ], [ 0.5, 0 ], [ 0.5, 0.5 ], [ 0.25, 0.35 ]] ) {
+						const sunDirection = sky.sunPosition.value.set( x, y, z ).normalize();
+						return await captureSolarIlluminance( renderer, cubeCamera, scene, sunDirection ) / sky.luminanceScale.value;
 
-						sky.sunPosition.value.set( x * pixelWidth, 1, y * pixelWidth );
-						renderer.setRenderTarget( halfFloatTarget );
-						renderer.render( scene, camera );
+					};
 
-						const pixels = await renderer.readRenderTargetPixelsAsync( halfFloatTarget, size / 2 - 4, size / 2 - 4, 8, 8 );
-						let illuminance = 0;
+					for ( const [ x, z ] of [[ 0, 0 ], [ 0.5, 0 ], [ 0.5, 0.5 ], [ 0.25, 0.35 ]] ) {
 
-						for ( let i = 0; i < pixels.length; i += 4 ) {
+						const illuminance = await capture( x * pixelWidth, 1, z * pixelWidth );
+						assert.ok( Math.abs( illuminance / 127500 - 1 ) < 0.02, `the disc conserves illuminance at texel offset (${ x }, ${ z }) (${ illuminance } lx)` );
 
-							const rgb = Array.from( pixels.subarray( i, i + 3 ), DataUtils.fromHalfFloat );
-							illuminance += luminance( rgb ) * pixelWidth ** 2 / sky.luminanceScale.value;
+					}
+
+					for ( const [ x, z ] of [[ 1, 0 ], [ 1 - pixelWidth / 2, 0 ], [ 1, 1 ], [ 1 - pixelWidth / 2, 1 + pixelWidth / 3 ]] ) {
+
+						const illuminance = await capture( x, 1, z );
+						assert.ok( Math.abs( illuminance / 127500 - 1 ) < 0.02, `the disc conserves illuminance across the cubemap seam at (${ x }, 1, ${ z }) (${ illuminance } lx)` );
+
+					}
+
+					for ( const cubeTarget of [ oddTarget, evenTarget ] ) {
+
+						cubeCamera.renderTarget = cubeTarget;
+
+						for ( const elevation of [ - 0.15, 0, 0.15 ] ) {
+
+							const angle = MathUtils.degToRad( elevation );
+							const height = - Math.tan( angle ) / 0.004675;
+							const visibleFraction = ( Math.acos( height ) - height * Math.sqrt( 1 - height * height ) ) / Math.PI;
+							const illuminance = await capture( Math.cos( angle ), Math.sin( angle ), 0 );
+							assert.ok( Math.abs( illuminance / ( 127500 * visibleFraction ) - 1 ) < 0.02,
+								`the horizon clips the disc at ${ elevation }° in a ${ cubeTarget.width }² cubemap (${ illuminance } lx)` );
 
 						}
-
-						assert.ok( Math.abs( illuminance / 127500 - 1 ) < 0.02, `the disc conserves illuminance at texel offset (${ x }, ${ y }) (${ illuminance } lx)` );
 
 					}
 
@@ -133,6 +186,8 @@ export default QUnit.module( 'Addons', () => {
 
 					renderer.setRenderTarget( previousTarget );
 					sky.dispose();
+					evenTarget.dispose();
+					oddTarget.dispose();
 					halfFloatTarget.dispose();
 					target.dispose();
 
