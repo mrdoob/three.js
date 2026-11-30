@@ -1,10 +1,10 @@
-import { DFGLUT, EnvironmentBRDF_MultiScattering, Fn, If, cross, distance, dot, float, getViewPosition, int, luminance, max, min, mix, mul, nodeObject, normalize, passTexture, reference, reflect, sub, texture, textureSize, trunc, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth, projectionDepth } from 'three/tsl';
+import { DFGLUT, EnvironmentBRDF_MultiScattering, Fn, If, cross, distance, dot, float, getViewPosition, int, luminance, max, min, mix, mul, nodeObject, normalize, passTexture, reference, reflect, sub, texture, textureSize, trunc, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth, projectionDepth, getScreenPositionAndDepth } from 'three/tsl';
 import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, NodeUpdateType, QuadMesh, RenderTarget, RendererUtils, Node, Vector2, Vector3 } from 'three/webgpu';
 import { bindAnalyticNoise } from '../utils/RNoise.js';
 import { ENV_RAY_LENGTH, getSpecularDominantFactor, ggxReflectionSample } from '../utils/SpecularHelpers.js';
 import { boxBlur } from './boxBlur.js';
 import ImportanceSampledEnvironment from './ImportanceSampledEnvironment.js';
-import { traceLinear, getRayPosition } from '../utils/traceLinear.js';
+import { traceLinear } from '../utils/traceLinear.js';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -1046,7 +1046,7 @@ class SSRNode extends Node {
 			// the ray in UV and projected depth, where it is linear, clipped to the screen so all steps land on visible texels
 
 			const origin = vec3( uvPos, depth ).toConst();
-			const rayEnd = getRayPosition( d1viewPosition, this._cameraProjectionMatrix ).toConst();
+			const rayEnd = getScreenPositionAndDepth( d1viewPosition, this._cameraProjectionMatrix ).toConst();
 			const extent = rayEnd.xy.sub( uvPos ).toConst();
 			const exitT = vec2(
 				extent.x.greaterThanEqual( 0 ).select( uvPos.x.oneMinus(), uvPos.x ),

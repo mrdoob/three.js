@@ -1,27 +1,4 @@
-import { WebGLCoordinateSystem } from 'three/webgpu';
-import { Break, Fn, If, Loop, bool, float, getScreenPositionFromClip, int, projectionDepth, vec2, vec3, vec4 } from 'three/tsl';
-
-/**
- * Projects a view position to the UV and projected depth the rays are traced in, for any camera and depth buffer.
- *
- * @tsl
- * @function
- * @param {Node<vec3>} viewPosition - The position in view space.
- * @param {Node<mat4>} projectionMatrix - The camera's projection matrix.
- * @return {Node<vec3>} The UV and the projected depth.
- */
-export const getRayPosition = /*@__PURE__*/ Fn( ( [ viewPosition, projectionMatrix ], builder ) => {
-
-	const clipPosition = projectionMatrix.mul( vec4( viewPosition, 1 ) ).toConst();
-	const depth = clipPosition.z.div( clipPosition.w );
-
-	const { coordinateSystem, reversedDepthBuffer } = builder.renderer;
-
-	return vec3( getScreenPositionFromClip( clipPosition ), coordinateSystem === WebGLCoordinateSystem && reversedDepthBuffer !== true ? depth.mul( 0.5 ).add( 0.5 ) : depth );
-
-} );
-
-const isInFront = /*@__PURE__*/ Fn( ( [ z, depth ], builder ) => builder.renderer.reversedDepthBuffer === true ? z.greaterThan( depth ) : z.lessThan( depth ) );
+import { Break, If, Loop, bool, float, int, isDepthInFront, projectionDepth, vec2 } from 'three/tsl';
 
 /**
  * Marches a screen-space ray through the depth one sample at a time, inside the calling TSL function.
@@ -54,7 +31,7 @@ export function traceLinear( depthNode, origin, end, { steps, parameter, near, f
 	const previousS = float( 0 ).toVar();
 	const previousInFront = bool( true ).toVar();
 
-	const inFrontAt = ( s, raw ) => isInFront( origin.z.add( delta.z.mul( s ) ), projectionDepth( raw, near, far ) );
+	const inFrontAt = ( s, raw ) => isDepthInFront( origin.z.add( delta.z.mul( s ) ), projectionDepth( raw, near, far ) );
 
 	Loop( steps, ( { i } ) => {
 

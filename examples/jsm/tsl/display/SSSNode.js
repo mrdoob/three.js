@@ -1,6 +1,6 @@
 import { RedFormat, RenderTarget, Vector2, RendererUtils, QuadMesh, Node, NodeMaterial, NodeUpdateType, UnsignedByteType } from 'three/webgpu';
-import { reference, getViewPosition, interleavedGradientNoise, screenCoordinate, Fn, passTexture, uv, uniform, depthToViewZ, vec3, lightPosition, lightTargetPosition, fract, rand, mix, context, float, int, isBackgroundDepth, projectionDepth } from 'three/tsl';
-import { traceLinear, getRayPosition } from '../utils/traceLinear.js';
+import { reference, getViewPosition, interleavedGradientNoise, screenCoordinate, Fn, passTexture, uv, uniform, depthToViewZ, vec3, lightPosition, lightTargetPosition, fract, rand, mix, context, float, int, isBackgroundDepth, projectionDepth, getScreenPositionAndDepth } from 'three/tsl';
+import { traceLinear } from '../utils/traceLinear.js';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -356,7 +356,7 @@ class SSSNode extends Node {
 			// the ray in UV and projected depth, where it is linear, and its viewZ
 
 			const origin = vec3( uvNode, depth ).toConst();
-			const end = getRayPosition( rayEndPosition, this._cameraProjectionMatrix ).toConst();
+			const end = getScreenPositionAndDepth( rayEndPosition, this._cameraProjectionMatrix ).toConst();
 			const rayZ = ( s ) => getViewPosition( mix( origin.xy, end.xy, s ), mix( origin.z, end.z, s ), this._cameraProjectionMatrixInverse ).z;
 
 			// compute noise based ray offset
