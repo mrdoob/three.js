@@ -13,7 +13,7 @@ import {
 	warnOnce
 } from 'three/webgpu';
 
-import { Fn, float, floor, fract, vec2, vec3, abs, add, mul, clamp, dot, exp, inverseSqrt, max, min, mix, modelViewProjection, normalize, positionWorld, smoothstep, sqrt, sub, varyingProperty, vec4, uniform, cameraPosition, time, If, Loop, rtt, uv, log2 } from 'three/tsl';
+import { Fn, float, floor, fract, vec2, vec3, abs, add, mul, clamp, dot, exp, inverseSqrt, max, min, mix, modelViewProjection, normalize, positionWorld, smoothstep, sqrt, sub, varyingProperty, vec4, uniform, cameraPosition, time, If, Loop, rtt, uv, log2, luminance } from 'three/tsl';
 
 // The cloud noise is baked into a texture of NOISE_SIZE texels that tiles over NOISE_CELLS noise cells.
 const NOISE_SIZE = 512;
@@ -104,6 +104,18 @@ const sunlightTransmittance = /*@__PURE__*/ Fn( ( [ height, zenithCos, betaR, be
 
 }, { height: 'float', zenithCos: 'float', betaR: 'vec3', betaM: 'vec3', ozoneDepth: 'vec3', return: 'vec3' } );
 
+// Signed area of the unit disc between the origin and each of four corners.
+const discArea = /*@__PURE__*/ Fn( ( [ x, y ] ) => {
+
+	const u = min( abs( x ), 1.0 ).toVar();
+	const v = min( abs( y ), 1.0 ).toVar();
+	const split = min( u, sqrt( sub( 1.0, v.mul( v ) ) ) ).toVar();
+	const integral = t => t.asin().add( t.mul( sqrt( sub( 1.0, t.mul( t ) ) ) ) ).mul( 0.5 );
+
+	return x.sign().mul( y.sign() ).mul( split.mul( v ).add( integral( u ).sub( integral( split ) ) ) );
+
+}, { x: 'vec4', y: 'vec4', return: 'vec4' } );
+
 // warns when the deprecated uniform is set, reads stay silent for the renderer
 function deprecateValue( uniform, message ) {
 
@@ -149,15 +161,17 @@ const noise = /*@__PURE__*/ Fn( ( [ p ] ) => {
 
 /**
  * Represents a skydome for scene backgrounds. It approximates clear-sky daylight
- * with single scattering in a spherical atmosphere and includes a solar disc and
- * procedural clouds. The model assumes a ground-level observer. It approximates
- * cloud lighting using direct sunlight and ambient skylight.
+ * with single scattering in a spherical atmosphere and an empirical twilight
+ * contribution calibrated at the zenith. It includes a solar disc and procedural
+ * clouds. The model assumes a ground-level observer. It approximates cloud lighting
+ * using direct sunlight and ambient skylight.
  *
  * The sky emits linear RGB values. With the default {@link SkyMesh#luminanceScale}
- * of `1e-5`, multiply the linear color's luminance by `100000` to obtain cd/m².
- * The default scale keeps the solar disc in range for half-float HDR render targets.
- * To capture unscaled values in cd/m², set `sky.luminanceScale.value = 1` and
- * render to a floating-point target with {@link FloatType} before tone mapping.
+ * of `1e-5`, multiply the stored linear color's luminance by `100000` to recover cd/m²
+ * within the precision of the render target. The default scale keeps the solar disc
+ * in range for half-float HDR targets, where night-sky values can round to zero.
+ * To capture the full range from the night sky through the solar disc, set
+ * `sky.luminanceScale.value = 1` and render to a {@link FloatType} target before tone mapping.
  * Adjust the exposure when displaying the sky.
  * For the default Linear-sRGB working space, compute luminance with
  * `0.2126 * r + 0.7152 * g + 0.0722 * b`.
@@ -506,16 +520,60 @@ class SkyMesh extends Mesh {
 			// An approximate clear night-sky luminance in cd/m².
 			const texColor = skyInscatter.add( viewTransmittance.mul( 0.0002 ) ).toVar();
 
-			If( this.sunSize.greaterThan( 0.0 ).and( this.showSunDisc.notEqual( 0.0 ) ).and( direction.y.greaterThanEqual( 0.0 ) ), () => {
+			// Fill the missing multiple scattering with the Paranal zenith V-band fit
+			// for solar depressions of 5–15 degrees (Patat et al., Table 1).
+			// https://arxiv.org/abs/astro-ph/0604128
+			// Convert mag/arcsec² to cd/m² using Puschnig et al., Eq. 1.
+			// https://arxiv.org/abs/1307.2038
+			If( vSunDirection.y.lessThan( 0.0 ).and( vSunDirection.y.greaterThan( Math.sin( - 16 * Math.PI / 180 ) ) ), () => {
 
-				const sunRadius = this.sunSize.mul( SOLAR_RADIUS );
-				const sunDelta = direction.sub( vSunDirection );
-				const muSquared = clamp( sub( 1.0, dot( sunDelta, sunDelta ).div( max( 1e-12, sunRadius.mul( sunRadius ) ) ) ), 0.0, 1.0 );
+				const depression = vSunDirection.y.asin().mul( - 180 / Math.PI ).toVar();
+				const x = clamp( depression.sub( 5.0 ), 0.0, 10.0 );
+				const magnitude = float( 11.84 ).add( x.mul( float( 1.518 ).sub( x.mul( 0.057 ) ) ) );
+				const measured = float( 10.0 ).pow( sub( 12.6, magnitude ).mul( 0.4 ) );
+				const missing = max( 0.0, measured.sub( luminance( texColor ) ) );
+				const weight = smoothstep( 0.0, 5.0, depression ).mul( sub( 1.0, smoothstep( 15.0, 16.0, depression ) ) );
+				const twilightColor = vec3( 0.6, 1.0, 1.6 );
+				texColor.addAssign( twilightColor.mul( missing.mul( weight ).mul( clamp( this.rayleigh, 0.0, 1.0 ) ).mul( horizonMask ).div( luminance( twilightColor ) ) ) );
 
-				// Broadband limb darkening, normalized to preserve the mean disc luminance.
+			} );
+
+			// Derivatives must be evaluated before the per-fragment disc branch.
+			const dx = direction.dFdx().toVar();
+			const dy = direction.dFdy().toVar();
+			const sunRadius = this.sunSize.mul( SOLAR_RADIUS );
+			const sunDelta = vSunDirection.sub( direction ).toVar();
+			const distanceSquared = dot( sunDelta, sunDelta ).toVar();
+			const pixelWidth = vec2( dx.length(), dy.length() ).toVar();
+			const bounds = sunRadius.add( pixelWidth.x ).add( pixelWidth.y ).toVar();
+
+			If( this.sunSize.greaterThan( 0.0 ).and( this.showSunDisc.notEqual( 0.0 ) ).and( direction.y.greaterThanEqual( 0.0 ) )
+				.and( vSunDirection.y.greaterThan( sunRadius.negate() ) ).and( distanceSquared.lessThan( bounds.mul( bounds ) ) ), () => {
+
+				// Project the disc into pixel coordinates. Approximate its footprint by an
+				// axis-aligned ellipse with the same area, accounting for skewed pixels.
+				const pixelNormal = dx.cross( dy ).toVar();
+				const pixelArea = max( pixelNormal.length(), 1e-12 ).toVar();
+				const normal = pixelNormal.div( pixelArea );
+				const offset = abs( vec2( dot( sunDelta, dy.cross( normal ) ), dot( sunDelta, normal.cross( dx ) ) ).div( pixelArea ) );
+				const halfSize = sunRadius.mul( sqrt( pixelWidth.x.mul( pixelWidth.y ).div( pixelArea ) ) ).div( max( pixelWidth, vec2( 1e-8 ) ) ).toVar();
+				const inner = offset.sub( 0.5 ).div( max( halfSize, vec2( 1e-8 ) ) );
+				const outer = offset.add( 0.5 ).div( max( halfSize, vec2( 1e-8 ) ) ).toVar();
+				const coverage = float( 1.0 ).toVar();
+
+				If( dot( outer, outer ).greaterThan( 1.0 ), () => {
+
+					const areas = discArea( vec4( outer.x, inner.x, outer.x, inner.x ), vec4( outer.y, outer.y, inner.y, inner.y ) );
+					coverage.assign( clamp( dot( areas, vec4( 1.0, - 1.0, - 1.0, 1.0 ) ).mul( halfSize.x ).mul( halfSize.y ), 0.0, 1.0 ) );
+
+				} );
+
+				// Use the mean disc luminance for unresolved discs, and sample the
+				// normalized limb-darkening profile when several pixels span the radius.
+				const muSquared = clamp( sub( 1.0, distanceSquared.div( max( 1e-12, sunRadius.mul( sunRadius ) ) ) ), 0.0, 1.0 );
 				const limbDarkening = vec3( 0.561, 0.479, 0.3568 ).add( vec3( 0.6585, 0.7815, 0.9648 ).mul( sqrt( muSquared ) ) );
-				const disc = smoothstep( 0.0, 0.02, muSquared ).mul( this.showSunDisc );
-				texColor.addAssign( viewTransmittance.mul( limbDarkening ).mul( disc ).mul( SOLAR_LUMINANCE ) );
+				const limb = mix( vec3( 1.0 ), limbDarkening, smoothstep( 1.0, 3.0, min( halfSize.x, halfSize.y ) ) );
+				texColor.addAssign( viewTransmittance.mul( limb ).mul( coverage ).mul( this.showSunDisc ).mul( SOLAR_LUMINANCE ) );
 
 			} );
 

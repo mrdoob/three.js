@@ -33,7 +33,8 @@ export default QUnit.module( 'Addons', () => {
 				sky.cloudCoverage.value = 0;
 				scene.add( sky );
 
-				const camera = new PerspectiveCamera( 30, 1, 0.1, 100 );
+				// Resolve the disc when measuring its central luminance with a single pixel.
+				const camera = new PerspectiveCamera( 0.1, 1, 0.1, 100 );
 				camera.up.set( 0, 0, 1 );
 
 				const sample = async ( elevation, lookAtSun = false, renderTarget = target ) => {
@@ -71,11 +72,24 @@ export default QUnit.module( 'Addons', () => {
 
 					const daytimeSky = await sample( 45 );
 					const sunsetSky = await sample( 0 );
-					const nighttimeSky = await sample( - 12 );
-
 					assert.ok( daytimeSky > 1e3 && daytimeSky < 2e4, 'the clear daytime sky has plausible luminance in cd/m²' );
-					assert.ok( sunsetSky > nighttimeSky && sunsetSky < daytimeSky, 'the sky dims through sunset and twilight' );
-					assert.ok( nighttimeSky >= 0 && nighttimeSky < 0.01, 'nighttime luminance stays below 0.01 cd/m²' );
+					assert.ok( sunsetSky > 1 && sunsetSky < daytimeSky, 'the sky dims through sunset' );
+
+					// Paranal V-band fit (Patat et al., Table 1), converted to cd/m².
+					for ( const [ elevation, lower, upper ] of [
+						[ - 8, 0.040, 0.060 ],
+						[ - 9, 0.014, 0.021 ],
+						[ - 12, 0.0012, 0.0018 ],
+						[ - 15, 0.00026, 0.00040 ]
+					] ) {
+
+						const twilight = await sample( elevation );
+						assert.ok( twilight > lower && twilight < upper, `the zenith is within the measured range at ${ elevation }° (${ twilight } cd/m²)` );
+
+					}
+
+					const nighttimeSky = await sample( - 18 );
+					assert.ok( nighttimeSky > 0.00016 && nighttimeSky < 0.00019, `the full-float capture preserves the attenuated night-sky floor (${ nighttimeSky } cd/m²)` );
 
 					sky.showSunDisc.value = true;
 					sky.sunSize.value = 0;
@@ -83,6 +97,37 @@ export default QUnit.module( 'Addons', () => {
 					sky.mieCoefficient.value = 0;
 					const emptySky = await sample( 90, true );
 					assert.ok( emptySky >= 0 && emptySky < 0.01, 'zero disc size and zero scattering give finite, dark output' );
+
+					// A 90° camera and 256² target match the zenith face of the example's cubemap.
+					const size = 256;
+					const pixelWidth = 2 / size;
+					halfFloatTarget.setSize( size, size );
+					camera.fov = 90;
+					camera.updateProjectionMatrix();
+					camera.lookAt( 0, 1, 0 );
+					sky.sunSize.value = 1;
+					sky.absorptionScale.value = 0;
+					sky.luminanceScale.value = 1e-5;
+
+					for ( const [ x, y ] of [[ 0, 0 ], [ 0.5, 0 ], [ 0.5, 0.5 ], [ 0.25, 0.35 ]] ) {
+
+						sky.sunPosition.value.set( x * pixelWidth, 1, y * pixelWidth );
+						renderer.setRenderTarget( halfFloatTarget );
+						renderer.render( scene, camera );
+
+						const pixels = await renderer.readRenderTargetPixelsAsync( halfFloatTarget, size / 2 - 4, size / 2 - 4, 8, 8 );
+						let illuminance = 0;
+
+						for ( let i = 0; i < pixels.length; i += 4 ) {
+
+							const rgb = Array.from( pixels.subarray( i, i + 3 ), DataUtils.fromHalfFloat );
+							illuminance += luminance( rgb ) * pixelWidth ** 2 / sky.luminanceScale.value;
+
+						}
+
+						assert.ok( Math.abs( illuminance / 127500 - 1 ) < 0.02, `the disc conserves illuminance at texel offset (${ x }, ${ y }) (${ illuminance } lx)` );
+
+					}
 
 				} finally {
 
