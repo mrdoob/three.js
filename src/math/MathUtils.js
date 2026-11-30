@@ -300,7 +300,7 @@ function isPowerOfTwo( value ) {
  */
 function ceilPowerOfTwo( value ) {
 
-	return Math.pow( 2, Math.ceil( Math.log( value ) / Math.LN2 ) );
+	return Math.pow( 2, Math.ceil( Math.log2( value ) ) );
 
 }
 
@@ -312,7 +312,7 @@ function ceilPowerOfTwo( value ) {
  */
 function floorPowerOfTwo( value ) {
 
-	return Math.pow( 2, Math.floor( Math.log( value ) / Math.LN2 ) );
+	return Math.pow( 2, Math.floor( Math.log2( value ) ) );
 
 }
 
