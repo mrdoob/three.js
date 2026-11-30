@@ -2,7 +2,7 @@ import { hashArray, hashString } from '../../nodes/core/NodeUtils.js';
 
 let _id = 0;
 const _protoKeysCache = new WeakMap();
-const _cacheKeyValues = [ 0, 0, 0, 0, 0 ];
+const _cacheKeyValues = [ 0, 0, 0, 0, 0, 0 ];
 const _enumProperties = [ 'side', 'blending', 'combine', 'normalMapType' ];
 
 function getKeys( obj ) {
@@ -1033,6 +1033,8 @@ class RenderObject {
 		_cacheKeyValues[ 2 ] = this.object.receiveShadow ? 1 : 0;
 		_cacheKeyValues[ 3 ] = this.renderer.contextNode.id;
 		_cacheKeyValues[ 4 ] = this.renderer.contextNode.version;
+		// Resizing a BatchedMesh replaces its instance textures without changing the material.
+		_cacheKeyValues[ 5 ] = this.object.isBatchedMesh ? this.object._matricesTexture.id : 0;
 
 		return hashArray( _cacheKeyValues );
 
