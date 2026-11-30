@@ -76,16 +76,6 @@ class RenderPipeline {
 		this.outputColorTransform = true;
 
 		/**
-		 * Whether the output is dithered against the banding of smooth gradients on 8-bit
-		 * displays, see {@link RenderOutputNode#dithering}. Applies with
-		 * {@link RenderPipeline#outputColorTransform}.
-		 *
-		 * @type {boolean}
-		 * @default false
-		 */
-		this.dithering = false;
-
-		/**
 		 * Must be set to `true` when the output node or
 		 * {@link RenderPipeline#outputColorTransform} changes.
 		 *
@@ -133,12 +123,12 @@ class RenderPipeline {
 		this._outputColorSpace = renderer.outputColorSpace;
 
 		/**
-		 * The current dithering.
+		 * The current dithering setting.
 		 *
 		 * @private
 		 * @type {boolean}
 		 */
-		this._dithering = false;
+		this._dithering = renderer.dithering;
 
 
 	}
@@ -158,9 +148,11 @@ class RenderPipeline {
 
 		const toneMapping = renderer.toneMapping;
 		const outputColorSpace = renderer.outputColorSpace;
+		const dithering = renderer.dithering;
 
 		renderer.toneMapping = NoToneMapping;
 		renderer.outputColorSpace = ColorManagement.workingColorSpace;
+		renderer.dithering = false;
 
 		//
 
@@ -175,6 +167,7 @@ class RenderPipeline {
 
 		renderer.toneMapping = toneMapping;
 		renderer.outputColorSpace = outputColorSpace;
+		renderer.dithering = dithering;
 
 		for ( const callback of this._contextData.onAfterPipelineCallbacks ) callback();
 
@@ -198,6 +191,7 @@ class RenderPipeline {
 
 		const toneMapping = this._toneMapping;
 		const outputColorSpace = this._outputColorSpace;
+		const dithering = this._dithering;
 
 		const contextData = {
 			renderPipeline: this,
@@ -212,13 +206,13 @@ class RenderPipeline {
 
 		if ( this.outputColorTransform === true ) {
 
-			outputNode = renderOutput( outputNode, toneMapping, outputColorSpace );
-			outputNode.dithering = this.dithering;
+			outputNode = renderOutput( outputNode, toneMapping, outputColorSpace, dithering );
 
 		} else {
 
 			contextData.toneMapping = toneMapping;
 			contextData.outputColorSpace = outputColorSpace;
+			contextData.dithering = dithering;
 
 		}
 
@@ -251,9 +245,9 @@ class RenderPipeline {
 
 		}
 
-		if ( this._dithering !== this.dithering ) {
+		if ( this._dithering !== this.renderer.dithering ) {
 
-			this._dithering = this.dithering;
+			this._dithering = this.renderer.dithering;
 			this.needsUpdate = true;
 
 		}

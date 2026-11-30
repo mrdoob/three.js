@@ -1,12 +1,10 @@
 import Node from '../core/Node.js';
-import { addMethodChaining, float, nodeObject, vec4 } from '../tsl/TSLCore.js';
-import { abs, sign, sqrt } from '../math/MathNode.js';
+import { addMethodChaining, nodeObject, vec4 } from '../tsl/TSLCore.js';
 import { premultiplyAlpha, unpremultiplyAlpha } from './PremultiplyAlphaFunctions.js';
-import { screenCoordinate } from './ScreenNode.js';
-import { frameId } from '../utils/Timer.js';
-import { interleavedGradientNoise } from '../utils/PostProcessingUtils.js';
+import { dither } from './DitherFunctions.js';
 
 import { NoColorSpace, NoToneMapping } from '../../constants.js';
+import { min } from '../math/MathNode.js';
 import { ColorManagement } from '../../math/ColorManagement.js';
 
 /**
@@ -46,8 +44,9 @@ class RenderOutputNode extends Node {
 	 * @param {Node} colorNode - The color node to process.
 	 * @param {?number} toneMapping - The tone mapping type.
 	 * @param {?string} outputColorSpace - The output color space.
+	 * @param {?boolean} [dithering=null] - Whether to apply dithering or not.
 	 */
-	constructor( colorNode, toneMapping, outputColorSpace ) {
+	constructor( colorNode, toneMapping, outputColorSpace, dithering = null ) {
 
 		super( 'vec4' );
 
@@ -74,6 +73,14 @@ class RenderOutputNode extends Node {
 		this.outputColorSpace = outputColorSpace;
 
 		/**
+		 * Whether to apply dithering or not.
+		 *
+		 * @type {?boolean}
+		 * @default null
+		 */
+		this.dithering = dithering;
+
+		/**
 		 * Whether the color node uses premultiplied alpha. The output
 		 * uses the same alpha mode.
 		 *
@@ -81,16 +88,6 @@ class RenderOutputNode extends Node {
 		 * @default true
 		 */
 		this.premultipliedAlpha = true;
-
-		/**
-		 * Whether a dither of one 8-bit step is added to the output, against the banding of
-		 * smooth gradients on 8-bit displays: triangular noise from interleaved gradient noise,
-		 * shifted every frame. Like `dithering` of the WebGL materials.
-		 *
-		 * @type {boolean}
-		 * @default false
-		 */
-		this.dithering = false;
 
 		/**
 		 * This flag can be used for type testing.
@@ -147,6 +144,8 @@ class RenderOutputNode extends Node {
 
 		const outputColorSpace = ( this.outputColorSpace !== null ? this.outputColorSpace : context.outputColorSpace ) || NoColorSpace;
 
+		const dithering = ( this.dithering !== null ? this.dithering : context.dithering ) || false;
+
 		if ( toneMapping !== NoToneMapping ) {
 
 			outputNode = outputNode.toneMapping( toneMapping );
@@ -160,21 +159,24 @@ class RenderOutputNode extends Node {
 
 		}
 
-		// dither in output color space, where the 8-bit steps are even
-		if ( this.dithering === true ) {
-
-			const noise = interleavedGradientNoise( screenCoordinate.xy.add( float( frameId.mod( 64 ) ).mul( 5.588238 ) ) );
-			const signedNoise = noise.mul( 2 ).sub( 1 );
-			const triangular = sign( signedNoise ).mul( sqrt( abs( signedNoise ).oneMinus() ).oneMinus() );
-
-			outputNode = vec4( outputNode.rgb.add( triangular.div( 255 ) ), outputNode.a );
-
-		}
-
 		// premultiply in output color space
 		if ( this.premultipliedAlpha === true ) {
 
 			outputNode = premultiplyAlpha( outputNode );
+
+		}
+
+		if ( dithering === true ) {
+
+			outputNode = dither( outputNode );
+
+			if ( this.premultipliedAlpha === true ) {
+
+				// dithering can push RGB above alpha, which is invalid for premultiplied output, see #35742
+
+				outputNode = vec4( min( outputNode.rgb, outputNode.a ), outputNode.a );
+
+			}
 
 		}
 
@@ -194,8 +196,9 @@ export default RenderOutputNode;
  * @param {Node} color - The color node to process.
  * @param {?number} [toneMapping=null] - The tone mapping type.
  * @param {?string} [outputColorSpace=null] - The output color space.
+ * @param {?boolean} [dithering=null] - Whether to apply dithering or not.
  * @returns {RenderOutputNode}
  */
-export const renderOutput = ( color, toneMapping = null, outputColorSpace = null ) => new RenderOutputNode( nodeObject( color ), toneMapping, outputColorSpace );
+export const renderOutput = ( color, toneMapping = null, outputColorSpace = null, dithering = null ) => new RenderOutputNode( nodeObject( color ), toneMapping, outputColorSpace, dithering );
 
 addMethodChaining( 'renderOutput', renderOutput );

@@ -2786,7 +2786,7 @@ function getNormalizationScale( array ) {
  */
 function denormalize( value, array ) {
 
-	if ( array.constructor === Float32Array ) return value;
+	if ( array.constructor === Float32Array || ( typeof Float16Array !== 'undefined' && array.constructor === Float16Array ) ) return value;
 
 	const scale = getNormalizationScale( array );
 
@@ -2805,7 +2805,7 @@ function denormalize( value, array ) {
  */
 function normalize( value, array ) {
 
-	if ( array.constructor === Float32Array ) return value;
+	if ( array.constructor === Float32Array || ( typeof Float16Array !== 'undefined' && array.constructor === Float16Array ) ) return value;
 
 	const scale = getNormalizationScale( array );
 
@@ -7591,7 +7591,7 @@ class Texture extends EventDispatcher {
 		 * @type {number}
 		 * @default 4
 		 */
-		this.unpackAlignment = 4;	// valid values: 1, 2, 4, 8 (see http://www.khronos.org/opengles/sdk/docs/man/xhtml/glPixelStorei.xml)
+		this.unpackAlignment = 4;	// valid values: 1, 2, 4, 8 (see https://registry.khronos.org/OpenGL-Refpages/es3.0/html/glPixelStorei.xhtml)
 
 		/**
 		 * Textures containing color data should be annotated with `SRGBColorSpace` or `LinearSRGBColorSpace`.
@@ -12341,8 +12341,10 @@ class Object3D extends EventDispatcher {
 		/**
 		 * Whether the 3D object is supposed to be static or not. If set to `true`, it means
 		 * the 3D object is not going to be changed after the first render. This includes
-		 * geometry and material settings. A static 3D object can be processed by the renderer
-		 * slightly faster since certain state checks can be bypassed.
+		 * world transform, geometry, and material settings. A static 3D object can be processed
+		 * by the renderer slightly faster since certain state checks can be bypassed.
+		 *
+		 * The flag is not implicitly applied to children.
 		 *
 		 * Only relevant in context of {@link WebGPURenderer}.
 		 *
@@ -26564,16 +26566,18 @@ class BatchedMesh extends Mesh {
 		this._mergedDrawInstanceCounts = new Int32Array( maxInstanceCount );
 		this._mergedDrawCount = 0;
 
-		// Local matrix per geometry by using data texture
+		// Local matrix and color per geometry by using data texture
 		this._matricesTexture = null;
-		this._indirectTexture = null;
 		this._colorsTexture = null;
+
+		// instance id per draw, written by the per-camera culling and sorting
+		this._indirectTexture = this._createIndirectTexture();
+		this._indirectTextures = []; // indirect textures of nested renders, only needed for WebGPU
 
 		// previous frame matrices for motion vectors, created by the renderer
 		this._previousMatricesTexture = null;
 
 		this._initMatricesTexture();
-		this._initIndirectTexture();
 
 	}
 
@@ -26625,6 +26629,44 @@ class BatchedMesh extends Mesh {
 
 	}
 
+	/**
+	 * Returns the indirect texture for the given call depth of the renderer. Nested renders
+	 * write their draw order into their own texture since, with the WebGPU backend, the draws
+	 * of the outer render are executed when its pass is submitted.
+	 *
+	 * @private
+	 * @param {number} callDepth - The call depth of the renderer.
+	 * @return {DataTexture} The indirect texture.
+	 */
+	_getIndirectTexture( callDepth ) {
+
+		if ( callDepth === 0 ) return this._indirectTexture;
+
+		const indirectTextures = this._indirectTextures;
+
+		let indirectTexture = indirectTextures[ callDepth - 1 ];
+
+		if ( indirectTexture === undefined ) {
+
+			indirectTexture = this._createIndirectTexture();
+			indirectTextures[ callDepth - 1 ] = indirectTexture;
+
+		}
+
+		return indirectTexture;
+
+	}
+
+	_createIndirectTexture() {
+
+		let size = Math.sqrt( this._maxInstanceCount );
+		size = Math.ceil( size );
+
+		const indirectArray = new Uint32Array( size * size );
+		return new DataTexture( indirectArray, size, size, RedIntegerFormat, UnsignedIntType );
+
+	}
+
 	_initMatricesTexture() {
 
 		// layout (1 matrix = 4 pixels)
@@ -26642,18 +26684,6 @@ class BatchedMesh extends Mesh {
 		const matricesTexture = new DataTexture( matricesArray, size, size, RGBAFormat, FloatType );
 
 		this._matricesTexture = matricesTexture;
-
-	}
-
-	_initIndirectTexture() {
-
-		let size = Math.sqrt( this._maxInstanceCount );
-		size = Math.ceil( size );
-
-		const indirectArray = new Uint32Array( size * size );
-		const indirectTexture = new DataTexture( indirectArray, size, size, RedIntegerFormat, UnsignedIntType );
-
-		this._indirectTexture = indirectTexture;
 
 	}
 
@@ -27599,8 +27629,10 @@ class BatchedMesh extends Mesh {
 		const colorsTexture = this._colorsTexture;
 
 		indirectTexture.dispose();
-		this._initIndirectTexture();
+		this._indirectTexture = this._createIndirectTexture();
 		copyArrayContents( indirectTexture.image.data, this._indirectTexture.image.data );
+
+		this._disposeIndirectTextures();
 
 		matricesTexture.dispose();
 		this._initMatricesTexture();
@@ -27846,6 +27878,20 @@ class BatchedMesh extends Mesh {
 
 		}
 
+		this._disposeIndirectTextures();
+
+	}
+
+	_disposeIndirectTextures() {
+
+		for ( const texture of this._indirectTextures ) {
+
+			if ( texture !== undefined ) texture.dispose();
+
+		}
+
+		this._indirectTextures = [];
+
 	}
 
 	/**
@@ -27857,8 +27903,9 @@ class BatchedMesh extends Mesh {
 	 * @param {BufferGeometry} geometry - The batch's geometry.
 	 * @param {Material} material - The material of the next draw.
 	 * @param {('multiDraw'|'merged')} [drawFormat='multiDraw'] - The format of the draw parameters.
+	 * @param {DataTexture} [indirectTexture=this._indirectTexture] - The indirect texture of the next draw.
 	 */
-	_updateDrawParameters( camera, geometry, material, drawFormat = 'multiDraw' ) {
+	_updateDrawParameters( camera, geometry, material, drawFormat = 'multiDraw', indirectTexture = this._indirectTexture ) {
 
 		// if visibility has not changed and frustum culling and object sorting is not required
 		// then skip iterating over all items
@@ -27893,7 +27940,6 @@ class BatchedMesh extends Mesh {
 		const mergedDrawInstanceCounts = this._mergedDrawInstanceCounts;
 		const geometryInfoList = this._geometryInfo;
 		const perObjectFrustumCulled = this.perObjectFrustumCulled;
-		const indirectTexture = this._indirectTexture;
 		const indirectArray = indirectTexture.image.data;
 
 		const frustum = camera.isArrayCamera ? _frustumArray : _frustum;
@@ -37705,10 +37751,28 @@ class TubeGeometry extends BufferGeometry {
 
 		const frames = path.computeFrenetFrames( tubularSegments, closed );
 
-		// expose internals
-
+		/**
+		 * The tangents of the Frenet frames along the path.
+		 *
+		 * @type {Array<Vector3>}
+		 * @readonly
+		 */
 		this.tangents = frames.tangents;
+
+		/**
+		 * The normals of the Frenet frames along the path.
+		 *
+		 * @type {Array<Vector3>}
+		 * @readonly
+		 */
 		this.normals = frames.normals;
+
+		/**
+		 * The binormals of the Frenet frames along the path.
+		 *
+		 * @type {Array<Vector3>}
+		 * @readonly
+		 */
 		this.binormals = frames.binormals;
 
 		// helper variables
@@ -37851,6 +37915,10 @@ class TubeGeometry extends BufferGeometry {
 		super.copy( source );
 
 		this.parameters = Object.assign( {}, source.parameters );
+
+		this.tangents = source.tangents;
+		this.normals = source.normals;
+		this.binormals = source.binormals;
 
 		return this;
 
@@ -49630,7 +49698,11 @@ class BufferGeometryLoader extends Loader {
 
 				const group = groups[ i ];
 
-				geometry.addGroup( group.start, group.count, group.materialIndex );
+				// a group count of Infinity is serialized as null
+
+				const count = ( group.count === null ) ? Infinity : group.count;
+
+				geometry.addGroup( group.start, count, group.materialIndex );
 
 			}
 
