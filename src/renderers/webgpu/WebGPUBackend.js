@@ -1131,7 +1131,7 @@ class WebGPUBackend extends Backend {
 
 		renderContextData.descriptor = descriptor;
 		renderContextData.encoder = encoder;
-		renderContextData.renderBundles = [];
+		renderContextData.bundles = { opaque: [], transparent: [] };
 
 		this._resetRenderContextData( renderContextData );
 
@@ -1410,12 +1410,6 @@ class WebGPUBackend extends Backend {
 		const renderContextData = this.get( renderContext );
 		const occlusionQueryCount = renderContext.occlusionQueryCount;
 		const occlusionData = this.getOcclusionData( renderContext );
-
-		if ( renderContextData.renderBundles.length > 0 ) {
-
-			renderContextData.currentPass.executeBundles( renderContextData.renderBundles );
-
-		}
 
 		const lastOcclusionObject = occlusionData.lastOcclusionObject;
 
@@ -2779,15 +2773,20 @@ class WebGPUBackend extends Backend {
 	 *
 	 * @param {RenderContext} renderContext - The render context.
 	 * @param {RenderBundle} bundle - The render bundle.
+	 * @param {('opaque'|'transparent')} phase - The phase of the render pass the recorded commands belong to.
 	 */
-	finishBundle( renderContext, bundle ) {
+	finishBundle( renderContext, bundle, phase ) {
 
 		const renderContextData = this.get( renderContext );
 
 		const bundleEncoder = renderContextData.currentPass;
 		const bundleGPU = bundleEncoder.finish();
 
-		this.get( bundle ).bundleGPU = bundleGPU;
+		const bundleData = this.get( bundle );
+
+		if ( bundleData.bundleGPU === undefined ) bundleData.bundleGPU = { opaque: null, transparent: null };
+
+		bundleData.bundleGPU[ phase ] = bundleGPU;
 
 		// restore render pass state
 
@@ -2799,61 +2798,62 @@ class WebGPUBackend extends Backend {
 	}
 
 	/**
-	 * Adds a render bundle to the render context data.
+	 * Adds a render bundle to the render context data. Its opaque and transparent
+	 * parts are executed later via `drawBundles()`.
 	 *
 	 * @param {RenderContext} renderContext - The render context.
 	 * @param {RenderBundle} bundle - The render bundle to add.
 	 */
 	addBundle( renderContext, bundle ) {
 
-		const renderContextData = this.get( renderContext );
+		const { bundles } = this.get( renderContext );
+		const { opaque, transparent } = this.get( bundle ).bundleGPU;
 
-		const bundleData = this.get( bundle );
-
-		if ( bundleData.hasTransparent ) {
-
-			renderContextData.renderBundles.push( bundleData.bundleGPU );
-
-		} else {
-
-			renderContextData.opaqueBundles ??= [];
-			renderContextData.opaqueBundles.push( bundleData.bundleGPU );
-
-		}
+		bundles.opaque.push( opaque );
+		bundles.transparent.push( transparent );
 
 	}
 
 	/**
-	 * Executes opaque-only bundles before regular transparent draws. Bundles that
-	 * contain transparency keep their existing end-of-pass ordering.
+	 * Executes the parts of the added render bundles that belong to the given phase.
 	 *
 	 * @param {RenderContext} renderContext - The render context.
+	 * @param {('opaque'|'transparent')} phase - The phase of the render pass.
 	 */
-	drawOpaqueBundles( renderContext ) {
+	drawBundles( renderContext, phase ) {
 
-		const data = this.get( renderContext );
-		const bundles = data.opaqueBundles;
-		if ( bundles === undefined || bundles.length === 0 ) return;
+		const renderContextData = this.get( renderContext );
+		const bundles = renderContextData.bundles[ phase ];
+
+		if ( bundles.length === 0 ) return;
+
+		const currentPass = renderContextData.currentPass;
+
+		// the draws of the bundles must not count towards the occlusion query of the last regular object
 
 		if ( renderContext.occlusionQueryCount > 0 ) {
 
 			const occlusionData = this.getOcclusionData( renderContext );
+			const lastOcclusionObject = occlusionData.lastOcclusionObject;
 
-			if ( occlusionData.lastOcclusionObject?.occlusionTest === true ) {
+			if ( lastOcclusionObject && lastOcclusionObject.occlusionTest === true ) {
 
-				data.currentPass.endOcclusionQuery();
+				currentPass.endOcclusionQuery();
 				occlusionData.occlusionQueryIndex ++;
-				occlusionData.lastOcclusionObject = null;
 
 			}
 
+			occlusionData.lastOcclusionObject = null;
+
 		}
 
-		data.currentPass.executeBundles( bundles );
+		currentPass.executeBundles( bundles );
+
 		bundles.length = 0;
 
-		// executeBundles clears pipeline, bind group, vertex and index state on the pass.
-		data.currentSets = { attributes: {}, bindingGroups: [], pipeline: null, index: null };
+		// executeBundles() resets the pipeline, bind group, vertex and index buffer state of the pass
+
+		renderContextData.currentSets = { attributes: {}, bindingGroups: [], pipeline: null, index: null };
 
 	}
 

@@ -8,7 +8,7 @@ export default QUnit.module( 'Renderers', () => {
 
 		QUnit.module( 'WebGPUBackend', () => {
 
-			QUnit.test( 'opaque bundles render before transparent draws on recording and replay', async ( assert ) => {
+			QUnit.test( 'opaque parts of bundles render before transparent draws on recording and replay', async ( assert ) => {
 
 				const renderer = await getSharedRenderer( 'webgpu' );
 
@@ -28,38 +28,51 @@ export default QUnit.module( 'Renderers', () => {
 				const blue = new MeshBasicMaterial( { color: 0x0000ff } );
 				const red = new MeshBasicMaterial( { color: 0xff0000, transparent: true, opacity: 0.5, depthWrite: false } );
 				const green = new MeshBasicMaterial( { color: 0x00ff00, transparent: true, opacity: 0.5, depthWrite: false } );
-				let expected;
+
+				// back to front: ordinary opaque black, grouped opaque blue, ordinary transparent red, grouped transparent green
+
+				const layouts = {
+					separate: ( Container, back, front ) => [ new Container().add( front ), new Container().add( back ) ],
+					mixed: ( Container, back, front ) => [ new Container().add( back, front ) ]
+				};
 
 				renderer.setRenderTarget( target );
 
 				try {
 
-					for ( const Container of [ Group, BundleGroup ] ) {
+					for ( const [ layout, createContainers ] of Object.entries( layouts ) ) {
 
-						const scene = new Scene();
-						const background = new Mesh( geometry, black );
-						background.position.z = - 1;
-						const middle = new Mesh( geometry, red );
-						middle.position.z = 1;
-						const front = new Mesh( geometry, green );
-						front.position.z = 2;
-						scene.add( background, new Container().add( front ), middle, new Container().add( new Mesh( geometry, blue ) ) );
+						let expected;
 
-						await renderer.compileAsync( scene, camera );
+						for ( const Container of [ Group, BundleGroup ] ) {
 
-						for ( let frame = 0; frame < 2; frame ++ ) {
+							const scene = new Scene();
+							const background = new Mesh( geometry, black );
+							background.position.z = - 1;
+							const middle = new Mesh( geometry, red );
+							middle.position.z = 1;
+							const back = new Mesh( geometry, blue );
+							const front = new Mesh( geometry, green );
+							front.position.z = 2;
+							scene.add( background, middle, ...createContainers( Container, back, front ) );
 
-							renderer.render( scene, camera );
-							const pixel = await renderer.readRenderTargetPixelsAsync( target, 0, 0, 1, 1 );
+							await renderer.compileAsync( scene, camera );
 
-							if ( expected === undefined ) {
+							for ( let frame = 0; frame < 2; frame ++ ) {
 
-								expected = Array.from( pixel );
-								assert.ok( pixel[ 0 ] > 0 && pixel[ 2 ] > 0 && pixel[ 1 ] > pixel[ 0 ], 'All three layers contribute, with green in front.' );
+								renderer.render( scene, camera );
+								const pixel = await renderer.readRenderTargetPixelsAsync( target, 0, 0, 1, 1 );
 
-							} else {
+								if ( expected === undefined ) {
 
-								assert.deepEqual( Array.from( pixel ), expected, `${ Container.name }, frame ${ frame }` );
+									expected = Array.from( pixel );
+									assert.ok( pixel[ 0 ] > 0 && pixel[ 2 ] > 0 && pixel[ 1 ] > pixel[ 0 ], `${ layout }: all three layers contribute, with green in front.` );
+
+								} else {
+
+									assert.deepEqual( Array.from( pixel ), expected, `${ layout }: ${ Container.name }, frame ${ frame }` );
+
+								}
 
 							}
 
