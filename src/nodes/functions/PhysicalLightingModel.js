@@ -840,7 +840,15 @@ class PhysicalLightingModel extends LightingModel {
 	 */
 	indirectSpecular( builder ) {
 
-		const { radiance, reflectedLight } = builder.context;
+		const { reflectedLight, getIndirectSpecular } = builder.context;
+
+		let radiance = builder.context.radiance;
+
+		if ( getIndirectSpecular ) {
+
+			radiance = getIndirectSpecular( radiance, builder );
+
+		}
 
 		if ( this.clearcoat === true ) {
 

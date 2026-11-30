@@ -308,6 +308,33 @@ export function builtinGIContext( aoNode, giNode, node = null ) {
 }
 
 /**
+ * TSL function for defining a built-in indirect specular context for a given node. The node holds
+ * radiance premultiplied by its coverage in RGB and the coverage in alpha, e.g. screen space reflections.
+ * The materials shade it with their BRDF and fill the remaining coverage with the environment.
+ *
+ * @tsl
+ * @function
+ * @param {Node<vec4>} specularNode - The indirect specular radiance and coverage node to apply.
+ * @param {Node} [node=null] - The node whose context should be modified.
+ * @returns {ContextNode}
+ */
+export function builtinIndirectSpecularContext( specularNode, node = null ) {
+
+	return context( node, {
+
+		getIndirectSpecular: ( inputNode, { material } ) => {
+
+			if ( material.transparent === true ) return inputNode;
+
+			return inputNode.mul( specularNode.a.oneMinus() ).add( specularNode.rgb );
+
+		}
+
+	} );
+
+}
+
+/**
  * TSL function for defining a label context value for a given node.
  *
  * @tsl
@@ -332,3 +359,4 @@ addMethodChaining( 'setName', setName );
 addMethodChaining( 'builtinShadowContext', ( node, shadowNode, light ) => builtinShadowContext( shadowNode, light, node ) );
 addMethodChaining( 'builtinAOContext', ( node, aoValue ) => builtinAOContext( aoValue, node ) );
 addMethodChaining( 'builtinGIContext', ( node, aoValue, giValue ) => builtinGIContext( aoValue, giValue, node ) );
+addMethodChaining( 'builtinIndirectSpecularContext', ( node, specularValue ) => builtinIndirectSpecularContext( specularValue, node ) );
