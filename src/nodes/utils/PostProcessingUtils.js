@@ -6,7 +6,7 @@ import { WebGPUCoordinateSystem } from '../../constants.js';
 
 /**
  * Returns `true` if the given depth value belongs to the background, i.e. the cleared
- * far plane. Takes the renderer's reversed depth buffer into account.
+ * far plane.
  *
  * @tsl
  * @function
