@@ -807,7 +807,6 @@ class PhysicalLightingModel extends LightingModel {
 		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
 
 		const indirectDiffuse = getIndirectDiffuse ? getIndirectDiffuse() : null;
-		const applyContext = ( occludedIrradiance ) => indirectDiffuse ? occludedIrradiance.mul( indirectDiffuse.a.oneMinus() ).add( indirectDiffuse.rgb ) : occludedIrradiance;
 
 		// Energy reflected by the specular lobe is not available to the diffuse layer
 		const totalScattering = this.totalScatteringDielectric;
@@ -816,7 +815,13 @@ class PhysicalLightingModel extends LightingModel {
 			? this.eonDirectionalAlbedo.mul( metalness.oneMinus(), 1 / Math.PI )
 			: BRDF_Lambert( { diffuseColor: diffuseContribution } );
 
-		const diffuseIrradiance = applyContext( irradiance.mul( multiBounceOcclusion( ambientOcclusion, diffuseContribution ) ) );
+		let diffuseIrradiance = irradiance.mul( multiBounceOcclusion( ambientOcclusion, diffuseContribution ) );
+
+		if ( indirectDiffuse !== null ) {
+
+			diffuseIrradiance = diffuseIrradiance.mul( indirectDiffuse.a.oneMinus() ).add( indirectDiffuse.rgb );
+
+		}
 
 		const diffuse = diffuseIrradiance.mul( diffuseBRDF ).mul( totalScattering.oneMinus() ).toVar();
 
@@ -824,7 +829,15 @@ class PhysicalLightingModel extends LightingModel {
 
 			const sheenAlbedo = IBLSheenBRDF( { normal: normalView, viewDir: positionViewDirection, roughness: sheenRoughness } );
 
-			this.sheenSpecularIndirect.addAssign( applyContext( irradiance.mul( ambientOcclusion ) ).mul( sheen, sheenAlbedo, 1 / Math.PI ) );
+			let sheenIrradiance = irradiance.mul( ambientOcclusion );
+
+			if ( indirectDiffuse !== null ) {
+
+				sheenIrradiance = sheenIrradiance.mul( indirectDiffuse.a.oneMinus() ).add( indirectDiffuse.rgb );
+
+			}
+
+			this.sheenSpecularIndirect.addAssign( sheenIrradiance.mul( sheen, sheenAlbedo, 1 / Math.PI ) );
 
 			const sheenEnergyComp = sheen.r.max( sheen.g ).max( sheen.b ).mul( sheenAlbedo ).oneMinus();
 
