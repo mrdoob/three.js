@@ -118,7 +118,7 @@
 				// scene pass: AO and indirect irradiance are injected into the materials' lighting
 
 				const scenePass = pass( scene, camera ).toInspector( 'Color' );
-				const giContext = builtinIndirectDiffuseContext( vec4( gi.sample( screenUV ).rgb, ao.sample( screenUV ).r.oneMinus() ) ); // the occlusion is the coverage of the traced irradiance
+				const giContext = builtinIndirectDiffuseContext( vec4( gi.sample( screenUV ).rgb, ao.sample( screenUV ).r.oneMinus() ) );
 				scenePass.contextNode = giContext;
 
 				// traa ( resolves the temporal noise of the cone tracing )
