@@ -165,7 +165,7 @@ class CountingSort {
 			atomicStore( this.histogramAtomic.element( instanceIndex ), uint( 0 ) );
 			atomicStore( this.offsetAtomic.element( instanceIndex ), uint( 0 ) );
 
-		} )().compute( binCount, [ workgroupSize ] ).setName( 'CountingSortReset' );
+		} )().compute( binCount, [ workgroupSize ] ).setName( 'Counting Sort / Reset' );
 
 		this._histogramNode = Fn( () => {
 
@@ -194,6 +194,7 @@ class CountingSort {
 	 */
 	compute( renderer ) {
 
+		renderer.compute( this._resetNode );
 		renderer.compute( this._histogramNode );
 		this._prefixSum.compute( renderer );
 		renderer.compute( this._scatterNode );
@@ -276,8 +277,10 @@ class CountingSort {
 		this.histogramAtomic.value.dispose();
 		this.offsetAtomic.value.dispose();
 
+		this._prefixSum.dispose();
+
+		if ( this._resetNode !== null ) this._resetNode.dispose();
 		if ( this._histogramNode !== null ) this._histogramNode.dispose();
-		if ( this._prefixNode !== null ) this._prefixNode.dispose();
 		if ( this._scatterNode !== null ) this._scatterNode.dispose();
 
 	}

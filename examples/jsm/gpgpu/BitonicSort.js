@@ -65,10 +65,18 @@ export class BitonicSort {
 	/**
 	 * Constructs a new light probe helper.
 	 *
+	 * @param {Renderer} renderer - The current scene's renderer.
 	 * @param {StorageBufferNode} dataBuffer - The data buffer to sort.
 	 * @param {Object} [options={}] - Options that modify the bitonic sort.
 	 */
-	constructor( dataBuffer, options = {} ) {
+	constructor( renderer, dataBuffer, options = {} ) {
+
+		/**
+		 * A reference to the renderer.
+		 *
+		 * @type {Renderer}
+		 */
+		this.renderer = renderer;
 
 		/**
 		 * A reference to the StorageBufferNode holding the data that will be sorted  .

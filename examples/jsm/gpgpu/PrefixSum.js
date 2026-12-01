@@ -1,7 +1,5 @@
-import {
-	StorageInstancedBufferAttribute,
-} from 'three/webgpu';
-import { Fn, If, instancedArray, invocationLocalIndex, countTrailingZeros, Loop, workgroupArray, subgroupSize, workgroupBarrier, workgroupId, uint, select, invocationSubgroupIndex, dot, uvec4, vec4, float, subgroupAdd, array, subgroupShuffle, subgroupInclusiveAdd, subgroupBroadcast, subgroupIndex, storage, int, ivec4 } from 'three/tsl';
+import { StorageBufferAttribute } from 'three/webgpu';
+import { Fn, If, invocationLocalIndex, countTrailingZeros, Loop, workgroupArray, subgroupSize, workgroupBarrier, workgroupId, uint, select, invocationSubgroupIndex, dot, uvec4, vec4, float, subgroupAdd, array, subgroupShuffle, subgroupInclusiveAdd, subgroupBroadcast, subgroupIndex, storage, int, ivec4 } from 'three/tsl';
 
 const divRoundUp = ( size, part_size ) => {
 
@@ -28,42 +26,27 @@ const typeFromArray = new Map( [
 	* By default, this class will run an inclusive prefix sum on the GPU. Currently, prefix sums are
 	* limited to one-dimensional data buffers ('float', 'int', 'uint') and will run either a serial or a reduce/scan prefix
 	* sum depending on the capabilities of the client device.
-	*
-	* @param {BufferAttribute|TypedArray} input - The data to sum.
-	* @param {Object} [options={}] - Options that modify the reduce/scan prefix sum.
 	*/
 export class PrefixSum {
 
 	/**
-	 * @param {BufferAttribute|TypedArray} input - The data buffer to sum. Typed arrays will be converted to buffer attributes.
+	 * @param {StorageBufferAttribute} inputAttribute - The data buffer to sum.
 	 * @param {Object} [options={}] - Options that modify the behavior of the prefix sum.
-	 * @param {BufferAttribute} [options.outputAttribute] - The attribute the prefix sum is written into.
+	 * @param {StorageBufferAttribute} [options.outputAttribute] - The attribute the prefix sum is written into.
 	 * Defaults to a new attribute matching the size and type of the input.
 	 * @param {boolean} [options.isInclusive=true] - A flag determining whether to execute an exclusive prefix sum instead of the default inclusive prefix sum.
 	 * @param {number} [options.workPerInvocation=4] - The number of vec4 elements read per invocation.
 	 * @param {number} [options.workgroupSize=64] - The workgroup size of the compute shaders.
 	 */
-	constructor( input, options = {} ) {
+	constructor( inputAttribute, options = {} ) {
 
-		/**
-		 * The attribute holding the data to sum.
-		 *
-		 * @type {BufferAttribute}
-		 */
-		this.inputAttribute = ( input.isBufferAttribute === true )
-			? input
-			: new StorageInstancedBufferAttribute( input, 1 );
+		const TypedArray = inputAttribute.array.constructor;
+		this._internalOutputAttribute = options.outputAttribute === undefined;
+		const outputAttribute = this._internalOutputAttribute
+			? new StorageBufferAttribute( new inputAttribute.array.constructor( inputAttribute.array.length ), 1 )
+			: options.outputAttribute;
 
-		/**
-		 * The attribute the prefix sum is written into.
-		 *
-		 * @type {BufferAttribute}
-		 */
-		this.outputAttribute = ( options.outputAttribute !== undefined )
-			? options.outputAttribute
-			: new StorageInstancedBufferAttribute( new this.inputAttribute.array.constructor( this.inputAttribute.array.length ), 1 );
-
-		const typeInformation = typeFromArray.get( this.inputAttribute.array.constructor );
+		const typeInformation = typeFromArray.get( TypedArray );
 
 		/**
 		 * The type of each individual data element.
@@ -89,7 +72,7 @@ export class PrefixSum {
 		 *
 		 * @type {number}
 		 */
-		this.count = this.inputAttribute.array.length;
+		this.count = inputAttribute.array.length;
 
 		/**
 		 * A flag designating whether the module will execute an exclusive or inclusive prefix sum.
@@ -161,25 +144,27 @@ export class PrefixSum {
 		*/
 		this.compute = this._computeInitial;
 
+		const reductionAttribute = new StorageBufferAttribute( new TypedArray( this.numWorkgroups ), 1 );
+
 		this._storageBuffers = {};
 		this._computeFunctions = {};
 		this._utilityNodes = {};
 
-		this._createStorageBuffers();
+		this._createStorageBuffers( inputAttribute, outputAttribute, reductionAttribute );
 		this._createUtilityNodes();
 		this._createComputeFunctions();
 
 	}
 
-	_createStorageBuffers() {
+	_createStorageBuffers( inputAttribute, outputAttribute, reductionAttribute ) {
 
-		const { inputAttribute, outputAttribute } = this;
+		const { type, vecType, vecCount, count } = this;
 
-		this._storageBuffers.dataBuffer = storage( inputAttribute, this.vecType, this.vecCount ).setName( 'Prefix_Sum_Input_Vec' );
-		this._storageBuffers.unvectorizedDataBuffer = storage( inputAttribute, this.type, inputAttribute.array.length ).setName( 'Prefix_Sum_Input_Unvec' );
-		this._storageBuffers.outputBuffer = storage( outputAttribute, this.vecType, this.vecCount ).setName( 'Prefix_Sum_Output_Vec' );
-		this._storageBuffers.unvectorizedOutputBuffer = storage( outputAttribute, this.type, outputAttribute.array.length ).setName( 'Prefix_Sum_Output_Unvec' );
-		this._storageBuffers.reductionBuffer = instancedArray( this.numWorkgroups, this.type ).setPBO( true ).setName( 'Prefix_Sum_Reduction' );
+		this._storageBuffers.dataBuffer = storage( inputAttribute, vecType, vecCount ).setName( 'PrefixSumInputVec' );
+		this._storageBuffers.unvectorizedDataBuffer = storage( inputAttribute, type, count ).setName( 'PrefixSumInput' );
+		this._storageBuffers.outputBuffer = storage( outputAttribute, vecType, vecCount ).setName( 'PrefixSumOutputVec' );
+		this._storageBuffers.unvectorizedOutputBuffer = storage( outputAttribute, type, count ).setName( 'PrefixSumOutput' );
+		this._storageBuffers.reductionBuffer = storage( reductionAttribute, type, this.numWorkgroups ).setName( 'PrefixSumReduction' );
 
 	}
 
@@ -315,7 +300,7 @@ export class PrefixSum {
 
 			} );
 
-		} )().compute( 1 ).setName( 'SingleThreadPrefix' );
+		} )().compute( 1 ).setName( 'Prefix Sum / Single Thread' );
 
 	}
 
@@ -356,7 +341,6 @@ export class PrefixSum {
 
 			workgroupBarrier();
 
-			//const subgroupAlignedSize = this._getSubgroupAlignedSize();
 			const offset = uint( 0 );
 
 			this._subgroupAlignedSizeBlock( subgroupAlignedSize, () => {
@@ -391,7 +375,7 @@ export class PrefixSum {
 
 			} );
 
-		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'PrefixSumReduce' );
+		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'Prefix Sum / Reduce' );
 
 	}
 
@@ -409,7 +393,7 @@ export class PrefixSum {
 
 			reductionBuffer.element( invocationSubgroupIndex ).assign( subgroupInclusiveAdd( reductionBuffer.element( invocationSubgroupIndex ) ) );
 
-		} )().compute( this.numWorkgroups, [ this.numWorkgroups ] ).setName( 'PrefixSumSpineScanShort' );
+		} )().compute( this.numWorkgroups, [ this.numWorkgroups ] ).setName( 'Prefix Sum / Spine Scan Short' );
 
 	}
 
@@ -421,7 +405,6 @@ export class PrefixSum {
 
 		workgroupBarrier();
 
-		//const subgroupAlignedSize = this._getSubgroupAlignedSize();
 
 		const offset0 = uint( 0 ).toVar();
 		const offset1 = uint( 0 ).toVar();
@@ -491,12 +474,11 @@ export class PrefixSum {
 	_getSpineScanLongFn() {
 
 		const { reductionBuffer } = this._storageBuffers;
-		const { subgroupReductionArray, unvectorizedSubgroupOffset, subgroupAlignedSize } = this._utilityNodes;
+		const { subgroupReductionArray, unvectorizedSubgroupOffset, spineSize } = this._utilityNodes;
 		const { unvectorizedWorkPerInvocation, _scalarNode } = this;
 
 		return Fn( () => {
 
-			//const subgroupAlignedSize = this._getSubgroupAlignedSize();
 			const spineAlignedSize = this._getSpineAlignedSize();
 
 			const t_scan = array( this.type, 16 ).toVar();
@@ -561,12 +543,14 @@ export class PrefixSum {
 
 				} );
 
-				previousReduction.addAssign( subgroupBroadcast( subgroupReductionArray.element( subgroupAlignedSize.sub( 1 ) ), 0 ) );
+				// Carry the total of this spine block into the next one. The last valid entry of the
+				// scanned subgroup reductions is at spineSize - 1 (wg_reduce[ local_spine_size - 1u ] in rts.wgsl).
+				previousReduction.addAssign( subgroupBroadcast( subgroupReductionArray.element( spineSize.sub( 1 ) ), uint( 0 ) ) );
 				workgroupBarrier();
 
 			} );
 
-		} )().compute( this.numWorkgroups, [ this.workgroupSize ] ).setName( 'PrefixSumSpineScanLong' );
+		} )().compute( this.numWorkgroups, [ this.workgroupSize ] ).setName( 'Prefix Sum / Spine Scan Long' );
 
 	}
 
@@ -729,7 +713,7 @@ export class PrefixSum {
 
 			}
 
-		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'PrefixSumDownsweep' );
+		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'Prefix Sum / Downsweep' );
 
 	}
 
@@ -783,6 +767,25 @@ export class PrefixSum {
 			this._computeFunctions.spineScanFn,
 			this._computeFunctions.downsweepFn
 		] );
+
+	}
+
+	/**
+	 * Frees the GPU-related resources allocated by this instance.
+	 */
+	dispose() {
+
+		const { reductionBuffer, outputBuffer } = this._storageBuffers;
+		const { reduceFn, spineScanShortFn, spineScanLongFn, downsweepFn, singleThreadPrefixFn } = this._computeFunctions;
+
+		reductionBuffer.dispose();
+		if ( this._internalOutputAttribute ) outputBuffer.value.dispose();
+
+		reduceFn.dispose();
+		spineScanShortFn.dispose();
+		spineScanLongFn.dispose();
+		downsweepFn.dispose();
+		singleThreadPrefixFn.dispose();
 
 	}
 
