@@ -505,14 +505,9 @@ class WebGPUTextureUtils {
 	 */
 	generateMipmaps( texture, encoder = null ) {
 
+		if ( texture.type === FloatType && this.backend.hasFeature( GPUFeatureName.Float32Filterable ) === false ) return;
+
 		const textureData = this.backend.get( texture );
-
-		if ( texture.type === FloatType && this.backend.hasFeature( GPUFeatureName.Float32Filterable ) === false ) {
-
-			if ( textureData.mipmapLayers !== undefined ) textureData.mipmapLayers.clear();
-			return;
-
-		}
 
 		this._generateMipmaps( textureData.texture, encoder, textureData.mipmapLayers );
 
