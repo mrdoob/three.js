@@ -366,7 +366,7 @@ class VXGINode extends Node {
 
 		// voxelization and light injection
 
-		this.volume.update( renderer, this.scene );
+		this.volume.update( renderer, this.scene, this.camera );
 
 		// the sampling code depends on the volume's directional setting
 

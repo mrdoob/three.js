@@ -365,6 +365,18 @@ class LightsNode extends Node {
 	}
 
 	/**
+	 * Returns the light node of the given light.
+	 *
+	 * @param {Light} light - The light.
+	 * @return {LightingNode|undefined} The light node, or `undefined` if no material has used the light yet.
+	 */
+	getLightNode( light ) {
+
+		return _lightsNodeRef.get( light );
+
+	}
+
+	/**
 	 * The implementation makes sure that for each light in the scene
 	 * there is a corresponding light node. By building the light nodes
 	 * and evaluating the lighting model the outgoing light is computed.

@@ -3405,6 +3405,37 @@ class Renderer {
 	}
 
 	/**
+	 * Updates the shadow maps of the scene's lights for the given camera. Renders of the scene
+	 * with the same camera later in the frame reuse them instead of updating them again.
+	 * Shadow maps that no render has used yet are skipped.
+	 *
+	 * @param {Object3D} scene - The scene.
+	 * @param {Camera} camera - The camera.
+	 */
+	updateShadows( scene, camera ) {
+
+		if ( this.shadowMap.enabled === false ) return;
+
+		const lightsNode = this.lighting.getNode( scene );
+		const nodeFrame = this._nodes.getNodeFrame( this, scene, null, camera );
+
+		scene.traverseVisible( ( object ) => {
+
+			if ( object.isLight !== true || object.castShadow !== true || object.layers.test( camera.layers ) === false ) return;
+
+			const lightNode = lightsNode.getLightNode( object );
+
+			if ( lightNode !== undefined && lightNode.shadowNode !== null ) {
+
+				nodeFrame.updateBeforeNode( lightNode.shadowNode );
+
+			}
+
+		} );
+
+	}
+
+	/**
 	 * Checks if the given feature is supported by the selected backend.
 	 *
 	 * @async
