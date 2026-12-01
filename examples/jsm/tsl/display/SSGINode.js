@@ -177,7 +177,7 @@ class SSGINode extends Node {
 		this.useLinearThickness = uniform( false, 'bool' );
 
 		/**
-		 * The fraction of its light a surface emits from its back face.
+		 * How much light backface surfaces emit.
 		 * Should be in the range `[0, 1]`.
 		 *
 		 * @type {UniformNode<float>}
