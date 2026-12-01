@@ -86,9 +86,18 @@ class PhongLightingModel extends BasicLightingModel {
 	 */
 	indirect( builder ) {
 
-		const { ambientOcclusion, irradiance, occlusionAwareIrradiance, reflectedLight } = builder.context;
+		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
 
-		reflectedLight.indirectDiffuse.addAssign( irradiance.mul( ambientOcclusion ).add( occlusionAwareIrradiance ).mul( BRDF_Lambert( { diffuseColor } ) ) );
+		// The context provides its irradiance already occluded, so occlude only the irradiance gathered here
+		let diffuseIrradiance = irradiance.mul( ambientOcclusion );
+
+		if ( getIndirectDiffuse ) {
+
+			diffuseIrradiance = getIndirectDiffuse( diffuseIrradiance, builder );
+
+		}
+
+		reflectedLight.indirectDiffuse.addAssign( diffuseIrradiance.mul( BRDF_Lambert( { diffuseColor } ) ) );
 
 	}
 

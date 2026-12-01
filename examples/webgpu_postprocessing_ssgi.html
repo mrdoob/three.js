@@ -36,9 +36,10 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { pass, mrt, output, normalView, diffuseColor, velocity, add, vec3, vec4, packNormalToRGB, unpackRGBToNormal, sample } from 'three/tsl';
+			import { pass, mrt, normalView, velocity, velocityViewZ, vec3, vec4, packNormalToRGB, unpackRGBToNormal, sample, screenUV, builtinIndirectDiffuseContext } from 'three/tsl';
 			import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
+			import { reprojectedBeauty } from 'three/addons/tsl/display/ReprojectedBeautyNode.js';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -77,56 +78,58 @@
 
 				renderPipeline = new THREE.RenderPipeline( renderer );
 
-				const scenePass = pass( scene, camera );
-				scenePass.setMRT( mrt( {
-					output: output,
-					diffuseColor: diffuseColor,
-					normal: packNormalToRGB( normalView ),
-					velocity: velocity
+				// The execution order for this pipeline is: Pre-Pass -> SSGI -> Beauty -> TRAA
+
+				// pre-pass: provides the data SSGI needs
+
+				const prePass = pass( scene, camera );
+				prePass.setMRT( mrt( {
+					output: packNormalToRGB( normalView ),
+					velocity: vec3( velocity, velocityViewZ )
 				} ) );
 
-				const scenePassColor = scenePass.getTextureNode( 'output' );
-				const scenePassDiffuse = scenePass.getTextureNode( 'diffuseColor' ).toInspector( 'Diffuse Color' );
-				const scenePassDepth = scenePass.getTextureNode( 'depth' ).toInspector( 'Depth', () => {
+				const prePassNormal = prePass.getTextureNode( 'output' ).toInspector( 'Normal' );
+				const prePassDepth = prePass.getTextureNode( 'depth' ).toInspector( 'Depth', () => {
 
-					return scenePass.getLinearDepthNode();
+					return prePass.getLinearDepthNode();
 
 				} );
-
-				const scenePassNormal = scenePass.getTextureNode( 'normal' ).toInspector( 'Normal' );
-				const scenePassVelocity = scenePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
+				const prePassVelocity = prePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
 				// bandwidth optimization
 
-				const diffuseTexture = scenePass.getTexture( 'diffuseColor' );
-				diffuseTexture.type = THREE.UnsignedByteType;
-
-				const normalTexture = scenePass.getTexture( 'normal' );
+				const normalTexture = prePass.getTexture( 'output' );
 				normalTexture.type = THREE.UnsignedByteType;
 
 				const sceneNormal = sample( ( uv ) => {
 
-					return unpackRGBToNormal( scenePassNormal.sample( uv ) );
+					return unpackRGBToNormal( prePassNormal.sample( uv ) );
 
 				} );
 
+				// beauty (defined before SSGI since SSGI traces its previous frame)
+
+				const beautyPass = pass( scene, camera );
+				const beautyPassColor = beautyPass.getTextureNode( 'output' ).toInspector( 'Color' );
+
 				// gi
 
-				const giPass = ssgi( scenePassColor, scenePassDepth, sceneNormal, camera );
+				const giPass = ssgi( reprojectedBeauty( beautyPass, prePass ), prePassDepth, sceneNormal, camera );
 				giPass.sliceCount.value = 2;
 				giPass.stepCount.value = 8;
-
-				// composite
 
 				const ao = giPass.getAONode().toInspector( 'SSGI.AO' );
 				const gi = giPass.getGINode().toInspector( 'SSGI.GI' );
 
-				const compositePass = vec4( add( scenePassColor.rgb.mul( ao ), ( scenePassDiffuse.rgb.mul( gi.rgb ) ) ), scenePassColor.a );
-				compositePass.name = 'Composite';
+				// The materials shade the irradiance with their BRDF and fill the remaining coverage with their occluded irradiance.
+				// The occlusion is the coverage of the traced irradiance.
+
+				const giContext = builtinIndirectDiffuseContext( vec4( gi.sample( screenUV ).rgb.mul( Math.PI ), ao.sample( screenUV ).r.oneMinus() ) );
+				beautyPass.contextNode = giContext;
 
 				// traa
 
-				const traaPass = traa( compositePass, scenePassDepth, scenePassVelocity, camera );
+				const traaPass = traa( beautyPassColor, prePassDepth, prePassVelocity, camera );
 				renderPipeline.outputNode = traaPass;
 
 				// Cornell Box inspired scene
@@ -239,7 +242,12 @@
 				gui.add( giPass.useScreenSpaceSampling, 'value' ).name( 'screen-space sampling' );
 				gui.add( giPass, 'useTemporalFiltering' ).name( 'temporal filtering' ).onChange( updatePostprocessing );
 
-				function updatePostprocessing( value ) {
+				function updatePostprocessing() {
+
+					const value = params.output;
+
+					beautyPass.contextNode = ( value === 3 ) ? null : giContext;
+					beautyPass.needsUpdate = true;
 
 					if ( value === 1 ) {
 
@@ -249,21 +257,15 @@
 
 						renderPipeline.outputNode = vec4( gi, 1 );
 
-					} else if ( value === 3 ) {
-
-						renderPipeline.outputNode = scenePassColor;
-
 					} else {
 
-						renderPipeline.outputNode = giPass.useTemporalFiltering ? traaPass : compositePass;
+						renderPipeline.outputNode = giPass.useTemporalFiltering ? traaPass : beautyPassColor;
 
 					}
 
 					renderPipeline.needsUpdate = true;
 
-
 				}
-
 
 			}
 
