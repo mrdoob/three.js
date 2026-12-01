@@ -25,8 +25,8 @@
 					"three/webgpu": "../build/three.webgpu.js",
 					"three/tsl": "../build/three.tsl.js",
 					"three/addons/": "./jsm/",
-					"three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/src/index.js",
-					"three-mesh-bvh/webgpu": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/src/webgpu/index.js"
+					"three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.10.0/src/index.js",
+					"three-mesh-bvh/webgpu": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.10.0/src/webgpu/index.js"
 				}
 			}
 		</script>
@@ -102,6 +102,7 @@
 				renderer.setPixelRatio( Math.min( window.devicePixelRatio, 1 ) );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				renderer.toneMapping = THREE.ACESFilmicToneMapping;
+				renderer.dithering = true;
 				renderer.shadowMap.enabled = true;
 				renderer.inspector = new Inspector();
 				document.body.appendChild( renderer.domElement );
@@ -114,10 +115,6 @@
 				controls.enableDamping = true;
 
 				renderPipeline = new THREE.RenderPipeline( renderer );
-
-				// the gradients of the indirect light are subtle, a dither keeps them from banding in 8 bits
-
-				renderPipeline.dithering = true;
 
 				const gui = renderer.inspector.createParameters( 'Radiance Cascades' );
 				// the options of the cascades change at run time, only the scene loads and builds its BVH again
@@ -213,6 +210,7 @@
 
 				const used = new Set();
 				world.root.traverse( ( object ) => object.isMesh || object.isLine ? used.add( object.geometry ).add( object.material ) : used.add( object ) );
+				if ( sponza !== null ) ( await sponza ).scene.traverse( ( object ) => object.isMesh ? used.add( object.geometry ).add( object.material ) : null );
 
 				for ( const object of previous ) {
 
@@ -260,7 +258,7 @@
 
 				const start = performance.now();
 
-				cascades.setScene( renderer, scene );
+				await cascades.setScene( renderer, scene );
 
 				updateOutput();
 				updateSun();
@@ -527,23 +525,30 @@
 				// chandra's Sponza in Y-up meters, with one flat color per material. Its red and cyan curtains are
 				// emitters, with chandra's albedo of 0.7
 
-				sponza ??= new GLTFLoader().setDRACOLoader( new DRACOLoader().setDecoderPath( DRACO_GLTF_CONFIG ) ).loadAsync( 'models/gltf/Sponza.glb' ).then( ( gltf ) => {
+				if ( sponza === null ) {
 
-					gltf.scene.traverse( ( object ) => {
+					const draco = new DRACOLoader().setDecoderPath( DRACO_GLTF_CONFIG );
+					sponza = new GLTFLoader().setDRACOLoader( draco ).loadAsync( 'models/gltf/Sponza.glb' ).then( ( gltf ) => {
 
-						if ( object.isMesh !== true ) return;
+						draco.dispose();
 
-						object.castShadow = object.receiveShadow = true;
+						gltf.scene.traverse( ( object ) => {
 
-						const { material } = object;
-						if ( material.name === 'emitter_red' ) material.emissive.setRGB( 1, 0, 0 ).multiplyScalar( 10 * 0.7 );
-						if ( material.name === 'emitter_cyan' ) material.emissive.setRGB( 0, 1, 1 ).multiplyScalar( 7 * 0.7 );
+							if ( object.isMesh !== true ) return;
+
+							object.castShadow = object.receiveShadow = true;
+
+							const { material } = object;
+							if ( material.name === 'emitter_red' ) material.emissive.setRGB( 1, 0, 0 ).multiplyScalar( 10 * 0.7 );
+							if ( material.name === 'emitter_cyan' ) material.emissive.setRGB( 0, 1, 1 ).multiplyScalar( 7 * 0.7 );
+
+						} );
+
+						return gltf;
 
 					} );
 
-					return gltf;
-
-				} );
+				}
 
 				const [ gltf, background ] = await Promise.all( [ sponza, loadSky() ] );
 
@@ -596,7 +601,9 @@
 				// the dungeon of webgpu_performance, with flat colors: the sun and the sky through its openings, and its
 				// torches as emitters
 
-				const [ gltf, background ] = await Promise.all( [ new GLTFLoader().setDRACOLoader( new DRACOLoader().setDecoderPath( DRACO_GLTF_CONFIG ) ).loadAsync( 'models/gltf/dungeon_warkarma.glb' ), loadSky() ] );
+				const draco = new DRACOLoader().setDecoderPath( DRACO_GLTF_CONFIG );
+				const [ gltf, background ] = await Promise.all( [ new GLTFLoader().setDRACOLoader( draco ).loadAsync( 'models/gltf/dungeon_warkarma.glb' ), loadSky() ] );
+				draco.dispose();
 
 				gltf.scene.scale.multiplyScalar( 0.1 );
 				gltf.scene.traverse( ( object ) => {

@@ -589,7 +589,9 @@ class RadianceCascadesAdaptiveQuality {
 	 */
 	_addFrameTime( time ) {
 
-		if ( time > 250 ) this._frameTimes.length = 0;
+		// ignore long pauses (e.g. a hidden tab), but keep slow frames (< 4 FPS) so quality can still be lowered
+
+		if ( time > 1000 ) this._frameTimes.length = 0;
 		else if ( time > 0 ) this._frameTimes.push( time );
 
 	}

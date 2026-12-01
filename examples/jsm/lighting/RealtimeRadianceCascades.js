@@ -1,5 +1,5 @@
 import { BackSide, Box3, BufferAttribute, BufferGeometry, DepthTexture, EquirectangularReflectionMapping, EquirectangularRefractionMapping, FloatType, FrontSide, GPUTimer, HalfFloatType, Matrix4, NodeMaterial, QuadMesh, ReadbackBuffer, RenderTarget, Sphere, StorageBufferAttribute, StorageTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
-import { Break, Fn, If, LTC_Evaluate, Loop, abs, atan, atomicAdd, atomicLoad, atomicMax, atomicMin, atomicStore, cameraPosition, ceil, clamp, cos, cross, diffuseColor, dot, equirectUV, exp, exp2, float, floatBitsToUint, floor, fract, getDistanceAttenuation, getViewPosition, hash, instanceIndex, int, isBackgroundDepth, ivec2, ivec3, ivec4, log2, mat3, max, min, mix, mrt, normalWorldGeometry, normalize, output, pmremTexture, positionWorld, screenUV, select, sharedUniformGroup, sin, smoothstep, sqrt, step, storage, texture, textureStore, uint, uintBitsToFloat, uniform, uniformArray, uv, uvec2, uvec3, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { Break, Fn, If, LTC_Evaluate, Loop, abs, atan, atomicAdd, atomicLoad, atomicMax, atomicMin, atomicStore, cameraPosition, ceil, clamp, cos, cross, diffuseColor, dot, equirectUV, exp, exp2, float, floatBitsToUint, floor, fract, getDistanceAttenuation, getViewPosition, hash, instanceIndex, int, invocationLocalIndex, isBackgroundDepth, ivec2, ivec3, ivec4, log2, mat3, max, min, mix, mrt, normalWorldGeometry, normalize, output, packHalf2x16, packUnorm2x16, pmremTexture, positionWorld, screenUV, select, sharedUniformGroup, sin, smoothstep, sqrt, step, storage, texture, textureStore, uint, uintBitsToFloat, uniform, uniformArray, unpackHalf2x16, unpackUnorm2x16, uv, uvec2, uvec3, vec2, vec3, vec4, velocity, workgroupArray, workgroupBarrier } from 'three/tsl';
 
 import { MeshBVH, SAH } from 'three-mesh-bvh';
 import { BVHComputeData, rayIntersectionResultStruct, rayStruct, wgslTagFn } from 'three-mesh-bvh/webgpu';
@@ -159,7 +159,7 @@ class RealtimeRadianceCascades {
 	 * @param {boolean} [options.halfResolution=false] - Whether the pixels interpolate the light of a grid of 2x2 pixels, see `halfResolution`.
 	 * @param {?Vector2} [options.renderSize=null] - The size of the G-buffer in pixels, or null for the drawing buffer's, see `renderSize`.
 	 */
-	constructor( { spacing = 0.0625, levelDistance = 4, levels = 16, blendingRadius = 1.1, cascades = 4, directions = 4, maxProbes = 32768, rayStride = 1, secondary = true, qualityDecay = 0.97, minDirectionWeight = 2, useQualityWeight = true, maxLifetime = 1, secondaryLifetime = 10, orientations = false, maxRadiance = 500, adaptiveLOD = true, velocity = false, useShadowMap = true, quality = 1, halfResolution = false, renderSize = null } = {} ) {
+	constructor( { spacing = 0.0625, levelDistance = 4, levels = 16, blendingRadius = 1.1, cascades = 4, directions = 4, maxProbes = 32768, rayStride = 1, secondary = true, qualityDecay = 0.97, minDirectionWeight = 2, useQualityWeight = true, maxLifetime = 1, secondaryLifetime = 10, orientations = false, maxRadiance = 500, adaptiveLOD = true, velocity = false, useShadowMap = true, quality = 1, halfResolution = false, renderSize = null, useHalfFloat = true, useDenseHits = true, useCompactProbes = false, useClusteredBVH = false } = {} ) {
 
 		this._blendingOctaves = uniform( 0 );
 		this._maxLifetime = uniform( 1, 'uint' );
@@ -181,6 +181,10 @@ class RealtimeRadianceCascades {
 		this.adaptiveLOD = adaptiveLOD;
 		this.velocity = velocity;
 		this.useShadowMap = useShadowMap;
+		this.useHalfFloat = useHalfFloat;
+		this.useDenseHits = useDenseHits;
+		this.useCompactProbes = useCompactProbes;
+		this.useClusteredBVH = useClusteredBVH;
 
 		/**
 		 * The octaves added to the distances of the levels of detail. With `adaptiveLOD`, it rises while a cascade
@@ -529,15 +533,94 @@ class RealtimeRadianceCascades {
 	 * @param {WebGPURenderer} renderer - The renderer.
 	 * @param {Scene} scene - The scene.
 	 */
-	setScene( renderer, scene ) {
+	async setScene( renderer, scene ) {
+
+		if ( this.useClusteredBVH ) {
+
+			await this._setClusteredScene( renderer, scene );
+			return;
+
+		}
 
 		const data = this._collect( scene );
 
-		this.setSceneData( renderer, data, scene );
+		await this.setSceneData( renderer, data, scene );
 
 		// the geometry is the cascades', disposed with the scene
 
 		this._collectedGeometry = data.geometry;
+
+	}
+
+	async _setClusteredScene( renderer, scene ) {
+
+		this._clearScene();
+		this._setEnvironment( scene );
+
+		scene.updateMatrixWorld();
+
+		const meshes = [];
+
+		scene.traverseVisible( ( object ) => {
+
+			if ( object.isMesh !== true ) return;
+
+			for ( let parent = object.parent; parent !== null; parent = parent.parent ) if ( parent.isLight === true ) return;
+
+			meshes.push( object );
+
+		} );
+
+		const bvh = new BVHComputeData( meshes, { attributes: { position: 'vec4f' } } );
+		await bvh.update();
+
+		const materials = [];
+		const materialMap = new Map();
+		const objectInfos = bvh.getAllObjectInfo();
+		const objectMaterials = new Uint32Array( Math.max( objectInfos.length, 1 ) );
+
+		for ( const info of objectInfos ) {
+
+			const { object, group, objectIndex } = info;
+			const geometry = object.geometry;
+			const material = Array.isArray( object.material )
+				? object.material[ geometry.groups[ group ]?.materialIndex ?? 0 ]
+				: object.material;
+
+			if ( material === undefined ) continue;
+
+			if ( materialMap.has( material ) === false ) {
+
+				materialMap.set( material, materials.length );
+				materials.push( material );
+
+			}
+
+			const flipped = object.matrixWorld.determinant() < 0 ? 0x80000000 : 0;
+			objectMaterials[ objectIndex ] = ( materialMap.get( material ) | flipped ) >>> 0;
+
+		}
+
+		const offset = materials.length * 8;
+		const sceneArray = new Uint32Array( offset + objectMaterials.length );
+		const materialData = new Float32Array( sceneArray.buffer, 0, offset );
+
+		materials.forEach( ( material, i ) => materialEntry( material, materialData.subarray( i * 8, i * 8 + 8 ) ) );
+		sceneArray.set( objectMaterials, offset );
+
+		this._bvh = bvh;
+		this._sceneData = storage( new StorageBufferAttribute( sceneArray, 1 ), 'uint' ).toReadOnly();
+		this._materials = materials.slice();
+		this._materialData = materialData;
+		this._triangleOffset = offset;
+		this._clusteredTrace = true;
+
+		const sphere = new Box3().setFromObject( scene ).getBoundingSphere( new Sphere() );
+		this._createTrace( sphere );
+		this._createSky( renderer );
+
+		this._bufferKey = this._kernelKey = null;
+		this._applyChanges();
 
 	}
 
@@ -556,7 +639,7 @@ class RealtimeRadianceCascades {
 	 * material of each triangle, or null for the first material.
 	 * @param {?Scene} [scene=null] - The scene whose background is the sky.
 	 */
-	setSceneData( renderer, { geometry, materials, materialIndices = null }, scene = null ) {
+	async setSceneData( renderer, { geometry, materials, materialIndices = null }, scene = null ) {
 
 		this._clearScene();
 		this._setEnvironment( scene );
@@ -567,7 +650,7 @@ class RealtimeRadianceCascades {
 		geometry.boundsTree ??= new MeshBVH( geometry, { strategy: SAH, targetLeafSize: 4 } );
 
 		const bvh = new BVHComputeData( geometry, { attributes: { position: 'vec4f' } } );
-		bvh.update();
+		await bvh.update();
 
 		// one buffer, which saves a binding: the materials as the bits of floats, see materialEntry(), then the
 		// material of each triangle
@@ -585,6 +668,7 @@ class RealtimeRadianceCascades {
 		this._materials = materials.slice();
 		this._materialData = materialData;
 		this._triangleOffset = offset;
+		this._clusteredTrace = false;
 
 		this._createTrace( geometry.boundsTree.getBoundingBox( new Box3() ).getBoundingSphere( new Sphere() ) );
 		this._createSky( renderer );
@@ -752,19 +836,18 @@ class RealtimeRadianceCascades {
 				const position = this._worldPosition( screenUV, depth ).toVar();
 				const normal = this._facingNormal( normalMap.sample( screenUV ).xyz ).toVar();
 				const diffuse = albedo.sample( screenUV ).rgb.toVar();
-				const radiance = irradiance.toVar();
 
 				If( this.mode.equal( 0 ), () => {
 
-					result.assign( lit.add( diffuse.mul( radiance ) ) );
+					result.assign( lit.add( diffuse.mul( irradiance ) ) );
 
 				} ).ElseIf( this.mode.equal( 1 ), () => {
 
-					result.assign( diffuse.mul( radiance ) );
+					result.assign( diffuse.mul( irradiance ) );
 
 				} ).ElseIf( this.mode.equal( 2 ), () => {
 
-					result.assign( radiance );
+					result.assign( irradiance );
 
 				} ).ElseIf( this.mode.equal( 3 ), () => {
 
@@ -823,20 +906,6 @@ class RealtimeRadianceCascades {
 		const gbuffer = this._getGBuffer( width, height );
 		const pixels = width * height;
 
-		// the passes read the size of the screen from uniforms, only the buffer of the hits of the pixels grows
-
-		if ( width !== gbuffer.width || height !== gbuffer.height ) gbuffer.setSize( width, height );
-
-		if ( pixels > this._hitCapacity ) {
-
-			this._hitCapacity = Math.ceil( pixels * 1.25 );
-			this._disposeKernels( false );
-
-		}
-
-		this._screenWidth.value = width;
-		this._screenHeight.value = height;
-
 		// a pixel of each cell of rayStride x rayStride pixels traces a ray, up to 4 times as wide at lower qualities
 
 		const quality = Math.min( Math.max( this.quality, 0 ), 1 );
@@ -845,16 +914,33 @@ class RealtimeRadianceCascades {
 		const rays = columns * Math.ceil( height / cell );
 		const previousRays = this._rays.value.z;
 
+		// the passes read the size of the screen from uniforms, only the buffer of the hits grows
+
+		if ( width !== gbuffer.width || height !== gbuffer.height ) gbuffer.setSize( width, height );
+
+		const neededHits = this.useDenseHits ? rays : pixels;
+
+		if ( neededHits > this._hitCapacity ) {
+
+			this._hitCapacity = Math.ceil( neededHits * 1.25 );
+			this._disposeKernels( false );
+
+		}
+
+		this._screenWidth.value = width;
+		this._screenHeight.value = height;
+
 		// at half resolution, the pixels interpolate the light of a grid of cells of 2 pixels, and the probes are inserted
 		// from its points. With cells of 1 pixel, the pixels gather their own light, which costs less than the grid. Its
 		// texture holds the grid of cells of one pixel
 
 		const shadingCell = this.halfResolution ? 2 : 1;
 		const shadingColumns = Math.ceil( width / shadingCell );
-		const shadingPoints = shadingColumns * Math.ceil( height / shadingCell );
+		const shadingRows = Math.ceil( height / shadingCell );
+		const shadingPoints = shadingColumns * shadingRows;
 
 		this._shading.value.set( shadingCell, shadingColumns, shadingPoints );
-		this._shadeTexture.setSize( width, height );
+		this._shadeTexture.setSize( this.halfResolution ? shadingColumns : 1, this.halfResolution ? shadingRows : 1 );
 
 		// the G-buffer
 
@@ -1084,8 +1170,9 @@ class RealtimeRadianceCascades {
 	 */
 	async readStats( renderer ) {
 
+		const frame = this.frame;
 		const counters = new Uint32Array( await renderer.getArrayBufferAsync( this._atomics.value, null, 0, this._layout.counters * 8 ) );
-		const base = ( this.frame & 1 ) * this._layout.counters;
+		const base = ( frame & 1 ) * this._layout.counters;
 
 		this.probes = Array.from( { length: this.cascades }, ( _, n ) => counters[ base + PROBES * this.cascades + n ] );
 		this.newProbes = counters[ base + 3 * this.cascades ];
@@ -1133,8 +1220,8 @@ class RealtimeRadianceCascades {
 	 */
 	_applyChanges() {
 
-		const bufferKey = [ this.spacing, this.levelDistance, this.levels, this.cascades, this.directions, this.maxProbes, this.orientations ].join();
-		const kernelKey = [ bufferKey, this.secondary, this.useQualityWeight, this.velocity ].join();
+		const bufferKey = [ this.spacing, this.levelDistance, this.levels, this.cascades, this.directions, this.maxProbes, this.orientations, this.useHalfFloat, this.useCompactProbes ].join();
+		const kernelKey = [ bufferKey, this.secondary, this.useQualityWeight, this.velocity, this.useDenseHits ].join();
 
 		if ( kernelKey === this._kernelKey ) return;
 
@@ -1291,9 +1378,14 @@ class RealtimeRadianceCascades {
 
 		// the counters come first, so that they are read back alone
 
+		const irradianceCount = cascades[ 0 ].capacity * IRRADIANCE_TEXELS;
 		const atomics = rangesOf( { counters: counters * 2, table: tables * 2, expiry: slots, deposited: slots, rayCount: slots, rayIndex: cascades[ 0 ].capacity, deposits: bins * WORDS } );
-		const words = rangesOf( { slotOf: tables * 2, freeList: slots, born: slots, alive: slots, rayOffset: slots, keys: slots * 4, quality: slots, weights: bins } );
-		const vectors = rangesOf( { fluence: bins, merged, irradiance: cascades[ 0 ].capacity * IRRADIANCE_TEXELS } );
+		const words = rangesOf( {
+			slotOf: tables * 2, freeList: slots, born: slots, alive: slots, rayOffset: slots, keys: slots * 4, quality: slots, weights: bins,
+			...( this.useCompactProbes ? { aliveList: slots } : {} ),
+			...( this.useHalfFloat ? { merged: merged * 2, irradiance: irradianceCount * 2 } : {} )
+		} );
+		const vectors = rangesOf( this.useHalfFloat ? { fluence: bins } : { fluence: bins, merged, irradiance: irradianceCount } );
 
 		const atomicArray = new Uint32Array( atomics.length );
 		const wordArray = new Uint32Array( words.length );
@@ -1337,16 +1429,77 @@ class RealtimeRadianceCascades {
 		this._born = view( this._words, words.born );
 		this._alive = view( this._words, words.alive );
 		this._rayOffset = view( this._words, words.rayOffset );
+		this._aliveList = this.useCompactProbes ? view( this._words, words.aliveList ) : null;
 		this._ranges = words;
 
 		// per bin: the weighted fluence, and the merged radiance; per texel of the finest probes: the irradiance
 
 		this._fluence = view( this._vectors, vectors.fluence );
-		this._merged = view( this._vectors, vectors.merged );
-		this._irradiance = view( this._vectors, vectors.irradiance );
+		this._merged = this.useHalfFloat ? view( this._words, words.merged ) : view( this._vectors, vectors.merged );
+		this._irradiance = this.useHalfFloat ? view( this._words, words.irradiance ) : view( this._vectors, vectors.irradiance );
 
 		this._buffers = [ this._atomics, this._words, this._vectors ];
 		this.memory = this._buffers.reduce( ( total, buffer ) => total + buffer.value.array.byteLength, 0 );
+
+	}
+
+	_readMerged( index ) {
+
+		if ( this.useHalfFloat ) {
+
+			const base = uint( index ).mul( 2 ).toVar();
+			return vec4( unpackHalf2x16( this._merged.element( base ) ), unpackHalf2x16( this._merged.element( base.add( 1 ) ) ) );
+
+		}
+
+		return this._merged.element( index );
+
+	}
+
+	_writeMerged( index, value ) {
+
+		if ( this.useHalfFloat ) {
+
+			const base = uint( index ).mul( 2 ).toVar();
+			const v = clamp( value, 0, 65504 ).toVar();
+			this._merged.element( base ).assign( packHalf2x16( v.xy ) );
+			this._merged.element( base.add( 1 ) ).assign( packHalf2x16( v.zw ) );
+
+		} else {
+
+			this._merged.element( index ).assign( value );
+
+		}
+
+	}
+
+	_readIrradiance( index ) {
+
+		if ( this.useHalfFloat ) {
+
+			const base = uint( index ).mul( 2 ).toVar();
+			return vec4( unpackHalf2x16( this._irradiance.element( base ) ), unpackHalf2x16( this._irradiance.element( base.add( 1 ) ) ) );
+
+		}
+
+		return this._irradiance.element( index );
+
+	}
+
+	_writeIrradiance( index, value ) {
+
+		if ( this.useHalfFloat ) {
+
+			const base = uint( index ).mul( 2 ).toVar();
+			const v = clamp( value, 0, 65504 ).toVar();
+			this._irradiance.element( base ).assign( packHalf2x16( v.xy ) );
+			this._irradiance.element( base.add( 1 ) ).assign( packHalf2x16( v.zw ) );
+
+		} else {
+
+			this._irradiance.element( index ).assign( value );
+
+		}
 
 	}
 
@@ -1500,10 +1653,10 @@ class RealtimeRadianceCascades {
 
 		scene.updateMatrixWorld();
 
-		const positions = [];
-		const materialIndices = [];
+		const meshes = [];
 		const materials = [];
 		const indices = new Map();
+		let triangleCount = 0;
 
 		scene.traverseVisible( ( object ) => {
 
@@ -1516,11 +1669,6 @@ class RealtimeRadianceCascades {
 			const geometry = object.geometry;
 			const position = geometry.getAttribute( 'position' );
 			const index = geometry.getIndex();
-
-			// mirrored transforms flip the winding of the world space triangles
-
-			const order = object.matrixWorld.determinant() < 0 ? [ 0, 2, 1 ] : [ 0, 1, 2 ];
-
 			const count = index !== null ? index.count : position.count;
 			const drawStart = Math.max( 0, geometry.drawRange.start );
 			const drawEnd = Math.min( count, geometry.drawRange.start + geometry.drawRange.count );
@@ -1542,20 +1690,14 @@ class RealtimeRadianceCascades {
 
 				}
 
-				const materialIndex = indices.get( material );
 				const start = Math.max( drawStart, group.start );
 				const end = Math.min( drawEnd, group.start + group.count );
+				const tris = Math.max( 0, Math.floor( ( end - start ) / 3 ) );
 
-				for ( let i = start; i + 2 < end; i += 3 ) {
+				if ( tris > 0 ) {
 
-					for ( const v of order ) {
-
-						_position.fromBufferAttribute( position, index !== null ? index.getX( i + v ) : i + v ).applyMatrix4( object.matrixWorld );
-						positions.push( _position.x, _position.y, _position.z );
-
-					}
-
-					materialIndices.push( materialIndex );
+					meshes.push( { object, position, index, start, end: start + tris * 3, materialIndex: indices.get( material ) } );
+					triangleCount += tris;
 
 				}
 
@@ -1563,11 +1705,52 @@ class RealtimeRadianceCascades {
 
 		} );
 
-		const geometry = new BufferGeometry();
-		geometry.setAttribute( 'position', new BufferAttribute( new Float32Array( positions ), 3 ) );
-		geometry.setIndex( new BufferAttribute( new Uint32Array( positions.length / 3 ).map( ( value, i ) => i ), 1 ) );
+		const vertexCount = triangleCount * 3;
+		const positions = new Float32Array( vertexCount * 3 );
+		const indexArray = new Uint32Array( vertexCount );
+		const materialIndices = new Uint32Array( triangleCount );
 
-		return { geometry, materials, materialIndices: new Uint32Array( materialIndices ) };
+		for ( let i = 0; i < vertexCount; i ++ ) indexArray[ i ] = i;
+
+		let pOffset = 0;
+		let tOffset = 0;
+
+		for ( const { object, position, index, start, end, materialIndex } of meshes ) {
+
+			// mirrored transforms flip the winding of the world space triangles
+
+			const flipped = object.matrixWorld.determinant() < 0;
+			const o1 = flipped ? 2 : 1;
+			const o2 = flipped ? 1 : 2;
+
+			for ( let i = start; i < end; i += 3 ) {
+
+				_position.fromBufferAttribute( position, index !== null ? index.getX( i ) : i ).applyMatrix4( object.matrixWorld );
+				positions[ pOffset ++ ] = _position.x;
+				positions[ pOffset ++ ] = _position.y;
+				positions[ pOffset ++ ] = _position.z;
+
+				_position.fromBufferAttribute( position, index !== null ? index.getX( i + o1 ) : i + o1 ).applyMatrix4( object.matrixWorld );
+				positions[ pOffset ++ ] = _position.x;
+				positions[ pOffset ++ ] = _position.y;
+				positions[ pOffset ++ ] = _position.z;
+
+				_position.fromBufferAttribute( position, index !== null ? index.getX( i + o2 ) : i + o2 ).applyMatrix4( object.matrixWorld );
+				positions[ pOffset ++ ] = _position.x;
+				positions[ pOffset ++ ] = _position.y;
+				positions[ pOffset ++ ] = _position.z;
+
+				materialIndices[ tOffset ++ ] = materialIndex;
+
+			}
+
+		}
+
+		const geometry = new BufferGeometry();
+		geometry.setAttribute( 'position', new BufferAttribute( positions, 3 ) );
+		geometry.setIndex( new BufferAttribute( indexArray, 1 ) );
+
+		return { geometry, materials, materialIndices };
 
 	}
 
@@ -1579,8 +1762,7 @@ class RealtimeRadianceCascades {
 	 */
 	_createTrace( sphere ) {
 
-		const { raycastFirstHit } = this._bvh.fns;
-		const { attributes } = this._bvh.storage;
+		const { raycastFirstHit, raycastAnyHit } = this._bvh.fns;
 		const { center, radius } = sphere;
 
 		// whether a ray is traced: not if it isn't finite, as it passes every bounds test and walks the whole BVH,
@@ -1605,8 +1787,8 @@ class RealtimeRadianceCascades {
 			}
 		`;
 
-		// traces a ray and returns the barycentric coordinates of the closest hit, its triangle plus one, negated
-		// for back faces, and its distance, or zeros if nothing is hit
+		// traces a ray and returns the octahedral-encoded facing normal of the closest hit, its triangle plus one,
+		// negated for back faces, and its distance, or zeros if nothing is hit
 
 		this._trace = wgslTagFn/* wgsl */`
 			// fn
@@ -1632,27 +1814,18 @@ class RealtimeRadianceCascades {
 
 				}
 
-				return vec4f( hit.barycoord.yz, hit.side * ( f32( hit.indices.x / 3u ) + 1.0 ), hit.dist );
+				let n = hit.normal / max( abs( hit.normal.x ) + abs( hit.normal.y ) + abs( hit.normal.z ), 1e-20 );
+				let signs = step( vec2f( 0.0 ), n.xy ) * 2.0 - 1.0;
+				let oct = select( ( 1.0 - abs( n.yx ) ) * signs, n.xy, n.z >= 0.0 ) * 0.5 + 0.5;
+
+				return vec4f( oct, hit.side * ( f32( ${ this._clusteredTrace ? 'hit.objectIndex' : 'hit.indices.x / 3u' } ) + 1.0 ), hit.dist );
 
 			}
 		`;
 
-		// the normal of the face that a ray hit, on the side the ray came from
+		// decodes the facing normal of the hit packed into hit.xy by _trace()
 
-		this._faceNormal = wgslTagFn/* wgsl */`
-			// fn
-			fn realtimeRadianceCascadesFaceNormal( hit: vec4f, direction: vec3f ) -> vec3f {
-
-				let vertex = ( u32( abs( hit.z ) ) - 1u ) * 3u;
-				let a = ${ attributes }[ vertex ].position.xyz;
-				let b = ${ attributes }[ vertex + 1u ].position.xyz;
-				let c = ${ attributes }[ vertex + 2u ].position.xyz;
-				let face = cross( b - a, c - a ) / max( length( cross( b - a, c - a ) ), 1e-20 );
-
-				return select( face, - face, dot( face, direction ) > 0.0 );
-
-			}
-		`;
+		this._faceNormal = ( hit ) => octahedralDecode( hit.xy );
 
 		// whether a shadow ray reaches a distance, zero means unbounded
 
@@ -1671,9 +1844,7 @@ class RealtimeRadianceCascades {
 				ray.direction = direction;
 				ray.maxDist = maxDist;
 
-				var hit: ${ rayIntersectionResultStruct };
-
-				return select( 1.0, 0.0, ${ raycastFirstHit }( ray, &hit ) );
+				return select( 1.0, 0.0, ${ raycastAnyHit }( ray ) );
 
 			}
 		`;
@@ -1703,11 +1874,13 @@ class RealtimeRadianceCascades {
 	_hitMaterial( hit ) {
 
 		const data = this._sceneData;
-		const entry = data.element( uint( abs( hit.z ) ).add( this._triangleOffset - 1 ) ).mul( 8 ).toVar();
+		const raw = data.element( uint( abs( hit.z ) ).add( this._triangleOffset - 1 ) ).toVar();
+		const entry = ( this._clusteredTrace ? raw.bitAnd( 0x7fffffff ) : raw ).mul( 8 ).toVar();
 		const word = ( i ) => uintBitsToFloat( data.element( entry.add( i ) ) );
+		const isBack = this._clusteredTrace ? hit.z.lessThan( 0 ).notEqual( raw.shiftRight( 31 ).notEqual( 0 ) ) : hit.z.lessThan( 0 );
 
 		return {
-			facing: select( hit.z.lessThan( 0 ), word( 7 ), word( 3 ) ),
+			facing: select( isBack, word( 7 ), word( 3 ) ),
 			albedo: vec3( word( 0 ), word( 1 ), word( 2 ) ),
 			emission: vec3( word( 4 ), word( 5 ), word( 6 ) )
 		};
@@ -2299,8 +2472,9 @@ class RealtimeRadianceCascades {
 
 				const spacing = this._spacingOf( level, 0 ).toVar();
 				const point = position.add( normal.mul( spacing.mul( KEY_OFFSET ) ) ).toVar();
-				const lower = ivec3( floor( point.sub( spacing.mul( 0.5 ) ).div( spacing ) ) ).toVar();
-				const f = fract( point.div( spacing ).sub( 0.5 ) ).toVar();
+				const grid = point.div( spacing ).sub( 0.5 ).toVar();
+				const lower = ivec3( floor( grid ) ).toVar();
+				const f = grid.sub( vec3( lower ) ).toVar();
 
 				Loop( 8, ( { i: corner } ) => {
 
@@ -2316,7 +2490,7 @@ class RealtimeRadianceCascades {
 
 						for ( const { index, weight: texelWeight } of texels ) {
 
-							sums[ i ].addAssign( this._irradiance.element( base.add( index ) ).mul( texelWeight.mul( weight ) ) );
+							sums[ i ].addAssign( this._readIrradiance( base.add( index ) ).mul( texelWeight.mul( weight ) ) );
 
 						}
 
@@ -2355,7 +2529,6 @@ class RealtimeRadianceCascades {
 	 */
 	_sampleSecondary( position, normal ) {
 
-		const first = this._layout.cascades[ 0 ];
 		const sum = vec4( 0 ).toVar();
 		const level = this._levelOf( position ).add( 2 ).toVar();
 
@@ -2363,22 +2536,24 @@ class RealtimeRadianceCascades {
 
 			const slot = this._lookup( 0, this._keyOf( this._surfaceCell( position, normal, level, 0 ), level ), this._groupOf( normal ) ).toVar();
 
-			// a probe allocated this frame has no light yet
+			// a probe allocated this frame has no light yet; surviving probes still hold the last frame's
+			// precomputed octahedral irradiance map until RC.Irradiance runs at the end of the frame
 
 			If( slot.notEqual( NONE ).and( this._born.element( slot ).notEqual( this._frameNode ) ), () => {
 
-				Loop( { start: 0, end: first.bins, type: 'uint', condition: '<', name: 'bin' }, ( { bin } ) => {
+				const texel = octahedralEncode( normal ).mul( IRRADIANCE_SIZE ).sub( 0.5 ).toVar();
+				const lowerTexel = ivec2( floor( texel ) ).toVar();
+				const t = texel.sub( vec2( lowerTexel ) ).toVar();
+				const base = slot.mul( IRRADIANCE_TEXELS ).toVar();
 
-					const weight = dot( binDirection( bin, first.theta ), normal ).toVar();
-					const radiance = this._merged.element( slot.mul( first.bins ).add( bin ) ).toVar();
+				for ( let corner = 0; corner < 4; corner ++ ) {
 
-					If( weight.greaterThan( 0 ).and( radiance.w.greaterThan( 0 ) ), () => {
+					const index = octahedralTexel( lowerTexel.add( ivec2( corner & 1, corner >> 1 ) ) );
+					const weight = ( corner & 1 ? t.x : t.x.oneMinus() ).mul( corner & 2 ? t.y : t.y.oneMinus() );
 
-						sum.addAssign( vec4( radiance.rgb, 1 ).mul( weight ) );
+					sum.addAssign( this._readIrradiance( base.add( index ) ).mul( weight ) );
 
-					} );
-
-				} );
+				}
 
 			} );
 
@@ -2450,35 +2625,53 @@ class RealtimeRadianceCascades {
 		}
 
 		// the octahedral irradiance maps of the probes of the finest cascade: per texel, the merged radiance of the
-		// bins weighted by their cosine to the texel's direction, and the sum of the weights
+		// bins weighted by their cosine to the texel's direction, and the sum of the weights. One workgroup of
+		// IRRADIANCE_TEXELS (36) threads processes one probe, cooperatively loading the 32 merged bins and their
+		// directions into shared memory once instead of 36 times
 
 		const irradiance = Fn( () => {
 
-			const slot = instanceIndex.div( IRRADIANCE_TEXELS ).toVar();
-			const texel = instanceIndex.mod( IRRADIANCE_TEXELS ).toVar();
+			const probeIdx = instanceIndex.div( IRRADIANCE_TEXELS ).toVar();
+			const texel = invocationLocalIndex;
+			const alive = ( this.useCompactProbes
+				? probeIdx.lessThan( atomicLoad( this._counter( PROBES * this.cascades ) ) )
+				: probeIdx.lessThan( first.capacity ).and( this._isAlive( 0, probeIdx ) ) ).toVar();
+			const slot = ( this.useCompactProbes ? select( alive, this._aliveList.element( probeIdx ), uint( 0 ) ) : probeIdx ).toVar();
 
-			If( this._isAlive( 0, slot ), () => {
+			const sharedMerged = workgroupArray( 'vec4', first.bins );
+			const sharedDirs = workgroupArray( 'vec3', first.bins );
+
+			If( alive.and( texel.lessThan( first.bins ) ), () => {
+
+				sharedMerged.element( texel ).assign( this._readMerged( slot.mul( first.bins ).add( texel ) ) );
+				sharedDirs.element( texel ).assign( binDirection( texel, first.theta ) );
+
+			} );
+
+			workgroupBarrier();
+
+			If( alive, () => {
 
 				const direction = octahedralDecode( vec2( float( texel.mod( IRRADIANCE_SIZE ) ), float( texel.div( IRRADIANCE_SIZE ) ) ).add( 0.5 ).div( IRRADIANCE_SIZE ) ).toVar();
 				const sum = vec4( 0 ).toVar();
 
 				Loop( { start: 0, end: first.bins, type: 'uint', condition: '<', name: 'bin' }, ( { bin } ) => {
 
-					const radiance = this._merged.element( slot.mul( first.bins ).add( bin ) ).toVar();
+					const radiance = sharedMerged.element( bin ).toVar();
 
 					If( radiance.w.greaterThan( 0 ), () => {
 
-						sum.addAssign( vec4( radiance.rgb, 1 ).mul( dot( direction, binDirection( bin, first.theta ) ).max( 0 ) ) );
+						sum.addAssign( vec4( radiance.rgb, 1 ).mul( dot( direction, sharedDirs.element( bin ) ).max( 0 ) ) );
 
 					} );
 
 				} );
 
-				this._irradiance.element( instanceIndex ).assign( sum );
+				this._writeIrradiance( slot.mul( IRRADIANCE_TEXELS ).add( texel ), sum );
 
 			} );
 
-		} )().compute( first.capacity * IRRADIANCE_TEXELS ).setName( 'RC.Irradiance' );
+		} )().compute( first.capacity * IRRADIANCE_TEXELS, [ IRRADIANCE_TEXELS ] ).setName( 'RC.Irradiance' );
 
 		return { clear, keep, assign, fill, free, countUp, offsets, accumulate, merge, irradiance };
 
@@ -2504,8 +2697,6 @@ class RealtimeRadianceCascades {
 
 				const index = this._parity.mul( this._layout.tables ).add( cascade.tableOffset ).add( bucket ).toVar();
 				const key = atomicLoad( this._table.element( index ) ).toVar();
-
-				this._slotOf.element( index ).assign( uint( NONE ) );
 
 				If( key.notEqual( EMPTY ), () => {
 
@@ -2540,7 +2731,13 @@ class RealtimeRadianceCascades {
 						this._setKey( global, ivec4( decoded.cell, decoded.level.bitOr( int( group ).shiftLeft( 4 ) ) ) );
 						this._alive.element( global ).assign( this._frameNode );
 
-						atomicAdd( this._counter( PROBES * this.cascades + n ), uint( 1 ) );
+						const activeIndex = atomicAdd( this._counter( PROBES * this.cascades + n ), uint( 1 ) );
+
+						if ( this.useCompactProbes ) this._aliveList.element( activeIndex.add( cascade.slotOffset ) ).assign( slot );
+
+					} ).Else( () => {
+
+						this._slotOf.element( index ).assign( uint( NONE ) );
 
 					} );
 
@@ -2725,11 +2922,15 @@ class RealtimeRadianceCascades {
 
 		return Fn( () => {
 
-			const slot = instanceIndex.div( lanes ).toVar();
+			const probeIdx = instanceIndex.div( lanes ).toVar();
 			const lane = instanceIndex.mod( lanes ).toVar();
+			const alive = ( this.useCompactProbes
+				? probeIdx.lessThan( atomicLoad( this._counter( PROBES * this.cascades + n ) ) )
+				: this._isAlive( n, probeIdx ) ).toVar();
 
-			If( this._isAlive( n, slot ), () => {
+			If( alive, () => {
 
+				const slot = ( this.useCompactProbes ? this._aliveList.element( probeIdx.add( cascade.slotOffset ) ) : probeIdx ).toVar();
 				const global = slot.add( cascade.slotOffset ).toVar();
 				const born = this._born.element( global ).equal( this._frameNode ).toVar();
 
@@ -2740,6 +2941,7 @@ class RealtimeRadianceCascades {
 					const base = index.mul( WORDS ).toVar();
 					const fluence = vec4( 0 ).toVar();
 					const weight = float( 0 ).toVar();
+					const changed = born.toVar();
 
 					// the decay of the last frame's sums, which chandra applies after the merge
 
@@ -2752,6 +2954,7 @@ class RealtimeRadianceCascades {
 
 							fluence.mulAssign( this._qualityDecay );
 							weight.mulAssign( this._qualityDecay );
+							changed.assign( true );
 
 						} );
 
@@ -2765,22 +2968,27 @@ class RealtimeRadianceCascades {
 
 						fluence.addAssign( vec4( vec3( word( 0 ), word( 1 ), word( 2 ) ).div( SCALE ), word( 3 ) ) );
 						weight.addAssign( float( rays ) );
+						changed.assign( true );
 
 						for ( let k = 0; k < WORDS; k ++ ) atomicStore( this._deposits.element( base.add( k ) ), uint( 0 ) );
 
 					} );
 
-					this._fluence.element( index ).assign( fluence );
-					this._setFloat( 'weights', index, weight );
+					If( changed, () => {
 
-					If( bin.equal( 0 ), () => {
-
-						const quality = select( born, float( 0 ), this._float( 'quality', global ).mul( this._qualityDecay ) );
-
-						this._setFloat( 'quality', global, quality.add( float( atomicLoad( this._deposited.element( global ) ) ) ) );
-						atomicStore( this._deposited.element( global ), uint( 0 ) );
+						this._fluence.element( index ).assign( fluence );
+						this._setFloat( 'weights', index, weight );
 
 					} );
+
+				} );
+
+				If( lane.equal( 0 ), () => {
+
+					const quality = select( born, float( 0 ), this._float( 'quality', global ).mul( this._qualityDecay ) );
+
+					this._setFloat( 'quality', global, quality.add( float( atomicLoad( this._deposited.element( global ) ) ) ) );
+					atomicStore( this._deposited.element( global ), uint( 0 ) );
 
 				} );
 
@@ -2805,52 +3013,66 @@ class RealtimeRadianceCascades {
 		const coarser = layout.cascades[ n + 1 ] ?? null;
 		const theta = cascade.theta;
 
-		// a group of up to 64 threads per slot, each with some of its outputs, see _createAccumulate()
+		// a workgroup of up to 64 threads per slot, each with some of its outputs; the first 8 threads look up the
+		// 8 coarser neighbor probes into shared memory once per probe instead of once per output thread
 
 		const lanes = Math.min( cascade.outputs, 64 );
 
 		return Fn( () => {
 
-			const slot = instanceIndex.div( lanes ).toVar();
-			const lane = instanceIndex.mod( lanes ).toVar();
+			const probeIdx = instanceIndex.div( lanes ).toVar();
+			const lane = invocationLocalIndex;
+			const alive = ( this.useCompactProbes
+				? probeIdx.lessThan( atomicLoad( this._counter( PROBES * this.cascades + n ) ) )
+				: probeIdx.lessThan( cascade.capacity ).and( this._isAlive( n, probeIdx ) ) ).toVar();
+			const slot = ( this.useCompactProbes ? select( alive, this._aliveList.element( probeIdx.add( cascade.slotOffset ) ), uint( 0 ) ) : probeIdx ).toVar();
 
-			If( this._isAlive( n, slot ), () => {
+			const sharedProbes = coarser !== null ? workgroupArray( 'uint', 8 ) : null;
+			const sharedWeights = coarser !== null ? workgroupArray( 'float', 8 ) : null;
 
-				const key = this._key( slot.add( cascade.slotOffset ) ).toVar();
-				const corners = [];
+			if ( coarser !== null ) {
 
-				if ( coarser !== null ) {
+				If( alive.and( lane.lessThan( 8 ) ), () => {
+
+					const key = this._key( slot.add( cascade.slotOffset ) ).toVar();
 
 					// the coarser cells around this one lie a quarter and three quarters of a cell away
 
 					const cell = key.xyz.toVar();
-					const lower = ivec3( floor( vec3( cell.sub( 1 ) ).mul( 0.5 ) ) ).toVar();
+					const lower = cell.sub( 1 ).shiftRight( ivec3( 1 ) ).toVar();
 					const lowerWeight = vec3( cell.bitAnd( ivec3( 1 ) ) ).mul( 0.5 ).add( 0.25 ).toVar();
 
-					for ( let corner = 0; corner < 8; corner ++ ) {
+					const cx = int( lane.bitAnd( 1 ) );
+					const cy = int( lane.shiftRight( 1 ).bitAnd( 1 ) );
+					const cz = int( lane.shiftRight( 2 ).bitAnd( 1 ) );
+					const offset = ivec3( cx, cy, cz );
+					const probe = this._lookup( n + 1, this._keyOf( lower.add( offset ), key.w.bitAnd( 15 ) ), uint( key.w.shiftRight( 4 ) ) ).toVar();
 
-						const offset = ivec3( corner & 1, ( corner >> 1 ) & 1, ( corner >> 2 ) & 1 );
-						const probe = this._lookup( n + 1, this._keyOf( lower.add( offset ), key.w.bitAnd( 15 ) ), uint( key.w.shiftRight( 4 ) ) ).toVar();
-						const wx = ( corner & 1 ) ? lowerWeight.x.oneMinus() : lowerWeight.x;
-						const wy = ( corner & 2 ) ? lowerWeight.y.oneMinus() : lowerWeight.y;
-						const wz = ( corner & 4 ) ? lowerWeight.z.oneMinus() : lowerWeight.z;
-						const weight = wx.mul( wy ).mul( wz ).toVar();
+					const wx = select( cx.equal( 1 ), lowerWeight.x.oneMinus(), lowerWeight.x );
+					const wy = select( cy.equal( 1 ), lowerWeight.y.oneMinus(), lowerWeight.y );
+					const wz = select( cz.equal( 1 ), lowerWeight.z.oneMinus(), lowerWeight.z );
+					const weight = wx.mul( wy ).mul( wz ).toVar();
 
-						if ( this.useQualityWeight ) {
+					if ( this.useQualityWeight ) {
 
-							If( probe.notEqual( NONE ), () => {
+						If( probe.notEqual( NONE ), () => {
 
-								weight.mulAssign( this._float( 'quality', probe.add( coarser.slotOffset ) ) );
+							weight.mulAssign( this._float( 'quality', probe.add( coarser.slotOffset ) ) );
 
-							} );
-
-						}
-
-						corners.push( { probe, weight } );
+						} );
 
 					}
 
-				}
+					sharedProbes.element( lane ).assign( probe );
+					sharedWeights.element( lane ).assign( weight );
+
+				} );
+
+				workgroupBarrier();
+
+			}
+
+			If( alive, () => {
 
 				const lightOf = ( bin ) => {
 
@@ -2863,15 +3085,17 @@ class RealtimeRadianceCascades {
 
 						const sum = vec4( 0 ).toVar();
 
-						for ( const { probe, weight: probeWeight } of corners ) {
+						for ( let corner = 0; corner < 8; corner ++ ) {
+
+							const probe = sharedProbes.element( corner ).toVar();
 
 							If( probe.notEqual( NONE ), () => {
 
-								const value = this._merged.element( probe.mul( coarser.outputs ).add( bin ).add( coarser.mergedOffset ) ).toVar();
+								const value = this._readMerged( probe.mul( coarser.outputs ).add( bin ).add( coarser.mergedOffset ) ).toVar();
 
 								If( value.w.greaterThan( 0 ), () => {
 
-									sum.addAssign( vec4( value.rgb, 1 ).mul( probeWeight ) );
+									sum.addAssign( vec4( value.rgb, 1 ).mul( sharedWeights.element( corner ) ) );
 
 								} );
 
@@ -2890,13 +3114,13 @@ class RealtimeRadianceCascades {
 				Loop( { start: uint( 0 ), end: uint( cascade.outputs / lanes ), type: 'uint', condition: '<', name: 'j' }, ( { j } ) => {
 
 					const output = lane.add( j.mul( lanes ) ).toVar();
-					const target = this._merged.element( slot.mul( cascade.outputs ).add( output ).add( cascade.mergedOffset ) );
+					const targetIndex = slot.mul( cascade.outputs ).add( output ).add( cascade.mergedOffset ).toVar();
 
 					if ( n === 0 ) {
 
 						const { radiance, valid } = lightOf( output );
 
-						target.assign( select( valid, vec4( radiance, 1 ), vec4( 0 ) ) );
+						this._writeMerged( targetIndex, select( valid, vec4( radiance, 1 ), vec4( 0 ) ) );
 
 					} else {
 
@@ -2917,7 +3141,7 @@ class RealtimeRadianceCascades {
 
 						}
 
-						target.assign( select( sum.w.greaterThan( 0 ), vec4( sum.rgb.div( sum.w ), 1 ), vec4( 0 ) ) );
+						this._writeMerged( targetIndex, select( sum.w.greaterThan( 0 ), vec4( sum.rgb.div( sum.w ), 1 ), vec4( 0 ) ) );
 
 					}
 
@@ -2925,7 +3149,7 @@ class RealtimeRadianceCascades {
 
 			} );
 
-		} )().compute( cascade.capacity * lanes ).setName( 'RC.Merge' + n );
+		} )().compute( cascade.capacity * lanes, [ lanes ] ).setName( 'RC.Merge' + n );
 
 	}
 
@@ -2940,9 +3164,11 @@ class RealtimeRadianceCascades {
 		const capacity = this._hitCapacity;
 		const width = this._screenWidth, height = this._screenHeight;
 
-		// per pixel, the hit of its ray: the position and the frame, and the normal
+		// per ray (dense, 16 B) or per pixel (scattered, 32 B): the hit position and normal
 
-		this._hits = storage( new StorageBufferAttribute( new Float32Array( capacity * 8 ), 4 ), 'vec4', capacity * 2 );
+		this._hits = this.useDenseHits
+			? storage( new StorageBufferAttribute( new Float32Array( capacity * 4 ), 4 ), 'vec4', capacity )
+			: storage( new StorageBufferAttribute( new Float32Array( capacity * 8 ), 4 ), 'vec4', capacity * 2 );
 
 		// the points of the grid on which the pixels gather the light, see update(): the cells, and the pixels at their
 		// centers
@@ -3055,10 +3281,23 @@ class RealtimeRadianceCascades {
 
 		const secondaryHit = ( ray ) => {
 
+			if ( this.useDenseHits ) {
+
+				const inRange = ray.lessThan( uint( this._previousRays.z ) ).and( this._frameNode.greaterThan( 1 ) );
+				const hit = this._hits.element( select( inRange, ray, uint( 0 ) ) ).toVar();
+				const packed = floatBitsToUint( hit.w ).toVar();
+				const valid = inRange.and( packed.notEqual( 0 ) );
+				const normal = octahedralDecode( unpackUnorm2x16( packed ).sub( 0.005 ).div( 0.99 ) );
+				const level = this._levelOf( hit.xyz ).add( 2 ).toVar();
+
+				return { valid: valid.and( level.greaterThanEqual( 2 ) ).and( level.lessThan( this.levels ) ), position: hit.xyz, normal, level, index: ray };
+
+			}
+
 			const traced = tracedPixel( ray, this._previousRays, this._frameNode.sub( 1 ) );
 			const index = uint( traced.pixel.y ).mul( width ).add( uint( traced.pixel.x ) ).toVar();
 			const position = this._hits.element( index.mul( 2 ) ).toVar();
-			const valid = traced.valid.and( position.w.equal( float( this._frameNode.sub( 1 ) ) ) ).and( this._frameNode.greaterThan( 1 ) );
+			const valid = traced.valid.and( floatBitsToUint( position.w ).equal( this._frameNode.sub( 1 ) ) ).and( this._frameNode.greaterThan( 1 ) );
 			const level = this._levelOf( position.xyz ).add( 2 ).toVar();
 
 			return { valid: valid.and( level.greaterThanEqual( 2 ) ).and( level.lessThan( this.levels ) ), position: position.xyz, normal: this._hits.element( index.mul( 2 ).add( 1 ) ).xyz, level, index };
@@ -3108,14 +3347,24 @@ class RealtimeRadianceCascades {
 
 			const { pixel, valid } = tracedPixel( instanceIndex );
 
+			if ( this.useDenseHits ) {
+
+				If( instanceIndex.lessThan( uint( this._rays.z ) ), () => {
+
+					this._hits.element( instanceIndex ).w.assign( 0 );
+
+				} );
+
+			}
+
 			If( valid, () => {
 
 				const surface = this._pixelSurface( pixel );
-				const index = uint( pixel.y ).mul( width ).add( uint( pixel.x ) ).toVar();
+				const index = this.useDenseHits ? instanceIndex : uint( pixel.y ).mul( width ).add( uint( pixel.x ) ).toVar();
 
 				// pixels without a ray this frame have no hit
 
-				this._hits.element( index.mul( 2 ) ).w.assign( 0 );
+				if ( ! this.useDenseHits ) this._hits.element( index.mul( 2 ) ).w.assign( 0 );
 
 				If( surface.valid, () => {
 
@@ -3153,10 +3402,10 @@ class RealtimeRadianceCascades {
 
 		const { position, normal } = surface;
 		const level = this._primaryLevel( position ).toVar();
-		const direction = vec3( 0, 0, 1 ).toVar();
 
 		If( level.greaterThanEqual( 0 ), () => {
 
+			const direction = vec3( 0, 0, 1 ).toVar();
 			const slot = this._lookup( 0, this._keyOf( this._surfaceCell( position, normal, level, 0 ), level ), this._groupOf( normal ) ).toVar();
 
 			If( slot.notEqual( NONE ), () => {
@@ -3168,30 +3417,39 @@ class RealtimeRadianceCascades {
 
 			} );
 
-		} );
+			direction.assign( select( dot( direction, normal ).lessThan( 0 ), direction.negate(), direction ) );
 
-		direction.assign( select( dot( direction, normal ).lessThan( 0 ), direction.negate(), direction ) );
+			const spacing = this._spacingOf( level, 0 );
+			const origin = position.add( normal.mul( spacing.mul( 0.05 ) ) ).toVar();
+			const { radiance, distance, point, hitNormal } = this._traceRay( origin, direction );
 
-		const spacing = this._spacingOf( level.max( 0 ), 0 );
-		const origin = position.add( normal.mul( spacing.mul( 0.05 ) ) ).toVar();
-		const { radiance, distance, point, hitNormal } = this._traceRay( origin, direction );
+			If( distance.greaterThanEqual( 0 ), () => {
 
-		If( distance.greaterThanEqual( 0 ), () => {
+				if ( this.useDenseHits ) {
 
-			this._hits.element( index.mul( 2 ) ).assign( vec4( point, float( this._frameNode ) ) );
-			this._hits.element( index.mul( 2 ).add( 1 ) ).assign( vec4( hitNormal, 0 ) );
+					const packed = packUnorm2x16( octahedralEncode( hitNormal ).mul( 0.99 ).add( 0.005 ) );
+					this._hits.element( index ).assign( vec4( point, uintBitsToFloat( packed ) ) );
 
-		} );
+				} else {
 
-		for ( const { level, weight } of this._levelsOf( position ) ) {
+					this._hits.element( index.mul( 2 ) ).assign( vec4( point, uintBitsToFloat( this._frameNode ) ) );
+					this._hits.element( index.mul( 2 ).add( 1 ) ).assign( vec4( hitNormal, 0 ) );
 
-			If( weight.greaterThan( 0 ), () => {
-
-				this._depositRay( position, normal, level, direction, radiance, distance, this._maxLifetime );
+				}
 
 			} );
 
-		}
+			for ( const { level: depositLevel, weight } of this._levelsOf( position ) ) {
+
+				If( weight.greaterThan( 0 ), () => {
+
+					this._depositRay( position, normal, depositLevel, direction, radiance, distance, this._maxLifetime );
+
+				} );
+
+			}
+
+		} );
 
 	}
 
@@ -3267,16 +3525,21 @@ class RealtimeRadianceCascades {
 		const { facing, albedo, emission } = this._hitMaterial( hit );
 
 		const radiance = vec3( 0 ).toVar();
-		const cosine = dot( normal, this._sunDirection ).toVar();
 
-		If( cosine.greaterThan( 0 ).and( this._sunColor.dot( vec3( 1 ) ).greaterThan( 0 ) ), () => {
+		If( facing.greaterThan( 0 ).and( albedo.dot( vec3( 1 ) ).greaterThan( 0 ) ), () => {
 
-			radiance.addAssign( this._sunColor.mul( cosine.mul( this._sunVisibility( point, normal, distance ) ) ).div( Math.PI ) );
+			const cosine = dot( normal, this._sunDirection ).toVar();
+
+			If( cosine.greaterThan( 0 ).and( this._sunColor.dot( vec3( 1 ) ).greaterThan( 0 ) ), () => {
+
+				radiance.addAssign( this._sunColor.mul( cosine.mul( this._sunVisibility( point, normal, distance ) ) ).div( Math.PI ) );
+
+			} );
+
+			if ( this.secondary ) radiance.addAssign( this._sampleSecondary( point, normal ) );
+			if ( this._lights !== null || this._rectLights !== null ) radiance.addAssign( this._lightRadiance( point, normal, distance, radiance ) );
 
 		} );
-
-		if ( this.secondary ) radiance.addAssign( this._sampleSecondary( point, normal ) );
-		if ( this._lights !== null || this._rectLights !== null ) radiance.addAssign( this._lightRadiance( point, normal, distance, radiance ) );
 
 		return emission.add( albedo.mul( radiance ) ).mul( facing );
 
