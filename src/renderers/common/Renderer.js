@@ -3405,14 +3405,14 @@ class Renderer {
 	}
 
 	/**
-	 * Updates the shadow maps of the scene's lights for the given camera. Renders of the scene
-	 * with the same camera later in the frame reuse them instead of updating them again.
+	 * Renders the shadow maps of the scene's lights for the given camera. Renders of the scene
+	 * with the same camera later in the frame reuse them instead of rendering them again.
 	 * Shadow maps that no render has used yet are skipped.
 	 *
 	 * @param {Object3D} scene - The scene.
 	 * @param {Camera} camera - The camera.
 	 */
-	updateShadows( scene, camera ) {
+	renderShadows( scene, camera ) {
 
 		if ( this.shadowMap.enabled === false ) return;
 

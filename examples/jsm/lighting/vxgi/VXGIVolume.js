@@ -384,7 +384,7 @@ class VXGIVolume {
 
 		// the injection reads the shadow maps before the scene is rendered
 
-		renderer.updateShadows( scene, camera );
+		renderer.renderShadows( scene, camera );
 
 		const lightKey = this._collectLights( renderer, scene );
 
