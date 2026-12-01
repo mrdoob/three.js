@@ -8,7 +8,6 @@ import { uniform } from '../core/UniformNode.js';
 import { sub } from '../math/OperatorNode.js';
 import { renderGroup } from '../core/UniformGroupNode.js';
 
-const _objectData = new WeakMap();
 const _cameraData = new WeakMap();
 
 /**
@@ -103,40 +102,15 @@ class VelocityNode extends Node {
 	 */
 	update( { frameId, camera, object } ) {
 
-		const objectData = getObjectData( object, camera );
-
-		if ( objectData.frameId !== frameId ) {
-
-			objectData.frameId = frameId;
-
-			if ( objectData.previousModelWorldMatrix === undefined ) {
-
-				objectData.previousModelWorldMatrix = new Matrix4();
-				objectData.currentModelWorldMatrix = new Matrix4();
-
-				objectData.previousModelWorldMatrix.copy( object.matrixWorld );
-
-			} else {
-
-				objectData.previousModelWorldMatrix.copy( objectData.currentModelWorldMatrix );
-
-			}
-
-			objectData.currentModelWorldMatrix.copy( object.matrixWorld );
-
-		}
-
-		this.previousModelWorldMatrix.value.copy( objectData.previousModelWorldMatrix );
-
-		//
-
-		const cameraData = getCameraData( camera );
+		const cameraData = getData( camera, _cameraData );
 
 		if ( cameraData.frameId !== frameId ) {
 
 			cameraData.frameId = frameId;
 
 			if ( cameraData.previousProjectionMatrix === undefined ) {
+
+				cameraData.objectData = new WeakMap();
 
 				cameraData.previousProjectionMatrix = new Matrix4();
 				cameraData.previousCameraViewMatrix = new Matrix4();
@@ -162,6 +136,33 @@ class VelocityNode extends Node {
 		this.previousProjectionMatrix.value.copy( cameraData.previousProjectionMatrix );
 		this.previousCameraViewMatrix.value.copy( cameraData.previousCameraViewMatrix );
 		this.currentProjectionMatrix.value.copy( cameraData.currentProjectionMatrix );
+
+		//
+
+		const objectData = getData( object, cameraData.objectData );
+
+		if ( objectData.frameId !== frameId ) {
+
+			objectData.frameId = frameId;
+
+			if ( objectData.previousModelWorldMatrix === undefined ) {
+
+				objectData.previousModelWorldMatrix = new Matrix4();
+				objectData.currentModelWorldMatrix = new Matrix4();
+
+				objectData.previousModelWorldMatrix.copy( object.matrixWorld );
+
+			} else {
+
+				objectData.previousModelWorldMatrix.copy( objectData.currentModelWorldMatrix );
+
+			}
+
+			objectData.currentModelWorldMatrix.copy( object.matrixWorld );
+
+		}
+
+		this.previousModelWorldMatrix.value.copy( objectData.previousModelWorldMatrix );
 
 	}
 
@@ -189,42 +190,18 @@ class VelocityNode extends Node {
 
 }
 
-function getObjectData( object, camera ) {
+function getData( key, map ) {
 
-	let cameraMap = _objectData.get( object );
+	let data = map.get( key );
 
-	if ( cameraMap === undefined ) {
+	if ( data === undefined ) {
 
-		cameraMap = new WeakMap();
-		_objectData.set( object, cameraMap );
-
-	}
-
-	let objectData = cameraMap.get( camera );
-
-	if ( objectData === undefined ) {
-
-		objectData = {};
-		cameraMap.set( camera, objectData );
+		data = {};
+		map.set( key, data );
 
 	}
 
-	return objectData;
-
-}
-
-function getCameraData( camera ) {
-
-	let cameraData = _cameraData.get( camera );
-
-	if ( cameraData === undefined ) {
-
-		cameraData = {};
-		_cameraData.set( camera, cameraData );
-
-	}
-
-	return cameraData;
+	return data;
 
 }
 
