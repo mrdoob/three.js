@@ -6064,6 +6064,7 @@ class RenderObject {
 
 						valueKey += value.mapping;
 						valueKey += value.channel;
+						if ( property === 'normalMap' ) valueKey += value.format; // see #35746
 
 						// WebGPU must honor the sampler data because they are part of the bindings
 
@@ -7428,6 +7429,19 @@ class Info {
 		 * @private
 		 */
 		this._calls = [];
+
+	}
+
+	/**
+	 * The render or compute call in progress, `null` outside of them.
+	 * The calls are the entries of the `creator` of {@link Info#resources}.
+	 *
+	 * @type {?Object}
+	 * @readonly
+	 */
+	get currentCall() {
+
+		return this._calls.length > 0 ? this._calls[ this._calls.length - 1 ] : null;
 
 	}
 
@@ -22199,7 +22213,7 @@ class StandardDrawingPipeline {
 
 			} else if ( object.isLOD ) {
 
-				if ( object.autoUpdate === true ) object.update( camera );
+				if ( object.autoUpdate === true && clippingContext.shadowPass !== true ) object.update( camera );
 
 			} else if ( object.isLight ) {
 
@@ -40130,8 +40144,9 @@ fn main_cube( Varys: VarysStruct ) -> @location( 0 ) vec4<f32> {
 	 *
 	 * @param {GPUTexture} textureGPU - The GPU texture object.
 	 * @param {?GPUCommandEncoder} [encoder=null] - An optional command encoder used to generate mipmaps.
+	 * @param {?Set<number>} [layerUpdates=null] - The array layers to generate mipmaps for. All layers if `null` or empty. The set is cleared afterwards.
 	 */
-	generateMipmaps( textureGPU, encoder = null ) {
+	generateMipmaps( textureGPU, encoder = null, layerUpdates = null ) {
 
 		const textureData = this.get( textureGPU );
 
@@ -40147,7 +40162,9 @@ fn main_cube( Varys: VarysStruct ) -> @location( 0 ) vec4<f32> {
 
 		}
 
-		this._mipmapRunBundles( commandEncoder, passes );
+		this._mipmapRunBundles( commandEncoder, passes, layerUpdates );
+
+		if ( layerUpdates !== null ) layerUpdates.clear();
 
 		if ( encoder === null ) submit( this.device, commandEncoder.finish() );
 
@@ -40229,7 +40246,8 @@ fn main_cube( Varys: VarysStruct ) -> @location( 0 ) vec4<f32> {
 
 				passes.push( {
 					renderBundles: [ passEncoder.finish() ],
-					passDescriptor
+					passDescriptor,
+					layer: baseArrayLayer
 				} );
 
 			}
@@ -40245,14 +40263,19 @@ fn main_cube( Varys: VarysStruct ) -> @location( 0 ) vec4<f32> {
 	 *
 	 * @param {GPUCommandEncoder} commandEncoder - The GPU command encoder.
 	 * @param {Array<Object>} passes - An array of render bundles.
+	 * @param {?Set<number>} [layerUpdates=null] - The array layers to execute the passes for. All layers if `null` or empty.
 	 */
-	_mipmapRunBundles( commandEncoder, passes ) {
+	_mipmapRunBundles( commandEncoder, passes, layerUpdates = null ) {
+
+		const allLayers = ( layerUpdates === null || layerUpdates.size === 0 );
 
 		const levels = passes.length;
 
 		for ( let i = 0; i < levels; i ++ ) {
 
 			const pass = passes[ i ];
+
+			if ( allLayers === false && layerUpdates.has( pass.layer ) === false ) continue; // only regenerate the mipmaps of the given layers
 
 			const passEncoder = commandEncoder.beginRenderPass( pass.passDescriptor );
 
@@ -41162,9 +41185,11 @@ class WebGPUTextureUtils {
 	 */
 	generateMipmaps( texture, encoder = null ) {
 
+		if ( texture.type === FloatType && this.backend.hasFeature( GPUFeatureName.Float32Filterable ) === false ) return;
+
 		const textureData = this.backend.get( texture );
 
-		this._generateMipmaps( textureData.texture, encoder );
+		this._generateMipmaps( textureData.texture, encoder, textureData.mipmapLayers );
 
 	}
 
@@ -41332,9 +41357,13 @@ class WebGPUTextureUtils {
 
 			if ( texture.layerUpdates && texture.layerUpdates.size > 0 ) {
 
+				if ( textureData.mipmapLayers === undefined ) textureData.mipmapLayers = new Set();
+
 				for ( const layerIndex of texture.layerUpdates ) {
 
 					this._copyBufferToTexture( options.image, textureData.texture, textureDescriptorGPU, layerIndex, texture.flipY, layerIndex );
+
+					textureData.mipmapLayers.add( layerIndex );
 
 				}
 
@@ -41347,6 +41376,8 @@ class WebGPUTextureUtils {
 					this._copyBufferToTexture( options.image, textureData.texture, textureDescriptorGPU, i, texture.flipY, i );
 
 				}
+
+				if ( textureData.mipmapLayers !== undefined ) textureData.mipmapLayers.clear();
 
 			}
 
@@ -41724,10 +41755,11 @@ class WebGPUTextureUtils {
 	 * @private
 	 * @param {GPUTexture} textureGPU - The GPU texture object.
 	 * @param {?GPUCommandEncoder} [encoder=null] - An optional command encoder used to generate mipmaps.
+	 * @param {?Set<number>} [layerUpdates=null] - The array layers to generate mipmaps for. All layers if `null` or empty. The set is cleared afterwards.
 	 */
-	_generateMipmaps( textureGPU, encoder = null ) {
+	_generateMipmaps( textureGPU, encoder = null, layerUpdates = null ) {
 
-		this._getPassUtils().generateMipmaps( textureGPU, encoder );
+		this._getPassUtils().generateMipmaps( textureGPU, encoder, layerUpdates );
 
 	}
 

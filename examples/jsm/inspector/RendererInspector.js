@@ -27,21 +27,32 @@ class ObjectStats {
 
 }
 
+function getRenderName( scene, camera, renderTarget, activeCubeFace, activeMipmapLevel ) {
+
+	// Keep the material's name intact for shader program labels.
+	const materialLabel = scene.material?.name?.replaceAll( ': ', ' / ' );
+
+	if ( renderTarget?.isCubeRenderTarget ) {
+
+		const label = scene.name || materialLabel || renderTarget.texture.name || 'Cube Capture';
+
+		return `${ label } / Mip ${ activeMipmapLevel } / Face ${ activeCubeFace }`;
+
+	}
+
+	return scene.name || materialLabel || camera.name || ( scene.isQuadMesh ? 'Quad Mesh' : scene.type );
+
+}
+
+function getComputeName( computeNode ) {
+
+	return computeNode.name || ( computeNode.isComputeNode ? 'Compute' : 'Compute Group' );
+
+}
+
 class RenderStats extends ObjectStats {
 
-	constructor( uid, scene, camera, renderTarget, renderer ) {
-
-		let name = scene.name || scene.material?.name || camera.name || ( scene.isQuadMesh ? 'Quad Mesh' : scene.type );
-
-		if ( renderTarget?.isCubeRenderTarget ) {
-
-			const face = renderer.getActiveCubeFace();
-			const label = scene.name || scene.material?.name || renderTarget.texture.name || 'Cube Capture';
-			const mip = renderer.getActiveMipmapLevel();
-
-			name = `${ label } / Mip ${ mip } / Face ${ face }`;
-
-		}
+	constructor( uid, name, scene, camera, renderTarget ) {
 
 		super( uid, name );
 
@@ -57,9 +68,7 @@ class RenderStats extends ObjectStats {
 
 class ComputeStats extends ObjectStats {
 
-	constructor( uid, computeNode ) {
-
-		const name = computeNode.name || ( computeNode.isComputeNode ? 'Compute' : 'Compute Group' );
+	constructor( uid, name, computeNode ) {
 
 		super( uid, name );
 
@@ -257,6 +266,8 @@ export class RendererInspector extends InspectorBase {
 		this.frames = [];
 		this.framesLib = {};
 		this.maxFrames = 512;
+
+		this._callNames = new WeakMap();
 
 		this._lastFinishTime = 0;
 		this._lastRenderedFinishTime = 0;
@@ -553,13 +564,52 @@ export class RendererInspector extends InspectorBase {
 
 	}
 
+	// the name of a call is stored when it begins, the scene, material and compute node names can change after it,
+	// like the shared quad meshes of the effects
+
+	_setCallName( name ) {
+
+		this._callNames.set( this.getRenderer().info.currentCall, name );
+
+	}
+
+	// returns the path of names of the render and compute calls which created a resource, see Info.resources
+
+	getCreatorPath( creator ) {
+
+		return creator.flatMap( ( call ) => {
+
+			let names = this._callNames.get( call );
+
+			if ( Array.isArray( names ) === false ) {
+
+				// calls without a stored name began before the inspector was set
+
+				const name = names || ( call.computeNode ? getComputeName( call.computeNode ) : getRenderName( call.scene, call.camera, call.renderTarget, call.activeCubeFace, call.activeMipmapLevel ) );
+
+				names = name.trim().split( /\s*\/\s*/ );
+
+				this._callNames.set( call, names );
+
+			}
+
+			return names;
+
+		} );
+
+	}
+
 	beginCompute( uid, computeNode ) {
+
+		const name = getComputeName( computeNode );
+
+		this._setCallName( name );
 
 		const frame = this.getFrame();
 
 		if ( ! frame ) return;
 
-		const currentCompute = new ComputeStats( uid, computeNode );
+		const currentCompute = new ComputeStats( uid, name, computeNode );
 		currentCompute.timestamp = performance.now();
 		currentCompute.parent = this.getParent();
 
@@ -591,11 +641,16 @@ export class RendererInspector extends InspectorBase {
 
 	beginRender( uid, scene, camera, renderTarget ) {
 
+		const renderer = this.getRenderer();
+		const name = getRenderName( scene, camera, renderTarget, renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel() );
+
+		this._setCallName( name );
+
 		const frame = this.getFrame();
 
 		if ( ! frame ) return;
 
-		const currentRender = new RenderStats( uid, scene, camera, renderTarget, this.getRenderer() );
+		const currentRender = new RenderStats( uid, name, scene, camera, renderTarget );
 		currentRender.timestamp = performance.now();
 		currentRender.parent = this.getParent();
 

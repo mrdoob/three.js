@@ -467,6 +467,9 @@ export default QUnit.module( 'Maths', () => {
 			b.translate( new Vector3( 2, 2, 2 ) );
 			assert.ok( ! a.intersectsSphere( b ), 'Passed!' );
 
+			const c = new Sphere( new Vector3( 0.5, 0.5, 0.5 ) );
+			assert.ok( ! a.intersectsSphere( c ), 'Empty sphere does not intersect.' );
+
 		} );
 
 		QUnit.test( 'intersectsPlane', ( assert ) => {
