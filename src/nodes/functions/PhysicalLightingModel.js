@@ -806,8 +806,9 @@ class PhysicalLightingModel extends LightingModel {
 
 		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
 
-		// The context provides its irradiance already occluded, so occlude only the irradiance gathered here
-		const applyContext = ( occludedIrradiance ) => getIndirectDiffuse ? getIndirectDiffuse( occludedIrradiance, builder ) : occludedIrradiance;
+		// The context irradiance is already occluded and premultiplied by its coverage
+		const indirectDiffuse = getIndirectDiffuse ? getIndirectDiffuse() : null;
+		const applyContext = ( occludedIrradiance ) => indirectDiffuse ? occludedIrradiance.mul( indirectDiffuse.a.oneMinus() ).add( indirectDiffuse.rgb ) : occludedIrradiance;
 
 		// Energy reflected by the specular lobe is not available to the diffuse layer
 		const totalScattering = this.totalScatteringDielectric;

@@ -59,12 +59,14 @@ class ToonLightingModel extends LightingModel {
 
 		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
 
-		// The context provides its irradiance already occluded, so occlude only the irradiance gathered here
 		let diffuseIrradiance = irradiance.mul( ambientOcclusion );
 
 		if ( getIndirectDiffuse ) {
 
-			diffuseIrradiance = getIndirectDiffuse( diffuseIrradiance, builder );
+			// The context irradiance is already occluded and premultiplied by its coverage
+			const indirectDiffuse = getIndirectDiffuse();
+
+			diffuseIrradiance = diffuseIrradiance.mul( indirectDiffuse.a.oneMinus() ).add( indirectDiffuse.rgb );
 
 		}
 

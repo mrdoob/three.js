@@ -287,13 +287,7 @@ export function builtinIndirectDiffuseContext( diffuseNode, node = null ) {
 
 	return context( node, {
 
-		getIndirectDiffuse: ( inputNode, { material } ) => {
-
-			if ( material.transparent === true ) return inputNode;
-
-			return inputNode.mul( diffuseNode.a.oneMinus() ).add( diffuseNode.rgb );
-
-		}
+		getIndirectDiffuse: () => diffuseNode
 
 	} );
 
