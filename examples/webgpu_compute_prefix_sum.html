@@ -1,16 +1,28 @@
+<!DOCTYPE html>
 <html lang="en">
 	<head>
 		<title>three.js webgpu - compute prefix sum</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
-		<link type="text/css" rel="stylesheet" href="main.css">
+		<meta property="og:title" content="three.js webgpu - compute prefix sum">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_compute_prefix_sum.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_compute_prefix_sum.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
 	</head>
-	<body> 
+	<body>
 
 		<div id="info">
-			<a href="https://threejs.org" target="_blank" rel="noopener">three.js</a>
-			<br /> This example demonstrates an exclusive prefix sum operation on a buffer of data that only contains unsigned values of 1.
-			<br /> Reference implementations are translated from the WGSL code present in <a href="https://github.com/b0nes164/GPUPrefixSums/blob/main/GPUPrefixSumsWebGPUapis/SharedShaders/rts.wgsl"><i>GPUPrefixSums</i></a> by <a href="https://github.com/b0nes164">b0nes164</a>
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Compute Prefix Sum</span>
+			</div>
+
+			<small>
+				An exclusive prefix sum over a buffer of data that only contains unsigned values of 1.<br />
+				Reference implementations are translated from the WGSL code present in <a href="https://github.com/b0nes164/GPUPrefixSums/blob/main/GPUPrefixSumsWebGPUapis/SharedShaders/rts.wgsl" target="_blank" rel="noopener"><i>GPUPrefixSums</i></a> by <a href="https://github.com/b0nes164" target="_blank" rel="noopener">b0nes164</a>.
+			</small>
 		</div>
 
 		<script type="importmap">
@@ -30,10 +42,8 @@
 			import { vec3, vec4, uv, uint, Fn, vec2, uvec2, floor, instanceIndex } from 'three/tsl';
 
 			import { PrefixSum } from 'three/addons/gpgpu/PrefixSum.js';
-
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
 			import WebGPU from 'three/addons/capabilities/WebGPU.js';
-
-			import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 
 			if ( WebGPU.isAvailable() === false ) {
 
@@ -53,13 +63,11 @@
 				OUTPUT: 'Output'
 			};
 
-			const gui = new GUI();
-
 			let computeReset;
 
 			// Test with numbers that are non-divisible by 4 to validate against
 			// vec4 alligned PrefixSum shaders
-			const size = 4096;
+			const size = 16384;
 
 			const getGridDimensions = ( reductionArray ) => {
 
@@ -87,6 +95,7 @@
 				const renderer = new THREE.WebGPURenderer( { antialias: false } );
 				renderer.setPixelRatio( window.devicePixelRatio );
 				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.inspector = new Inspector();
 
 				await renderer.init();
 
@@ -193,10 +202,8 @@
 
 				};
 
-				gui.add( effectController, 'loggedBuffer', Object.values( PREFIX_SUM_BUFFER_TYPES ) ).name( 'Buffer to Log' );
-				const logFunctionName = 'Log Selected Buffer';
-				const functionObj = {};
-				functionObj[ logFunctionName ] = async() => {
+				const params = {};
+				params.logOutputBuffer = async () => {
 
 					const selectedBuffer = prefixSumModule._storageBuffers.outputBuffer;
 					const values = new Uint32Array( await renderer.getArrayBufferAsync( selectedBuffer.value ) );
@@ -219,14 +226,8 @@
 
 				};
 
-				functionObj[ 'Log Prefix Sum Class' ] = () => {
-
-					console.log( prefixSumModule );
-
-				};
-
-				gui.add( functionObj, 'Log Selected Buffer' );
-				gui.add( functionObj, 'Log Prefix Sum Class' );
+				const gui = renderer.inspector.createParameters( 'Settings' );
+				gui.add( params, 'logOutputBuffer' ).name( 'Log Output Buffer' );
 
 				renderer.setAnimationLoop( animate );
 				document.body.appendChild( renderer.domElement );
