@@ -100,6 +100,89 @@ export default QUnit.module( 'Renderers', () => {
 
 			} );
 
+			QUnit.test( 'bundles honor the opaque and transparent flags of the renderer on replay', async ( assert ) => {
+
+				const renderer = await getSharedRenderer( 'webgpu' );
+
+				if ( renderer === null || renderer.backend.isWebGPUBackend !== true ) {
+
+					assert.ok( true, 'SKIPPED: WebGPU is not available.' );
+					return;
+
+				}
+
+				const target = new RenderTarget( 1, 1 );
+				const camera = new OrthographicCamera( - 1, 1, 1, - 1, 0.1, 10 );
+				camera.position.z = 3;
+
+				const geometry = new PlaneGeometry( 2, 2 );
+				const blue = new MeshBasicMaterial( { color: 0x0000ff } );
+				const green = new MeshBasicMaterial( { color: 0x00ff00, transparent: true, opacity: 0.5, depthWrite: false } );
+
+				// the flags are toggled without updating the bundle, so the first frame records it and the others replay it
+
+				const states = [ false, true, false ];
+
+				renderer.setRenderTarget( target );
+
+				try {
+
+					for ( const flag of [ 'opaque', 'transparent' ] ) {
+
+						let expected;
+
+						for ( const Container of [ Group, BundleGroup ] ) {
+
+							const back = new Mesh( geometry, blue );
+							const front = new Mesh( geometry, green );
+							front.position.z = 1;
+
+							const scene = new Scene();
+							scene.add( new Container().add( back, front ) );
+
+							await renderer.compileAsync( scene, camera );
+
+							const pixels = [];
+
+							for ( const state of states ) {
+
+								renderer[ flag ] = state;
+								renderer.render( scene, camera );
+								pixels.push( Array.from( await renderer.readRenderTargetPixelsAsync( target, 0, 0, 1, 1 ) ) );
+
+							}
+
+							renderer[ flag ] = true;
+
+							if ( expected === undefined ) {
+
+								expected = pixels;
+								assert.notDeepEqual( pixels[ 0 ], pixels[ 1 ], `${ flag }: toggling the flag changes the result.` );
+
+							} else {
+
+								assert.deepEqual( pixels, expected, `${ flag }: BundleGroup matches Group.` );
+
+							}
+
+						}
+
+					}
+
+				} finally {
+
+					renderer.opaque = true;
+					renderer.transparent = true;
+					renderer.setRenderTarget( null );
+					target.dispose();
+					geometry.dispose();
+					blue.dispose();
+					green.dispose();
+
+				}
+
+			} );
+
 			QUnit.test( 'bundles do not split occlusion queries', async ( assert ) => {
 
 				const renderer = await getSharedRenderer( 'webgpu' );
