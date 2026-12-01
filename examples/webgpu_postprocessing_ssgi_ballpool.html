@@ -163,9 +163,9 @@
 				// denoise: GI in rgb and AO in alpha, accumulated in time
 
 				const ao = giPass.getAONode().toInspector( 'SSGI.AO' );
-				const gi = giPass.getGINode().rgb.mul( 1 / Math.PI ).toInspector( 'SSGI.GI' );
+				const gi = giPass.getGINode().toInspector( 'SSGI.GI' );
 
-				const denoiseNode = temporalDenoise( vec4( gi, ao.r ), { depth: scenePassDepth, normal: sceneNormal, camera, velocity: scenePassVelocity, alpha: true } );
+				const denoiseNode = temporalDenoise( vec4( gi.rgb, ao.r ), { depth: scenePassDepth, normal: sceneNormal, camera, velocity: scenePassVelocity, alpha: true } );
 				const denoised = denoiseNode.getTextureNode().toInspector( 'Denoise' );
 
 				// composite

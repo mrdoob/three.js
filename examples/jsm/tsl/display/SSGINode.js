@@ -37,8 +37,8 @@ let _rendererState;
  * - Medium: `sliceCount` of `3`, `stepCount` of `8`.
  * - High: `sliceCount` of `4`, `stepCount` of `12`.
  *
- * The GI output estimates incident diffuse irradiance by integrating the traced radiance over the hemisphere.
- * For Lambertian reflection, multiply it by `albedo / PI` to get outgoing radiance. The AO output is
+ * The GI output is irradiance divided by PI. It integrates the traced radiance with cosine weights and
+ * normalizes by the full hemisphere weight, so `albedo * gi` gives the reflected light. The AO output is
  * the fraction of that weight left uncovered by the trace when `aoIntensity` is 1.
  *
  * @augments Node
@@ -339,9 +339,9 @@ class SSGINode extends Node {
 	}
 
 	/**
-	 * Returns the traced diffuse irradiance as a texture node.
+	 * Returns the GI result of the effect as a texture node.
 	 *
-	 * @return {PassTextureNode} A texture node that stores the traced diffuse irradiance in RGB.
+	 * @return {PassTextureNode} A texture node that represents the GI result of the effect.
 	 */
 	getGINode() {
 
@@ -666,11 +666,11 @@ class SSGINode extends Node {
 
 			} );
 
-			// Normalize the discrete weights to the projected solid angle of the hemisphere (PI).
+			// Normalizing by the total weight makes the result a weighted mean, so it never gains energy.
 
 			const normalization = max( weightSum, 1e-4 ).toVar();
 
-			color.mulAssign( PI.div( normalization ) );
+			color.divAssign( normalization );
 
 			const visibility = coverage.div( normalization ).oneMinus().clamp();
 			const ao = AO_INTENSITY.equal( 0 ).select( float( 1 ), pow( visibility, AO_INTENSITY ) );
