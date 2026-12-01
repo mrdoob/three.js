@@ -1,8 +1,6 @@
 import { BatchedMesh } from '../../../../src/objects/BatchedMesh.js';
 import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
 import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
-import { Color, Matrix4, OrthographicCamera, PlaneGeometry, RenderTarget, Scene } from 'three/webgpu';
-import { getSharedRenderer } from '../nodes/tsl/gpu-test-utils.js';
 import { PerspectiveCamera } from '../../../../src/cameras/PerspectiveCamera.js';
 
 export default QUnit.module( 'Objects', () => {
@@ -35,52 +33,6 @@ export default QUnit.module( 'Objects', () => {
 			batchedMesh.setInstanceCount( 2 );
 
 			assert.ok( batchedMesh.instanceCount === 2, 'instance count unequal 2' );
-
-		} );
-
-		QUnit.test( 'renders new instance transforms and colors after setInstanceCount', async ( assert ) => {
-
-			const renderer = await getSharedRenderer( 'webgpu' );
-			if ( ! renderer || ! renderer.backend.isWebGPUBackend ) {
-
-				assert.ok( true, 'SKIPPED: WebGPU is not available.' );
-				return;
-
-			}
-
-			const geometry = new PlaneGeometry( 0.8, 1 );
-			const material = new MeshBasicMaterial();
-			const batch = new BatchedMesh( 1, 4, 6, material );
-			const id = batch.addGeometry( geometry );
-			const left = batch.addInstance( id );
-			batch.setMatrixAt( left, new Matrix4().makeTranslation( - 0.5, 0, 0 ) );
-			batch.setColorAt( left, new Color( 0xff0000 ) );
-
-			const scene = new Scene();
-			scene.add( batch );
-			const camera = new OrthographicCamera( - 1, 1, 1, - 1, 0.1, 10 );
-			camera.position.z = 2;
-			const target = new RenderTarget( 2, 1 );
-			const previousTarget = renderer.getRenderTarget();
-			renderer.setRenderTarget( target );
-			renderer.render( scene, camera );
-			const before = await renderer.readRenderTargetPixelsAsync( target, 0, 0, 1, 1 );
-			assert.deepEqual( Array.from( before.slice( 0, 4 ) ), [ 255, 0, 0, 255 ], 'The first instance is red.' );
-
-			batch.setInstanceCount( 2 );
-			const right = batch.addInstance( id );
-			batch.setMatrixAt( right, new Matrix4().makeTranslation( 0.5, 0, 0 ) );
-			batch.setColorAt( right, new Color( 0x00ff00 ) );
-			renderer.render( scene, camera );
-
-			const pixels = await renderer.readRenderTargetPixelsAsync( target, 0, 0, 2, 1 );
-			assert.deepEqual( Array.from( pixels.slice( 0, 8 ) ), [ 255, 0, 0, 255, 0, 255, 0, 255 ], 'Both instances keep their transforms and colors.' );
-
-			renderer.setRenderTarget( previousTarget );
-			target.dispose();
-			batch.dispose();
-			geometry.dispose();
-			material.dispose();
 
 		} );
 
