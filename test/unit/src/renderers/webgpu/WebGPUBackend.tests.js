@@ -2,6 +2,12 @@ import { mrt, vec4 } from 'three/tsl';
 import { BundleGroup, Group, HalfFloatType, Mesh, MeshBasicMaterial, NodeMaterial, OrthographicCamera, PlaneGeometry, QuadMesh, RenderTarget, Scene, UnsignedByteType } from 'three/webgpu';
 import { getSharedRenderer } from '../../nodes/tsl/gpu-test-utils.js';
 
+function nextFrame() {
+
+	return new Promise( resolve => requestAnimationFrame( resolve ) );
+
+}
+
 export default QUnit.module( 'Renderers', () => {
 
 	QUnit.module( 'WebGPU', () => {
@@ -86,6 +92,90 @@ export default QUnit.module( 'Renderers', () => {
 					target.dispose();
 					geometry.dispose();
 					black.dispose();
+					blue.dispose();
+					red.dispose();
+					green.dispose();
+
+				}
+
+			} );
+
+			QUnit.test( 'bundles without opaque objects do not split occlusion queries', async ( assert ) => {
+
+				const renderer = await getSharedRenderer( 'webgpu' );
+
+				if ( renderer === null || renderer.backend.isWebGPUBackend !== true ) {
+
+					assert.ok( true, 'SKIPPED: WebGPU is not available.' );
+					return;
+
+				}
+
+				const target = new RenderTarget( 2, 2 );
+				const camera = new OrthographicCamera( - 1, 1, 1, - 1, 0.1, 10 );
+				camera.position.z = 3;
+
+				const blue = new MeshBasicMaterial( { color: 0x0000ff } );
+				const red = new MeshBasicMaterial( { color: 0xff0000, transparent: true, opacity: 0.5, depthWrite: false } );
+				const green = new MeshBasicMaterial( { color: 0x00ff00, transparent: true, opacity: 0.5, depthWrite: false } );
+
+				// the subject's draws are split between the opaque and transparent phases. nothing else is drawn
+				// in between, so a single occlusion query covers them, unless an (empty) opaque bundle part is executed
+
+				const subjectGeometry = new PlaneGeometry( 2, 2 );
+				subjectGeometry.addGroup( 0, 3, 0 );
+				subjectGeometry.addGroup( 3, 3, 1 );
+
+				const subject = new Mesh( subjectGeometry, [ blue, red ] );
+				subject.occlusionTest = true;
+
+				const geometry = new PlaneGeometry( 2, 2 );
+				const transparentOnly = new Mesh( geometry, green );
+				transparentOnly.position.z = - 1;
+
+				const scene = new Scene();
+				scene.add( subject, new BundleGroup().add( transparentOnly ) );
+
+				const device = renderer.backend.device;
+				let occluded;
+
+				renderer.setRenderTarget( target );
+
+				try {
+
+					await renderer.compileAsync( scene, camera );
+
+					// isOccluded() is only valid during a render() call, compileAsync() runs onBeforeRender() as well
+
+					subject.onBeforeRender = () => {
+
+						occluded = renderer.isOccluded( subject );
+
+					};
+
+					device.pushErrorScope( 'validation' );
+
+					// query results are read back asynchronously and become visible a few frames later
+
+					for ( let frame = 0; frame < 6; frame ++ ) {
+
+						renderer.render( scene, camera );
+						await renderer.readRenderTargetPixelsAsync( target, 0, 0, 1, 1 );
+						await nextFrame();
+
+					}
+
+					const error = await device.popErrorScope();
+
+					assert.strictEqual( error, null, error ? error.message : 'No validation errors.' );
+					assert.strictEqual( occluded, false, 'The visible subject is not occluded.' );
+
+				} finally {
+
+					renderer.setRenderTarget( null );
+					target.dispose();
+					subjectGeometry.dispose();
+					geometry.dispose();
 					blue.dispose();
 					red.dispose();
 					green.dispose();

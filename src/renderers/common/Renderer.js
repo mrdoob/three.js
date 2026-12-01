@@ -1679,7 +1679,7 @@ class Renderer {
 	 */
 	_bundleNeedsUpdate( bundleGroup, renderBundleData ) {
 
-		if ( renderBundleData.bundleGPU === undefined || bundleGroup.version !== renderBundleData.version || renderBundleData.drawingPipeline !== this.drawingPipeline ) return true;
+		if ( renderBundleData.bundles === undefined || bundleGroup.version !== renderBundleData.version || renderBundleData.drawingPipeline !== this.drawingPipeline ) return true;
 
 		// the recorded bundle references the buffers of its attributes. they are only verified after a disposal
 
@@ -1759,15 +1759,25 @@ class Renderer {
 			} = renderList;
 
 			// opaque and transparent objects are recorded into separate bundles, so each part
-			// can be executed in the matching phase of the render pass
+			// can be executed in the matching phase of the render pass. empty parts are not recorded
 
-			this.backend.beginBundle( renderContext );
-			if ( this.opaque === true && opaqueObjects.length > 0 ) this._renderObjects( opaqueObjects, camera, sceneRef, lightsNode );
-			this.backend.finishBundle( renderContext, renderBundle, 'opaque' );
+			const bundles = renderBundleData.bundles = { opaque: null, transparent: null };
 
-			this.backend.beginBundle( renderContext );
-			if ( this.transparent === true && transparentObjects.length > 0 ) this._renderTransparents( transparentObjects, transparentDoublePassObjects, camera, sceneRef, lightsNode );
-			this.backend.finishBundle( renderContext, renderBundle, 'transparent' );
+			if ( this.opaque === true && opaqueObjects.length > 0 ) {
+
+				this.backend.beginBundle( renderContext );
+				this._renderObjects( opaqueObjects, camera, sceneRef, lightsNode );
+				bundles.opaque = this.backend.finishBundle( renderContext );
+
+			}
+
+			if ( this.transparent === true && transparentObjects.length > 0 ) {
+
+				this.backend.beginBundle( renderContext );
+				this._renderTransparents( transparentObjects, transparentDoublePassObjects, camera, sceneRef, lightsNode );
+				bundles.transparent = this.backend.finishBundle( renderContext );
+
+			}
 
 			this._currentRenderBundle = previousRenderBundle;
 

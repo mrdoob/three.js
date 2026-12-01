@@ -2772,21 +2772,14 @@ class WebGPUBackend extends Backend {
 	 * After processing render bundles this method finalizes related work.
 	 *
 	 * @param {RenderContext} renderContext - The render context.
-	 * @param {RenderBundle} bundle - The render bundle.
-	 * @param {('opaque'|'transparent')} phase - The phase of the render pass the recorded commands belong to.
+	 * @return {GPURenderBundle} The recorded render bundle.
 	 */
-	finishBundle( renderContext, bundle, phase ) {
+	finishBundle( renderContext ) {
 
 		const renderContextData = this.get( renderContext );
 
 		const bundleEncoder = renderContextData.currentPass;
 		const bundleGPU = bundleEncoder.finish();
-
-		const bundleData = this.get( bundle );
-
-		if ( bundleData.bundleGPU === undefined ) bundleData.bundleGPU = { opaque: null, transparent: null };
-
-		bundleData.bundleGPU[ phase ] = bundleGPU;
 
 		// restore render pass state
 
@@ -2794,6 +2787,8 @@ class WebGPUBackend extends Backend {
 		renderContextData.currentPass = renderContextData._currentPass;
 		renderContextData._currentPass = null;
 		renderContextData._currentSets = null;
+
+		return bundleGPU;
 
 	}
 
@@ -2807,10 +2802,10 @@ class WebGPUBackend extends Backend {
 	addBundle( renderContext, bundle ) {
 
 		const { bundles } = this.get( renderContext );
-		const { opaque, transparent } = this.get( bundle ).bundleGPU;
+		const { opaque, transparent } = this.get( bundle ).bundles;
 
-		bundles.opaque.push( opaque );
-		bundles.transparent.push( transparent );
+		if ( opaque !== null ) bundles.opaque.push( opaque );
+		if ( transparent !== null ) bundles.transparent.push( transparent );
 
 	}
 
