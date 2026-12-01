@@ -675,6 +675,14 @@ class SSGINode extends Node {
 			const visibility = coverage.div( normalization ).oneMinus().clamp();
 			const ao = AO_INTENSITY.equal( 0 ).select( float( 1 ), pow( visibility, AO_INTENSITY ) );
 
+			// scale color based on luminance
+
+			const maxLuminance = float( 7 ).toConst(); // 7 represent a HDR luminance value
+			const currentLuminance = luminance( color );
+
+			const scale = currentLuminance.greaterThan( maxLuminance ).select( maxLuminance.div( currentLuminance ), float( 1 ) );
+			color.mulAssign( scale );
+
 			return vec4( color, ao );
 
 		} );
