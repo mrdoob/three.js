@@ -846,7 +846,10 @@ class PhysicalLightingModel extends LightingModel {
 
 		if ( getIndirectSpecular ) {
 
-			radiance = getIndirectSpecular( radiance, builder );
+			// The context radiance is added as is, its coverage only reduces the radiance gathered here
+			const indirectSpecular = getIndirectSpecular();
+
+			radiance = radiance.mul( indirectSpecular.a.oneMinus() ).add( indirectSpecular.rgb );
 
 		}
 

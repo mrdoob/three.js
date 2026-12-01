@@ -309,8 +309,8 @@ export function builtinGIContext( aoNode, giNode, node = null ) {
 
 /**
  * TSL function for defining a built-in indirect specular context for a given node. The node holds
- * radiance premultiplied by its coverage in RGB and the coverage in alpha, e.g. screen space reflections.
- * The materials shade it with their BRDF and fill the remaining coverage with the environment.
+ * radiance in RGB and coverage in alpha, e.g. screen space reflections. The materials add the radiance
+ * as is and scale their own radiance by one minus the coverage, then shade the sum with their BRDF.
  *
  * @tsl
  * @function
@@ -322,13 +322,7 @@ export function builtinIndirectSpecularContext( specularNode, node = null ) {
 
 	return context( node, {
 
-		getIndirectSpecular: ( inputNode, { material } ) => {
-
-			if ( material.transparent === true ) return inputNode;
-
-			return inputNode.mul( specularNode.a.oneMinus() ).add( specularNode.rgb );
-
-		}
+		getIndirectSpecular: () => specularNode
 
 	} );
 
