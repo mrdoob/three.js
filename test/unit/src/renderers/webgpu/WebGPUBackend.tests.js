@@ -2,18 +2,6 @@ import { mrt, vec4 } from 'three/tsl';
 import { BundleGroup, Group, HalfFloatType, Mesh, MeshBasicMaterial, NodeMaterial, OrthographicCamera, PlaneGeometry, QuadMesh, RenderTarget, Scene, UnsignedByteType } from 'three/webgpu';
 import { getSharedRenderer } from '../../nodes/tsl/gpu-test-utils.js';
 
-async function getWebGPURenderer( assert ) {
-
-	const renderer = await getSharedRenderer( 'webgpu' );
-
-	if ( renderer !== null && renderer.backend.isWebGPUBackend === true ) return renderer;
-
-	assert.ok( true, 'SKIPPED: WebGPU is not available.' );
-
-	return null;
-
-}
-
 export default QUnit.module( 'Renderers', () => {
 
 	QUnit.module( 'WebGPU', () => {
@@ -22,9 +10,14 @@ export default QUnit.module( 'Renderers', () => {
 
 			QUnit.test( 'bundles match ordinary groups on replay and with toggled opaque and transparent flags', async ( assert ) => {
 
-				const renderer = await getWebGPURenderer( assert );
+				const renderer = await getSharedRenderer( 'webgpu' );
 
-				if ( renderer === null ) return;
+				if ( renderer === null || renderer.backend.isWebGPUBackend !== true ) {
+
+					assert.ok( true, 'SKIPPED: WebGPU is not available.' );
+					return;
+
+				}
 
 				const target = new RenderTarget( 1, 1 );
 				const camera = new OrthographicCamera( - 1, 1, 1, - 1, 0.1, 10 );
@@ -109,9 +102,14 @@ export default QUnit.module( 'Renderers', () => {
 
 			QUnit.test( 'bundles do not split occlusion queries', async ( assert ) => {
 
-				const renderer = await getWebGPURenderer( assert );
+				const renderer = await getSharedRenderer( 'webgpu' );
 
-				if ( renderer === null ) return;
+				if ( renderer === null || renderer.backend.isWebGPUBackend !== true ) {
+
+					assert.ok( true, 'SKIPPED: WebGPU is not available.' );
+					return;
+
+				}
 
 				const target = new RenderTarget( 2, 2 );
 				const camera = new OrthographicCamera( - 1, 1, 1, - 1, 0.1, 10 );
@@ -160,7 +158,6 @@ export default QUnit.module( 'Renderers', () => {
 
 					renderer.render( scene, camera );
 					await renderer.readRenderTargetPixelsAsync( target, 0, 0, 1, 1 );
-					await new Promise( resolve => requestAnimationFrame( resolve ) );
 
 				}
 
