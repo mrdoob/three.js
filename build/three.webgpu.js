@@ -7433,6 +7433,19 @@ class Info {
 	}
 
 	/**
+	 * The render or compute call in progress, `null` outside of them.
+	 * The calls are the entries of the `creator` of {@link Info#resources}.
+	 *
+	 * @type {?Object}
+	 * @readonly
+	 */
+	get currentCall() {
+
+		return this._calls.length > 0 ? this._calls[ this._calls.length - 1 ] : null;
+
+	}
+
+	/**
 	 * Called when a render call begins.
 	 *
 	 * @param {Object3D} scene - The scene or 3D object to render.
@@ -22200,7 +22213,7 @@ class StandardDrawingPipeline {
 
 			} else if ( object.isLOD ) {
 
-				if ( object.autoUpdate === true ) object.update( camera );
+				if ( object.autoUpdate === true && clippingContext.shadowPass !== true ) object.update( camera );
 
 			} else if ( object.isLight ) {
 
@@ -41171,6 +41184,8 @@ class WebGPUTextureUtils {
 	 * @param {?GPUCommandEncoder} [encoder=null] - An optional command encoder used to generate mipmaps.
 	 */
 	generateMipmaps( texture, encoder = null ) {
+
+		if ( texture.type === FloatType && this.backend.hasFeature( GPUFeatureName.Float32Filterable ) === false ) return;
 
 		const textureData = this.backend.get( texture );
 

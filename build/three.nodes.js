@@ -947,8 +947,8 @@ class Node extends EventDispatcher {
 	}
 
 	/**
-	 * Whether this node is dead code, e.g. an assignment to a variable that is never read,
-	 * or a shadow that is never used. Dead code is not analyzed, generated nor updated.
+	 * Whether this node is dead code, e.g. an assignment to a variable that is never read.
+	 * Dead code is not analyzed, generated nor updated.
 	 * Nodes are not dead code by default, since they can have side effects.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
@@ -21566,6 +21566,7 @@ class ReflectorBaseNode extends Node {
 		if ( renderTarget === undefined ) {
 
 			renderTarget = new RenderTarget( 1, 1, { type: HalfFloatType, samples: this.samples } );
+			renderTarget.texture.name = 'Reflector';
 
 			if ( this.generateMipmaps === true ) {
 
@@ -25052,7 +25053,7 @@ const getIndirectIndex = /*@__PURE__*/ Fn( ( [ indirectTextureNode, id ] ) => {
 /**
  * Creates the node that reads a batching matrix from the given matrices texture.
  *
- * @param {Texture} matricesTexture - The matrices texture.
+ * @param {TextureNode} matricesTexture - The matrices texture node.
  * @param {Node<uint>} id - The indirect instance ID.
  * @returns {Node<mat4>} The matrix node.
  */
@@ -25151,13 +25152,15 @@ const batch = /*@__PURE__*/ Fn( ( [ batchMesh ], builder ) => {
 
 	batchIndirectIndex.assign( indirectId );
 
-	const batchingMatrix = createBatchingMatrixNode( batchMesh._matricesTexture, indirectId );
+	const matricesTextureNode = textureLoad( batchMesh._matricesTexture ).onObjectUpdate( ( { object } ) => object._matricesTexture );
+	const batchingMatrix = createBatchingMatrixNode( matricesTextureNode, indirectId );
 
 	const colorsTexture = batchMesh._colorsTexture;
 
 	if ( colorsTexture !== null ) {
 
-		const color = getBatchingColor( colorsTexture, indirectId );
+		const colorsTextureNode = textureLoad( colorsTexture ).onObjectUpdate( ( { object } ) => object._colorsTexture );
+		const color = getBatchingColor( colorsTextureNode, indirectId );
 
 		batchColor.assign( color );
 
@@ -25183,7 +25186,8 @@ const batch = /*@__PURE__*/ Fn( ( [ batchMesh ], builder ) => {
 
 		} );
 
-		const previousBatchingMatrixNode = createBatchingMatrixNode( getPreviousMatricesTexture( batchMesh ), indirectId );
+		const previousTextureNode = textureLoad( getPreviousMatricesTexture( batchMesh ) ).onObjectUpdate( ( { object } ) => getPreviousMatricesTexture( object ) );
+		const previousBatchingMatrixNode = createBatchingMatrixNode( previousTextureNode, indirectId );
 		positionPrevious.assign( previousBatchingMatrixNode.mul( positionPrevious ).xyz );
 
 	}
@@ -31024,7 +31028,7 @@ class UserDataNode extends ReferenceNode {
  */
 const userData = ( name, inputType, userData ) => new UserDataNode( name, inputType, userData );
 
-const _objectData = new WeakMap();
+const _cameraData = new WeakMap();
 
 /**
  * A node for representing motion or velocity vectors. Foundation
@@ -31118,7 +31122,44 @@ class VelocityNode extends Node {
 	 */
 	update( { frameId, camera, object } ) {
 
-		const objectData = getData( object );
+		const cameraData = getData( camera, _cameraData );
+
+		if ( cameraData.frameId !== frameId ) {
+
+			cameraData.frameId = frameId;
+
+			if ( cameraData.previousProjectionMatrix === undefined ) {
+
+				cameraData.objectData = new WeakMap();
+
+				cameraData.previousProjectionMatrix = new Matrix4();
+				cameraData.previousCameraViewMatrix = new Matrix4();
+
+				cameraData.currentProjectionMatrix = new Matrix4();
+				cameraData.currentCameraViewMatrix = new Matrix4();
+
+				cameraData.previousProjectionMatrix.copy( this.projectionMatrix || camera.projectionMatrix );
+				cameraData.previousCameraViewMatrix.copy( camera.matrixWorldInverse );
+
+			} else {
+
+				cameraData.previousProjectionMatrix.copy( cameraData.currentProjectionMatrix );
+				cameraData.previousCameraViewMatrix.copy( cameraData.currentCameraViewMatrix );
+
+			}
+
+			cameraData.currentProjectionMatrix.copy( this.projectionMatrix || camera.projectionMatrix );
+			cameraData.currentCameraViewMatrix.copy( camera.matrixWorldInverse );
+
+		}
+
+		this.previousProjectionMatrix.value.copy( cameraData.previousProjectionMatrix );
+		this.previousCameraViewMatrix.value.copy( cameraData.previousCameraViewMatrix );
+		this.currentProjectionMatrix.value.copy( cameraData.currentProjectionMatrix );
+
+		//
+
+		const objectData = getData( object, cameraData.objectData );
 
 		if ( objectData.frameId !== frameId ) {
 
@@ -31142,41 +31183,6 @@ class VelocityNode extends Node {
 		}
 
 		this.previousModelWorldMatrix.value.copy( objectData.previousModelWorldMatrix );
-
-		//
-
-		const cameraData = getData( camera );
-
-		if ( cameraData.frameId !== frameId ) {
-
-			cameraData.frameId = frameId;
-
-			if ( cameraData.previousProjectionMatrix === undefined ) {
-
-				cameraData.previousProjectionMatrix = new Matrix4();
-				cameraData.previousCameraViewMatrix = new Matrix4();
-
-				cameraData.currentProjectionMatrix = new Matrix4();
-				cameraData.currentCameraViewMatrix = new Matrix4();
-
-				cameraData.previousProjectionMatrix.copy( this.projectionMatrix || camera.projectionMatrix );
-				cameraData.previousCameraViewMatrix.copy( camera.matrixWorldInverse );
-
-			} else {
-
-				cameraData.previousProjectionMatrix.copy( cameraData.currentProjectionMatrix );
-				cameraData.previousCameraViewMatrix.copy( cameraData.currentCameraViewMatrix );
-
-			}
-
-			cameraData.currentProjectionMatrix.copy( this.projectionMatrix || camera.projectionMatrix );
-			cameraData.currentCameraViewMatrix.copy( camera.matrixWorldInverse );
-
-			this.previousProjectionMatrix.value.copy( cameraData.previousProjectionMatrix );
-			this.previousCameraViewMatrix.value.copy( cameraData.previousCameraViewMatrix );
-			this.currentProjectionMatrix.value.copy( cameraData.currentProjectionMatrix );
-
-		}
 
 	}
 
@@ -31204,18 +31210,18 @@ class VelocityNode extends Node {
 
 }
 
-function getData( object ) {
+function getData( key, map ) {
 
-	let objectData = _objectData.get( object );
+	let data = map.get( key );
 
-	if ( objectData === undefined ) {
+	if ( data === undefined ) {
 
-		objectData = {};
-		_objectData.set( object, objectData );
+		data = {};
+		map.set( key, data );
 
 	}
 
-	return objectData;
+	return data;
 
 }
 
@@ -36235,14 +36241,6 @@ class ShadowBaseNode extends Node {
 	isCacheable( /*builder*/ ) {
 
 		return false;
-
-	}
-
-	isDeadCode( builder ) {
-
-		// the shadow map is not rendered if the shadow is never used, e.g. if `outputNode` replaces the lighting
-
-		return builder.hasReadUsage( this ) === false;
 
 	}
 
