@@ -100,7 +100,7 @@ export default QUnit.module( 'Renderers', () => {
 
 			} );
 
-			QUnit.test( 'bundles without opaque objects do not split occlusion queries', async ( assert ) => {
+			QUnit.test( 'bundles do not split occlusion queries', async ( assert ) => {
 
 				const renderer = await getSharedRenderer( 'webgpu' );
 
@@ -118,9 +118,11 @@ export default QUnit.module( 'Renderers', () => {
 				const blue = new MeshBasicMaterial( { color: 0x0000ff } );
 				const red = new MeshBasicMaterial( { color: 0xff0000, transparent: true, opacity: 0.5, depthWrite: false } );
 				const green = new MeshBasicMaterial( { color: 0x00ff00, transparent: true, opacity: 0.5, depthWrite: false } );
+				const gray = new MeshBasicMaterial( { color: 0x808080 } );
 
-				// the subject's draws are split between the opaque and transparent phases. nothing else is drawn
-				// in between, so a single occlusion query covers them, unless an (empty) opaque bundle part is executed
+				// the subject's draws are split between the opaque and transparent phases. no ordinary object is drawn
+				// in between, so the render list allocates a single occlusion query for them. the opaque part of a
+				// bundle is executed between the phases and must not end that query
 
 				const subjectGeometry = new PlaneGeometry( 2, 2 );
 				subjectGeometry.addGroup( 0, 3, 0 );
@@ -130,11 +132,6 @@ export default QUnit.module( 'Renderers', () => {
 				subject.occlusionTest = true;
 
 				const geometry = new PlaneGeometry( 2, 2 );
-				const transparentOnly = new Mesh( geometry, green );
-				transparentOnly.position.z = - 1;
-
-				const scene = new Scene();
-				scene.add( subject, new BundleGroup().add( transparentOnly ) );
 
 				const device = renderer.backend.device;
 				let occluded;
@@ -143,32 +140,46 @@ export default QUnit.module( 'Renderers', () => {
 
 				try {
 
-					await renderer.compileAsync( scene, camera );
+					for ( const [ content, material ] of [[ 'transparent-only', green ], [ 'opaque', gray ]] ) {
 
-					// isOccluded() is only valid during a render() call, compileAsync() runs onBeforeRender() as well
+						const bundled = new Mesh( geometry, material );
+						bundled.position.z = - 1;
 
-					subject.onBeforeRender = () => {
+						const scene = new Scene();
+						scene.add( subject, new BundleGroup().add( bundled ) );
 
-						occluded = renderer.isOccluded( subject );
+						// isOccluded() is only valid during a render() call, compileAsync() runs onBeforeRender() as well
 
-					};
+						subject.onBeforeRender = () => {};
 
-					device.pushErrorScope( 'validation' );
+						occluded = undefined;
 
-					// query results are read back asynchronously and become visible a few frames later
+						await renderer.compileAsync( scene, camera );
 
-					for ( let frame = 0; frame < 6; frame ++ ) {
+						subject.onBeforeRender = () => {
 
-						renderer.render( scene, camera );
-						await renderer.readRenderTargetPixelsAsync( target, 0, 0, 1, 1 );
-						await nextFrame();
+							occluded = renderer.isOccluded( subject );
+
+						};
+
+						device.pushErrorScope( 'validation' );
+
+						// query results are read back asynchronously and become visible a few frames later
+
+						for ( let frame = 0; frame < 6; frame ++ ) {
+
+							renderer.render( scene, camera );
+							await renderer.readRenderTargetPixelsAsync( target, 0, 0, 1, 1 );
+							await nextFrame();
+
+						}
+
+						const error = await device.popErrorScope();
+
+						assert.strictEqual( error, null, error ? `${ content } bundle: ${ error.message }` : `${ content } bundle: no validation errors.` );
+						assert.strictEqual( occluded, false, `${ content } bundle: the visible subject is not occluded.` );
 
 					}
-
-					const error = await device.popErrorScope();
-
-					assert.strictEqual( error, null, error ? error.message : 'No validation errors.' );
-					assert.strictEqual( occluded, false, 'The visible subject is not occluded.' );
 
 				} finally {
 
@@ -179,6 +190,7 @@ export default QUnit.module( 'Renderers', () => {
 					blue.dispose();
 					red.dispose();
 					green.dispose();
+					gray.dispose();
 
 				}
 

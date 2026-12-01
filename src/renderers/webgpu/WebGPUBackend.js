@@ -2822,29 +2822,10 @@ class WebGPUBackend extends Backend {
 
 		if ( bundles.length === 0 ) return;
 
-		const currentPass = renderContextData.currentPass;
+		// an active occlusion query is left open. ending it here would split the query of an object
+		// whose draws span both phases, which the render list only allocates a single query for
 
-		// the draws of the bundles must not count towards the occlusion query of the last regular object
-
-		if ( renderContext.occlusionQueryCount > 0 ) {
-
-			const occlusionData = this.getOcclusionData( renderContext );
-			const lastOcclusionObject = occlusionData.lastOcclusionObject;
-
-			if ( lastOcclusionObject && lastOcclusionObject.occlusionTest === true ) {
-
-				currentPass.endOcclusionQuery();
-				occlusionData.occlusionQueryIndex ++;
-
-			}
-
-			occlusionData.lastOcclusionObject = null;
-
-		}
-
-		currentPass.executeBundles( bundles );
-
-		bundles.length = 0;
+		renderContextData.currentPass.executeBundles( bundles );
 
 		// executeBundles() resets the pipeline, bind group, vertex and index buffer state of the pass
 
