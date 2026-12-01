@@ -4908,27 +4908,6 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			}
 
-			// the batches which don't fit into the largest buffers, like the visibility of the clusters of very many objects
-			// with occlusion culling, are drawn by the regular pipeline
-
-			for ( let i = active.length - 1; i >= 0; i -- ) {
-
-				const entry = active[ i ];
-
-				if ( entry.batch.added === true ) continue;
-
-				console.warn( 'MeshletDrawingPipeline: The objects exceed the maximum size of the buffers of the culling, they are drawn by the regular pipeline.' );
-
-				entry.batch.dispose();
-				entry.batch = null;
-
-				this._pushEntryItems( renderList, entry );
-				active.splice( i, 1 );
-
-			}
-
-			if ( active.length === 0 ) return;
-
 		}
 
 		const culling = record.culling;
