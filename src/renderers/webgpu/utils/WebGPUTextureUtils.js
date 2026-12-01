@@ -507,7 +507,7 @@ class WebGPUTextureUtils {
 
 		const textureData = this.backend.get( texture );
 
-		if ( this._isUnfilterableFloatFormat( textureData.format ) ) {
+		if ( texture.type === FloatType && this.backend.hasFeature( GPUFeatureName.Float32Filterable ) === false ) {
 
 			if ( textureData.mipmapLayers !== undefined ) textureData.mipmapLayers.clear();
 			return;
@@ -515,21 +515,6 @@ class WebGPUTextureUtils {
 		}
 
 		this._generateMipmaps( textureData.texture, encoder, textureData.mipmapLayers );
-
-	}
-
-	/**
-	 * Returns `true` if the given GPU texture format is a 32-bit float format that
-	 * cannot be sampled with a filtering sampler on the current device.
-	 *
-	 * @private
-	 * @param {string} format - The GPU texture format.
-	 * @return {boolean} Whether the format is an unfilterable float format.
-	 */
-	_isUnfilterableFloatFormat( format ) {
-
-		return ( format === GPUTextureFormat.R32Float || format === GPUTextureFormat.RG32Float || format === GPUTextureFormat.RGBA32Float ) &&
-			this.backend.hasFeature( GPUFeatureName.Float32Filterable ) === false;
 
 	}
 
