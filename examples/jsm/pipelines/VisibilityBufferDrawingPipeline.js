@@ -165,12 +165,20 @@ function createSurfaceContext( { localPosition, localNormal, worldPosition, worl
 
 	if ( tangentFrame !== null ) overrides.push( [ tangentViewFrame, tangentFrame[ 0 ] ], [ bitangentViewFrame, tangentFrame[ 1 ] ] );
 
-	// the position and the normal of the geometry are reconstructed per fragment, the vertex stage of the resolve draws its box
-
 	const surfaceAttribute = cacheAttributes( ( name ) => name === 'uv' ? uv : attribute( name ) );
 
+	const getAttribute = ( name, builder ) => {
+
+		// the position and the normal of the geometry are reconstructed per fragment, the vertex stage of the resolve draws its box
+
+		if ( builder.shaderStage !== 'fragment' && ( name === 'position' || name === 'normal' ) ) return null;
+
+		return surfaceAttribute( name, builder );
+
+	};
+
 	return overrideNodes( overrides, context( {
-		getAttribute: ( name, builder ) => ( name === 'position' || name === 'normal' ) && builder.shaderStage !== 'fragment' ? null : surfaceAttribute( name, builder ),
+		getAttribute,
 		getTextureGradient: uvGradient !== null ? () => uvGradient : null
 	} ), 'fragment' );
 
