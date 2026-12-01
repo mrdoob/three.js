@@ -195,11 +195,12 @@ class ShadowBaseNode extends Node {
 
 	}
 
-	isDeadCode( builder ) {
+	isDeadCode( /*builder*/ ) {
 
-		// the shadow map is not rendered if the shadow is never used, e.g. if `outputNode` replaces the lighting
+		// the shadow map is always updated, even if this shader never reads it, since other passes
+		// and app code can use `light.shadow.map`, e.g. a pre-pass followed by a global illumination pass
 
-		return builder.hasReadUsage( this ) === false;
+		return false;
 
 	}
 
