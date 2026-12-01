@@ -37,9 +37,9 @@ let _rendererState;
  * - Medium: `sliceCount` of `3`, `stepCount` of `8`.
  * - High: `sliceCount` of `4`, `stepCount` of `12`.
  *
- * The GI output is irradiance divided by PI. It integrates the traced radiance with cosine weights and
- * normalizes by the full hemisphere weight, so `albedo * gi` gives the reflected light. The AO output is
- * the fraction of that weight left uncovered by the trace when `aoIntensity` is 1.
+ * The GI output is scene-linear radiance for a white Lambertian surface (`irradiance / PI`,
+ * in W/(m²·sr) for calibrated input). Multiply by diffuse albedo to get reflected radiance.
+ * At `aoIntensity = 1`, the AO output is the cosine-weighted fraction of the hemisphere left uncovered.
  *
  * @augments Node
  * @three_import import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
