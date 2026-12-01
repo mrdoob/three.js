@@ -195,15 +195,6 @@ class ShadowBaseNode extends Node {
 
 	}
 
-	isDeadCode( /*builder*/ ) {
-
-		// the shadow map is always updated, even if this shader never reads it, since other passes
-		// and app code can use `light.shadow.map`, e.g. a pre-pass followed by a global illumination pass
-
-		return false;
-
-	}
-
 	/**
 	 * Retrieves or creates a shadow material for the shadow casting light source.
 	 *
