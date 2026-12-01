@@ -8,6 +8,7 @@ import Schlick_to_F0 from './BSDF/Schlick_to_F0.js';
 import BRDF_Sheen from './BSDF/BRDF_Sheen.js';
 import { LTC_Evaluate, LTC_Uv } from './BSDF/LTC.js';
 import LightingModel from '../core/LightingModel.js';
+import { applyIndirectProviderCoverage } from './material/applyIndirectCoverage.js';
 import { diffuseColor, diffuseContribution, diffuseRoughness, specularColor, specularColorBlended, specularF90, roughness, metalness, clearcoat, clearcoatRoughness, sheen, sheenRoughness, iridescence, iridescenceIOR, iridescenceThickness, ior, thickness, transmission, attenuationDistance, attenuationColor, dispersion, retroreflectivity } from '../core/PropertyNode.js';
 import { normalView, clearcoatNormalView, normalWorld } from '../accessors/Normal.js';
 import { positionViewDirection, positionView, positionWorld } from '../accessors/Position.js';
@@ -842,15 +843,7 @@ class PhysicalLightingModel extends LightingModel {
 
 		const { reflectedLight, getIndirectSpecular } = builder.context;
 
-		let radiance = builder.context.radiance;
-
-		if ( getIndirectSpecular ) {
-
-			const indirectSpecular = getIndirectSpecular().toVar();
-
-			radiance = radiance.mul( indirectSpecular.a.oneMinus() ).add( indirectSpecular.rgb );
-
-		}
+		const radiance = applyIndirectProviderCoverage( builder.context.radiance, getIndirectSpecular );
 
 		if ( this.clearcoat === true ) {
 
