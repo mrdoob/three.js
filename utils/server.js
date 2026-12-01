@@ -183,21 +183,25 @@ export function createServer( options = {} ) {
 
 }
 
-function tryListen( server, port, maxAttempts = 20 ) {
+function tryListen( server, port ) {
 
 	return new Promise( ( resolve, reject ) => {
 
-		let attempts = 0;
+		const maxAttempts = 50;
+		const lastPort = Math.min( port + maxAttempts - 1, 65535 );
+		let currentPort = port;
 
 		const onError = ( err ) => {
 
-			if ( err.code === 'EADDRINUSE' && attempts < maxAttempts ) {
+			if ( err.code === 'EADDRINUSE' && currentPort < lastPort ) {
 
-				attempts ++;
-				server.listen( port + attempts );
+				currentPort ++;
+				server.listen( currentPort );
 
 			} else {
 
+				server.off( 'error', onError );
+				server.off( 'listening', onListening );
 				reject( err );
 
 			}
@@ -211,7 +215,7 @@ function tryListen( server, port, maxAttempts = 20 ) {
 
 		};
 
-		server.once( 'error', onError );
+		server.on( 'error', onError );
 		server.once( 'listening', onListening );
 		server.listen( port );
 
