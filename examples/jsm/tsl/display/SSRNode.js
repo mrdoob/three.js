@@ -31,8 +31,7 @@ const MAX_STEPS = 64;
 /**
  * Post processing node for computing screen space reflections (SSR).
  *
- * The output is the reflection premultiplied by its coverage, with the coverage in alpha: the `maxDistance` fade of a hit, or with
- * `stochastic` 1 for a hit or an environment sample, less any screen-edge fade the environment does not fill. It is 0 elsewhere.
+ * The output is the reflection premultiplied by its coverage, with the coverage in alpha.
  *
  * Reference: {@link https://lettier.github.io/3d-game-shaders-for-beginners/screen-space-reflection.html}
  *
@@ -201,6 +200,15 @@ class SSRNode extends Node {
 		 * @type {UniformNode<float>}
 		 */
 		this.thickness = uniform( 0.1 );
+
+		/**
+		 * A multiplier for the overall reflection intensity. `1` leaves the
+		 * reflections unchanged, lower values dim them and higher values boost them.
+		 *
+		 * @type {UniformNode<float>}
+		 * @default 1
+		 */
+		this.intensity = uniform( 1 );
 
 		/**
 		 * Screen-edge fade width, in UV units. As a screen-space hit approaches a screen
@@ -416,8 +424,10 @@ class SSRNode extends Node {
 		 * @private
 		 * @type {RenderTarget}
 		 */
-		this._ssrRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
+		this._ssrRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, count: 2 } );
 		this._ssrRenderTarget.texture.name = 'SSR / Reflections';
+		this._ssrRenderTarget.textures[ 1 ].name = 'SSR / Hit Distance';
+		this._ssrRenderTarget.textures[ 1 ].format = RedFormat;
 
 		/**
 		 * The render target for the blurred SSR reflections.
@@ -475,12 +485,12 @@ class SSRNode extends Node {
 		this._textureNode = passTexture( this, this._ssrRenderTarget.texture );
 
 		/**
-		 * The hit distance of the reflection, created by {@link SSRNode#getHitDistanceNode}.
+		 * The hit distance of the reflection.
 		 *
 		 * @private
-		 * @type {?PassTextureNode}
+		 * @type {PassTextureNode}
 		 */
-		this._hitDistanceNode = null;
+		this._hitDistanceNode = passTexture( this, this._ssrRenderTarget.textures[ 1 ] );
 
 		let blurredTextureNode = null;
 
@@ -655,7 +665,7 @@ class SSRNode extends Node {
 		const result = this._ssrFn();
 
 		this._ssrMaterial.contextNode = context( this._sharedContext );
-		this._ssrMaterial.fragmentNode = this._hitDistanceNode !== null ? outputStruct( result.get( 'color' ), result.get( 'hitDistance' ) ) : result;
+		this._ssrMaterial.fragmentNode = outputStruct( result.get( 'color' ), result.get( 'hitDistance' ) );
 		this._ssrMaterial.needsUpdate = true;
 
 	}
@@ -672,24 +682,11 @@ class SSRNode extends Node {
 	}
 
 	/**
-	 * Returns the world-space hit distance of the reflection, `ENV_RAY_LENGTH` for an environment sample and 0 without a reflection. Adds a float attachment on first use.
+	 * Returns the world-space hit distance of the reflection, `ENV_RAY_LENGTH` for an environment sample and 0 without a reflection.
 	 *
 	 * @return {PassTextureNode} A texture node that represents the hit distance.
 	 */
 	getHitDistanceNode() {
-
-		if ( this._hitDistanceNode === null ) {
-
-			const hitDistanceTexture = this._ssrRenderTarget.texture.clone();
-			hitDistanceTexture.name = 'SSR / Hit Distance';
-			hitDistanceTexture.format = RedFormat;
-
-			this._ssrRenderTarget.textures.push( hitDistanceTexture );
-			this._hitDistanceNode = passTexture( this, hitDistanceTexture );
-
-			this._buildSSRMaterial();
-
-		}
 
 		return this._hitDistanceNode;
 
@@ -917,7 +914,7 @@ class SSRNode extends Node {
 			isBackgroundDepth( depth ).discard();
 
 			const viewPosition = getViewPosition( uvPos, depth, this._cameraProjectionMatrixInverse ).toVar();
-			const worldPosition = this._hitDistanceNode !== null ? this._cameraWorldMatrix.mul( vec4( viewPosition, 1.0 ) ).xyz.toVar() : null;
+			const worldPosition = this._cameraWorldMatrix.mul( vec4( viewPosition, 1.0 ) ).xyz.toVar();
 			const viewNormal = this.normalNode.rgb.toVar();
 
 			const viewIncidentDir = ( ( this.camera.isPerspectiveCamera ) ? normalize( viewPosition ) : vec3( 0, 0, - 1 ) ).toVar();
@@ -1104,7 +1101,7 @@ class SSRNode extends Node {
 			const uvPixelStepX = vec2( this._resolution.x.reciprocal(), float( 0 ) ).toVar();
 
 			const output = vec4( 0 ).toVar();
-			const hitDistance = this._hitDistanceNode !== null ? float( 0 ).toVar() : null;
+			const hitDistance = float( 0 ).toVar();
 			const hit = float( 0 ).toVar();
 
 			// Ray parameter s ∈ [0,1] for step `idx`. Blur marches uniformly (matching the original loop:
@@ -1177,6 +1174,9 @@ class SSRNode extends Node {
 
 				If( withinRange, () => {
 
+					const hitWorldPosition = this._cameraWorldMatrix.mul( vec4( vP, 1.0 ) ).xyz.toVar();
+					const worldDistance = distance( worldPosition, hitWorldPosition ).mul( specDominantFactor ).toVar();
+
 					const reflectColor = this.colorNode.sample( uvS ).toVar();
 
 					// Multi-bounce: add the reprojected previous-frame reflection at the hit point.
@@ -1202,13 +1202,7 @@ class SSRNode extends Node {
 
 					hit.assign( 1 );
 					output.assign( vec4( weightedColor, coverage ) );
-
-					if ( hitDistance !== null ) {
-
-						const hitWorldPosition = this._cameraWorldMatrix.mul( vec4( vP, 1.0 ) ).xyz.toVar();
-						hitDistance.assign( distance( worldPosition, hitWorldPosition ).mul( specDominantFactor ) );
-
-					}
+					hitDistance.assign( worldDistance );
 
 				} );
 
@@ -1221,7 +1215,7 @@ class SSRNode extends Node {
 
 					output.assign( vec4( sampleEnvReflection().mul( this.environmentIntensity ), hasEnvironment ? 1 : 0 ) );
 
-					if ( hitDistance !== null ) hitDistance.assign( ENV_RAY_LENGTH );
+					hitDistance.assign( ENV_RAY_LENGTH );
 
 					// Misses fade by the surface pixel UV (where the reflection is being shaded).
 					if ( this.screenEdgeFadeBlack ) {
@@ -1237,7 +1231,10 @@ class SSRNode extends Node {
 			const lum = luminance( output.rgb ).max( 1e-4 ).toVar();
 			output.rgb.mulAssign( this.maxLuminance.div( lum ).min( 1 ) );
 
-			return hitDistance !== null ? outputs( output.max( 0 ), hitDistance ) : output.max( 0 );
+			// scale the reflection color by the user-controlled intensity
+			output.rgb.mulAssign( this.intensity );
+
+			return outputs( output.max( 0 ), hitDistance );
 
 		} );
 
