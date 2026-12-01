@@ -1,6 +1,8 @@
 import {
 	StorageBufferAttribute,
 	IndirectStorageBufferAttribute,
+	IndexNode,
+	FrontSide,
 	Mesh,
 	BoxGeometry,
 	BufferGeometry,
@@ -10,7 +12,7 @@ import {
 import {
 	Fn, If, Loop, vec2, vec3, vec4, mat3, uint, float, int, min, max, floor, sqrt, select, struct, transformNormal,
 	storage, uniform, instanceIndex, vertexIndex, screenCoordinate, varyingProperty,
-	positionGeometry, cameraViewMatrix, cameraProjectionMatrix, normalize, context, overrideNodes,
+	positionGeometry, cameraViewMatrix, cameraProjectionMatrix, normalize, context, overrideNodes, instanceIndex as materialInstanceIndex,
 	positionLocal, positionWorld, positionWorldDirection, positionView, positionViewDirection,
 	normalLocal, normalViewGeometry, normalWorldGeometry, tangentViewFrame, bitangentViewFrame, modelWorldMatrix, modelViewMatrix, modelPosition, atomicMax, atomicAdd, atomicStore, atomicLoad, atomicExchange
 } from 'three/tsl';
@@ -36,6 +38,11 @@ const MAX_HW_TRIANGLES = 65536;
 
 let _resolveGeometry = null;
 let _fullscreenGeometry = null;
+
+// the instance index of the resolve boxes, a distinct node from the instance index of materials, which is replaced
+// by the index of the instance in its instanced mesh
+
+const boxInstanceIndex = /*@__PURE__*/ new IndexNode( IndexNode.INSTANCE );
 
 // the corners of a triangle deformed by the position node of the material, see deformTriangle()
 
@@ -125,8 +132,8 @@ function deformTriangle( positionNode, { position, normal, vertexUv, hasAttribut
 
 /**
  * Returns a context which feeds the surface of the merged object covering the current fragment into
- * the material graph: position and normal in local, world and view space, the model matrices and the
- * first uv channel. The nodes of the material evaluate the merged object instead of the drawing mesh.
+ * the material graph: position and normal in local, world and view space, the model matrices, the
+ * instance index and the first uv channel. The nodes of the material evaluate the merged object instead of the drawing mesh.
  * If a uv gradient is given, textures sampled with the first uv channel use it instead of the hardware
  * derivatives, which are invalid if neighbor fragments belong to other triangles. The same applies to
  * the tangent frame of normal maps without precomputed tangents. Other attributes of the geometry are
@@ -137,11 +144,12 @@ function deformTriangle( positionNode, { position, normal, vertexUv, hasAttribut
  * @param {Object} surface - The reconstructed surface.
  * @return {ContextNode} The context node.
  */
-function createSurfaceContext( { localPosition, localNormal, worldPosition, worldNormal, uv, uvGradient = null, tangentFrame = null, matrixWorld, attribute } ) {
+function createSurfaceContext( { localPosition, localNormal, worldPosition, worldNormal, uv, uvGradient = null, tangentFrame = null, matrixWorld, instance, attribute } ) {
 
 	const viewPosition = cameraViewMatrix.mul( vec4( worldPosition, 1.0 ) ).xyz;
 
 	const overrides = [
+		[ materialInstanceIndex, instance ],
 		[ positionLocal, localPosition ],
 		[ positionWorld, worldPosition ],
 		[ positionWorldDirection, normalize( matrixWorld.mul( vec4( localPosition, 0.0 ) ).xyz ) ],
@@ -157,8 +165,12 @@ function createSurfaceContext( { localPosition, localNormal, worldPosition, worl
 
 	if ( tangentFrame !== null ) overrides.push( [ tangentViewFrame, tangentFrame[ 0 ] ], [ bitangentViewFrame, tangentFrame[ 1 ] ] );
 
+	// the position and the normal of the geometry are reconstructed per fragment, the vertex stage of the resolve draws its box
+
+	const surfaceAttribute = cacheAttributes( ( name ) => name === 'uv' ? uv : attribute( name ) );
+
 	return overrideNodes( overrides, context( {
-		getAttribute: cacheAttributes( ( name ) => name === 'uv' ? uv : attribute( name ) ),
+		getAttribute: ( name, builder ) => ( name === 'position' || name === 'normal' ) && builder.shaderStage !== 'fragment' ? null : surfaceAttribute( name, builder ),
 		getTextureGradient: uvGradient !== null ? () => uvGradient : null
 	} ), 'fragment' );
 
@@ -522,17 +534,17 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 		const resolveVertex = Fn( () => {
 
-			vResolveInstance.assign( instanceIndex );
+			vResolveInstance.assign( boxInstanceIndex );
 
 			if ( deformed === true ) {
 
 				// the box of the deformed positions: the world matrix of the culling approximates the deformation, the box
 				// grows by the margin of the deformation. deformations which can't be bounded are resolved fullscreen
 
-				const bounds = this.culling.instanceBounds.element( this.rangeNodes.dataOffset.add( instanceIndex ) );
+				const bounds = this.culling.instanceBounds.element( this.rangeNodes.dataOffset.add( boxInstanceIndex ) );
 				const margin = bounds.x.div( bounds.w.abs() );
 				const boxPosition = positionGeometry.add( 0.5 ).mul( boxSize.add( margin.mul( 2 ) ) ).add( boxMin.sub( margin ) );
-				const clipPosition = cameraProjectionMatrix.mul( cameraViewMatrix ).mul( instanceWorld.element( instanceIndex ) ).mul( vec4( boxPosition, 1.0 ) );
+				const clipPosition = cameraProjectionMatrix.mul( cameraViewMatrix ).mul( instanceWorld.element( boxInstanceIndex ) ).mul( vec4( boxPosition, 1.0 ) );
 
 				return select( this.unbounded.greaterThan( 0 ), vec4( 0 ), clipPosition );
 
@@ -540,7 +552,7 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 			const boxPosition = positionGeometry.add( 0.5 ).mul( boxSize ).add( boxMin );
 
-			return cameraProjectionMatrix.mul( cameraViewMatrix ).mul( instanceWorld.element( instanceIndex ) ).mul( vec4( boxPosition, 1.0 ) );
+			return cameraProjectionMatrix.mul( cameraViewMatrix ).mul( instanceWorld.element( boxInstanceIndex ) ).mul( vec4( boxPosition, 1.0 ) );
 
 		} )();
 
@@ -562,6 +574,10 @@ class VisibilityBufferBatch extends MeshletBatch {
 		this.resolveCount = uniform( 0, 'uint' );
 
 		const ownedByBatch = instId.lessThan( this.resolveCount );
+
+		// the index of the instance in its instanced mesh, like the instance index of the material in the regular draws
+
+		const instanceIndexNode = shared.instanced === true ? uint( instanceData.element( instId.mul( stride ) ).x ) : uint( 0 );
 
 		const i0 = indexBuffer.element( megaTriangleIndex.mul( 3 ) );
 		const i1 = indexBuffer.element( megaTriangleIndex.mul( 3 ).add( 1 ) );
@@ -695,7 +711,13 @@ class VisibilityBufferBatch extends MeshletBatch {
 					uvGradient: [ uvDx, uvDy ],
 					tangentFrame: [ tangent.mul( frameScale ), bitangent.mul( frameScale ) ],
 					matrixWorld,
+					instance: instanceIndexNode,
 					attribute: ( name ) => {
+
+						// the position and the normal of the geometry, before the position node
+
+						if ( name === 'position' ) return interpolate( position( i0 ), position( i1 ), position( i2 ) );
+						if ( name === 'normal' ) return interpolate( normal( i0 ), normal( i1 ), normal( i2 ) );
 
 						return hasAttribute( name ) ? interpolate( attribute( name, i0 ), attribute( name, i1 ), attribute( name, i2 ) ) : null;
 
@@ -769,7 +791,9 @@ class VisibilityBufferBatch extends MeshletBatch {
  *
  * The visibility buffer stores the triangle in 16 bits, so only the levels of detail whose triangles fit
  * into this range are used. Geometries whose most detailed level doesn't fit are drawn by the hardware
- * pipeline of {@link MeshletDrawingPipeline}. The resolve only writes the color, so render calls with MRT, like the
+ * pipeline of {@link MeshletDrawingPipeline}. The instance is stored in 17 bits: the batches of a render list
+ * beyond 131072 instances are drawn by the hardware pipeline, like alpha-tested materials ( the software rasterizer
+ * doesn't evaluate the material ) and double sided materials. The resolve only writes the color, so render calls with MRT, like the
  * velocity of TRAA, draw all clusters with the hardware pipeline. The position node of the material is evaluated
  * per corner of the triangles by the software rasterizer and by the resolve.
  *
@@ -812,18 +836,6 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 		 * @default 8
 		 */
 		this.maxRasterSize = maxRasterSize;
-
-	}
-
-	/**
-	 * The maximum number of objects per render list, limited by the instance index of the visibility buffer.
-	 *
-	 * @type {number}
-	 * @readonly
-	 */
-	get maxInstances() {
-
-		return MAX_INSTANCES;
 
 	}
 
@@ -930,7 +942,23 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 
 		// the software rasterizer doesn't evaluate the alpha of alpha-tested materials
 
-		if ( this._shadowPass === true || ( entry.instanced === true && ( entry.clusters.instancedAttributes.length > 0 || entry.instanceColor === true ) ) || entry.material.alphaTest > 0 || view === null || view.hardware === true ) return super.createBatch( entry, capacity, view, culling );
+		// double sided materials have no back faces to cull, the resolve doesn't flip their normals
+
+		if ( this._shadowPass === true || ( entry.instanced === true && ( entry.clusters.instancedAttributes.length > 0 || entry.instanceColor === true ) ) ||
+			entry.material.alphaTest > 0 || entry.material.side !== FrontSide || view === null || view.hardware === true ) return super.createBatch( entry, capacity, view, culling );
+
+		// the instances of the batches of the view share the instance index of the visibility buffer, the batches beyond it
+		// are drawn by the hardware pipeline
+
+		let instances = capacity;
+
+		for ( const batch of culling.batches ) {
+
+			if ( batch.instanceOffset !== undefined ) instances += batch.capacity;
+
+		}
+
+		if ( instances > MAX_INSTANCES ) return super.createBatch( entry, capacity, view, culling );
 
 		const lodTriangleEnds = entry.clusters.lodTriangleEnds;
 
