@@ -196,9 +196,6 @@ class StandardDrawingPipeline {
 
 			} else if ( object.isLOD ) {
 
-				// shadow passes draw the levels selected by the camera: selected for the light, the objects could receive the
-				// shadow of another level of themselves
-
 				if ( object.autoUpdate === true && clippingContext.shadowPass !== true ) object.update( camera );
 
 			} else if ( object.isLight ) {
