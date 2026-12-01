@@ -36,7 +36,7 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { pass, mrt, normalView, velocity, velocityViewZ, vec3, vec4, packNormalToRGB, unpackRGBToNormal, sample, screenUV, builtinIndirectDiffuseContext } from 'three/tsl';
+			import { pass, mrt, normalView, velocity, velocityViewZ, vec3, vec4, packNormalToRGB, unpackRGBToNormal, sample, screenUV, rtt, builtinIndirectDiffuseContext } from 'three/tsl';
 			import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
 			import { reprojectedBeauty } from 'three/addons/tsl/display/ReprojectedBeautyNode.js';
@@ -114,7 +114,7 @@
 
 				// gi
 
-				const giPass = ssgi( reprojectedBeauty( beautyPass, prePass ), prePassDepth, sceneNormal, camera );
+				const giPass = ssgi( rtt( reprojectedBeauty( beautyPass, prePass ) ), prePassDepth, sceneNormal, camera ); // cache the reprojection since SSGI samples it many times per pixel
 				giPass.sliceCount.value = 2;
 				giPass.stepCount.value = 8;
 
