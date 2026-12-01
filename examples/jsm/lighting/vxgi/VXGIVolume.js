@@ -667,7 +667,7 @@ class VXGIVolume {
 
 			let shadowTexture = null;
 
-			if ( object.castShadow === true && renderer.shadowMap.enabled === true && object.shadow.map !== null && object.shadow.map.depthTexture !== undefined && object.shadow.needsUpdate === false ) {
+			if ( object.castShadow === true && renderer.shadowMap.enabled === true && object.shadow.map !== null && object.shadow.map.depthTexture !== undefined ) {
 
 				const shadow = object.shadow;
 
