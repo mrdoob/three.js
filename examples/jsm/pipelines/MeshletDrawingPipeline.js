@@ -5872,10 +5872,6 @@ function isSameObjects( a, b ) {
 	if ( a.instanced !== b.instanced || a.count !== b.count || a.objects.length !== b.objects.length ) return false;
 	if ( isDeformedMaterial( a.material ) || isDeformedMaterial( b.material ) ) return false;
 
-	// the instance data of the batches has the layout of the instanced attributes of their geometries
-
-	if ( a.clusters.instancedAttributes.length !== b.clusters.instancedAttributes.length ) return false;
-
 	for ( let i = 0; i < a.objects.length; i ++ ) {
 
 		if ( a.objects[ i ] !== b.objects[ i ] || a.levels[ i ] !== b.levels[ i ] ) return false;
