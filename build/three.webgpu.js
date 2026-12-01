@@ -2005,6 +2005,24 @@ class MeshPhongNodeMaterial extends NodeMaterial {
 
 }
 
+/**
+ * Adds the RGB of an indirect source to the value, scaled down by the coverage in its alpha.
+ *
+ * @param {Node<vec3>} value - The radiance or irradiance gathered by the material.
+ * @param {?Node<vec4>} source - The indirect source, or `null` for none.
+ * @return {Node<vec3>} The combined value.
+ */
+const applyIndirectCoverage = ( value, source ) => source !== null ? value.mul( source.a.oneMinus() ).add( source.rgb ) : value;
+
+/**
+ * Like `applyIndirectCoverage()`, for a context provider that may be undefined.
+ *
+ * @param {Node<vec3>} value - The radiance or irradiance gathered by the material.
+ * @param {?Function} provider - Returns the indirect source, e.g. `getIndirectDiffuse`.
+ * @return {Node<vec3>} The combined value.
+ */
+const applyIndirectProviderCoverage = ( value, provider ) => applyIndirectCoverage( value, provider ? provider().toVar() : null );
+
 //
 // Transmission
 //
@@ -2823,7 +2841,9 @@ class PhysicalLightingModel extends LightingModel {
 	 */
 	indirectSpecular( builder ) {
 
-		const { radiance, reflectedLight } = builder.context;
+		const { reflectedLight, getIndirectSpecular } = builder.context;
+
+		const radiance = applyIndirectProviderCoverage( builder.context.radiance, getIndirectSpecular );
 
 		if ( this.clearcoat === true ) {
 
@@ -13709,6 +13729,7 @@ class NodeBuilder {
 		delete context.getTextureLevel;
 		delete context.getAO;
 		delete context.getGI;
+		delete context.getIndirectSpecular;
 		delete context.getShadow;
 		delete context.nodeLoop;
 		delete context.nodeBlock;
