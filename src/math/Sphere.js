@@ -178,6 +178,8 @@ class Sphere {
 	 */
 	intersectsSphere( sphere ) {
 
+		if ( this.isEmpty() || sphere.isEmpty() ) return false;
+
 		const radiusSum = this.radius + sphere.radius;
 
 		return sphere.center.distanceToSquared( this.center ) <= ( radiusSum * radiusSum );
