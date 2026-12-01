@@ -846,7 +846,7 @@ class PhysicalLightingModel extends LightingModel {
 
 		if ( getIndirectSpecular ) {
 
-			const indirectSpecular = getIndirectSpecular();
+			const indirectSpecular = getIndirectSpecular().toVar();
 
 			radiance = radiance.mul( indirectSpecular.a.oneMinus() ).add( indirectSpecular.rgb );
 
