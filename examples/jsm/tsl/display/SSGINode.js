@@ -39,7 +39,7 @@ let _rendererState;
  *
  * The GI output is irradiance divided by PI. It integrates the traced radiance with cosine weights and
  * normalizes by the full hemisphere weight, so `albedo * gi` gives the reflected light. The AO output is
- * the fraction of that weight left uncovered by the trace.
+ * the fraction of that weight left uncovered by the trace when `aoIntensity` is 1.
  *
  * @augments Node
  * @three_import import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
@@ -123,6 +123,15 @@ class SSGINode extends Node {
 		 * @default 12
 		 */
 		this.stepCount = uniform( 12, 'uint' );
+
+		/**
+		 * Exponent applied to the ambient visibility. A value of 0 disables AO, 1 uses the
+		 * normalized visibility, and values above 1 darken the occlusion. Range `[0, 4]`.
+		 *
+		 * @type {UniformNode<float>}
+		 * @default 1
+		 */
+		this.aoIntensity = uniform( 1, 'float' );
 
 		/**
 		 * Effective sampling radius in world space. AO and GI can only have influence within that radius.
@@ -587,6 +596,7 @@ class SSGINode extends Node {
 
 			const ROTATION_COUNT = this.sliceCount.toConst();
 			const STEP_COUNT = this.stepCount.toConst();
+			const AO_INTENSITY = this.aoIntensity.toConst();
 			const RADIUS = this.radius.toConst();
 
 			const stepRadius = float( 0 ).toVar();
@@ -662,7 +672,8 @@ class SSGINode extends Node {
 
 			color.divAssign( normalization );
 
-			const ao = coverage.div( normalization ).oneMinus().clamp();
+			const visibility = coverage.div( normalization ).oneMinus().clamp();
+			const ao = AO_INTENSITY.equal( 0 ).select( float( 1 ), pow( visibility, AO_INTENSITY ) );
 
 			return vec4( color, ao );
 
