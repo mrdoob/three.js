@@ -351,6 +351,7 @@
 				'Compare (Denoise)': OUTPUT_COMPARE_DENOISE,
 				'Compare (Reflections)': OUTPUT_COMPARE_SSR,
 				'Ray Length': 7,
+				Coverage: 5,
 				'Accumulation Speed (Alpha)': 6
 			};
 
@@ -511,6 +512,7 @@
 				case 4: node = applyGrading( vec4( denoiseNode.rgb, 1 ) ); break; // SSR DN
 				case 6: node = vec4( denoiseNode.aaa, 1 ); break; // Accumulation Speed (Alpha)
 				case 7: node = vec4( ssrNode.getHitDistanceNode().rrr, 1 ); break; // Ray Length
+				case 5: node = vec4( ssrNode.aaa, 1 ); break; // Coverage
 				case OUTPUT_COMPARE_DENOISE:
 					node = buildCompareNode(
 						applyGrading( vec4( denoiseNode.rgb, 1 ) ),

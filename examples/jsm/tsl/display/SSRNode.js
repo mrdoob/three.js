@@ -424,10 +424,15 @@ class SSRNode extends Node {
 		 * @private
 		 * @type {RenderTarget}
 		 */
-		this._ssrRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, count: 2 } );
+		this._ssrRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, count: stochastic === true ? 2 : 1 } );
 		this._ssrRenderTarget.texture.name = 'SSR / Reflections';
-		this._ssrRenderTarget.textures[ 1 ].name = 'SSR / Hit Distance';
-		this._ssrRenderTarget.textures[ 1 ].format = RedFormat;
+
+		if ( stochastic === true ) {
+
+			this._ssrRenderTarget.textures[ 1 ].name = 'SSR / Hit Distance';
+			this._ssrRenderTarget.textures[ 1 ].format = RedFormat;
+
+		}
 
 		/**
 		 * The render target for the blurred SSR reflections.
@@ -485,12 +490,12 @@ class SSRNode extends Node {
 		this._textureNode = passTexture( this, this._ssrRenderTarget.texture );
 
 		/**
-		 * The hit distance of the reflection.
+		 * The hit distance of the reflection, `null` when `stochastic` is `false`.
 		 *
 		 * @private
-		 * @type {PassTextureNode}
+		 * @type {?PassTextureNode}
 		 */
-		this._hitDistanceNode = passTexture( this, this._ssrRenderTarget.textures[ 1 ] );
+		this._hitDistanceNode = stochastic === true ? passTexture( this, this._ssrRenderTarget.textures[ 1 ] ) : null;
 
 		let blurredTextureNode = null;
 
@@ -665,7 +670,7 @@ class SSRNode extends Node {
 		const result = this._ssrFn();
 
 		this._ssrMaterial.contextNode = context( this._sharedContext );
-		this._ssrMaterial.fragmentNode = outputStruct( result.get( 'color' ), result.get( 'hitDistance' ) );
+		this._ssrMaterial.fragmentNode = this.stochastic === true ? outputStruct( result.get( 'color' ), result.get( 'hitDistance' ) ) : result;
 		this._ssrMaterial.needsUpdate = true;
 
 	}
@@ -683,8 +688,9 @@ class SSRNode extends Node {
 
 	/**
 	 * Returns the world-space hit distance of the reflection, `ENV_RAY_LENGTH` for an environment sample and 0 without a reflection.
+	 * Only available when `stochastic` is `true`.
 	 *
-	 * @return {PassTextureNode} A texture node that represents the hit distance.
+	 * @return {?PassTextureNode} A texture node that represents the hit distance.
 	 */
 	getHitDistanceNode() {
 
@@ -1101,7 +1107,7 @@ class SSRNode extends Node {
 			const uvPixelStepX = vec2( this._resolution.x.reciprocal(), float( 0 ) ).toVar();
 
 			const output = vec4( 0 ).toVar();
-			const hitDistance = float( 0 ).toVar();
+			const hitDistance = this.stochastic === true ? float( 0 ).toVar() : null;
 			const hit = float( 0 ).toVar();
 
 			// Ray parameter s ∈ [0,1] for step `idx`. Blur marches uniformly (matching the original loop:
@@ -1174,9 +1180,6 @@ class SSRNode extends Node {
 
 				If( withinRange, () => {
 
-					const hitWorldPosition = this._cameraWorldMatrix.mul( vec4( vP, 1.0 ) ).xyz.toVar();
-					const worldDistance = distance( worldPosition, hitWorldPosition ).mul( specDominantFactor ).toVar();
-
 					const reflectColor = this.colorNode.sample( uvS ).toVar();
 
 					// Multi-bounce: add the reprojected previous-frame reflection at the hit point.
@@ -1202,7 +1205,13 @@ class SSRNode extends Node {
 
 					hit.assign( 1 );
 					output.assign( vec4( weightedColor, coverage ) );
-					hitDistance.assign( worldDistance );
+
+					if ( this.stochastic === true ) {
+
+						const hitWorldPosition = this._cameraWorldMatrix.mul( vec4( vP, 1.0 ) ).xyz;
+						hitDistance.assign( distance( worldPosition, hitWorldPosition ).mul( specDominantFactor ) );
+
+					}
 
 				} );
 
@@ -1234,7 +1243,7 @@ class SSRNode extends Node {
 			// scale the reflection color by the user-controlled intensity
 			output.rgb.mulAssign( this.intensity );
 
-			return outputs( output.max( 0 ), hitDistance );
+			return this.stochastic === true ? outputs( output.max( 0 ), hitDistance ) : output.max( 0 );
 
 		} );
 
