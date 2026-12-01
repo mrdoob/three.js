@@ -324,7 +324,6 @@ class VXGIVolume {
 		this._lightsNode = uniformArray( this._lightsArray, 'vec4' );
 		this._lightCountNode = uniform( 0, 'uint' );
 		this._lightKey = '';
-		this._lightingPending = false;
 
 		// per light slot: type, shadow map (2D depth or cube depth) and its matrix / bias / near / far
 
@@ -383,15 +382,13 @@ class VXGIVolume {
 		}
 
 		const lightKey = this._collectLights( renderer, scene );
-		const lightingChanged = this.lightingNeedsUpdate === true || lightKey !== this._lightKey;
 
-		if ( lightingChanged === true || this._lightingPending === true ) {
+		if ( this.lightingNeedsUpdate === true || lightKey !== this._lightKey ) {
 
 			this._lightKey = lightKey;
 			this._updateLighting( renderer );
 
 			this.lightingNeedsUpdate = false;
-			this._lightingPending = lightingChanged === true && this._lightShadows.some( ( shadowTexture ) => shadowTexture !== null );
 
 		}
 
