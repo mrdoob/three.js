@@ -806,7 +806,7 @@ class PhysicalLightingModel extends LightingModel {
 
 		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
 
-		// The context irradiance is already occluded and premultiplied by its coverage
+		// The context irradiance is added as is, its coverage only reduces the irradiance gathered here
 		const indirectDiffuse = getIndirectDiffuse ? getIndirectDiffuse() : null;
 		const applyContext = ( occludedIrradiance ) => indirectDiffuse ? occludedIrradiance.mul( indirectDiffuse.a.oneMinus() ).add( indirectDiffuse.rgb ) : occludedIrradiance;
 

@@ -273,9 +273,8 @@ export function builtinAOContext( aoNode, node = null ) {
 
 /**
  * TSL function for defining a built-in indirect diffuse context for a given node. The node holds
- * irradiance premultiplied by its coverage in RGB and the coverage in alpha, e.g. screen space global
- * illumination. The materials fill the remaining coverage with their occluded irradiance.
- * The node provides its irradiance already occluded, the materials apply no occlusion to it.
+ * irradiance in RGB and coverage in alpha, e.g. global illumination. The materials add the irradiance
+ * as is, without applying occlusion, and scale their own occluded irradiance by one minus the coverage.
  *
  * @tsl
  * @function
