@@ -1695,6 +1695,24 @@ class MeshBasicNodeMaterial extends NodeMaterial {
 
 }
 
+/**
+ * Adds the RGB of an indirect source to the value, scaled down by the coverage in its alpha.
+ *
+ * @param {Node<vec3>} value - The radiance or irradiance gathered by the material.
+ * @param {?Node<vec4>} source - The indirect source, or `null` for none.
+ * @return {Node<vec3>} The combined value.
+ */
+const applyIndirectCoverage = ( value, source ) => source !== null ? value.mul( source.a.oneMinus() ).add( source.rgb ) : value;
+
+/**
+ * Like `applyIndirectCoverage()`, for a context provider that may be undefined.
+ *
+ * @param {Node<vec3>} value - The radiance or irradiance gathered by the material.
+ * @param {?Function} provider - Returns the indirect source, e.g. `getIndirectDiffuse`.
+ * @return {Node<vec3>} The combined value.
+ */
+const applyIndirectProviderCoverage = ( value, provider ) => applyIndirectCoverage( value, provider ? provider().toVar() : null );
+
 const G_BlinnPhong_Implicit = () => float( 0.25 );
 
 const D_BlinnPhong = /*@__PURE__*/ Fn( ( { dotNH } ) => {
@@ -1776,14 +1794,7 @@ class PhongLightingModel extends BasicLightingModel {
 
 		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
 
-		// The context provides its irradiance already occluded, so occlude only the irradiance gathered here
-		let diffuseIrradiance = irradiance.mul( ambientOcclusion );
-
-		if ( getIndirectDiffuse ) {
-
-			diffuseIrradiance = getIndirectDiffuse( diffuseIrradiance, builder );
-
-		}
+		const diffuseIrradiance = applyIndirectProviderCoverage( irradiance.mul( ambientOcclusion ), getIndirectDiffuse );
 
 		reflectedLight.indirectDiffuse.addAssign( diffuseIrradiance.mul( BRDF_Lambert( { diffuseColor } ) ) );
 
@@ -2798,8 +2809,7 @@ class PhysicalLightingModel extends LightingModel {
 
 		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
 
-		// The context provides its irradiance already occluded, so occlude only the irradiance gathered here
-		const applyContext = ( occludedIrradiance ) => getIndirectDiffuse ? getIndirectDiffuse( occludedIrradiance, builder ) : occludedIrradiance;
+		const indirectDiffuse = getIndirectDiffuse ? getIndirectDiffuse().toVar() : null;
 
 		// Energy reflected by the specular lobe is not available to the diffuse layer
 		const totalScattering = this.totalScatteringDielectric;
@@ -2808,7 +2818,7 @@ class PhysicalLightingModel extends LightingModel {
 			? this.eonDirectionalAlbedo.mul( metalness.oneMinus(), 1 / Math.PI )
 			: BRDF_Lambert( { diffuseColor: diffuseContribution } );
 
-		const diffuseIrradiance = applyContext( irradiance.mul( multiBounceOcclusion( ambientOcclusion, diffuseContribution ) ) );
+		const diffuseIrradiance = applyIndirectCoverage( irradiance.mul( multiBounceOcclusion( ambientOcclusion, diffuseContribution ) ), indirectDiffuse );
 
 		const diffuse = diffuseIrradiance.mul( diffuseBRDF ).mul( totalScattering.oneMinus() ).toVar();
 
@@ -2816,7 +2826,9 @@ class PhysicalLightingModel extends LightingModel {
 
 			const sheenAlbedo = IBLSheenBRDF( { normal: normalView, viewDir: positionViewDirection, roughness: sheenRoughness } );
 
-			this.sheenSpecularIndirect.addAssign( applyContext( irradiance.mul( ambientOcclusion ) ).mul( sheen, sheenAlbedo, 1 / Math.PI ) );
+			const sheenIrradiance = applyIndirectCoverage( irradiance.mul( ambientOcclusion ), indirectDiffuse );
+
+			this.sheenSpecularIndirect.addAssign( sheenIrradiance.mul( sheen, sheenAlbedo, 1 / Math.PI ) );
 
 			const sheenEnergyComp = sheen.r.max( sheen.g ).max( sheen.b ).mul( sheenAlbedo ).oneMinus();
 
@@ -4133,14 +4145,7 @@ class ToonLightingModel extends LightingModel {
 
 		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
 
-		// The context provides its irradiance already occluded, so occlude only the irradiance gathered here
-		let diffuseIrradiance = irradiance.mul( ambientOcclusion );
-
-		if ( getIndirectDiffuse ) {
-
-			diffuseIrradiance = getIndirectDiffuse( diffuseIrradiance, builder );
-
-		}
+		const diffuseIrradiance = applyIndirectProviderCoverage( irradiance.mul( ambientOcclusion ), getIndirectDiffuse );
 
 		reflectedLight.indirectDiffuse.addAssign( diffuseIrradiance.mul( BRDF_Lambert( { diffuseColor } ) ) );
 
