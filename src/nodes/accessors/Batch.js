@@ -46,7 +46,7 @@ const getIndirectIndex = /*@__PURE__*/ Fn( ( [ indirectTextureNode, id ] ) => {
 /**
  * Creates the node that reads a batching matrix from the given matrices texture.
  *
- * @param {Texture} matricesTexture - The matrices texture.
+ * @param {TextureNode} matricesTexture - The matrices texture node.
  * @param {Node<uint>} id - The indirect instance ID.
  * @returns {Node<mat4>} The matrix node.
  */
@@ -145,13 +145,15 @@ export const batch = /*@__PURE__*/ Fn( ( [ batchMesh ], builder ) => {
 
 	batchIndirectIndex.assign( indirectId );
 
-	const batchingMatrix = createBatchingMatrixNode( batchMesh._matricesTexture, indirectId );
+	const matricesTextureNode = textureLoad( batchMesh._matricesTexture ).onObjectUpdate( ( { object } ) => object._matricesTexture );
+	const batchingMatrix = createBatchingMatrixNode( matricesTextureNode, indirectId );
 
 	const colorsTexture = batchMesh._colorsTexture;
 
 	if ( colorsTexture !== null ) {
 
-		const color = getBatchingColor( colorsTexture, indirectId );
+		const colorsTextureNode = textureLoad( colorsTexture ).onObjectUpdate( ( { object } ) => object._colorsTexture );
+		const color = getBatchingColor( colorsTextureNode, indirectId );
 
 		batchColor.assign( color );
 
@@ -177,7 +179,8 @@ export const batch = /*@__PURE__*/ Fn( ( [ batchMesh ], builder ) => {
 
 		} );
 
-		const previousBatchingMatrixNode = createBatchingMatrixNode( getPreviousMatricesTexture( batchMesh ), indirectId );
+		const previousTextureNode = textureLoad( getPreviousMatricesTexture( batchMesh ) ).onObjectUpdate( ( { object } ) => getPreviousMatricesTexture( object ) );
+		const previousBatchingMatrixNode = createBatchingMatrixNode( previousTextureNode, indirectId );
 		positionPrevious.assign( previousBatchingMatrixNode.mul( positionPrevious ).xyz );
 
 	}
