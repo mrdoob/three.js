@@ -63,7 +63,6 @@ class ToonLightingModel extends LightingModel {
 
 		if ( getIndirectDiffuse ) {
 
-			// The context irradiance is added as is, its coverage only reduces the irradiance gathered here
 			const indirectDiffuse = getIndirectDiffuse();
 
 			diffuseIrradiance = diffuseIrradiance.mul( indirectDiffuse.a.oneMinus() ).add( indirectDiffuse.rgb );
