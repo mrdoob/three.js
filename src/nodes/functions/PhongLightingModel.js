@@ -92,7 +92,7 @@ class PhongLightingModel extends BasicLightingModel {
 
 		if ( getIndirectDiffuse ) {
 
-			const indirectDiffuse = getIndirectDiffuse();
+			const indirectDiffuse = getIndirectDiffuse().toVar();
 
 			diffuseIrradiance = diffuseIrradiance.mul( indirectDiffuse.a.oneMinus() ).add( indirectDiffuse.rgb );
 

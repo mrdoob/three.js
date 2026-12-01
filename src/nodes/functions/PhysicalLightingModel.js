@@ -806,7 +806,7 @@ class PhysicalLightingModel extends LightingModel {
 
 		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
 
-		const indirectDiffuse = getIndirectDiffuse ? getIndirectDiffuse() : null;
+		const indirectDiffuse = getIndirectDiffuse ? getIndirectDiffuse().toVar() : null;
 
 		// Energy reflected by the specular lobe is not available to the diffuse layer
 		const totalScattering = this.totalScatteringDielectric;
