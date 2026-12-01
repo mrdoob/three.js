@@ -615,7 +615,7 @@ function isSupportedObject( object, geometry, group, allowEmpty = false ) {
 
 	// indirect draws are sized by the GPU, like the instances of a culling of the application
 
-	if ( geometry.indirect !== null && geometry.indirect !== undefined ) return false;
+	if ( geometry.indirect !== null ) return false;
 	if ( Object.keys( geometry.morphAttributes ).length > 0 ) return false;
 
 	return true;
