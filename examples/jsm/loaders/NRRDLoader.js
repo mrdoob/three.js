@@ -458,9 +458,9 @@ class NRRDLoader extends Loader {
 		} else if ( headerObject.space === 'left-anterior-superior' ) {
 
 			transitionMatrix.set(
-				1, 0, 0, 0,
+				- 1, 0, 0, 0,
 				0, 1, 0, 0,
-				0, 0, - 1, 0,
+				0, 0, 1, 0,
 				0, 0, 0, 1
 			);
 
@@ -486,7 +486,7 @@ class NRRDLoader extends Loader {
 				0, 0, 0, 1
 			);
 
-			const transition_to_ras = new Matrix4().multiplyMatrices( ijk_to_transition, transitionMatrix );
+			const transition_to_ras = new Matrix4().multiplyMatrices( transitionMatrix, ijk_to_transition );
 
 			volume.matrix = transition_to_ras;
 
@@ -495,11 +495,13 @@ class NRRDLoader extends Loader {
 		volume.inverseMatrix = new Matrix4();
 		volume.inverseMatrix.copy( volume.matrix ).invert();
 
-		volume.RASDimensions = [
+		const IJKDimensions = [
 			Math.floor( volume.xLength * spacingX ),
 			Math.floor( volume.yLength * spacingY ),
 			Math.floor( volume.zLength * spacingZ )
 		];
+
+		volume.RASDimensions = [ 'x', 'y', 'z' ].map( axis => IJKDimensions[ volume.axisOrder.indexOf( axis ) ] );
 
 		// .. and set the default threshold
 		// only if the threshold was not already set

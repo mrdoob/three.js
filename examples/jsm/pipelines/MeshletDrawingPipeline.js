@@ -16,6 +16,7 @@ import {
 	Matrix4,
 	FrontSide,
 	BackSide,
+	DoubleSide,
 	NoBlending,
 	VSMShadowMap,
 	NodeMaterial,
@@ -23,7 +24,7 @@ import {
 } from 'three/webgpu';
 
 import {
-	Fn, If, Loop, vec2, vec3, vec4, uvec4, int, uint, float, max, min, clamp, ceil, log2, select, dot, bool, distance, length, normalize, textureLoad, ivec2, mat4, sqrt,
+	Fn, If, Loop, fract, floor, screenCoordinate, vec2, vec3, vec4, uvec4, int, uint, float, max, min, clamp, ceil, log2, select, dot, bool, distance, length, normalize, textureLoad, ivec2, mat4, sqrt,
 	storage, uniform, uniformArray, instanceIndex, vertexIndex, varying, context as contextNode, overrideNodes, Return,
 	modelWorldMatrix, modelWorldMatrixInverse, modelNormalMatrix, modelPosition, modelViewPosition, mat3,
 	positionLocal, positionPrevious, normalLocal, transformNormal, velocity, materialColor,
@@ -98,11 +99,17 @@ const CULLED = 255;
 const LOD_MASK = 255;
 const OCCLUDED = 256;
 const FAR = 512;
+const TRANSITION_SHIFT = 10;
+const TRANSITION_MASK = 63;
+const CHUNK_MASK = 0xffffff;
+const COARSE_BIT = 1 << 24;
+const COVERAGE_SHIFT = 25;
 
 // the flags of a batch
 
 const FLAG_CONE = 1;
 const FLAG_FAR = 2;
+const FLAG_DITHER = 4;
 const MAX_UNUSED_PROJECTIONS = 60;
 
 // the shared attribute of the vertex pulling geometries, the number of vertices limits the hardware draws of the visibility buffer drawing pipeline
@@ -260,7 +267,8 @@ function createAlphaDepthMaterial( source ) {
 
 /**
  * Returns `true` if objects with the given material can be drawn by the GPU-driven pipeline. The material
- * must be opaque or alpha-tested and its nodes must not change the geometry, the coverage or the output of the draw.
+ * must be opaque or alpha-tested, front or double sided, and its nodes must not change the geometry, the coverage
+ * or the output of the draw.
  *
  * @private
  * @param {Material} material - The material.
@@ -272,7 +280,7 @@ function isSupportedMaterial( material, renderer ) {
 	if ( material.isNodeMaterial !== true && renderer.library.getMaterialNodeClass( material.type ) === null ) return false;
 
 	if ( material.transparent === true || material.transmission > 0 || material.alphaHash === true || material.alphaToCoverage === true ) return false;
-	if ( material.side !== FrontSide || material.vertexColors === true || material.flatShading === true || material.wireframe === true ) return false;
+	if ( ( material.side !== FrontSide && material.side !== DoubleSide ) || material.vertexColors === true || material.flatShading === true || material.wireframe === true ) return false;
 	if ( material.displacementMap ) return false;
 	if ( material.clippingPlanes !== null && material.clippingPlanes.length > 0 ) return false;
 	if ( material.depthTest === false || material.depthWrite === false || material.colorWrite === false || material.polygonOffset === true ) return false;
@@ -546,6 +554,7 @@ function createDeformation( positionNode, instanceMatrix, instance, bounds, { un
  * @private
  * @param {boolean} receiveShadow - Whether the objects receive shadows.
  * @param {boolean} instanced - Whether the objects are instanced meshes.
+ * @param {boolean} instanceColor - Whether the objects use per-instance colors.
  * @param {?Material} farMaterial - The material beyond the switch distance of merged levels.
  * @return {string} The key.
  */
@@ -603,6 +612,10 @@ function isSupportedObject( object, geometry, group, allowEmpty = false ) {
 
 	if ( position === undefined || normal === undefined || position.itemSize !== 3 ) return false;
 	if ( geometry.drawRange.start !== 0 || geometry.drawRange.count !== Infinity ) return false;
+
+	// indirect draws are sized by the GPU, like the instances of a culling of the application
+
+	if ( geometry.indirect !== null ) return false;
 	if ( Object.keys( geometry.morphAttributes ).length > 0 ) return false;
 
 	return true;
@@ -613,6 +626,28 @@ function isSupportedObject( object, geometry, group, allowEmpty = false ) {
 // the maximum number of levels of the hierarchical depth, enough for 65536 pixels
 
 const MAX_HZB_LEVELS = 16;
+
+/**
+ * Fills the given compute group with the given lists of compute nodes. The same group is reused in
+ * each compute call, so the renderer keeps its data instead of creating it for a new array every frame.
+ *
+ * @private
+ * @param {Array<ComputeNode>} group - The compute group.
+ * @param {string} name - The name of the compute call.
+ * @param {...Array<ComputeNode>} lists - The lists of compute nodes.
+ * @return {Array<ComputeNode>} The compute group.
+ */
+function setComputeGroup( group, name, ...lists ) {
+
+	group.length = 0;
+
+	for ( const list of lists ) group.push( ...list );
+
+	group.name = name;
+
+	return group;
+
+}
 
 /**
  * Creates the occlusion data of a view: the depth of the clusters visible in the last frame and its
@@ -693,9 +728,12 @@ function createOcclusion( width, height ) {
 
 	}
 
+	const scene = new Scene();
+	scene.name = 'Meshlets / Occlusion Depth';
+
 	return {
 		target,
-		scene: new Scene(),
+		scene,
 		hzb: storage( hzbAttribute, 'float' ).toReadOnly(),
 		hzbLevels: uniformArray( levelData, 'vec4' ),
 		hzbLevelCount: uniform( levels.length, 'uint' ),
@@ -884,11 +922,16 @@ class MeshletCulling {
 		this.lodScale = uniform( 1.0 );
 		this.lodPerspective = uniform( 1.0 );
 		this.lodThreshold = uniform( 1.0 );
+		this.lodTransition = uniform( 0.0 );
 
 		// the radius of objects on the screen in pixels below which they are not drawn, or drawn with their simplest level
 
 		this.minScreenRadius = uniform( 0.0 );
 		this.coarseScreenRadius = uniform( 0.0 );
+
+		// the radius of objects on the screen in pixels below which their levels of detail switch without a transition
+
+		this.transitionScreenRadius = uniform( 0.0 );
 
 		const { projScreenMatrix, frustumPlanes, cameraPosition, cameraZoom, lodPosition, lodScale, lodPerspective, lodThreshold, minScreenRadius, coarseScreenRadius } = this;
 
@@ -928,6 +971,7 @@ class MeshletCulling {
 
 			const lodLevel = uint( CULLED ).toVar();
 			const clusterCount = uint( 0 ).toVar();
+			const transition = uint( 0 ).toVar();
 			const scaleBits = uint( 0 ).toVar();
 
 			// the scale of the object and the margin of its deformed positions for the cluster culling, as half floats rounded
@@ -1030,6 +1074,26 @@ class MeshletCulling {
 
 					clusterCount.assign( uint( geometryRow( geometryIndex, lodLevel.add( GEOMETRY_LOD_ROW ) ).y ).div( MESHLET_SIZE ) );
 
+					// crossfade into the next level before it reaches the threshold, clamped to half the
+					// error gap between the two levels so adjacent transitions cannot overlap
+
+					If( flags.bitAnd( FLAG_DITHER ).notEqual( uint( 0 ) ).and( this.lodTransition.greaterThan( 0 ) ).and( lodLevel.add( 1 ).lessThan( lodCount ) ).and( screenRadius.greaterThanEqual( coarseScreenRadius ) ).and( screenRadius.greaterThanEqual( this.transitionScreenRadius ) ), () => {
+
+						const next = geometryRow( geometryIndex, lodLevel.add( GEOMETRY_LOD_ROW + 1 ) );
+						const current = geometryRow( geometryIndex, lodLevel.add( GEOMETRY_LOD_ROW ) );
+						const nextError = next.w.mul( scale ).mul( pixelFactor );
+						const gap = next.w.sub( current.w ).mul( scale ).mul( pixelFactor );
+						const band = min( lodThreshold.mul( this.lodTransition ), gap.mul( 0.5 ) ).max( 1e-6 );
+						transition.assign( uint( clamp( float( 1.0 ).sub( nextError.sub( lodThreshold ).div( band ) ), 0.0, 1.0 ).mul( TRANSITION_MASK ) ) );
+
+						If( transition.greaterThan( 0 ), () => {
+
+							clusterCount.addAssign( uint( next.y ).div( MESHLET_SIZE ) );
+
+						} );
+
+					} );
+
 					// the far material beyond the switch distance
 
 					If( flags.bitAnd( FLAG_FAR ).notEqual( uint( 0 ) ).and( levelDistance.greaterThanEqual( dataFar.y ) ), () => {
@@ -1062,7 +1126,7 @@ class MeshletCulling {
 
 			If( slot.lessThan( objectEnd ), () => {
 
-				instanceRecord.element( slot ).assign( uvec4( firstCluster, lodLevel.bitOr( batch.shiftLeft( 16 ) ), scaleBits, slotData ) );
+				instanceRecord.element( slot ).assign( uvec4( firstCluster, lodLevel.bitOr( transition.shiftLeft( TRANSITION_SHIFT ) ).bitOr( batch.shiftLeft( 16 ) ), scaleBits, slotData ) );
 
 			} );
 
@@ -1112,7 +1176,9 @@ class MeshletCulling {
 			const slot = clusterOwner.element( clusterIndex ).toVar();
 			const record = instanceRecord.element( slot ).toVar();
 			const chunk = clusterIndex.sub( record.x ).toVar();
-			const lodLevel = record.y.bitAnd( LOD_MASK );
+			const lodLevel = record.y.bitAnd( LOD_MASK ).toVar();
+			const transition = record.y.shiftRight( TRANSITION_SHIFT ).bitAnd( TRANSITION_MASK ).toVar();
+			const coarse = bool( false ).toVar();
 			const far = record.y.bitAnd( FAR ).notEqual( uint( 0 ) );
 			const batch = record.y.shiftRight( 16 ).toVar();
 			const geometryIndex = record.w.shiftRight( GEOMETRY_SHIFT ).toVar();
@@ -1123,6 +1189,16 @@ class MeshletCulling {
 			const batchQueues = rowBits( batch, 1 );
 			const batchGeometry = row( batch, 2 );
 			const geometryLevels = geometryRowBits( geometryIndex, 1 );
+			const fineCount = uint( geometryRow( geometryIndex, lodLevel.add( GEOMETRY_LOD_ROW ) ).y ).div( MESHLET_SIZE );
+
+			If( transition.greaterThan( 0 ).and( chunk.greaterThanEqual( fineCount ) ), () => {
+
+				chunk.subAssign( fineCount );
+				lodLevel.addAssign( 1 );
+				coarse.assign( true );
+
+			} );
+
 			const lodData = geometryRow( geometryIndex, lodLevel.add( GEOMETRY_LOD_ROW ) );
 
 			const local = slot.sub( uint( batchObjects.x ) );
@@ -1143,13 +1219,23 @@ class MeshletCulling {
 
 					If( record.y.bitAnd( OCCLUDED ).notEqual( uint( 0 ) ), () => {
 
-						If( clusterVisibility.element( visibilityIndex ).notEqual( lodLevel.add( 1 ) ), () => {
+						// the clusters of the coarser level of a transition have no visibility, they are never drawn in the first phase
+
+						If( coarse.not(), () => {
+
+							If( clusterVisibility.element( visibilityIndex ).notEqual( lodLevel.add( 1 ) ), () => {
+
+								atomicAdd( counters.element( this.occludedCounter ), 1 );
+
+							} );
+
+							clusterVisibility.element( visibilityIndex ).assign( uint( 0 ) );
+
+						} ).Else( () => {
 
 							atomicAdd( counters.element( this.occludedCounter ), 1 );
 
 						} );
-
-						clusterVisibility.element( visibilityIndex ).assign( uint( 0 ) );
 
 						Return();
 
@@ -1200,21 +1286,56 @@ class MeshletCulling {
 
 				} );
 
-				// the near or the far queue of the batch
+				// the opaque near queue, the far material queue, or the reverse-growing dither transition queue
 
 				const enqueue = () => {
 
-					const queue = select( far, uint( 1 ), uint( 0 ) );
+					const dither = uint( batchGeometry.w ).bitAnd( FLAG_DITHER ).notEqual( uint( 0 ) ).and( transition.greaterThan( 0 ) );
+					const queue = select( far.or( dither ), uint( 1 ), uint( 0 ) );
 					const queueCapacity = uint( batchObjects.w );
 					const item = atomicAdd( counters.element( batch.mul( 2 ).add( 1 ).add( queue ) ), 1 );
 
 					If( item.lessThan( queueCapacity ), () => {
 
-						workQueue.element( uint( batchObjects.z ).add( queue.mul( queueCapacity ) ).add( item ) ).assign( uvec4( local, lodTriangleStart, lodNumTriangles, chunk ) );
+						const writeIndex = select( dither, uint( batchObjects.z ).add( queueCapacity.sub( 1 ).sub( item ) ), uint( batchObjects.z ).add( queue.mul( queueCapacity ) ).add( item ) );
+
+						workQueue.element( writeIndex ).assign( uvec4( local, lodTriangleStart, lodNumTriangles, chunk.bitOr( transition.shiftLeft( COVERAGE_SHIFT ) ).bitOr( select( coarse, uint( COARSE_BIT ), uint( 0 ) ) ) ) );
 
 					} );
 
 				};
+
+				// the finer level of a transition is culled like any level: its clusters visible in the previous frame are
+				// occluders of the first phase. the visibility of the coarser level would alias the clusters of the finer
+				// one, its clusters skip the first phase and are tested against the hierarchical depth in the second phase
+
+				if ( phase !== 'all' ) {
+
+					If( coarse, () => {
+
+						if ( phase === 'second' ) {
+
+							If( chunkVisible, () => {
+
+								const occluded = isOccluded( projScreenMatrix, chunkCullBounds );
+
+								If( occluded.not(), enqueue );
+
+								If( occluded, () => {
+
+									atomicAdd( counters.element( this.occludedCounter ), 1 );
+
+								} );
+
+							} );
+
+						}
+
+						Return();
+
+					} );
+
+				}
 
 				If( chunkVisible, () => {
 
@@ -1262,11 +1383,15 @@ class MeshletCulling {
 		const createArgs = ( prepass, name ) => Fn( () => {
 
 			const batch = instanceIndex.div( 2 );
+			const queue = instanceIndex.mod( 2 );
 			const queueCapacity = rowBits( batch, 0 ).w;
+			const dither = uint( row( batch, 2 ).w ).bitAnd( FLAG_DITHER ).notEqual( uint( 0 ) ).and( queue.equal( 1 ) );
+			const nearCount = min( countersRead.element( batch.mul( 2 ).add( 1 ) ), queueCapacity );
+			const limit = select( dither, queueCapacity.sub( nearCount ), queueCapacity );
 			const base = prepass === true ? instanceIndex.mul( 4 ).add( this.prepassArgsBase ) : instanceIndex.mul( 4 );
 
 			args.element( base ).assign( uint( MESHLET_SIZE * 3 ) );
-			args.element( base.add( 1 ) ).assign( min( countersRead.element( instanceIndex.add( 1 ) ), queueCapacity ) );
+			args.element( base.add( 1 ) ).assign( min( countersRead.element( instanceIndex.add( 1 ) ), limit ) );
 			args.element( base.add( 2 ) ).assign( uint( 0 ) );
 			args.element( base.add( 3 ) ).assign( uint( 0 ) );
 
@@ -1437,11 +1562,11 @@ class MeshletCulling {
 	 */
 	add( batch ) {
 
-		const { capacity: objects, maxChunks } = batch;
+		const { capacity: objects, maxChunks, maxPairChunks } = batch;
 		const capacity = this.capacity;
 
 		const queueCount = batch.farMaterial !== null ? 2 : 1;
-		const queueCapacity = getQueueCapacity( objects, maxChunks, batch.queueBudget );
+		const queueCapacity = getQueueCapacity( objects, maxPairChunks, batch.queueBudget );
 		const visibility = this.occlusion !== null ? objects * maxChunks : 0;
 
 		const data = batch.source !== null ? 0 : objects;
@@ -1473,7 +1598,7 @@ class MeshletCulling {
 
 		bits.set( [ this.objectEnd, 0, this.queueEnd, queueCapacity ], base );
 		bits.set( [ batch.dataOffset, 0, this.visibilityEnd, maxChunks ], base + 4 );
-		values.set( [ 0, 0, batch.lodCount, ( batch.cone === true ? FLAG_CONE : 0 ) | ( batch.farMaterial !== null ? FLAG_FAR : 0 ) ], base + 8 );
+		values.set( [ 0, 0, batch.lodCount, ( batch.cone === true ? FLAG_CONE : 0 ) | ( batch.farMaterial !== null ? FLAG_FAR : 0 ) | ( batch.ditherQueue === true ? FLAG_DITHER : 0 ) ], base + 8 );
 
 		// the batch of each slot of the range
 
@@ -1645,8 +1770,10 @@ class MeshletCulling {
 		this.lodScale.value = lodView.scale;
 		this.lodPerspective.value = lodView.perspective;
 		this.lodThreshold.value = lodView.threshold;
+		this.lodTransition.value = lodView.transition;
 		this.minScreenRadius.value = lodView.minScreenRadius;
 		this.coarseScreenRadius.value = lodView.coarseScreenRadius;
+		this.transitionScreenRadius.value = lodView.transitionScreenRadius;
 
 		const planes = frustum.planes;
 
@@ -2138,7 +2265,8 @@ class MeshletBatch {
 	 * @param {MeshletCulling} culling - The culling of the render list.
 	 * @param {Object} [parameters] - The configuration parameter.
 	 * @param {boolean} [parameters.debug=false] - Whether the clusters are shown instead of the material.
-	 * @param {number} [parameters.lodCount=clusters.lodCount] - The number of levels of detail used.
+	 * @param {boolean} [parameters.dither=false] - Whether adjacent levels of detail crossfade in a second draw queue.
+	 * @param {number} [parameters.lodCount=MAX_LODS] - The number of levels of detail used.
 	 * @param {?Object} [parameters.view=null] - The view of the render list, if the draw needs one.
 	 * @param {boolean} [parameters.depthPrepass=false] - Whether the depth of the clusters is drawn before the material.
 	 * @param {boolean} [parameters.instanced=false] - Whether the objects are instanced meshes, whose instances are drawn as objects.
@@ -2149,8 +2277,11 @@ class MeshletBatch {
 	 * another group of the objects. The transforms, bounds and instance data of the objects are read from this batch, which
 	 * uploads them, instead of being stored again.
 	 * @param {number} [parameters.queueBudget=0] - The minimum number of work items of a queue of the batch, see getQueueCapacity().
+	 * @param {number} [parameters.maxChunks=clusters.maxChunks] - The maximum clusters of a single level of detail.
+	 * @param {number} [parameters.maxPairChunks=maxChunks] - The maximum clusters of an adjacent crossfaded pair of levels.
+	 * @param {?Object} [parameters.pool=null] - The geometry pool.
 	 */
-	constructor( clusters, material, receiveShadow, capacity, renderer, culling, { debug = false, lodCount = MAX_LODS, view = null, depthPrepass = false, instanced = false, instanceColor = false, farMaterial = null, source = null, queueBudget = 0, maxChunks = clusters.maxChunks, pool = null } = {} ) {
+	constructor( clusters, material, receiveShadow, capacity, renderer, culling, { debug = false, dither = false, lodCount = MAX_LODS, view = null, depthPrepass = false, instanced = false, instanceColor = false, farMaterial = null, source = null, queueBudget = 0, maxChunks = clusters.maxChunks, maxPairChunks = maxChunks, pool = null } = {} ) {
 
 		const shadow = culling.shadow;
 
@@ -2166,6 +2297,7 @@ class MeshletBatch {
 		this.materialVersion = material.version;
 		this.farMaterial = shadow === false ? farMaterial : null;
 		this.farMaterialVersion = farMaterial !== null ? farMaterial.version : - 1;
+		this.ditherQueue = dither === true && this.farMaterial === null;
 		this.debug = debug;
 		this.shadow = shadow;
 		this.culling = culling;
@@ -2179,16 +2311,20 @@ class MeshletBatch {
 		this.lodCount = lodCount;
 		this.queueBudget = queueBudget;
 		this.maxChunks = maxChunks;
+		this.maxPairChunks = Math.max( maxChunks, maxPairChunks );
 		this.pool = pool;
 		this.count = 0;
 		this.view = view;
 
-		this.cone = shadow === false && deformed === false;
+		// the normal cones only cull the back faces of single sided materials
+
+		this.cone = shadow === false && deformed === false && material.side === FrontSide;
 
 		this.attributes = [];
 		this.ownedGeometries = [];
 		this.indirectGeometries = [];
 		this.meshes = [];
+		this.clusterMesh = null;
 		this.prepassMeshes = [];
 		this.computeNodes = [];
 
@@ -2406,26 +2542,29 @@ class MeshletBatch {
 
 		// one draw instance per cluster of 64 triangles, the far queue follows the near queue
 
-		const createSource = ( queue ) => {
+		const createSource = ( index ) => {
 
-			const workItem = workQueue.element( queue === 0 ? drawInstanceIndex : drawInstanceIndex.add( maxWorkItems.mul( queue ) ) );
+			const workItem = workQueue.element( index );
 
 			return {
 				instance: workItem.x,
-				triangle: workItem.y.add( workItem.w.mul( MESHLET_SIZE ) ).add( vertexIndex.div( 3 ) ),
+				triangle: workItem.y.add( workItem.w.bitAnd( CHUNK_MASK ).mul( MESHLET_SIZE ) ).add( vertexIndex.div( 3 ) ),
 				corner: vertexIndex.mod( 3 )
 			};
 
 		};
 
-		const clusterSource = createSource( 0 );
-		const farClusterSource = this.farMaterial !== null ? createSource( 1 ) : null;
+		const ditherIndex = maxWorkItems.sub( 1 ).sub( drawInstanceIndex );
+		const clusterSource = createSource( drawInstanceIndex );
+		const farClusterSource = this.farMaterial !== null ? createSource( drawInstanceIndex.add( maxWorkItems ) ) : null;
+		const ditherClusterSource = this.ditherQueue === true ? createSource( ditherIndex ) : null;
+		const ditherTransition = this.ditherQueue === true ? workQueue.element( ditherIndex ).w : null;
 
 		const shared = {
 			createAttribute, clusters, material, renderer, receiveShadow, debug, shadow, depthPrepass, capacity,
 			position, normal, vertexUv, hasAttribute, attribute, indexBuffer, instanceWorld, instanceMvp, instanced: gpuTransform, objectWorld, instanceLocal, instanceData,
 			workQueue, workQueueCountRead, maxWorkItems, projScreenMatrix: culling.projScreenMatrix, viewSize: culling.viewSize,
-			clusterSource, farClusterSource
+			clusterSource, farClusterSource, ditherClusterSource, ditherTransition
 		};
 
 		this.setupDraw( shared );
@@ -2434,9 +2573,16 @@ class MeshletBatch {
 
 		if ( this.occlusion !== null ) {
 
-			this.prepassMeshes.push( this.createDepthMesh( culling.argsAttribute, clusterSource, shared, FrontSide, this.getArgsOffset( 0, true ) ) );
+			const side = material.side === DoubleSide ? DoubleSide : FrontSide;
 
-			if ( farClusterSource !== null ) this.prepassMeshes.push( this.createDepthMesh( culling.argsAttribute, farClusterSource, { ...shared, material: this.farMaterial }, FrontSide, this.getArgsOffset( 1, true ) ) );
+			this.prepassMeshes.push( this.createDepthMesh( culling.argsAttribute, clusterSource, shared, side, this.getArgsOffset( 0, true ) ) );
+
+			if ( farClusterSource !== null ) this.prepassMeshes.push( this.createDepthMesh( culling.argsAttribute, farClusterSource, { ...shared, material: this.farMaterial }, side, this.getArgsOffset( 1, true ) ) );
+
+			// the finer level of the transitions without the dither mask: the holes of the mask would be the farthest
+			// depth of every tile of the hierarchical depth, the level of detail error is within the error of the levels
+
+			if ( ditherClusterSource !== null ) this.prepassMeshes.push( this.createDepthMesh( culling.argsAttribute, ditherClusterSource, shared, side, this.getArgsOffset( 1, true ) ) );
 
 		}
 
@@ -2502,17 +2648,27 @@ class MeshletBatch {
 	 */
 	setupDraw( shared ) {
 
-		const { clusterSource, farClusterSource } = shared;
+		const { clusterSource, farClusterSource, ditherClusterSource, ditherTransition } = shared;
 
-		// one draw per queue: the material, and the far material beyond the switch distance
+		// one draw per queue: the opaque material, and either the far material or the dithered transition clusters
 
-		const queues = [ { source: clusterSource, material: shared.material } ];
+		const queues = [ { source: clusterSource, material: shared.material, transition: null } ];
 
-		if ( farClusterSource !== null ) queues.push( { source: farClusterSource, material: this.farMaterial } );
+		if ( farClusterSource !== null ) queues.push( { source: farClusterSource, material: this.farMaterial, transition: null } );
+		if ( ditherClusterSource !== null ) queues.push( { source: ditherClusterSource, material: shared.material, transition: ditherTransition } );
 
 		for ( let queue = 0; queue < queues.length; queue ++ ) {
 
-			const mesh = this.createPulledMesh( this.culling.argsAttribute, queues[ queue ].source, { ...shared, material: queues[ queue ].material }, this.getArgsOffset( queue ) );
+			const { source, material, transition } = queues[ queue ];
+			const mesh = this.createPulledMesh( this.culling.argsAttribute, source, { ...shared, material }, this.getArgsOffset( queue ), transition );
+
+			if ( transition !== null ) {
+
+				mesh.renderOrder = mesh.depthMesh !== undefined ? 2 : 1;
+
+				if ( mesh.depthMesh !== undefined ) mesh.depthMesh.renderOrder = 1;
+
+			}
 
 			this.meshes.push( mesh );
 
@@ -2574,9 +2730,10 @@ class MeshletBatch {
 	 *
 	 * @param {Object} source - The object, triangle and corner nodes of the current vertex.
 	 * @param {Object} shared - The nodes and resources of the batch.
-	 * @return {{context: ContextNode, positionNode: ?Node<vec3>, colorNode: ?Node<vec3>}} The context node, the position node and the instance color of the materials.
+	 * @param {?Node<uint>} [lodTransition=null] - The packed level transition of the cluster, if crossfaded.
+	 * @return {{context: ContextNode, positionNode: ?Node<vec3>, colorNode: ?Node<vec3>, maskNode: ?Node<bool>}} The context node, the position node, the instance color and the dither mask of the materials.
 	 */
-	createPulledContext( source, shared ) {
+	createPulledContext( source, shared, lodTransition = null ) {
 
 		const { clusters, material, position, normal, vertexUv, hasAttribute, attribute, indexBuffer, instanceWorld, instanced, objectWorld, instanceLocal, instanceData, capacity } = shared;
 
@@ -2661,7 +2818,26 @@ class MeshletBatch {
 			[ velocity.previousModelWorldMatrix, previousMatrixWorld ]
 		], contextNode( { getAttribute } ) );
 
-		return { context, positionNode, colorNode };
+		if ( lodTransition === null ) {
+
+			return { context, positionNode, colorNode, maskNode: null };
+
+		}
+
+		const transition = varying( lodTransition, 'vMeshletLodTransition' );
+		const maskNode = Fn( () => {
+
+			const coverage = transition.shiftRight( COVERAGE_SHIFT ).bitAnd( TRANSITION_MASK );
+			const pixel = floor( screenCoordinate.xy );
+			const noise = fract( fract( pixel.dot( vec2( 0.06711056, 0.00583715 ) ) ).mul( 52.9829189 ) );
+			const threshold = float( coverage ).div( TRANSITION_MASK );
+			const coarse = transition.bitAnd( COARSE_BIT ).notEqual( 0 );
+
+			return coverage.equal( 0 ).or( select( coarse, noise.lessThan( threshold ), noise.greaterThanEqual( threshold ) ) );
+
+		} )();
+
+		return { context, positionNode, colorNode, maskNode };
 
 	}
 
@@ -2674,11 +2850,12 @@ class MeshletBatch {
 	 * @param {Object} shared - The nodes and resources of the batch.
 	 * @param {number} side - The side of the triangles to draw.
 	 * @param {number} [drawOffset=0] - The offset in bytes of the indirect draw arguments.
+	 * @param {?Node<uint>} [lodTransition=null] - The packed level transition of the cluster, if crossfaded.
 	 * @return {Mesh} The mesh.
 	 */
-	createDepthMesh( drawAttribute, source, shared, side, drawOffset = 0 ) {
+	createDepthMesh( drawAttribute, source, shared, side, drawOffset = 0, lodTransition = null ) {
 
-		const pulled = this.createPulledContext( source, shared );
+		const pulled = this.createPulledContext( source, shared, lodTransition );
 
 		// alpha-tested materials discard the same fragments in the depth of shadows and of the occlusion view
 
@@ -2696,7 +2873,7 @@ class MeshletBatch {
 		}
 
 		material.positionNode = pulled.positionNode;
-		material.maskNode = shared.material.maskNode || null;
+		material.maskNode = pulled.maskNode !== null ? ( shared.material.maskNode ? pulled.maskNode.and( shared.material.maskNode ) : pulled.maskNode ) : shared.material.maskNode || null;
 		material.contextNode = pulled.context;
 		material.blending = NoBlending;
 		material.fog = false;
@@ -2721,19 +2898,20 @@ class MeshletBatch {
 	 * @param {Object} source - The object, triangle and corner nodes of the current vertex.
 	 * @param {Object} shared - The nodes and resources of the batch.
 	 * @param {number} [drawOffset=0] - The offset in bytes of the indirect draw arguments.
+	 * @param {?Node<uint>} [lodTransition=null] - The packed level transition of the cluster, if crossfaded.
 	 * @return {Mesh} The mesh.
 	 */
-	createPulledMesh( drawAttribute, source, shared, drawOffset = 0 ) {
+	createPulledMesh( drawAttribute, source, shared, drawOffset = 0, lodTransition = null ) {
 
 		const { material, renderer, receiveShadow, debug, shadow, depthPrepass } = shared;
 
 		if ( shadow === true ) {
 
-			// the shadow pass draws the back faces like the shadow material of the renderer
+			// the shadow pass draws the back faces like the shadow material of the renderer, both faces of double sided materials
 
-			const side = ( material.shadowSide !== null && material.shadowSide !== undefined ) ? material.shadowSide : BackSide;
+			const side = ( material.shadowSide !== null && material.shadowSide !== undefined ) ? material.shadowSide : ( material.side === DoubleSide ? DoubleSide : BackSide );
 
-			const mesh = this.createDepthMesh( drawAttribute, source, shared, side, drawOffset );
+			const mesh = this.createDepthMesh( drawAttribute, source, shared, side, drawOffset, lodTransition );
 			mesh.castShadow = true;
 
 			return mesh;
@@ -2741,7 +2919,7 @@ class MeshletBatch {
 		}
 
 		const geometry = this.createPulledGeometry( drawAttribute, drawOffset );
-		const pulled = this.createPulledContext( source, shared );
+		const pulled = this.createPulledContext( source, shared, lodTransition );
 
 		let drawMaterial;
 
@@ -2762,7 +2940,7 @@ class MeshletBatch {
 		}
 
 		drawMaterial.positionNode = pulled.positionNode;
-		drawMaterial.maskNode = material.maskNode || null;
+		drawMaterial.maskNode = pulled.maskNode !== null ? ( material.maskNode ? pulled.maskNode.and( material.maskNode ) : pulled.maskNode ) : material.maskNode || null;
 		drawMaterial.contextNode = depthPrepass ? contextNode( pulled.context, { invariant: true } ) : pulled.context;
 
 		const mesh = new Mesh( geometry, drawMaterial );
@@ -2777,7 +2955,7 @@ class MeshletBatch {
 			depthMaterial.colorWrite = false;
 			depthMaterial.fog = false;
 			depthMaterial.positionNode = pulled.positionNode;
-			depthMaterial.maskNode = material.maskNode || null;
+			depthMaterial.maskNode = pulled.maskNode !== null ? ( material.maskNode ? pulled.maskNode.and( material.maskNode ) : pulled.maskNode ) : material.maskNode || null;
 			depthMaterial.contextNode = contextNode( pulled.context, { invariant: true } );
 
 			const depthMesh = new Mesh( geometry, depthMaterial );
@@ -3260,8 +3438,8 @@ class MeshletBatch {
  *
  * The node graph of the material is evaluated on the pulled vertices (position, normal, model matrices and
  * the attributes of the geometry), so custom nodes, lights, shadows and the environment work as usual.
- * Supported are opaque and alpha-tested meshes using front side rendering whose material nodes don't change the geometry,
- * the coverage or the output of the draw. All other objects, and all objects in render calls using a custom
+ * Supported are opaque and alpha-tested meshes using front or double side rendering whose material nodes don't change the geometry,
+ * the coverage or the output of the draw. Double sided materials are not cone culled. All other objects, and all objects in render calls using a custom
  * render object function like shadow passes, are drawn by the regular pipeline. Objects are drawn by the
  * regular pipeline until their geometry is processed.
  * Objects affected by clipping planes use the regular pipeline, including their depth-only passes.
@@ -3316,6 +3494,8 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	 *
 	 * @param {Object} [parameters] - The configuration parameter.
 	 * @param {number} [parameters.lodThreshold=1] - The projected error in pixels below which a simpler level of detail is selected.
+	 * @param {number} [parameters.lodTransition=0] - The fraction of `lodThreshold` over which adjacent levels of detail crossfade with a screen-door dither mask.
+	 * @param {number} [parameters.transitionScreenRadius=0] - The radius in pixels below which the levels of detail of objects switch without a transition, `0` crossfades all objects.
 	 * @param {number} [parameters.shadowLodThreshold=1] - The projected error in shadow map texels below which a simpler level of detail is selected for shadow casters.
 	 * @param {number} [parameters.minScreenRadius=0] - The radius in pixels below which objects are not drawn, `0` draws all objects.
 	 * @param {number} [parameters.coarseScreenRadius=0] - The radius in pixels below which objects are drawn with their simplest level of detail.
@@ -3323,7 +3503,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	 * @param {boolean} [parameters.occlusionCulling=true] - Whether the clusters hidden by other clusters should be culled.
 	 * @param {boolean} [parameters.depthPrepass=false] - Whether the depth of the clusters should be drawn before their material.
 	 */
-	constructor( { lodThreshold = 1, shadowLodThreshold = 1, minScreenRadius = 0, coarseScreenRadius = 0, debug = false, occlusionCulling = true, depthPrepass = false } = {} ) {
+	constructor( { lodThreshold = 1, lodTransition = 0, transitionScreenRadius = 0, shadowLodThreshold = 1, minScreenRadius = 0, coarseScreenRadius = 0, debug = false, occlusionCulling = true, depthPrepass = false } = {} ) {
 
 		super();
 
@@ -3343,6 +3523,25 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		 * @default 1
 		 */
 		this.lodThreshold = lodThreshold;
+
+		/**
+		 * The fraction of `lodThreshold` over which adjacent levels of detail crossfade with a complementary
+		 * screen-door dither mask (`0` disables transitions).
+		 *
+		 * @type {number}
+		 * @default 0
+		 */
+		this.lodTransition = lodTransition;
+
+		/**
+		 * The radius of the bounding sphere of objects on the screen in pixels below which their levels of detail
+		 * switch without a transition. The popping of small objects is hardly visible, while their transitions
+		 * draw two levels of detail. `0` crossfades all objects, see {@link MeshletDrawingPipeline#lodTransition}.
+		 *
+		 * @type {number}
+		 * @default 0
+		 */
+		this.transitionScreenRadius = transitionScreenRadius;
 
 		/**
 		 * The projected error in shadow map texels below which a simpler level of detail is selected for the
@@ -3377,11 +3576,12 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		/**
 		 * The clusters and triangles drawn by the GPU-driven pipeline in the main view, read from the counters of the
 		 * culling without waiting for the GPU. The values are updated every interval of frames, the triangles include the degenerate triangles which pad the clusters.
+		 * `transitionClusters` are the clusters of the dithered crossfades between levels of detail, included in `clusters`.
 		 *
-		 * @type {{clusters: number, triangles: number}}
+		 * @type {{clusters: number, triangles: number, transitionClusters: number}}
 		 * @readonly
 		 */
-		this.info = { clusters: 0, triangles: 0 };
+		this.info = { clusters: 0, triangles: 0, transitionClusters: 0 };
 
 		/**
 		 * Whether the clusters (meshlets) of the objects drawn by the GPU-driven pipeline should be shown
@@ -3442,7 +3642,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		this._meshletsSupported = false;
 		this._shadowPass = false;
 		this._sceneProjected = false;
-		this._lodView = { position: new Vector3(), scale: 1, perspective: 1, threshold: 1, minScreenRadius: 0, coarseScreenRadius: 0 };
+		this._lodView = { position: new Vector3(), scale: 1, perspective: 1, threshold: 1, transition: 0, transitionScreenRadius: 0, minScreenRadius: 0, coarseScreenRadius: 0 };
 
 		clusterProcessingReady.then( () => {
 
@@ -4168,6 +4368,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				queueBudget: Infinity, // all clusters until measured, so a single render like a shadow map isn't incomplete
 				queueMeasured: false,
 				maxChunks: 0,
+				maxPairChunks: 0,
 				geometryIndices: null,
 				batch: null,
 				version: data.captureId
@@ -4270,8 +4471,6 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	 * @param {number} width - The width of the view in pixels.
 	 * @param {number} height - The height of the view in pixels.
 	 * @param {boolean} occlusion - Whether the clusters are occlusion culled.
-	 * @param {boolean} shadow - Whether the culling draws a shadow map.
-	 * @param {number} [clusterBudget=0] - The measured number of clusters of the visible objects.
 	 * @return {?Object} The view, or `null` if the draw doesn't need one.
 	 */
 	createView( width, height, occlusion ) {
@@ -4307,6 +4506,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		return new MeshletBatch( entry.clusters, entry.material, entry.receiveShadow, capacity, this.renderer, culling, {
 			debug: this.debug,
+			dither: this._shadowPass === false && entry.farMaterial === null && entry.objectClusters.some( ( clusters ) => clusters.lodCount > 1 ),
 			depthPrepass: this._usesDepthPrepass(),
 			instanced: entry.instanced,
 			instanceColor: entry.instanceColor,
@@ -4314,6 +4514,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			source: entry.source !== null ? entry.source.batch : null,
 			queueBudget: entry.queueBudget,
 			maxChunks: entry.maxChunks,
+			maxPairChunks: entry.maxPairChunks,
 			pool: this._geometryPool,
 			view
 		} );
@@ -4362,8 +4563,10 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		lodView.scale = camera.projectionMatrix.elements[ 5 ] * height / 2;
 		lodView.perspective = camera.isPerspectiveCamera === true ? 1 : 0;
 		lodView.threshold = this._shadowPass === true ? this.shadowLodThreshold : this.lodThreshold;
+		lodView.transition = this._shadowPass === true ? 0 : this.lodTransition;
 		lodView.minScreenRadius = this.minScreenRadius;
 		lodView.coarseScreenRadius = this.coarseScreenRadius;
+		lodView.transitionScreenRadius = this.transitionScreenRadius;
 
 		const view = this.updateView( record, width, height );
 		const occlusion = view !== null ? view.occlusion : null;
@@ -4520,6 +4723,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		// batches. batches sharing the objects of another batch are created after it, with its capacity
 
 		const getSource = ( entry ) => entry.source !== null ? entry.source.batch : null;
+		const usesDither = ( entry ) => this._shadowPass === false && entry.farMaterial === null && entry.objectClusters.some( ( clusters ) => clusters.lodCount > 1 );
 
 		const needsBatch = ( entry ) => {
 
@@ -4527,21 +4731,41 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			return batch === null || batch.added === false || batch.culling !== record.culling || entry.count > batch.capacity || batch.depthPrepass !== this._usesDepthPrepass() ||
 				batch.materialVersion !== entry.material.version || ( batch.farMaterial !== null && batch.farMaterialVersion !== batch.farMaterial.version ) || batch.debug !== this.debug ||
+				( batch.clusterMesh !== null && batch.ditherQueue !== usesDither( entry ) ) ||
 				batch.source !== getSource( entry ) || ( entry.source !== null && batch.capacity !== entry.source.batch.capacity );
 
 		};
 
 		const getCapacity = ( entry ) => Math.min( Math.max( entry.batch !== null ? entry.batch.capacity : 64, Math.ceil( entry.count * BATCH_GROWTH / 64 ) * 64 ), this.maxInstances );
 
-		// the clusters per object of a batch: the most detailed level of the geometries of its objects
+		// the clusters per object of a batch: the most detailed level of the geometries of its objects, or the largest
+		// adjacent pair when levels crossfade
+
+		const useTransitions = this.lodTransition > 0 && this._shadowPass === false;
 
 		for ( const entry of active ) {
 
 			let maxChunks = 0;
+			let maxPairChunks = 0;
 
-			for ( const clusters of entry.objectClusters ) maxChunks = Math.max( maxChunks, clusters.maxChunks );
+			for ( const clusters of entry.objectClusters ) {
+
+				maxChunks = Math.max( maxChunks, clusters.maxChunks );
+
+				if ( useTransitions === true && entry.farMaterial === null ) {
+
+					for ( let j = 0; j < clusters.lodCount - 1; j ++ ) {
+
+						maxPairChunks = Math.max( maxPairChunks, ( clusters.lodOffsetValues[ j ].y + clusters.lodOffsetValues[ j + 1 ].y ) / MESHLET_SIZE );
+
+					}
+
+				}
+
+			}
 
 			entry.maxChunks = maxChunks;
+			entry.maxPairChunks = Math.max( maxChunks, maxPairChunks );
 
 		}
 
@@ -4559,7 +4783,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 				const batch = entry.batch;
 
-				if ( resize === true || needsBatch( entry ) === true || entry.maxChunks > batch.maxChunks || ( entry.source !== null && waiting.has( entry.source ) ) ||
+				if ( resize === true || needsBatch( entry ) === true || entry.maxChunks > batch.maxChunks || entry.maxPairChunks > batch.maxPairChunks || ( entry.source !== null && waiting.has( entry.source ) ) ||
 					entry.objectClusters.some( ( clusters ) => culling.getGeometry( clusters ) === - 1 ) ) {
 
 					waiting.add( entry );
@@ -4591,7 +4815,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		if ( rebuild === false ) {
 
-			rebuild = this._addGeometries( record.culling, active ) === false || active.some( ( entry ) => entry.batch !== null && entry.maxChunks > entry.batch.maxChunks );
+			rebuild = this._addGeometries( record.culling, active ) === false || active.some( ( entry ) => entry.batch !== null && ( entry.maxChunks > entry.batch.maxChunks || entry.maxPairChunks > entry.batch.maxPairChunks ) );
 
 		}
 
@@ -4634,6 +4858,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 					capacities.set( entry, entry.batch.capacity );
 
 					entry.batch.maxChunks = Math.max( entry.batch.maxChunks, entry.maxChunks );
+					entry.batch.maxPairChunks = Math.max( entry.batch.maxPairChunks, entry.maxPairChunks );
 
 				} else {
 
@@ -4753,6 +4978,10 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		const cullNodes = computeNodesBefore.length > 0 ? [ ...computeNodesBefore, ...culling.cullNodes ] : culling.cullNodes;
 
+		// one compute group per record, reused in each compute call
+
+		const group = record.computeGroup || ( record.computeGroup = [] );
+
 		if ( compile === true ) {
 
 			// Compile all compute stages asynchronously, without dispatching the culling.
@@ -4767,21 +4996,27 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			// first phase, the depth of the clusters visible in the last frame and the second phase
 
-			renderer.compute( cullNodes );
+			renderer.compute( setComputeGroup( group, 'Meshlets / Prepare Occlusion Depth', cullNodes ) );
 
 			this._renderOcclusionDepth( occlusion, active );
 
-			renderer.compute( computeNodes );
-
-		} else if ( occlusion !== null ) {
-
-			renderer.compute( [ ...computeNodesBefore, ...culling.skipOcclusionNodes, ...( view.computeClear !== null ? [ view.computeClear ] : [] ), ...batchComputeNodes ] );
+			renderer.compute( setComputeGroup( group, batchComputeNodes.length > 0 ? 'Meshlets / Occlusion Cull and Rasterize' : 'Meshlets / Occlusion Cull', computeNodes ) );
 
 		} else {
 
 			// one compute call for all batches of the render list
 
-			renderer.compute( [ ...cullNodes, ...computeNodes ] );
+			const name = batchComputeNodes.length > 0 ? 'Meshlets / Cull and Rasterize' : 'Meshlets / Cull';
+
+			if ( occlusion !== null ) {
+
+				renderer.compute( setComputeGroup( group, name, computeNodesBefore, culling.skipOcclusionNodes, view.computeClear !== null ? [ view.computeClear ] : EMPTY_NODES, batchComputeNodes ) );
+
+			} else {
+
+				renderer.compute( setComputeGroup( group, name, cullNodes, computeNodes ) );
+
+			}
 
 		}
 
@@ -4796,6 +5031,8 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			if ( batch.resolveMesh !== undefined ) batch.resolveMesh.count = entry.count;
 
 			for ( const mesh of batch.meshes ) {
+
+				if ( mesh.renderOrder > 0 && this.lodTransition === 0 ) continue;
 
 				super.pushRenderItem( renderList, mesh, mesh.geometry, mesh.material, entry.groupOrder, entry.z, null, entry.clippingContext );
 
@@ -4839,6 +5076,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			let exceeded = false;
 			let shrink = false;
 			let drawn = 0;
+			let transitionDrawn = 0;
 
 			if ( counters[ 0 ] > culling.capacity.clusters ) {
 
@@ -4849,9 +5087,17 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			for ( const [ entry, batch, index, queueCapacity ] of batches ) {
 
-				const visible = Math.max( counters[ 1 + index * 2 ], batch.farMaterial !== null ? counters[ 2 + index * 2 ] : 0 );
+				const ditherVisible = batch.ditherQueue === true ? counters[ 2 + index * 2 ] : 0;
+				const visible = batch.ditherQueue === true
+					? counters[ 1 + index * 2 ] + ditherVisible
+					: Math.max( counters[ 1 + index * 2 ], batch.farMaterial !== null ? counters[ 2 + index * 2 ] : 0 );
 
-				drawn += Math.min( counters[ 1 + index * 2 ], queueCapacity ) + ( batch.farMaterial !== null ? Math.min( counters[ 2 + index * 2 ], queueCapacity ) : 0 );
+				const nearDrawn = Math.min( counters[ 1 + index * 2 ], queueCapacity );
+				const ditherDrawn = batch.ditherQueue === true ? Math.min( ditherVisible, queueCapacity - nearDrawn ) : 0;
+				transitionDrawn += ditherDrawn;
+				drawn += nearDrawn + ( batch.ditherQueue === true
+					? ditherDrawn
+					: ( batch.farMaterial !== null ? Math.min( counters[ 2 + index * 2 ], queueCapacity ) : 0 ) );
 
 				if ( visible > queueCapacity ) {
 
@@ -4864,7 +5110,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 					entry.queueBudget = Math.ceil( visible * CULLING_GROWTH );
 
-					if ( queueCapacity > getQueueCapacity( batch.capacity, batch.maxChunks, entry.queueBudget ) * 4 ) shrink = true;
+					if ( queueCapacity > getQueueCapacity( batch.capacity, batch.maxPairChunks, entry.queueBudget ) * 4 ) shrink = true;
 
 				}
 
@@ -4878,6 +5124,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 				this.info.clusters = drawn;
 				this.info.triangles = drawn * MESHLET_SIZE;
+				this.info.transitionClusters = transitionDrawn;
 
 			}
 
@@ -4963,6 +5210,38 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		const capacity = { batches: 0, objects: 0, data: 0, queue: 0, clusters: 0, visibility: 0, chunks: 0, geometries: 0 };
 		const geometries = new Set();
+		const maxBindingSize = this._getMaxBindingSize();
+
+		// the queues of the batches whose visible clusters were not measured yet hold all clusters of their objects. if
+		// they exceed the largest buffer, the budgets are shared in proportion, the measures grow them where needed
+
+		const queueSize = ( i ) => {
+
+			const entry = entries[ i ];
+			const maxChunks = Math.max( entry.maxChunks, entry.batch !== null ? entry.batch.maxChunks : 0 );
+			const maxPairChunks = Math.max( entry.maxPairChunks, entry.batch !== null ? entry.batch.maxPairChunks : 0, maxChunks );
+
+			return getQueueCapacity( capacities[ i ], maxPairChunks, entry.queueBudget ) * ( entry.farMaterial !== null && shadow === false ? 2 : 1 );
+
+		};
+
+		const maxQueue = Math.floor( maxBindingSize / 16 / CULLING_GROWTH * 0.9 );
+
+		let queue = 0;
+
+		for ( let i = 0; i < entries.length; i ++ ) queue += queueSize( i );
+
+		if ( queue > maxQueue ) {
+
+			const scale = maxQueue / queue;
+
+			for ( let i = 0; i < entries.length; i ++ ) {
+
+				if ( entries[ i ].queueMeasured === false ) entries[ i ].queueBudget = Math.floor( queueSize( i ) * scale );
+
+			}
+
+		}
 
 		for ( let i = 0; i < entries.length; i ++ ) {
 
@@ -4970,12 +5249,13 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			const objects = capacities[ i ];
 			const queueCount = farMaterial !== null && shadow === false ? 2 : 1;
 			const maxChunks = Math.max( entries[ i ].maxChunks, batch !== null ? batch.maxChunks : 0 );
+			const maxPairChunks = Math.max( entries[ i ].maxPairChunks, batch !== null ? batch.maxPairChunks : 0, maxChunks );
 
 			capacity.batches ++;
 			capacity.objects += objects;
 			capacity.data += source !== null ? 0 : objects;
-			capacity.queue += getQueueCapacity( objects, maxChunks, entries[ i ].queueBudget ) * queueCount;
-			capacity.clusters += objects * maxChunks;
+			capacity.queue += getQueueCapacity( objects, maxPairChunks, entries[ i ].queueBudget ) * queueCount;
+			capacity.clusters += entries[ i ].queueMeasured === false ? objects * maxPairChunks : objects * maxChunks;
 			capacity.visibility += occlusion === true ? objects * maxChunks : 0;
 
 			for ( const clusters of entries[ i ].objectClusters ) {
@@ -4996,7 +5276,6 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		// room for more batches and objects without creating the culling again, the capacities of the batches have
 		// room for more objects as well. the buffers are limited by the maximum size of a storage buffer binding
 
-		const maxBindingSize = this._getMaxBindingSize();
 		const grow = ( value, minimum, bytes ) => Math.min( Math.max( Math.ceil( value * CULLING_GROWTH ), minimum ), Math.floor( maxBindingSize / bytes ) );
 
 		capacity.batches = Math.max( capacity.batches * 2, 16 );
@@ -5264,6 +5543,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				queueBudget: Infinity, // all clusters until measured, so a single render like a shadow map isn't incomplete
 				queueMeasured: false,
 				maxChunks: 0,
+				maxPairChunks: 0,
 				geometryIndices: null,
 				batch: null
 			};

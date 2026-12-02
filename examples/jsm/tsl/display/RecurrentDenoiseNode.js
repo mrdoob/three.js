@@ -220,7 +220,7 @@ const toTextureNode = ( value ) => {
  */
 
 /**
- * @typedef {'raylength'|'ao'|'none'} DenoiseAlphaSource
+ * @typedef {'ao'|'none'} DenoiseAlphaSource
  */
 
 /**
@@ -230,6 +230,7 @@ const toTextureNode = ( value ) => {
  * @property {?Node<vec4>} [metalRoughness=null] - Roughness/metalness G-buffer for specular edge stopping.
  * @property {?Node<vec4>} [diffuse=null] - Scene base color (albedo) G-buffer for chromatic edge stopping.
  * @property {?Node<vec4>} [raw=null] - Unfiltered input (e.g. raw SSR/SSGI) for secondary sampling and temporal blend.
+ * @property {?Node<float>} [hitDistance=null] - Hit distance of the raw input for ray-length edge stopping, a node with `sample( uv )`, e.g. {@link SSRNode#getHitDistanceNode}.
  * @property {DenoiseMode} [mode='diffuse'] - Denoising kernel type.
  * @property {boolean} [accumulate=true] - When `true`, temporally blend the spatially-denoised result
  * (Karis-style) and write frame weight to alpha for feedback loops. When `false`, only spatial filtering is applied.
@@ -268,6 +269,7 @@ class RecurrentDenoiseNode extends Node {
 			metalRoughness = null,
 			diffuse = null,
 			raw = null,
+			hitDistance = null,
 			mode = 'diffuse',
 			accumulate = true,
 		} = options;
@@ -294,6 +296,7 @@ class RecurrentDenoiseNode extends Node {
 		this.depthNode = depth !== null ? nodeObject( depth ) : null;
 		this.normalNode = normal !== null ? nodeObject( normal ) : null;
 		this.rawNode = toTextureNode( raw );
+		this.hitDistanceNode = hitDistance;
 		this.roughnessMetalnessNode = metalRoughness !== null ? nodeObject( metalRoughness ) : null;
 		this.diffuseNode = diffuse !== null ? nodeObject( diffuse ) : null;
 
@@ -312,14 +315,13 @@ class RecurrentDenoiseNode extends Node {
 		this.maxFrames = uniform( 32 );
 
 		/**
-		 * Which channel of the raw texture drives alpha-based edge stopping.
-		 * `'raylength'` — alpha encodes SSR ray length; `'ao'` — alpha encodes AO factor;
-		 * `'none'` — skip alpha-based edge stopping.
+		 * What the alpha of the raw texture holds for alpha-based edge stopping.
+		 * `'ao'` — alpha encodes AO factor; `'none'` — skip alpha-based edge stopping.
 		 *
 		 * @type {DenoiseAlphaSource}
-		 * @default 'raylength'
+		 * @default 'none'
 		 */
-		this.alphaSource = 'raylength';
+		this.alphaSource = 'none';
 
 		this.flickerSuppression = uniform( 1 );
 		this.adaptiveTrust = uniform( 0 );
@@ -333,7 +335,7 @@ class RecurrentDenoiseNode extends Node {
 		this._viewMatrix = uniform( new Matrix4().copy( camera.matrixWorldInverse ) );
 
 		this._renderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._renderTarget.texture.name = 'RecurrentDenoiseNode.output';
+		this._renderTarget.texture.name = 'Recurrent Denoise / Output';
 
 		this._material = new NodeMaterial();
 		this._material.name = 'RecurrentDenoise';
@@ -409,7 +411,7 @@ class RecurrentDenoiseNode extends Node {
 
 		renderer.setRenderTarget( this._renderTarget );
 		_quadMesh.material = this._material;
-		_quadMesh.name = 'RecurrentDenoise';
+		_quadMesh.name = 'Recurrent Denoise';
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
 
@@ -430,6 +432,8 @@ class RecurrentDenoiseNode extends Node {
 
 		const sampleTexture = ( uvCoord ) => texture( this.textureNode, uvCoord ).max( 0 );
 		const sampleRaw = ( uvCoord ) => this.rawNode?.sample( uvCoord )?.max( 0 ) ?? vec3( 0 ).max( 0 );
+		const sampleHitDistance = ( uvCoord ) => this.hitDistanceNode.sample( uvCoord ).r.max( 0 );
+		const useHitDistance = this.hitDistanceNode !== null;
 		const sampleDepth = ( uvCoord ) => this.depthNode?.sample( uvCoord )?.x ?? float( 0.5 );
 		const sampleNormal = ( uvCoord ) => this.normalNode?.sample( uvCoord ) ?? vec3( 0, 0, 1 );
 		const sampleRoughnessMetalness = ( uvCoord ) => this.roughnessMetalnessNode?.sample( uvCoord )?.rg ?? vec2( 0, 1 );
@@ -449,13 +453,12 @@ class RecurrentDenoiseNode extends Node {
 			// The center tap reuses the caller's already-sampled raw texel.
 			const accumulate = ( dx, dy, sample ) => {
 
-				const neighbor = sample !== undefined
-					? sample
-					: texture( this.rawNode, uvCoord.add( vec2( dx, dy ).div( this._resolution ) ) ).max( 0 ).toConst();
+				const sampleUv = sample !== undefined ? uvCoord : uvCoord.add( vec2( dx, dy ).div( this._resolution ) );
+				const neighbor = sample !== undefined ? sample : texture( this.rawNode, sampleUv ).max( 0 ).toConst();
 
-				if ( this.alphaSource === 'raylength' ) {
+				if ( useHitDistance ) {
 
-					const sampleRl = neighbor.a.toVar();
+					const sampleRl = sampleHitDistance( sampleUv ).toVar();
 					If( sampleRl.greaterThan( ENV_RAY_LENGTH_THRESHOLD ), () => {
 
 						sampleRl.assign( 0.25 );
@@ -486,7 +489,7 @@ class RecurrentDenoiseNode extends Node {
 			accumulate( 0, - 1 );
 			accumulate( 0, 1 );
 
-			const avgRayLength = this.alphaSource === 'raylength' ? rlSum.div( rlSumW ) : float( 1 );
+			const avgRayLength = useHitDistance ? rlSum.div( rlSumW ) : float( 1 );
 			const stddevLuma = sqrt( m2Luma.div( lumaCount.max( 1 ) ) );
 
 			// vec3( avgRayLength, meanLuma, stddevLuma )
@@ -526,7 +529,7 @@ class RecurrentDenoiseNode extends Node {
 				const nbhdStddevLuma = float( 0 ).toVar();
 				const hasEnvRay = bool( false ).toVar();
 
-				if ( this.alphaSource === 'raylength' ) {
+				if ( useHitDistance ) {
 
 					const stats = getNeighborhoodStats( uvCoord, raw );
 					rl.assign( stats.x );
@@ -546,8 +549,8 @@ class RecurrentDenoiseNode extends Node {
 
 				}
 
-				const tanHalfFovY = this.alphaSource === 'raylength' ? tan( this._fovY.mul( 0.5 ) ).toConst() : null;
-				const hitDistFactor = this.alphaSource === 'raylength'
+				const tanHalfFovY = useHitDistance ? tan( this._fovY.mul( 0.5 ) ).toConst() : null;
+				const hitDistFactor = useHitDistance
 					? computeHitDistFactor( rl, viewZ, tanHalfFovY ).toConst()
 					: float( 1 );
 
@@ -675,17 +678,18 @@ class RecurrentDenoiseNode extends Node {
 						kernelDiff.addAssign( ( aoW ) );
 
 
-					} else if ( this.alphaSource === 'raylength' ) {
+					} else if ( useHitDistance ) {
 
 						// Ray length edge stopping
 
-						const neighborHitDistFactor = computeHitDistFactor( rawNeighborColor.a, nViewZ, tanHalfFovY );
+						const neighborHitDistance = sampleHitDistance( sampleUv ).toConst();
+						const neighborHitDistFactor = computeHitDistFactor( neighborHitDistance, nViewZ, tanHalfFovY );
 						const hdfDiff = hitDistFactor.sub( neighborHitDistFactor ).abs();
 
 						const rayLengthFactor = hdfDiff.mul( this.alphaPhi ).div( viewPosition.z.abs() );
 
 						// Env rays are harder to compare so we accept if this sample is an env ray and there is an env ray in the neighborhood
-						kernelDiff.addAssign( rawNeighborColor.a.greaterThan( ENV_RAY_LENGTH_THRESHOLD ).and( hasEnvRay ).select( 1, rayLengthFactor ) );
+						kernelDiff.addAssign( neighborHitDistance.greaterThan( ENV_RAY_LENGTH_THRESHOLD ).and( hasEnvRay ).select( 1, rayLengthFactor ) );
 
 					}
 

@@ -152,7 +152,7 @@ class CountingSort {
 			this.binWrite.element( instanceIndex ).assign( bin );
 			atomicAdd( this.histogramAtomic.element( bin ), uint( 1 ) );
 
-		} )().compute( count, [ workgroupSize ] ).setName( 'CountingSortHistogram' );
+		} )().compute( count, [ workgroupSize ] ).setName( 'Counting Sort / Histogram' );
 
 		this._prefixNode = Fn( () => {
 
@@ -166,7 +166,7 @@ class CountingSort {
 
 			} );
 
-		} )().compute( 1 ).setName( 'CountingSortPrefix' );
+		} )().compute( 1 ).setName( 'Counting Sort / Prefix' );
 
 		this._scatterNode = Fn( () => {
 
@@ -175,7 +175,7 @@ class CountingSort {
 
 			this.orderWrite.element( targetIndex ).assign( instanceIndex );
 
-		} )().compute( count, [ workgroupSize ] ).setName( 'CountingSortScatter' );
+		} )().compute( count, [ workgroupSize ] ).setName( 'Counting Sort / Scatter' );
 
 	}
 
@@ -256,6 +256,23 @@ class CountingSort {
 		this.orderRead.setPBO( true );
 
 		this._webGLBuffersEnabled = true;
+
+	}
+
+	/**
+	 * Frees the GPU-related resources allocated by this instance. Call this
+	 * method whenever this instance is no longer used in your app.
+	 */
+	dispose() {
+
+		this.orderAttribute.dispose();
+		this.binRead.value.dispose();
+		this.histogramAtomic.value.dispose();
+		this.offsetAtomic.value.dispose();
+
+		if ( this._histogramNode !== null ) this._histogramNode.dispose();
+		if ( this._prefixNode !== null ) this._prefixNode.dispose();
+		if ( this._scatterNode !== null ) this._scatterNode.dispose();
 
 	}
 

@@ -294,12 +294,12 @@ class SSGINode extends Node {
 		this._ssgiRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, count: 2 } );
 
 		const aoTexture = this._ssgiRenderTarget.textures[ 0 ];
-		aoTexture.name = 'SSGI.AO';
+		aoTexture.name = 'SSGI / AO';
 		aoTexture.type = UnsignedByteType;
 		aoTexture.format = RedFormat;
 
 		const giTexture = this._ssgiRenderTarget.textures[ 1 ];
-		giTexture.name = 'SSGI.GI';
+		giTexture.name = 'SSGI / GI';
 		giTexture.type = UnsignedInt101111Type;
 		giTexture.format = RGBFormat;
 
@@ -597,7 +597,7 @@ class SSGINode extends Node {
 			const noiseOffset = spatialOffsets( screenCoordinate );
 			const noiseDirection = interleavedGradientNoise( screenCoordinate );
 			const noiseJitterIdx = this._temporalDirection.mul( 0.02 ); // Port: Add noiseJitterIdx here for slightly better noise convergence with TRAA (see #31890 for more details)
-			const initialRayStep = fract( noiseOffset.add( this._temporalOffset ) ).add( rand( uvNode.add( noiseJitterIdx ).mul( 2 ).sub( 1 ) ) );
+			const initialRayStep = fract( noiseOffset.add( this._temporalOffset ) ).add( rand( uvNode.add( noiseJitterIdx ) ).mul( 2 ).sub( 1 ) ); // SSRT3 jitter: ( rand * 2 - 1 ) in [ - 1, 1 )
 
 			const ao = float( 0 );
 			const color = vec3( 0 );

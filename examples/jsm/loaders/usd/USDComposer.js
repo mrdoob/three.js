@@ -243,18 +243,19 @@ class USDComposer {
 
 					}
 
-				} else if ( opName === 'xformOp:rotateXYZ' ) {
+				} else if ( /^xformOp:rotate(XYZ|XZY|YXZ|YZX|ZXY|ZYX)$/.test( opName ) ) {
 
-					const r = data[ 'xformOp:rotateXYZ' ];
+					const r = data[ opName ];
 					if ( r ) {
 
 						// USD rotateXYZ: matrix = Rx * Ry * Rz
 						// Three.js Euler 'ZYX' order produces same result
+						const order = opName.slice( - 3 ).split( '' ).reverse().join( '' );
 						const euler = new Euler(
 							r[ 0 ] * Math.PI / 180,
 							r[ 1 ] * Math.PI / 180,
 							r[ 2 ] * Math.PI / 180,
-							'ZYX'
+							order
 						);
 						tempMatrix.makeRotationFromEuler( euler );
 						if ( isInverse ) tempMatrix.invert();
@@ -3106,6 +3107,9 @@ class USDComposer {
 
 		const fields = this._getAttributes( shaderPath );
 
+		// UsdPreviewSurface roughness fallback
+		material.roughness = 0.5;
+
 		const applyTexture = ( attrName, textureProperty, colorSpace, valueCallback ) => {
 
 			return this._applyTextureOrValue(
@@ -3192,8 +3196,9 @@ class USDComposer {
 		if ( material.normalMap && material.normalMap.userData.scale ) {
 
 			const scale = material.normalMap.userData.scale;
-			// UsdUVTexture scale is float4 (r,g,b,a), use first two components for normalScale
-			material.normalScale = new Vector2( scale[ 0 ], scale[ 1 ] );
+			// UsdUVTexture scale is float4 (r,g,b,a), use first two components for normalScale.
+			// The normal map already decodes 2t - 1, so the strength is half the scale.
+			material.normalScale.set( scale[ 0 ] / 2, scale[ 1 ] / 2 );
 
 		}
 

@@ -151,9 +151,9 @@
 					const instanceCount = max( ( pow( halfTime.add( 1 ), 4.0 ) ).mul( instances ), 100 ).toVar( 'instanceCount' );
 					atomicStore( drawStorage.get( 'instanceCount' ), instanceCount );
 
-				} )().compute( instances );
-			
-				const computeInitDrawBuffer = Fn( () => {
+				} )().compute( instances ).setName( 'Indirect Draw / Update Instance Count' );
+
+				computeInitDrawBuffer = Fn( () => {
 
 					drawStorage.get( 'vertexCount' ).assign( 3 );
 					atomicStore( drawStorage.get( 'instanceCount' ), uint( 0 ) );
@@ -161,11 +161,10 @@
 					drawStorage.get( 'firstInstance' ).assign( 0 );
 					drawStorage.get( 'offset' ).assign( 0 );
 
-				} )().compute( 1 );
-
-				computeNodes.push( computeInitDrawBuffer, computeDrawBuffer );
+				} )().compute( 1 ).setName( 'Indirect Draw / Reset Arguments' );
+        
+        computeNodes.push( computeInitDrawBuffer, computeDrawBuffer );
 			
-
   			const vPosition = varyingProperty( 'vec3', 'vPosition' );
   			const vColor = varyingProperty( 'vec4', 'vColor' );
 
