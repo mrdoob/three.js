@@ -1379,13 +1379,28 @@ class Renderer {
 
 		}
 
+		const total = computeList.length;
+		let loaded = 0;
+
+		const onLoaded = () => {
+
+			loaded ++;
+
+			if ( onProgress !== null ) {
+
+				onProgress( new ProgressEvent( 'progress', { lengthComputable: true, loaded, total } ) );
+
+			}
+
+		};
+
 		// nodes already compiling in another call are waited on rather than compiled again
 
 		const compiling = this._compilingComputeNodes;
-		const pending = computeList.map( ( computeNode ) => compiling.get( computeNode ) ).filter( ( promise ) => promise );
+		const pending = computeList.filter( ( computeNode ) => compiling.has( computeNode ) ).map( ( computeNode ) => compiling.get( computeNode ).then( onLoaded ) );
 		const newNodes = computeList.filter( ( computeNode ) => compiling.has( computeNode ) === false );
 
-		const promise = newNodes.length > 0 ? this._compileComputeAsync( newNodes, onProgress ) : Promise.resolve();
+		const promise = newNodes.length > 0 ? this._compileComputeAsync( newNodes, onLoaded ) : Promise.resolve();
 		newNodes.forEach( ( computeNode ) => compiling.set( computeNode, promise ) );
 
 		try {
@@ -1406,28 +1421,13 @@ class Renderer {
 	 * @private
 	 * @async
 	 * @param {Array<Node>} computeList - The compute nodes.
-	 * @param {?onProgressCallback} onProgress - Executed while the compilation is in progress.
+	 * @param {Function} onLoaded - Executed each time a compute node has been compiled.
 	 * @return {Promise} A Promise that resolves when the compile has been finished.
 	 */
-	async _compileComputeAsync( computeList, onProgress ) {
-
-		const total = computeList.length;
-		let loaded = 0;
+	async _compileComputeAsync( computeList, onLoaded ) {
 
 		const scheduler = new CompileScheduler();
 		const compilingPipelines = new Set();
-
-		const onLoaded = () => {
-
-			loaded ++;
-
-			if ( onProgress !== null ) {
-
-				onProgress( new ProgressEvent( 'progress', { lengthComputable: true, loaded, total } ) );
-
-			}
-
-		};
 
 		const yieldCompile = async () => {
 
