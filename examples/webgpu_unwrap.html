@@ -32,7 +32,7 @@
 		</div>
 
 		<!-- The standard E2E cleanup hides .lbl overlays, including timings and quality warnings. -->
-		<div id="status" class="lbl" role="status">Loading renderer...</div>
+		<div id="status" class="lbl" role="status"></div>
 		<div id="atlas-preview">
 			<canvas id="atlas" width="512" height="512"></canvas>
 		</div>
@@ -97,7 +97,7 @@
 				// renderer
 
 				renderer = new THREE.WebGPURenderer( { antialias: true } );
-				renderer.inspector = new Inspector();
+				renderer.inspector = new Inspector( { loading: true } );
 				renderer.setPixelRatio( window.devicePixelRatio );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				document.body.appendChild( renderer.domElement );

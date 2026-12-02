@@ -76,7 +76,7 @@
 				renderer.setPixelRatio( window.devicePixelRatio );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				renderer.setAnimationLoop( animate );
-				renderer.inspector = new Inspector();
+				renderer.inspector = new Inspector( { loading: true } );
 				document.body.appendChild( renderer.domElement );
 
 				// the visibility buffer drawing pipeline rasterizes small triangles in a compute shader and large ones in hardware,

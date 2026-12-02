@@ -22,8 +22,6 @@
 			<small>Diffuse global illumination using Voxel Cone Tracing. WASD to move, mouse to look.</small>
 		</div>
 
-		<progress id="progressBar" value="0" max="100" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)"></progress>
-
 		<script type="importmap">
 			{
 				"imports": {
@@ -94,7 +92,7 @@
 				renderer.shadowMap.enabled = true;
 				renderer.toneMapping = THREE.ACESFilmicToneMapping;
 				renderer.toneMappingExposure = 1.0;
-				renderer.inspector = new Inspector();
+				renderer.inspector = new Inspector( { loading: true } );
 				document.body.appendChild( renderer.domElement );
 
 				await renderer.init();
@@ -103,22 +101,7 @@
 				controls.movementSpeed = 2.0;
 				controls.lookSpeed = 0.2;
 
-				const progressBar = document.getElementById( 'progressBar' );
-
-				const manager = new THREE.LoadingManager();
-				manager.onProgress = function ( url, loaded, total ) {
-
-					progressBar.value = loaded / total * 100;
-
-				};
-
-				manager.onLoad = function () {
-
-					progressBar.remove();
-
-				};
-
-				const loader = new GLTFLoader( manager );
+				const loader = new GLTFLoader();
 				const modelURL = await getSponzaModelURL();
 				const gltf = await loader.loadAsync( modelURL );
 				const model = gltf.scene;

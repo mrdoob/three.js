@@ -113,7 +113,7 @@
 				renderer.toneMapping = parameters.meshlets ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
 				renderer.toneMappingExposure = 0.13;
 				renderer.shadowMap.enabled = true;
-				renderer.inspector = new Inspector();
+				renderer.inspector = new Inspector( { loading: true } );
 				document.body.appendChild( renderer.domElement );
 
 				// the meshlet drawing pipelines draw the towers, the standard drawing pipeline of the renderer draws every object on its own, for comparison

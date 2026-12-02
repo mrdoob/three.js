@@ -20,7 +20,7 @@
 			</div>
 			<small>
 				Individual meshes of Lucy statues of 100k triangles each, culled and simplified per cluster on the GPU.<br />
-				<span id="status" role="status">Loading...</span><br />
+				<span id="status" role="status"></span><br />
 				<span id="stats"></span>
 			</small>
 		</div>
@@ -86,7 +86,7 @@
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				renderer.toneMapping = THREE.ACESFilmicToneMapping;
 				renderer.shadowMap.enabled = true;
-				renderer.inspector = new Inspector();
+				renderer.inspector = new Inspector( { loading: true } );
 				document.body.appendChild( renderer.domElement );
 				await renderer.init();
 

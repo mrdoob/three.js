@@ -140,7 +140,7 @@
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				renderer.toneMapping = THREE.LinearToneMapping;
 				renderer.toneMappingExposure = .5;
-				renderer.inspector = new Inspector();
+				renderer.inspector = new Inspector( { loading: true } );
 				renderer.setAnimationLoop( render );
 				container.appendChild( renderer.domElement );
 
