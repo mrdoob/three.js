@@ -37,10 +37,6 @@ let _rendererState;
  * - Medium: `sliceCount` of `3`, `stepCount` of `8`.
  * - High: `sliceCount` of `4`, `stepCount` of `12`.
  *
- * At `giIntensity = 1`, the GI estimates the indirect diffuse radiance reflected by a white
- * Lambertian surface, subject to the luminance clamp. Multiply by diffuse albedo at composition time.
- * At `aoIntensity = 1`, the AO output is the cosine-weighted fraction of the hemisphere left uncovered.
- *
  * @augments Node
  * @three_import import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
  */
@@ -125,8 +121,7 @@ class SSGINode extends Node {
 		this.stepCount = uniform( 12, 'uint' );
 
 		/**
-		 * Exponent applied to the ambient visibility. A value of 0 disables AO, 1 uses the
-		 * normalized visibility, and values above 1 darken the occlusion. Range `[0, 4]`.
+		 * Power function applied to AO to make it appear darker/lighter. Should be in the range `[0, 4]`.
 		 *
 		 * @type {UniformNode<float>}
 		 * @default 1
@@ -134,8 +129,7 @@ class SSGINode extends Node {
 		this.aoIntensity = uniform( 1, 'float' );
 
 		/**
-		 * Artistic gain applied to the normalized indirect diffuse light before clamping luminance.
-		 * A value of 0 disables GI. Range `[0, 100]`.
+		 * Intensity of the indirect diffuse light. Should be in the range `[0, 100]`.
 		 *
 		 * @type {UniformNode<float>}
 		 * @default 1
@@ -512,7 +506,7 @@ class SSGINode extends Node {
 
 				let frontBackHorizon = vec2( dot( pixelToSample, viewDir ), dot( pixelToSampleBackface, viewDir ) );
 				frontBackHorizon = GTAOFastAcos( clamp( frontBackHorizon, - 1, 1 ) );
-				frontBackHorizon = clamp( div( mul( samplingDirection, horizonOffset.sub( frontBackHorizon ) ).sub( n.sub( HALF_PI ) ), PI ) );
+				frontBackHorizon = clamp( div( mul( samplingDirection, horizonOffset.sub( frontBackHorizon ) ).sub( n.sub( HALF_PI ) ), PI ) ); // Port note: subtract half pi instead of adding it
 				frontBackHorizon = directionIsRight.select( frontBackHorizon.yx, frontBackHorizon.xy ); // Front/Back get inverted depending on angle
 
 				// inline ComputeOccludedBitfield() for easier debugging
@@ -684,8 +678,6 @@ class SSGINode extends Node {
 				weightSum.addAssign( integrals[ SECTOR_GROUPS ].sub( integrals[ 0 ] ) );
 
 			} );
-
-			// Normalizing by the total weight makes the result a weighted mean, so it never gains energy.
 
 			const normalization = max( weightSum, 1e-4 ).toVar();
 
