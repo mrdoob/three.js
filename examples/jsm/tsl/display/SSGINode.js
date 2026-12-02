@@ -1,5 +1,5 @@
 import { RenderTarget, Vector2, Node, QuadMesh, NodeMaterial, RendererUtils, MathUtils, RGBFormat, RedFormat, UnsignedInt101111Type, UnsignedByteType } from 'three/webgpu';
-import { clamp, normalize, reference, Fn, NodeUpdateType, uniform, vec4, passTexture, uv, getViewPosition, screenCoordinate, float, sub, fract, dot, vec2, rand, vec3, Loop, mul, PI, cos, sin, uint, cross, acos, sign, pow, luminance, If, max, abs, Break, sqrt, HALF_PI, div, ceil, shiftRight, convertToTexture, bool, getNormalFromDepth, countOneBits, interleavedGradientNoise, outputStruct, context, isBackgroundDepth, min, projectionDepth, textureSize, depthToViewZ, uvec4 } from 'three/tsl';
+import { clamp, normalize, reference, Fn, NodeUpdateType, uniform, vec4, passTexture, uv, getViewPosition, screenCoordinate, float, sub, fract, dot, vec2, rand, vec3, Loop, mul, PI, cos, sin, uint, cross, atan, sign, pow, luminance, If, max, abs, Break, Continue, sqrt, HALF_PI, div, ceil, shiftRight, convertToTexture, bool, getNormalFromDepth, countOneBits, interleavedGradientNoise, outputStruct, context, isBackgroundDepth, min, projectionDepth, textureSize, depthToViewZ, uvec4 } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -37,8 +37,8 @@ let _rendererState;
  * - Medium: `sliceCount` of `3`, `stepCount` of `8`.
  * - High: `sliceCount` of `4`, `stepCount` of `12`.
  *
- * The GI output is scene-linear radiance for a white Lambertian surface (`irradiance / PI`,
- * in W/(m²·sr) for calibrated input). Multiply by diffuse albedo to get reflected radiance.
+ * At `giIntensity = 1`, the GI estimates the indirect diffuse radiance reflected by a white
+ * Lambertian surface, subject to the luminance clamp. Multiply by diffuse albedo at composition time.
  * At `aoIntensity = 1`, the AO output is the cosine-weighted fraction of the hemisphere left uncovered.
  *
  * @augments Node
@@ -132,6 +132,15 @@ class SSGINode extends Node {
 		 * @default 1
 		 */
 		this.aoIntensity = uniform( 1, 'float' );
+
+		/**
+		 * Artistic gain applied to the normalized indirect diffuse light before clamping luminance.
+		 * A value of 0 disables GI. Range `[0, 100]`.
+		 *
+		 * @type {UniformNode<float>}
+		 * @default 1
+		 */
+		this.giIntensity = uniform( 1, 'float' );
 
 		/**
 		 * Effective sampling radius in world space. AO and GI can only have influence within that radius.
@@ -472,7 +481,7 @@ class SSGINode extends Node {
 
 		}, { value: 'vec2', return: 'vec2' } );
 
-		const horizonSampling = Fn( ( [ directionIsRight, stepRadius, radiusVS, viewPosition, slideDirTexelSize, initialRayStep, uvNode, viewDir, n, weightsA, weightsB ] ) => {
+		const horizonSampling = Fn( ( [ directionIsRight, stepRadius, radiusVS, viewPosition, slideDirTexelSize, initialRayStep, uvNode, viewDir, horizonOffset, n, weightsA, weightsB ] ) => {
 
 			const STEP_COUNT = this.stepCount.toConst();
 			const EXP_FACTOR = this.expFactor.toConst();
@@ -503,7 +512,7 @@ class SSGINode extends Node {
 
 				let frontBackHorizon = vec2( dot( pixelToSample, viewDir ), dot( pixelToSampleBackface, viewDir ) );
 				frontBackHorizon = GTAOFastAcos( clamp( frontBackHorizon, - 1, 1 ) );
-				frontBackHorizon = clamp( div( mul( samplingDirection, frontBackHorizon.negate() ).sub( n.sub( HALF_PI ) ), PI ) ); // Port note: subtract half pi instead of adding it
+				frontBackHorizon = clamp( div( mul( samplingDirection, horizonOffset.sub( frontBackHorizon ) ).sub( n.sub( HALF_PI ) ), PI ) );
 				frontBackHorizon = directionIsRight.select( frontBackHorizon.yx, frontBackHorizon.xy ); // Front/Back get inverted depending on angle
 
 				// inline ComputeOccludedBitfield() for easier debugging
@@ -583,6 +592,15 @@ class SSGINode extends Node {
 			const viewNormal = sampleNormal( normalUV ).toVar();
 			const viewDir = normalize( viewPosition.xyz.negate() ).toVar();
 
+			// Measure the slice angles from the view axis closer to the receiver normal.
+			// For a back-facing normal, move each sampled half-slice by PI toward that axis.
+
+			const normalDotView = dot( viewNormal, viewDir ).toConst();
+			const backFacing = normalDotView.lessThan( 0 ).toConst();
+			const horizonOffset = backFacing.select( PI, float( 0 ) ).toConst();
+			const tangentSign = backFacing.select( float( 1 ), float( - 1 ) ).toConst();
+			const projectedCos = abs( normalDotView ).toConst();
+
 			//
 
 			const noiseOffset = spatialOffsets( screenCoordinate );
@@ -624,17 +642,21 @@ class SSGINode extends Node {
 
 				const planeNormal = normalize( cross( sliceDir, viewDir ) ).toConst();
 				const tangent = cross( viewDir, planeNormal ).toConst();
-				const projectedNormal = viewNormal.sub( planeNormal.mul( dot( viewNormal, planeNormal ) ) ).toConst();
-				const projectedNormalNormalized = normalize( projectedNormal ).toConst();
+				const projectedSin = dot( viewNormal, tangent ).mul( tangentSign ).toConst();
 
-				const cos_n = clamp( dot( projectedNormalNormalized, viewDir ), - 1, 1 ).toConst();
-				const signN = sign( dot( projectedNormal, tangent ) ).negate().toConst();
-				const n = signN.mul( acos( cos_n ) ).toConst();
+				If( projectedCos.equal( 0 ).and( projectedSin.equal( 0 ) ), () => {
+
+					Continue();
+
+				} );
+
+				const n = projectedCos.equal( 0 ).select( sign( projectedSin ).mul( HALF_PI ), atan( projectedSin, projectedCos ) ).toConst();
 
 				// The weight of a sector is the integral of cos( theta ) * abs( sin( theta + n ) ) over its angles theta to the
 				// projected normal. The cosine is the projected area, the sine the solid angle of the slice (see GTAO and HBIL).
 
-				const sinN = signN.mul( sqrt( cos_n.mul( cos_n ).oneMinus() ) ).toConst();
+				// The projected components include the slice weight, so the integrals already include it.
+
 				const integrals = [];
 
 				for ( let j = 0; j <= SECTOR_GROUPS; j ++ ) {
@@ -642,9 +664,10 @@ class SSGINode extends Node {
 					const theta = ( j / SECTOR_GROUPS - 0.5 ) * Math.PI;
 					const h = n.add( theta );
 
-					const cosSum = cos_n.mul( Math.cos( 2 * theta ) ).sub( sinN.mul( Math.sin( 2 * theta ) ) ); // cos( 2 * theta + n )
+					const cosTerm = projectedCos.mul( ( 1 - Math.cos( 2 * theta ) ) * 0.25 );
+					const sinTerm = projectedSin.mul( h.mul( 0.5 ).add( Math.sin( 2 * theta ) * 0.25 ) );
 
-					integrals.push( sign( h ).mul( cos_n.sub( cosSum ).mul( 0.25 ).add( h.mul( sinN ).mul( 0.5 ) ) ).toConst() );
+					integrals.push( sign( h ).mul( cosTerm.add( sinTerm ) ).toConst() );
 
 				}
 
@@ -652,17 +675,13 @@ class SSGINode extends Node {
 				const weightsA = vec4( ...groupWeights.slice( 0, 4 ) ).toConst();
 				const weightsB = vec4( ...groupWeights.slice( 4 ) ).toConst();
 
-				// A slice contributes in proportion to the length of the normal projected onto its plane.
-
-				const sliceWeight = projectedNormal.length().toConst();
-
 				globalOccludedBitfield.assign( 0 );
 
-				color.addAssign( horizonSampling( bool( true ), stepRadius, radiusVS, viewPosition, slideDirTexelSize, initialRayStep, uvNode, viewDir, n, weightsA, weightsB ).mul( sliceWeight ) );
-				color.addAssign( horizonSampling( bool( false ), stepRadius, radiusVS, viewPosition, slideDirTexelSize, initialRayStep, uvNode, viewDir, n, weightsA, weightsB ).mul( sliceWeight ) );
+				color.addAssign( horizonSampling( bool( true ), stepRadius, radiusVS, viewPosition, slideDirTexelSize, initialRayStep, uvNode, viewDir, horizonOffset, n, weightsA, weightsB ) );
+				color.addAssign( horizonSampling( bool( false ), stepRadius, radiusVS, viewPosition, slideDirTexelSize, initialRayStep, uvNode, viewDir, horizonOffset, n, weightsA, weightsB ) );
 
-				coverage.addAssign( sectorWeight( globalOccludedBitfield, weightsA, weightsB ).mul( sliceWeight ) );
-				weightSum.addAssign( integrals[ SECTOR_GROUPS ].sub( integrals[ 0 ] ).mul( sliceWeight ) );
+				coverage.addAssign( sectorWeight( globalOccludedBitfield, weightsA, weightsB ) );
+				weightSum.addAssign( integrals[ SECTOR_GROUPS ].sub( integrals[ 0 ] ) );
 
 			} );
 
@@ -671,6 +690,7 @@ class SSGINode extends Node {
 			const normalization = max( weightSum, 1e-4 ).toVar();
 
 			color.divAssign( normalization );
+			color.mulAssign( this.giIntensity );
 
 			const visibility = coverage.div( normalization ).oneMinus().clamp();
 			const ao = AO_INTENSITY.equal( 0 ).select( float( 1 ), pow( visibility, AO_INTENSITY ) );
