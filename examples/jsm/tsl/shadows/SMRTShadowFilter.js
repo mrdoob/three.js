@@ -15,7 +15,7 @@ import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradien
  * @param {Node<float>|number} [options.angle=0.02] - The angular radius of the light in radians.
  * @param {Node<int>|number} [options.rays=8] - The number of rays per pixel.
  * @param {Node<int>|number} [options.steps=8] - The number of shadow map samples per ray between its endpoints.
- * @param {Node<float>|number} [options.maxDistance=10] - The length of a ray in world units. Occluders beyond it cast hard shadows.
+ * @param {Node<float>|number} [options.maxDistance=10] - The maximum axial ray distance in world units. A center-ray blocker beyond this distance casts a hard shadow.
  * @param {Node<float>|number} [options.maxDepthSlope=5] - The maximum extrapolated depth change, in world units over a full ray.
  * @param {Node<bool>|boolean} [options.temporal=false] - Whether the noise changes every frame.
  * @return {Function} The shadow filter.
@@ -54,9 +54,12 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistan
 		const slopeLimit = maxDepthSlope.div( extents.z ).toConst();
 		const behind = ( z, raw ) => z.sub( raw ).mul( - towardsLight );
 
+		// Preserve hard shadows from blockers beyond the range of the disk rays.
+		const centerGap = behind( shadowCoord.z, load( shadowCoord.xy ) ).mul( extents.z ).toConst();
+		const raysToTrace = centerGap.greaterThan( maxDistance ).select( int( 0 ), rays ).toConst();
 		const lit = float( 0 ).toVar();
 
-		Loop( { start: int( 0 ), end: rays, name: 'ray' }, ( { ray } ) => {
+		Loop( { start: int( 0 ), end: raysToTrace, name: 'ray' }, ( { ray } ) => {
 
 			// Stratify in disk area. In temporal mode, cover the full area of each annulus over time.
 			const radius = float( ray ).add( radialJitter ).div( float( rays ) ).sqrt();
