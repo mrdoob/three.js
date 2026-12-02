@@ -169,7 +169,9 @@
 				scenePass.setMRT( mrt( { output, velocity } ) );
 
 				const scenePassColor = scenePass.getTextureNode( 'output' );
-				const traaNode = traa( scenePassColor, scenePass.getTextureNode( 'depth' ), scenePass.getTextureNode( 'velocity' ), camera );
+				const scenePassDepth = scenePass.getTextureNode( 'depth' );
+				const scenePassVelocity = scenePass.getTextureNode( 'velocity' );
+				let traaNode = null;
 
 				// gui
 
@@ -201,7 +203,11 @@
 					renderer.shadowMap.type = filterNode ? THREE.BasicShadowMap : THREE.PCFShadowMap;
 					material.needsUpdate = accent.needsUpdate = true;
 
-					renderPipeline.outputNode = mode.temporal ? traaNode : scenePassColor;
+					// Re-entering TRAA should use history from the current mode and camera.
+					if ( traaNode !== null ) traaNode.dispose();
+
+					traaNode = mode.temporal ? traa( scenePassColor, scenePassDepth, scenePassVelocity, camera ) : null;
+					renderPipeline.outputNode = traaNode || scenePassColor;
 					renderPipeline.needsUpdate = true;
 
 				}
