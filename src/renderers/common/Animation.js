@@ -58,7 +58,7 @@ class Animation {
 
 			this._requestId = this._context.requestAnimationFrame( update );
 
-			if ( this.renderer._frameAutoUpdate === true ) {
+			if ( this.renderer.frameAutoUpdate === true ) {
 
 				this.renderer.updateFrame();
 

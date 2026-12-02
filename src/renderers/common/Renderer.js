@@ -296,6 +296,16 @@ class Renderer {
 		this.sortObjects = true;
 
 		/**
+		 * Whether the renderer should automatically update the frame in its internal
+		 * animation loop or not. If set to `false`, the app must call {@link Renderer#updateFrame}
+		 * once per frame, e.g. when rendering offline or rendering multiple subframes per animation frame.
+		 *
+		 * @type {boolean}
+		 * @default true
+		 */
+		this.frameAutoUpdate = true;
+
+		/**
 		 * Whether the default framebuffer should have a depth buffer or not.
 		 *
 		 * @type {boolean}
@@ -446,15 +456,6 @@ class Renderer {
 		 * @default null
 		 */
 		this._animation = null;
-
-		/**
-		 * Whether the internal animation loop advances frames automatically.
-		 *
-		 * @private
-		 * @type {boolean}
-		 * @default true
-		 */
-		this._frameAutoUpdate = true;
 
 		/**
 		 * A reference to a renderer module for managing shader program bindings.
@@ -1093,7 +1094,7 @@ class Renderer {
 
 			//
 
-			nodeFrame.update();
+			if ( this.frameAutoUpdate === true ) nodeFrame.update();
 
 			//
 
@@ -1840,11 +1841,11 @@ class Renderer {
 
 		}
 
-		if ( this._frameAutoUpdate === true ) {
+		if ( this.frameAutoUpdate === true ) {
 
 			this._animation.start();
 
-		} else if ( this._nodes.nodeFrame.frameId === 0 ) {
+		} else if ( this.info.frame === 0 ) {
 
 			this.updateFrame( 0 );
 
@@ -2415,18 +2416,9 @@ class Renderer {
 
 		if ( this._initialized === false ) await this.init();
 
-		if ( callback !== null ) {
+		// started before assigning the callback, so it first runs on the next frame
 
-			// started before assigning the callback, so it first runs on the next frame
-
-			this._animation.start();
-
-		} else if ( this._frameAutoUpdate === false ) {
-
-			this._animation.stop();
-
-		}
-
+		if ( callback !== null ) this._animation.start();
 		this._animation.setAnimationLoop( callback );
 
 	}
@@ -2443,33 +2435,10 @@ class Renderer {
 	}
 
 	/**
-	 * Whether the internal animation loop advances frames automatically.
+	 * Finishes the current frame and starts a new one. Call this method once per frame
+	 * when {@link Renderer#frameAutoUpdate} is set to `false`.
 	 *
-	 * @type {boolean}
-	 * @default true
-	 */
-	get frameAutoUpdate() {
-
-		return this._frameAutoUpdate;
-
-	}
-
-	set frameAutoUpdate( value ) {
-
-		this._frameAutoUpdate = value;
-
-		if ( value === false && this._animation !== null && this._animation.getAnimationLoop() === null ) {
-
-			this._animation.stop();
-
-		}
-
-	}
-
-	/**
-	 * Finishes the current frame and advances the renderer's internal frame state.
-	 *
-	 * @param {number} [deltaTime] - Optional delta time in seconds.
+	 * @param {number} [deltaTime] - The delta time in seconds. If not defined, the elapsed time since the last frame update is used.
 	 */
 	updateFrame( deltaTime ) {
 
@@ -3370,11 +3339,11 @@ class Renderer {
 
 		//
 
-		if ( this._frameAutoUpdate === true ) {
+		if ( this.frameAutoUpdate === true ) {
 
 			this._animation.start();
 
-		} else if ( this._nodes.nodeFrame.frameId === 0 ) {
+		} else if ( this.info.frame === 0 ) {
 
 			this.updateFrame( 0 );
 
