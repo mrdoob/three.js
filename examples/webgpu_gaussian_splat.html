@@ -121,7 +121,8 @@
 			};
 			const sourceNames = Object.values( sources ).map( ( source ) => source.name );
 			const params = {
-				source: sources.lion.name
+				source: sources.lion.name,
+				blurCompensation: true
 			};
 
 			init();
@@ -154,6 +155,11 @@
 				gui.add( params, 'source', sourceNames ).name( 'Splat' ).onChange( async ( value ) => {
 
 					await loadSplatSource( getSourceKeyByName( value ) );
+
+				} );
+				gui.add( params, 'blurCompensation' ).name( 'Blur Compensation' ).onChange( ( value ) => {
+
+					if ( splats !== undefined ) splats.blurCompensation = value;
 
 				} );
 
@@ -216,7 +222,7 @@
 
 				disposeCurrentSplats();
 
-				splats = new GaussianSplat( splatData, { autoSort: false } );
+				splats = new GaussianSplat( splatData, { autoSort: false, blurCompensation: params.blurCompensation } );
 				splatRoot = splats;
 
 				if ( source.rotation !== undefined ) splatRoot.rotation.copy( source.rotation );
