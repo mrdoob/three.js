@@ -957,6 +957,26 @@ class NodeManager extends DataMap {
 	}
 
 	/**
+	 * Triggers the call of `update()` methods for all nodes of the given render
+	 * object which are updated per frame or per render. Nodes updated per object
+	 * are skipped since only shared uniform groups are updated in this case.
+	 *
+	 * @param {RenderObject} renderObject - The render object.
+	 */
+	updateSharedForRender( renderObject ) {
+
+		const nodeFrame = this.getNodeFrameForRender( renderObject );
+		const nodeBuilder = renderObject.getNodeBuilderState();
+
+		for ( const node of nodeBuilder.updateNodes ) {
+
+			if ( node.getUpdateType() !== NodeUpdateType.OBJECT ) nodeFrame.updateNode( node );
+
+		}
+
+	}
+
+	/**
 	 * Returns the refresh type of the given render object.
 	 *
 	 * @param {RenderObject} renderObject - The render object.

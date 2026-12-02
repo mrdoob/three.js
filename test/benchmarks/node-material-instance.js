@@ -13,6 +13,7 @@ const modes = [
 const metrics = {
 	firstRender: 'first render',
 	secondRender: 'second render',
+	staticRender: 'static render',
 	uniformRender: 'uniform update'
 };
 const samples = Object.fromEntries( modes.map( mode => [ mode.name, []] ) );

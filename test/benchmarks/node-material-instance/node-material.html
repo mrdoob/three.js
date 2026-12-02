@@ -79,12 +79,19 @@
 			const firstRender = render();
 			const firstBuilds = builds;
 			const secondRender = render();
+			const staticRenders = [];
+
+			for ( let i = 0; i < 21; i ++ ) staticRenders.push( render() );
+
+			staticRenders.sort( ( a, b ) => a - b );
+			const staticRender = staticRenders[ 10 ]; // median of renders without changes
 			const metrics = {
 				backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL fallback',
 				count: materials.length,
 				creation,
 				firstRender,
 				secondRender,
+				staticRender,
 				firstBuilds,
 				drawCalls: renderer.info.render.drawCalls
 			};
@@ -124,6 +131,7 @@
 Material creation: ${ metrics.creation.toFixed( 1 ) } ms
 First render: ${ metrics.firstRender.toFixed( 1 ) } ms
 Second render: ${ metrics.secondRender.toFixed( 1 ) } ms
+Static render (median): ${ metrics.staticRender.toFixed( 1 ) } ms
 Node builds: ${ metrics.firstBuilds }
 Draw calls (including output pass): ${ metrics.drawCalls }`;
 
