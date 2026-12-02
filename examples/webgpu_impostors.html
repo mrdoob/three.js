@@ -20,7 +20,6 @@
 			</div>
 			<small>
 				A field of Lucy statues of 100k triangles each, LOD objects drawn as baked impostors in the distance.<br />
-				<span id="status" role="status">Loading...</span><br />
 				<span id="stats"></span>
 			</small>
 		</div>
@@ -45,6 +44,7 @@
 			import { Impostor } from 'three/addons/objects/Impostor.js';
 			import { ImpostorAtlas } from 'three/addons/utils/ImpostorAtlas.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
 
 			import WebGPU from 'three/addons/capabilities/WebGPU.js';
 
@@ -73,7 +73,6 @@
 			const COUNT = 25; // statues per side
 			const SPACING = 6;
 
-			const status = document.getElementById( 'status' );
 			const stats = document.getElementById( 'stats' );
 
 			let renderer, scene, camera, controls, statue, atlas;
@@ -89,6 +88,10 @@
 				renderer.toneMapping = THREE.ACESFilmicToneMapping;
 				renderer.shadowMap.enabled = true;
 				renderer.inspector = new Inspector();
+
+				const loadingScreen = new LoadingScreen( renderer );
+				loadingScreen.show();
+
 				document.body.appendChild( renderer.domElement );
 
 				scene = new THREE.Scene();
@@ -159,8 +162,6 @@
 				createGUI();
 
 				window.addEventListener( 'resize', onWindowResize );
-
-				status.textContent = '';
 
 				renderer.setAnimationLoop( animate );
 

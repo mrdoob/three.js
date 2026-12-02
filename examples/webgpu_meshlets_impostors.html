@@ -19,7 +19,7 @@
 			</div>
 			<small>
 				A pine forest of <a href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noopener">ez-tree</a> on 6 km of hills: cluster levels of detail near the camera, baked impostors far away.<br />
-				<span id="status" role="status">Loading...</span><br />
+				<span id="status" role="status"></span><br />
 				<span id="stats"></span>
 			</small>
 		</div>
@@ -46,6 +46,7 @@
 			import { Capsule } from 'three/addons/math/Capsule.js';
 			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
 			import { MeshletDrawingPipeline } from 'three/addons/pipelines/MeshletDrawingPipeline.js';
 			import { VisibilityBufferDrawingPipeline } from 'three/addons/pipelines/VisibilityBufferDrawingPipeline.js';
 			import { ImpostorAtlas } from 'three/addons/utils/ImpostorAtlas.js';
@@ -216,6 +217,10 @@
 				renderer.toneMappingExposure = 0.62; // the physical sky is bright
 				renderer.shadowMap.enabled = true;
 				renderer.inspector = new Inspector();
+
+				const loadingScreen = new LoadingScreen( renderer );
+				loadingScreen.show();
+
 				document.body.appendChild( renderer.domElement );
 
 				await renderer.init();
