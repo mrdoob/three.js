@@ -20,14 +20,6 @@ const RESOURCE_TYPES = {
 	readbackBuffers: [ 'READBACK', 'Readback Buffers' ]
 };
 
-const ASSET_TYPES = {
-	jpg: 'Texture', jpeg: 'Texture', png: 'Texture', webp: 'Texture', avif: 'Texture', ktx2: 'Compressed Texture',
-	hdr: 'Environment Map', exr: 'Environment Map',
-	glb: '3D Scene', gltf: '3D Scene', fbx: '3D Scene', obj: '3D Model', drc: '3D Model', bin: 'Geometry Buffer',
-	mp3: 'Audio', ogg: 'Audio', wav: 'Audio',
-	mp4: 'Video', webm: 'Video'
-};
-
 const HTML = `
 <div class="container" role="status">
 	<div class="header">
@@ -183,13 +175,8 @@ const STYLE = /* css */`
 	animation: indeterminate 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
-.error :is(.status, .count) {
-	color: var(--red);
-}
-
-.error .fill {
-	background: var(--red);
-	box-shadow: 0 0 12px rgba(244, 67, 54, 0.5);
+.indeterminate .percent {
+	visibility: hidden;
 }
 
 /* the log: a category per row ( e.g. a glTF, the GPU ) with its files or resources below it */
@@ -241,8 +228,11 @@ const STYLE = /* css */`
 	color: var(--accent);
 }
 
-.failed, .failed .tag {
+/* a file which failed turns red while its cross draws itself */
+
+.row.failed, .failed .tag {
 	color: var(--red);
+	transition: color 0.45s cubic-bezier(0.65, 0, 0.35, 1) 0.15s, opacity 0.45s ease;
 }
 
 /* the icon: a spinning arc, which retracts when the file is loaded while a check draws itself in its place */
@@ -373,29 +363,6 @@ function getExtension( url ) {
 
 }
 
-function getAssetName( url ) {
-
-	// hashed file names are shown as their asset type
-
-	const extension = getExtension( url );
-	const type = ASSET_TYPES[ extension.toLowerCase() ];
-
-	return type !== undefined ? `${ type } · ${ extension }` : getName( url );
-
-}
-
-function getCallName( call ) {
-
-	// the render or compute call which created a resource
-
-	if ( call.computeNode ) return call.computeNode.name || 'Compute';
-
-	const { scene, camera } = call;
-
-	return scene.name || ( scene.material && scene.material.name ) || camera.name || ( scene.isQuadMesh ? 'Quad Mesh' : scene.type );
-
-}
-
 function formatBytes( bytes ) {
 
 	if ( bytes < 1024 ) return `${ bytes } B`;
@@ -408,6 +375,14 @@ function formatBytes( bytes ) {
 function createItem( item ) {
 
 	return { url: null, parent: null, label: '', tag: '', asset: '', detail: '', count: 1, loaded: 0, total: 0, failed: false, completedAt: 0, ...item };
+
+}
+
+function expiresAt( item ) {
+
+	// a loaded file leaves the log some seconds later, the categories and the files which failed stay
+
+	return item.parent !== null && item.completedAt > 0 && item.failed === false ? item.completedAt + COMPLETED_DURATION : Infinity;
 
 }
 
@@ -485,10 +460,7 @@ class LoadingScreen {
 
 		this._files = 0;
 		this._loadedFiles = 0;
-		this._failed = 0;
 		this._resources = 0;
-		this._lastUrl = '';
-		this._failedUrl = '';
 		this._pending = []; // in start order
 		this._completed = []; // newest first
 		this._startup = null; // the GPU, until the first frame
@@ -691,7 +663,6 @@ class LoadingScreen {
 		clearTimeout( this._endTimeout );
 
 		this._files ++;
-		this._lastUrl = url;
 
 		if ( isListed( url ) ) {
 
@@ -760,9 +731,6 @@ class LoadingScreen {
 
 		if ( item !== undefined ) item.failed = true;
 
-		this._failed ++;
-		this._failedUrl = url;
-
 	}
 
 	/**
@@ -802,11 +770,7 @@ class LoadingScreen {
 
 			this._complete( group );
 
-			// the resource with its name, e.g. a pipeline, or with the call which created it
-
-			const name = resource.name || ( resource.creator !== null ? resource.creator.map( getCallName ).join( ' / ' ) : '' );
-
-			if ( name !== '' ) startup.asset = `${ label } · ${ name }`;
+			startup.asset = resource.name ? `${ label } · ${ resource.name }` : label;
 
 			this._resources ++;
 
@@ -864,19 +828,8 @@ class LoadingScreen {
 		this.visible = false;
 		this._untrack();
 
-		const failed = this._failed > 0;
-
 		this._overlay.classList.remove( 'indeterminate' );
-		this._overlay.classList.toggle( 'error', failed );
-
-		this._status.textContent = failed ? 'Failed to load' : 'Finalizing';
-
-		if ( failed ) {
-
-			this._count.textContent = `${ this._failed } of ${ this._files } failed`;
-			this._asset.textContent = getName( this._failedUrl );
-
-		}
+		this._status.textContent = 'Finalizing';
 
 		this._targetProgress = 1;
 
@@ -900,9 +853,9 @@ class LoadingScreen {
 
 		};
 
-		// a pause to see 100%, or the error
+		// a pause to see 100%
 
-		this._hideTimeout = setTimeout( hide, failed ? 2000 : 300 );
+		this._hideTimeout = setTimeout( hide, 300 );
 
 	}
 
@@ -937,14 +890,9 @@ class LoadingScreen {
 
 		if ( this._targetProgress - this._progress < 0.001 ) this._progress = this._targetProgress;
 
-		if ( this._files > 0 ) {
+		setText( this._percent.firstChild, `${ Math.round( this._progress * 100 ) }` );
 
-			setText( this._percent.firstChild, `${ Math.round( this._progress * 100 ) }` );
-			setText( this._percent.lastChild, '%' );
-
-		}
-
-		this._fill.style.width = `${ ( this._files > 0 ? this._progress : 1 ) * 100 }%`;
+		this._fill.style.width = `${ this._progress * 100 }%`;
 
 	}
 
@@ -965,22 +913,16 @@ class LoadingScreen {
 		setText( this._status, files || this._startup === null ? 'Loading' : 'Preparing' );
 		setText( this._count, files ? `${ this._loadedFiles } / ${ this._files }` : `${ this._resources } resources` );
 
-		// without files the progress is unknown, the GPU memory is shown instead
+		// without files the progress is unknown
 
 		this._overlay.classList.toggle( 'indeterminate', files === false );
 
-		if ( files === false ) {
+		// the last file which started loading, or the last resource of the GPU
 
-			const megabytes = this.renderer.info.memory.total / 1048576;
+		const file = this._pending.findLast( ( item ) => item.url !== null );
 
-			setText( this._percent.firstChild, megabytes < 10 ? megabytes.toFixed( 1 ) : `${ Math.round( megabytes ) }` );
-			setText( this._percent.lastChild, 'MB' );
-
-		}
-
-		const { current } = this._getItems();
-
-		setText( this._asset, current === undefined ? getAssetName( this._lastUrl ) : current.url === null ? current.asset : getAssetName( current.url ) );
+		if ( file !== undefined ) setText( this._asset, getName( file.url ) );
+		else if ( this._startup !== null ) setText( this._asset, this._startup.asset );
 
 		this._updateLog();
 
@@ -1000,10 +942,10 @@ class LoadingScreen {
 	}
 
 	/**
-	 * Returns the items of the log in their order, and the item loading now.
+	 * Returns the items of the log in their order.
 	 *
 	 * @private
-	 * @return {{items: Array<Object>, current: Object|undefined}} The items.
+	 * @return {Array<Object>} The items.
 	 */
 	_getItems() {
 
@@ -1022,7 +964,7 @@ class LoadingScreen {
 
 			const children = [
 				...this._pending.filter( ( item ) => item.parent === root ).slice( 0, 1 ),
-				...this._completed.filter( ( item ) => item.parent === root && now - item.completedAt < COMPLETED_DURATION )
+				...this._completed.filter( ( item ) => item.parent === root && now < expiresAt( item ) )
 			].slice( 0, Math.max( free, 0 ) );
 
 			items.push( root, ...children );
@@ -1031,12 +973,7 @@ class LoadingScreen {
 
 		}
 
-		// the most specific item loading now, files first
-
-		const current = roots.find( ( item ) => item.url !== null && item.completedAt === 0 ) || roots.find( ( item ) => item.completedAt === 0 );
-		const child = current !== undefined ? this._pending.find( ( item ) => item.parent === current ) : undefined;
-
-		return { items, current: child || current };
+		return items;
 
 	}
 
@@ -1052,7 +989,7 @@ class LoadingScreen {
 
 		this._logTimeout = null;
 
-		const { items } = this._getItems();
+		const items = this._getItems();
 		const animate = this._overlay.classList.contains( 'visible' ) && reducedMotion.matches === false;
 
 		// a loaded file gets its check where it is, before the next row pushes it down
@@ -1073,14 +1010,22 @@ class LoadingScreen {
 
 			const animations = [];
 
-			// the rows follow the order of the items ( rare, the rows keep their places )
+			// the rows follow the order of the items ( rare, the rows keep their places ), the rows of the items which
+			// left the list leave with the change
 
 			const order = items.filter( ( item ) => this._rows.has( item ) );
 			const shown = this._order.filter( ( item ) => items.includes( item ) );
 
 			if ( order.some( ( item, i ) => item !== shown[ i ] ) ) {
 
-				animations.push( ...this._reorderRows( order, animate ) );
+				for ( const [ item, row ] of this._rows ) {
+
+					if ( order.includes( item ) === false ) this._closeRow( item, row, false );
+
+				}
+
+				for ( const row of this._log.querySelectorAll( '.closing' ) ) row.remove();
+				for ( const item of order ) this._log.appendChild( this._rows.get( item ) );
 
 			}
 
@@ -1090,7 +1035,7 @@ class LoadingScreen {
 
 			for ( const [ item, row ] of this._rows ) {
 
-				if ( items.includes( item ) === false && item.parent !== null && item.completedAt > 0 && now - item.completedAt >= COMPLETED_DURATION ) {
+				if ( items.includes( item ) === false && now >= expiresAt( item ) ) {
 
 					animations.push( ...this._closeRow( item, row, animate, true ) );
 
@@ -1134,7 +1079,7 @@ class LoadingScreen {
 
 		for ( const item of this._rows.keys() ) {
 
-			if ( item.parent !== null && item.completedAt > 0 ) expiry = Math.min( expiry, item.completedAt + COMPLETED_DURATION );
+			expiry = Math.min( expiry, expiresAt( item ) );
 
 		}
 
@@ -1263,66 +1208,6 @@ class LoadingScreen {
 		animation.onfinish = () => row.remove();
 
 		return [ animation ];
-
-	}
-
-	/**
-	 * Moves the rows to the order of their items.
-	 *
-	 * @private
-	 * @param {Array<Object>} order - The items in their order.
-	 * @param {boolean} animate - Whether the rows slide to their places.
-	 * @return {Array<Animation>} The animations.
-	 */
-	_reorderRows( order, animate ) {
-
-		// FLIP: the rows slide from where they are seen now to their new place
-
-		const tops = new Map();
-
-		if ( animate ) {
-
-			for ( const row of this._rows.values() ) tops.set( row, row.getBoundingClientRect().top );
-
-		}
-
-		for ( const row of this._log.querySelectorAll( '.closing' ) ) row.remove();
-
-		// the rows which left the list move with their category, after its last row
-
-		const rootOf = ( item ) => item.parent || item;
-		const sequence = [ ...order ];
-
-		for ( const item of this._order ) {
-
-			if ( order.includes( item ) || this._rows.has( item ) === false ) continue;
-
-			const index = sequence.findLastIndex( ( other ) => rootOf( other ) === rootOf( item ) );
-
-			sequence.splice( index !== - 1 ? index + 1 : sequence.length, 0, item );
-
-		}
-
-		for ( const item of sequence ) this._log.appendChild( this._rows.get( item ) );
-
-		const animations = [];
-
-		for ( const [ row, top ] of tops ) {
-
-			const offset = top - row.getBoundingClientRect().top;
-
-			if ( offset !== 0 ) {
-
-				animations.push( row.animate( [
-					{ transform: `translateY(${ offset }px)` },
-					{ transform: 'none' }
-				], { duration: PUSH_DURATION, easing: EASING } ) );
-
-			}
-
-		}
-
-		return animations;
 
 	}
 
