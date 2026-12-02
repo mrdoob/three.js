@@ -67,9 +67,9 @@ export class BitonicSort {
 	 *
 	 * @param {StorageBufferNode} dataBuffer - The data buffer to sort.
 	 * @param {Object} [options={}] - Options that modify the bitonic sort.
-	 * @param {number} [options.workgroupSize=256] - The workgroup size of the compute shaders executed during the sort.
+	 * @param {number} [options.workgroupSize=64] - The workgroup size of the compute shaders executed during the sort.
 	 */
-	constructor( dataBuffer, { workgroupSize = 256 } ) {
+	constructor( dataBuffer, { workgroupSize = 64 } = {} ) {
 
 		/**
 		 * A reference to the StorageBufferNode holding the data that will be sorted  .
@@ -98,7 +98,7 @@ export class BitonicSort {
 		 *
 		 * @type {StorageBufferNode}
 		*/
-		this.workgroupSize = options.workgroupSize ? Math.min( this.dispatchSize, options.workgroupSize ) : Math.min( this.dispatchSize, 64 );
+		this.workgroupSize = Math.min( this.dispatchSize, workgroupSize );
 
 		/**
 		 * A node representing a workgroup scoped buffer that holds locally sorted elements.
