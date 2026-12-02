@@ -92,10 +92,10 @@
 				walk: params.get( 'walk' ) === '1',
 				meshlets: false,
 				lodThreshold: 8, // the projected error in pixels of the levels of detail
-				shadowMapSize: parseInt( params.get( 'shadowMapSize' ) || '2048' ),
+				shadowMapSize: parseInt( params.get( 'shadowMapSize' ) || '1024' ),
 				shadowDistance: 1600, // metres covered by the cascades
 				shadowLodThreshold: parseFloat( params.get( 'shadowLod' ) || '6' ), // the projected error in shadow map texels
-				shadowImpostorRadius: parseFloat( params.get( 'shadowImpostor' ) || '24' ), // shadow casters smaller than this in texels are impostors
+				shadowImpostorRadius: parseFloat( params.get( 'shadowImpostor' ) || '50' ), // shadow casters smaller than this in texels are impostors
 				grading: params.get( 'grading' ) || 'Natural',
 				gradingStrength: 1
 			};
