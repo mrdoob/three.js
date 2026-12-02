@@ -51,6 +51,9 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8 } = {} ) {
 		const stepScale = float( 1 ).div( float( steps ) ).toConst();
 		const behind = ( z, raw ) => z.sub( raw ).mul( - towardsLight );
 
+		// All rays end at the same receiver, so read its depth once per fragment.
+		const receiverGap = behind( shadowCoord.z, load( shadowCoord.xy ) ).toConst();
+		const tangent = angle.tan().toConst();
 		const lit = float( 0 ).toVar();
 
 		Loop( { start: int( 0 ), end: rays, name: 'ray' }, ( { ray } ) => {
@@ -58,7 +61,7 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8 } = {} ) {
 			// Stratify in disk area and cover the full area of each annulus over time.
 			const radius = float( ray ).add( radialJitter ).div( float( rays ) ).sqrt();
 			const theta = float( ray ).mul( 2.399963229728653 ).add( phi );
-			const disk = vec2( theta.cos(), theta.sin() ).mul( radius ).mul( angle.tan() );
+			const disk = vec2( theta.cos(), theta.sin() ).mul( radius ).mul( tangent );
 
 			// Shadow coordinate change per unit of normalized depth towards the light.
 			const direction = vec3( disk.mul( depthToUV ), float( towardsLight ) ).toConst();
@@ -71,6 +74,7 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8 } = {} ) {
 
 			// Bound the extrapolated depth change relative to the ray's depth span.
 			const slopeLimit = depthSpan.mul( 0.5 ).toConst();
+			const negativeSlopeLimit = slopeLimit.negate().toConst();
 
 			const rayOffset = direction.mul( depthSpan ).toConst();
 			const origin = shadowCoord.add( rayOffset ).toConst();
@@ -85,8 +89,8 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8 } = {} ) {
 
 			const jitter = stepNoise.add( float( ray ).mul( 0.618034 ) ).fract().toConst();
 
-			// March towards the receiver and always test the receiver endpoint.
-			Loop( { start: int( 0 ), end: steps.add( 1 ), name: 'index' }, ( { index } ) => {
+			// March towards the receiver through the jittered samples.
+			Loop( { start: int( 0 ), end: steps, name: 'index' }, ( { index } ) => {
 
 				If( blocked, () => {
 
@@ -94,7 +98,7 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8 } = {} ) {
 
 				} );
 
-				const s = index.equal( steps ).select( float( 1 ), float( index ).add( jitter ).mul( stepScale ).oneMinus().pow2().oneMinus() ).toConst();
+				const s = float( index ).add( jitter ).mul( stepScale ).oneMinus().pow2().oneMinus().toConst();
 				const position = shadowCoord.add( rayOffset.mul( s.oneMinus() ) ).toConst();
 				const raw = load( position.xy ).toConst();
 				const gap = behind( position.z, raw ).toConst();
@@ -111,7 +115,7 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8 } = {} ) {
 
 				} ).ElseIf( raw.notEqual( depthHistory ), () => {
 
-					depthSlope.assign( raw.sub( depthHistory ).div( historyDistance.max( 1e-6 ) ).clamp( slopeLimit.negate(), slopeLimit ) );
+					depthSlope.assign( raw.sub( depthHistory ).div( historyDistance.max( 1e-6 ) ).clamp( negativeSlopeLimit, slopeLimit ) );
 					depthHistory.assign( raw );
 					historyS.assign( s );
 
@@ -120,6 +124,23 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8 } = {} ) {
 				const hitGap = behind( position.z, hitDepth ).toConst();
 				blocked.assign( hitGap.greaterThan( 0 ).and( hitGap.lessThanEqual( tolerance ) ) );
 				previousS.assign( s );
+
+			} );
+
+			// A ray that reaches the receiver can only hit there if the receiver is behind the stored depth.
+			If( blocked.not().and( receiverGap.greaterThan( 0 ) ), () => {
+
+				const tolerance = previousS.oneMinus().mul( depthSpan ).mul( 1.05 ).toConst();
+				const hitGap = receiverGap.toVar();
+
+				If( receiverGap.greaterThan( tolerance ), () => {
+
+					const extrapolatedDepth = depthHistory.add( depthSlope.mul( historyS.oneMinus() ) );
+					hitGap.assign( behind( shadowCoord.z, extrapolatedDepth ) );
+
+				} );
+
+				blocked.assign( hitGap.greaterThan( 0 ).and( hitGap.lessThanEqual( tolerance ) ) );
 
 			} );
 
