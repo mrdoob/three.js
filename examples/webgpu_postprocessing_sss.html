@@ -40,9 +40,10 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { pass, vec3, vec4, mrt, screenUV, velocity, builtinShadowContext } from 'three/tsl';
+			import { pass, vec3, vec4, mrt, screenUV, velocity, builtinShadowContext, PCFShadowFilter, renderGroup, uniform } from 'three/tsl';
 			import { sss } from 'three/addons/tsl/display/SSSNode.js';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
+			import { contactShadowFilter } from 'three/addons/tsl/shadows/ContactShadowFilter.js';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -166,6 +167,19 @@
 
 				scenePass.contextNode = sssContext;
 
+				// contact shadows evaluated in the shadow filter of the light, its uniforms are updated per render
+
+				const contactDistance = uniform( sssPass.maxDistance.value ).setGroup( renderGroup );
+				const contactThickness = uniform( sssPass.thickness.value ).setGroup( renderGroup );
+				const contactQuality = uniform( sssPass.quality.value ).setGroup( renderGroup );
+
+				// a shadow filter can not be changed once the shadow is built, so the contact filter gets its own light
+
+				const contactLight = dirLight.clone();
+				contactLight.shadow.filterNode = contactShadowFilter( PCFShadowFilter, { depthNode: prePassDepth, maxDistance: contactDistance, thickness: contactThickness, quality: contactQuality, order: 'innerFirst' } );
+				contactLight.visible = false;
+				scene.add( contactLight );
+
 				// traa
 
 				const traaPass = traa( scenePass, prePassDepth, prePassVelocity, camera );
@@ -186,19 +200,22 @@
 					output: 0
 				};
 
-				const types = { 'Scene with Shadow Maps + SSS': 0, 'Scene with Shadow Maps': 1, 'SSS': 2, };
+				const types = { 'Scene with Shadow Maps + SSS': 0, 'Scene with Shadow Maps': 1, 'SSS': 2, 'Scene with Shadow Maps + Contact Filter': 3 };
 
 				const gui = renderer.inspector.createParameters( 'SSS settings' );
 				gui.add( params, 'output', types ).onChange( updatePostprocessing );
 				gui.add( sssPass.shadowIntensity, 'value', 0, 1 ).name( 'shadow intensity' );
-				gui.add( sssPass.maxDistance, 'value', 0.01, 1 ).name( 'max ray distance' );
-				gui.add( sssPass.quality, 'value', 0, 1 ).name( 'quality' );
-				gui.add( sssPass.thickness, 'value', 0.01, 0.1 ).name( 'thickness' );
+				gui.add( sssPass.maxDistance, 'value', 0.01, 1 ).name( 'max ray distance' ).onChange( ( value ) => contactDistance.value = value );
+				gui.add( sssPass.quality, 'value', 0, 1 ).name( 'quality' ).onChange( ( value ) => contactQuality.value = value );
+				gui.add( sssPass.thickness, 'value', 0.01, 0.1 ).name( 'thickness' ).onChange( ( value ) => contactThickness.value = value );
 				gui.add( sssPass, 'useTemporalFiltering' ).name( 'temporal filtering' ).onChange( updatePostprocessing );
 
 				function updatePostprocessing() {
 
-					scenePass.contextNode = params.output !== 1 ? sssContext : null;
+					scenePass.contextNode = params.output === 0 || params.output === 2 ? sssContext : null;
+
+					contactLight.visible = params.output === 3;
+					dirLight.visible = params.output !== 3;
 
 					if ( params.output === 2 ) {
 
