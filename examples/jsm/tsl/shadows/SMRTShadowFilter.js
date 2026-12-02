@@ -14,7 +14,7 @@ import { Break, Fn, If, Loop, abs, float, frameId, int, interleavedGradientNoise
  * @param {Object} [options] - The filter configuration.
  * @param {Node<float>|number} [options.angle=0.02] - The angular radius of the light in radians.
  * @param {Node<int>|number} [options.rays=8] - The number of rays per pixel.
- * @param {Node<int>|number} [options.steps=8] - The number of shadow map samples per ray.
+ * @param {Node<int>|number} [options.steps=8] - The number of shadow map samples per ray between its endpoints.
  * @param {Node<float>|number} [options.maxDistance=10] - The length of a ray in world units. Occluders beyond it cast hard shadows.
  * @param {Node<float>|number} [options.maxDepthSlope=5] - The maximum extrapolated depth change, in world units over a full ray.
  * @param {Node<bool>|boolean} [options.temporal=false] - Whether the noise changes every frame.
@@ -76,8 +76,8 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistan
 
 			const jitter = stepNoise.add( float( ray ).mul( 0.618034 ) ).fract().toConst();
 
-			// march from the light to the receiver, samples get denser towards the receiver
-			Loop( { start: int( 0 ), end: steps, name: 'index' }, ( { index } ) => {
+			// March towards the receiver and always test the receiver endpoint.
+			Loop( { start: int( 0 ), end: steps.add( 1 ), name: 'index' }, ( { index } ) => {
 
 				If( blocked, () => {
 
@@ -85,8 +85,8 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistan
 
 				} );
 
-				const s = float( index ).add( jitter ).mul( stepScale ).oneMinus().pow2().oneMinus().toConst();
-				const position = origin.add( shadowCoord.sub( origin ).mul( s ) ).toConst();
+				const s = index.equal( steps ).select( float( 1 ), float( index ).add( jitter ).mul( stepScale ).oneMinus().pow2().oneMinus() ).toConst();
+				const position = shadowCoord.add( direction.mul( rayLength.mul( s.oneMinus() ) ) ).toConst();
 				const raw = load( position.xy ).toConst();
 				const gap = behind( position.z, raw ).toConst();
 
