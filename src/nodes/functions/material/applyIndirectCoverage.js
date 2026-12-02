@@ -11,7 +11,8 @@ export const applyIndirectCoverage = ( value, source ) => source !== null ? valu
  * Like `applyIndirectCoverage()`, for a context provider that may be undefined.
  *
  * @param {Node<vec3>} value - The radiance or irradiance gathered by the material.
- * @param {?Function} provider - Returns the indirect source, e.g. `getIndirectDiffuse`.
+ * @param {?Function} provider - Returns the indirect source or `null`, e.g. `getIndirectDiffuse`.
+ * @param {NodeBuilder} builder - The current node builder.
  * @return {Node<vec3>} The combined value.
  */
-export const applyIndirectProviderCoverage = ( value, provider ) => applyIndirectCoverage( value, provider ? provider().toVar() : null );
+export const applyIndirectProviderCoverage = ( value, provider, builder ) => applyIndirectCoverage( value, provider?.( builder )?.toVar() ?? null );

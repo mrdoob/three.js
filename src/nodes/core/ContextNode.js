@@ -275,6 +275,7 @@ export function builtinAOContext( aoNode, node = null ) {
  * TSL function for defining a built-in indirect diffuse context for a given node. The node holds
  * irradiance in RGB and coverage in alpha, e.g. global illumination. The materials add the irradiance
  * as is, without applying occlusion, and scale their own occluded irradiance by one minus the coverage.
+ * The context skips materials with `transparent` enabled.
  *
  * @tsl
  * @function
@@ -286,7 +287,7 @@ export function builtinIndirectDiffuseContext( diffuseNode, node = null ) {
 
 	return context( node, {
 
-		getIndirectDiffuse: () => diffuseNode
+		getIndirectDiffuse: ( { material } ) => material.transparent === true ? null : diffuseNode
 
 	} );
 
