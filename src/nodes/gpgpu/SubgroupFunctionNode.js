@@ -389,7 +389,7 @@ export const subgroupAny = /*@__PURE__*/ nodeProxyAssignable( SubgroupFunctionNo
  * @tsl
  * @method
  * @param {Node<bool>} pred - A boolean that sets the bit corresponding to the invocations subgroup invocation id.
- * @return {Node<uvec4>}- A bitfield corresponding to the pred value of each subgroup invocation.
+ * @return {Node<uvec4>} - A bitfield corresponding to the pred value of each subgroup invocation.
  */
 export const subgroupBallot = /*@__PURE__*/ nodeProxyAssignable( SubgroupFunctionNode, SubgroupFunctionNode.SUBGROUP_BALLOT ).setParameterLength( 1 );
 
