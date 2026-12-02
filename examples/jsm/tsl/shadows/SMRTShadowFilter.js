@@ -5,29 +5,23 @@ import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradien
  * Returns a shadow filter that traces rays towards a disk light through the shadow map, read as a heightfield
  * (Shadow Map Ray Tracing). Assign it to `light.shadow.filterNode` of a directional light.
  *
- * Use few rays with `temporal` and resolve the noise with TRAA, or many rays for a result that is smooth per frame.
+ * The sample pattern changes every frame. Use a few rays with TRAA, or more rays for a smoother frame.
  *
  * ```js
- * light.shadow.filterNode = smrtShadowFilter( { angle: 0.03, rays: 2, temporal: true } );
+ * light.shadow.filterNode = smrtShadowFilter( { angle: 0.03, rays: 2 } );
  * ```
  *
  * @param {Object} [options] - The filter configuration.
  * @param {Node<float>|number} [options.angle=0.02] - The angular radius of the light in radians.
  * @param {Node<int>|number} [options.rays=8] - The number of rays per pixel.
  * @param {Node<int>|number} [options.steps=8] - The number of shadow map samples per ray between its endpoints.
- * @param {Node<float>|number} [options.maxDistance=10] - The maximum axial ray distance in world units. A center-ray blocker beyond this distance casts a hard shadow.
- * @param {Node<float>|number} [options.maxDepthSlope=5] - The maximum extrapolated depth change, in world units over a full ray.
- * @param {Node<bool>|boolean} [options.temporal=false] - Whether the noise changes every frame.
  * @return {Function} The shadow filter.
  */
-export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistance = 10, maxDepthSlope = 5, temporal = false } = {} ) {
+export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8 } = {} ) {
 
 	angle = nodeObject( angle );
 	rays = int( rays );
 	steps = int( steps );
-	maxDistance = nodeObject( maxDistance );
-	maxDepthSlope = nodeObject( maxDepthSlope );
-	temporal = nodeObject( temporal );
 
 	return Fn( ( { depthTexture, shadowCoord, shadow }, builder ) => {
 
@@ -45,38 +39,41 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistan
 		// depth decreases towards the light, unless reversed
 		const reversed = builder.renderer.reversedDepthBuffer === true;
 		const towardsLight = reversed ? 1 : - 1;
-		const lightDistance = ( reversed ? shadowCoord.z.oneMinus() : shadowCoord.z ).mul( extents.z );
+		const depthToNear = ( reversed ? shadowCoord.z.oneMinus() : shadowCoord.z ).max( 0 ).toConst();
+		const depthToUV = extents.z.div( extents.xy ).toConst();
 
-		const noiseCoord = screenCoordinate.xy.add( float( frameId.mod( 64 ) ).mul( 5.588238 ).mul( float( temporal ) ) ).toConst();
+		const noiseCoord = screenCoordinate.xy.add( float( frameId.mod( 64 ) ).mul( 5.588238 ) ).toConst();
 		const seed = screenCoordinate.x.toUint().mul( 1973 ).add( screenCoordinate.y.toUint().mul( 9277 ) ).add( frameId.mul( 26699 ) ).toConst();
-		const phi = temporal.select( hash( seed ), interleavedGradientNoise( screenCoordinate.xy ) ).mul( Math.PI * 2 ).toConst();
-		const radialJitter = temporal.select( hash( seed.add( 1 ) ), float( 0.5 ) ).toConst();
+		const phi = hash( seed ).mul( Math.PI * 2 ).toConst();
+		const radialJitter = hash( seed.add( 1 ) ).toConst();
 		const stepNoise = interleavedGradientNoise( noiseCoord.add( 61 ) ).toConst();
 
 		const stepScale = float( 1 ).div( float( steps ) ).toConst();
-		const slopeLimit = maxDepthSlope.div( extents.z ).toConst();
 		const behind = ( z, raw ) => z.sub( raw ).mul( - towardsLight );
 
-		// Preserve hard shadows from blockers beyond the range of the disk rays.
-		const centerGap = behind( shadowCoord.z, load( shadowCoord.xy ) ).mul( extents.z ).toConst();
-		const raysToTrace = centerGap.greaterThan( maxDistance ).select( int( 0 ), rays ).toConst();
 		const lit = float( 0 ).toVar();
 
-		Loop( { start: int( 0 ), end: raysToTrace, name: 'ray' }, ( { ray } ) => {
+		Loop( { start: int( 0 ), end: rays, name: 'ray' }, ( { ray } ) => {
 
-			// Stratify in disk area. In temporal mode, cover the full area of each annulus over time.
+			// Stratify in disk area and cover the full area of each annulus over time.
 			const radius = float( ray ).add( radialJitter ).div( float( rays ) ).sqrt();
 			const theta = float( ray ).mul( 2.399963229728653 ).add( phi );
 			const disk = vec2( theta.cos(), theta.sin() ).mul( radius ).mul( angle.tan() );
 
-			// shadow coordinate change per world unit travelled towards the light
-			const direction = vec3( disk.div( extents.xy ), float( towardsLight ).div( extents.z ) ).toConst();
+			// Shadow coordinate change per unit of normalized depth towards the light.
+			const direction = vec3( disk.mul( depthToUV ), float( towardsLight ) ).toConst();
 
-			// clip the ray to the light's near plane and the sides of the shadow map
-			const exit = direction.xy.greaterThan( 0 ).select( shadowCoord.xy.oneMinus(), shadowCoord.xy ).div( abs( direction.xy ).max( 1e-8 ) );
-			const rayLength = min( maxDistance, lightDistance, min( exit.x, exit.y ).mul( 0.999 ) ).toConst();
+			// Clip the ray to the shadow camera's near plane and the sides of the shadow map.
+			const lateralSpeed = abs( direction.xy );
+			const distanceToSide = direction.xy.greaterThan( 0 ).select( shadowCoord.xy.oneMinus(), shadowCoord.xy );
+			const exit = lateralSpeed.greaterThan( 0 ).select( distanceToSide.div( lateralSpeed.max( 1e-8 ) ), vec2( depthToNear ) );
+			const depthSpan = min( depthToNear, min( exit.x, exit.y ) ).toConst();
 
-			const origin = shadowCoord.add( direction.mul( rayLength ) ).toConst();
+			// Bound the extrapolated depth change relative to the ray's depth span.
+			const slopeLimit = depthSpan.mul( 0.5 ).toConst();
+
+			const rayOffset = direction.mul( depthSpan ).toConst();
+			const origin = shadowCoord.add( rayOffset ).toConst();
 
 			const depthHistory = load( origin.xy ).toVar();
 			const historyS = float( 0 ).toVar();
@@ -98,12 +95,12 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistan
 				} );
 
 				const s = index.equal( steps ).select( float( 1 ), float( index ).add( jitter ).mul( stepScale ).oneMinus().pow2().oneMinus() ).toConst();
-				const position = shadowCoord.add( direction.mul( rayLength.mul( s.oneMinus() ) ) ).toConst();
+				const position = shadowCoord.add( rayOffset.mul( s.oneMinus() ) ).toConst();
 				const raw = load( position.xy ).toConst();
 				const gap = behind( position.z, raw ).toConst();
 
 				// The hit window spans one depth step, with a small allowance for floating-point error.
-				const tolerance = s.sub( previousS ).mul( rayLength ).div( extents.z ).mul( 1.05 ).toConst();
+				const tolerance = s.sub( previousS ).mul( depthSpan ).mul( 1.05 ).toConst();
 				const historyDistance = s.sub( historyS ).toConst();
 				const hitDepth = raw.toVar();
 

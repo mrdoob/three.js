@@ -157,10 +157,8 @@
 				const angle = uniform( 0 );
 				const rays = uniform( 2, 'int' );
 				const steps = uniform( 12, 'int' );
-				const maxDistance = uniform( 8 );
-				const maxDepthSlope = uniform( 5 );
 
-				const smrtFilter = smrtShadowFilter( { angle, rays, steps, maxDistance, maxDepthSlope, temporal: true } );
+				const smrtFilter = smrtShadowFilter( { angle, rays, steps } );
 
 				// postprocessing
 
@@ -181,8 +179,6 @@
 				gui.add( params, 'angle', 0.1, 5 ).name( 'penumbra angle' ).onChange( updateAngle );
 				gui.add( rays, 'value', [ 1, 2, 4, 8, 16, 32, 64 ] ).name( 'rays/pixel' );
 				gui.add( steps, 'value', 2, 32, 1 ).name( 'ray steps' );
-				gui.add( maxDistance, 'value', 0.5, 20 ).name( 'max distance' );
-				gui.add( maxDepthSlope, 'value', 0, 20 ).name( 'max depth slope' );
 				gui.add( params, 'animate' );
 
 				function updateAngle() {
