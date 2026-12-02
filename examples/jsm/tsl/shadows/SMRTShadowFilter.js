@@ -1,5 +1,5 @@
 import { Vector3 } from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, bool, float, frameId, hash, int, interleavedGradientNoise, ivec2, min, nodeObject, reference, renderGroup, screenCoordinate, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
+import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradientNoise, ivec2, min, nodeObject, reference, renderGroup, screenCoordinate, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
 
 /**
  * Returns a shadow filter that traces rays towards a disk light through the shadow map, read as a heightfield
@@ -15,15 +15,13 @@ import { Break, Fn, If, Loop, abs, bool, float, frameId, hash, int, interleavedG
  * @param {Node<float>|number} [options.angle=0.02] - The angular radius of the light in radians.
  * @param {Node<int>|number} [options.rays=8] - The number of rays per pixel.
  * @param {Node<int>|number} [options.steps=8] - The number of shadow map samples per ray between its endpoints.
- * @param {Node<bool>|boolean} [options.stopAtFirstHit=true] - Whether to stop sampling a ray as soon as it is blocked.
  * @return {Function} The shadow filter.
  */
-export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, stopAtFirstHit = true } = {} ) {
+export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8 } = {} ) {
 
 	angle = nodeObject( angle );
 	rays = int( rays );
 	steps = int( steps );
-	stopAtFirstHit = bool( stopAtFirstHit );
 
 	return Fn( ( { depthTexture, shadowCoord, shadow }, builder ) => {
 
@@ -94,7 +92,7 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, stopAtFir
 			// March towards the receiver through the jittered samples.
 			Loop( { start: int( 0 ), end: steps, name: 'index' }, ( { index } ) => {
 
-				If( stopAtFirstHit.and( blocked ), () => {
+				If( blocked, () => {
 
 					Break();
 
@@ -124,14 +122,13 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, stopAtFir
 				} );
 
 				const hitGap = behind( position.z, hitDepth ).toConst();
-				const hit = hitGap.greaterThan( 0 ).and( hitGap.lessThanEqual( tolerance ) );
-				blocked.assign( blocked.or( hit ) );
+				blocked.assign( hitGap.greaterThan( 0 ).and( hitGap.lessThanEqual( tolerance ) ) );
 				previousS.assign( s );
 
 			} );
 
 			// A ray that reaches the receiver can only hit there if the receiver is behind the stored depth.
-			If( stopAtFirstHit.and( blocked ).not().and( receiverGap.greaterThan( 0 ) ), () => {
+			If( blocked.not().and( receiverGap.greaterThan( 0 ) ), () => {
 
 				const tolerance = previousS.oneMinus().mul( depthSpan ).mul( 1.05 ).toConst();
 				const hitGap = receiverGap.toVar();
@@ -143,8 +140,7 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, stopAtFir
 
 				} );
 
-				const hit = hitGap.greaterThan( 0 ).and( hitGap.lessThanEqual( tolerance ) );
-				blocked.assign( blocked.or( hit ) );
+				blocked.assign( hitGap.greaterThan( 0 ).and( hitGap.lessThanEqual( tolerance ) ) );
 
 			} );
 
