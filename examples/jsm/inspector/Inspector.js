@@ -8,6 +8,7 @@ import { Parameters } from './tabs/Parameters.js';
 import { Settings } from './tabs/Settings.js';
 import { Viewer } from './tabs/Viewer.js';
 import { Timeline } from './tabs/Timeline.js';
+import { Loading } from './ui/Loading.js';
 import { setText } from './ui/utils.js';
 import { getItem, setItem } from './Storage.js';
 
@@ -20,7 +21,8 @@ class Inspector extends RendererInspector {
 		super();
 
 		const {
-			nonce = null
+			nonce = null,
+			loading = false
 		} = options;
 
 		this.nonce = nonce;
@@ -75,10 +77,30 @@ class Inspector extends RendererInspector {
 		this.viewer = viewer;
 		this.timeline = timeline;
 		this.settings = settings;
+		this.loading = null;
 		this.once = {};
 		this.extensionsData = new WeakMap();
 		this.previousConsoleFunction = null;
 		this._domObserver = null;
+
+		// a loading screen from now until the first frame and the files are loaded, then for the files loaded later
+
+		this._loadingParent = null;
+
+		if ( loading === true ) {
+
+			this.loading = new Loading( profiler );
+
+			// shown right away, until the renderer is initialized and the inspector moves next to its canvas
+
+			if ( document.body !== null ) {
+
+				this._loadingParent = document.body;
+				this._loadingParent.append( this.loading.domElement, profiler.domElement );
+
+			}
+
+		}
 
 		this.displayCycle = {
 			text: {
@@ -333,15 +355,27 @@ class Inspector extends RendererInspector {
 
 					this.console.addMessage( 'info', sign );
 
+					if ( this.loading !== null ) this.loading.startup( renderer, this );
+
 					//
 
 					const domElement = this.domElement;
 
-					if ( domElement.parentElement === null ) {
+					const attach = ( parent ) => {
+
+						if ( domElement.parentElement === parent ) return;
+
+						if ( this.loading !== null ) parent.append( this.loading.domElement );
+
+						parent.append( domElement );
+
+					};
+
+					if ( domElement.parentElement === null || domElement.parentElement === this._loadingParent ) {
 
 						if ( renderer.domElement.parentElement !== null ) {
 
-							renderer.domElement.parentElement.appendChild( domElement );
+							attach( renderer.domElement.parentElement );
 
 						} else {
 
@@ -355,7 +389,7 @@ class Inspector extends RendererInspector {
 
 								if ( renderer.domElement && renderer.domElement.parentElement !== null ) {
 
-									renderer.domElement.parentElement.appendChild( domElement );
+									attach( renderer.domElement.parentElement );
 
 									if ( this._domObserver !== null ) {
 
@@ -398,6 +432,7 @@ class Inspector extends RendererInspector {
 
 			}
 
+			if ( this.loading !== null ) this.loading.dispose();
 			this.profiler.dispose();
 
 			this.statsData.clear();
@@ -407,6 +442,16 @@ class Inspector extends RendererInspector {
 		}
 
 		return this;
+
+	}
+
+	beginRender( uid, scene, camera, renderTarget ) {
+
+		super.beginRender( uid, scene, camera, renderTarget );
+
+		// the first frame on the screen ends the startup of the loading
+
+		if ( this.loading !== null && ( renderTarget === null || renderTarget.isPostProcessingRenderTarget === true ) ) this.loading.frame();
 
 	}
 
