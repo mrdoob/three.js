@@ -448,6 +448,15 @@ class Renderer {
 		this._animation = null;
 
 		/**
+		 * Whether the internal animation loop advances frames automatically.
+		 *
+		 * @private
+		 * @type {boolean}
+		 * @default true
+		 */
+		this._frameAutoUpdate = true;
+
+		/**
 		 * A reference to a renderer module for managing shader program bindings.
 		 *
 		 * @private
@@ -956,7 +965,7 @@ class Renderer {
 			}
 
 			this._nodes = new NodeManager( this, backend );
-			this._animation = new Animation( this, this._nodes, this.info );
+			this._animation = new Animation( this );
 			this._attributes = new Attributes( backend, this.info );
 			this._background = new Background( this, this._nodes );
 			this._geometries = new Geometries( backend, this._attributes, this.info );
@@ -1831,7 +1840,15 @@ class Renderer {
 
 		}
 
-		this._animation.start();
+		if ( this._frameAutoUpdate === true ) {
+
+			this._animation.start();
+
+		} else if ( this._nodes.nodeFrame.frameId === 0 ) {
+
+			this.updateFrame( 0 );
+
+		}
 
 		this._renderScene( scene, camera );
 
@@ -2398,9 +2415,18 @@ class Renderer {
 
 		if ( this._initialized === false ) await this.init();
 
-		// started before assigning the callback, so it first runs on the next frame
+		if ( callback !== null ) {
 
-		if ( callback !== null ) this._animation.start();
+			// started before assigning the callback, so it first runs on the next frame
+
+			this._animation.start();
+
+		} else if ( this._frameAutoUpdate === false ) {
+
+			this._animation.stop();
+
+		}
+
 		this._animation.setAnimationLoop( callback );
 
 	}
@@ -2413,6 +2439,61 @@ class Renderer {
 	getAnimationLoop() {
 
 		return this._animation.getAnimationLoop();
+
+	}
+
+	/**
+	 * Whether the internal animation loop advances frames automatically.
+	 *
+	 * @type {boolean}
+	 * @default true
+	 */
+	get frameAutoUpdate() {
+
+		return this._frameAutoUpdate;
+
+	}
+
+	set frameAutoUpdate( value ) {
+
+		this._frameAutoUpdate = value;
+
+		if ( value === false && this._animation !== null && this._animation.getAnimationLoop() === null ) {
+
+			this._animation.stop();
+
+		}
+
+	}
+
+	/**
+	 * Finishes the current frame and advances the renderer's internal frame state.
+	 *
+	 * @param {number} [deltaTime] - Optional delta time in seconds.
+	 */
+	updateFrame( deltaTime ) {
+
+		if ( this._initialized === false ) {
+
+			throw new Error( 'THREE.Renderer: .updateFrame() called before the backend is initialized. Use "await renderer.init();" before updating the frame.' );
+
+		}
+
+		this.backend.resolveTimestamps();
+
+		if ( this._inspector.isRunning ) {
+
+			this._inspector.finish();
+
+		}
+
+		if ( this.info.autoReset === true ) this.info.reset();
+
+		this._nodes.nodeFrame.update( deltaTime );
+
+		this.info.frame = this._nodes.nodeFrame.frameId;
+
+		this._inspector.begin();
 
 	}
 
@@ -3289,7 +3370,15 @@ class Renderer {
 
 		//
 
-		this._animation.start();
+		if ( this._frameAutoUpdate === true ) {
+
+			this._animation.start();
+
+		} else if ( this._nodes.nodeFrame.frameId === 0 ) {
+
+			this.updateFrame( 0 );
+
+		}
 
 		const nodeFrame = this._nodes.nodeFrame;
 

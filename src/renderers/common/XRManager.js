@@ -1645,7 +1645,7 @@ function onSessionEnd() {
 	renderer._animation.stop();
 	renderer._animation.setAnimationLoop( this._currentAnimationLoop );
 	renderer._animation.setContext( this._currentAnimationContext );
-	renderer._animation.start();
+	if ( this._currentAnimationLoop !== null || renderer._frameAutoUpdate === true ) renderer._animation.start();
 
 	renderer.setPixelRatio( this._currentPixelRatio );
 	renderer.setSize( this._currentSize.width, this._currentSize.height, false );
