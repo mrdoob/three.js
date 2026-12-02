@@ -33,6 +33,9 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistan
 
 		const camera = shadow.camera;
 
+		// The WebGL backend requires a non-comparison depth texture for raw texel reads.
+		if ( builder.renderer.backend.isWebGLBackend ) depthTexture.compareFunction = null;
+
 		// world size of the shadow frustum
 		const extents = uniform( new Vector3() ).setGroup( renderGroup ).onRenderUpdate( ( frame, self ) => self.value.set( ( camera.right - camera.left ) / camera.zoom, ( camera.top - camera.bottom ) / camera.zoom, camera.far - camera.near ) );
 		const mapSize = reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
