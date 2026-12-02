@@ -13,7 +13,7 @@ import {
 	warnOnce
 } from 'three/webgpu';
 
-import { Fn, float, floor, fract, vec2, vec3, abs, acos, add, mul, clamp, dot, exp, inverseSqrt, max, min, mix, modelViewProjection, normalize, positionWorld, smoothstep, sqrt, sub, varyingProperty, vec4, uniform, cameraPosition, time, If, Loop, rtt, uv, log2 } from 'three/tsl';
+import { Fn, float, floor, fract, vec2, vec3, abs, add, atan, mul, clamp, dot, exp, inverseSqrt, max, min, mix, modelViewProjection, normalize, positionWorld, smoothstep, sqrt, sub, varyingProperty, vec4, uniform, cameraPosition, time, If, Loop, rtt, uv, log2, luminance } from 'three/tsl';
 
 // The cloud noise is baked into a texture of NOISE_SIZE texels that tiles over NOISE_CELLS noise cells.
 const NOISE_SIZE = 512;
@@ -21,6 +21,148 @@ const NOISE_CELLS = 32;
 const OCTAVE_LEVEL = 1.0566; // log2( 2.08 ), the mipmap step between noise octaves
 
 const _viewport = /*@__PURE__*/ new Vector4();
+
+// Distances are in kilometers. Optical coefficients are per kilometer.
+const EARTH_RADIUS = 6371;
+const ATMOSPHERE_HEIGHT = 80;
+const RAYLEIGH_HEIGHT = 8.4;
+const MIE_HEIGHT = 1.25;
+const OZONE_BOTTOM = 15;
+const OZONE_TOP = 35;
+
+// Mean extraterrestrial solar illuminance in lux (NBS Building Science Series 152).
+// https://nvlpubs.nist.gov/nistpubs/Legacy/BSS/nbsbuildingscience152.pdf
+const SOLAR_ILLUMINANCE = 127500;
+// Mean solar angular radius in radians.
+const SOLAR_RADIUS = 0.004675;
+// A uniform disc delivers illuminance equal to its luminance times its projected solid angle.
+const SOLAR_LUMINANCE = SOLAR_ILLUMINANCE / ( Math.PI * Math.sin( SOLAR_RADIUS ) ** 2 );
+const DEFAULT_LUMINANCE_SCALE = 1e-5;
+
+const RAYLEIGH_PHASE = 3 / ( 16 * Math.PI );
+const ISOTROPIC_PHASE = 1 / ( 4 * Math.PI );
+
+// Length of the forward ray inside a sphere. Compute the two distances from
+// the closest point on the ray to the sphere to avoid subtracting squared radii.
+const spherePath = ( radius, projection, boundary ) => {
+
+	const halfChord = sqrt( max( 0.0, projection.mul( projection ).add( sub( boundary, radius ).mul( add( boundary, radius ) ) ) ) );
+	const near = projection.negate().sub( halfChord );
+	const far = projection.negate().add( halfChord );
+
+	return max( 0.0, far ).sub( max( 0.0, near ) );
+
+};
+
+// Optical lengths to space through the exponential Rayleigh and Mie profiles
+// and the ozone layer. The rational approximation matches the vertical column
+// and the curved, grazing column sqrt( pi * radius * scaleHeight / 2 ).
+const opticalLengths = /*@__PURE__*/ Fn( ( [ height, zenithCos ] ) => {
+
+	const radius = height.add( EARTH_RADIUS );
+	const cosSquared = zenithCos.mul( zenithCos );
+	const sinSquared = max( 0.0, sub( 1.0, cosSquared ) );
+	const scaleHeights = vec2( RAYLEIGH_HEIGHT, MIE_HEIGHT );
+	const curvature = scaleHeights.mul( 8 / Math.PI ).div( radius ).mul( sinSquared );
+	const air = exp( height.negate().div( scaleHeights ) ).mul( scaleHeights ).mul( 2.0 )
+		.div( abs( zenithCos ).add( sqrt( curvature.add( cosSquared ) ) ) ).toVar();
+
+	If( zenithCos.lessThan( 0.0 ), () => {
+
+		// Add both halves of the grazing column and subtract the outward column
+		// above the starting height on the other side of the tangent point.
+		const sinZenith = sqrt( sinSquared );
+		const tangentHeight = max( 0.0, height.sub( radius.mul( cosSquared ).div( sinZenith.add( 1.0 ) ) ) );
+		const grazing = sqrt( scaleHeights.mul( tangentHeight.add( EARTH_RADIUS ) ).mul( 2 * Math.PI ) ).mul( exp( tangentHeight.negate().div( scaleHeights ) ) );
+		air.assign( max( vec2( 0.0 ), grazing.sub( air ) ) );
+
+	} );
+
+	const projection = radius.mul( zenithCos );
+	const ozone = spherePath( radius, projection, EARTH_RADIUS + OZONE_TOP )
+		.sub( spherePath( radius, projection, EARTH_RADIUS + OZONE_BOTTOM ) ).div( OZONE_TOP - OZONE_BOTTOM );
+
+	return vec3( air, max( 0.0, ozone ) );
+
+}, { height: 'float', zenithCos: 'float', return: 'vec3' } );
+
+const transmittance = /*@__PURE__*/ Fn( ( [ lengths, betaR, betaM, ozoneDepth ] ) => {
+
+	return exp( betaR.mul( lengths.x ).add( betaM.mul( lengths.y ) ).add( ozoneDepth.mul( lengths.z ) ).negate() );
+
+}, { lengths: 'vec3', betaR: 'vec3', betaM: 'vec3', ozoneDepth: 'vec3', return: 'vec3' } );
+
+const sunlightTransmittance = /*@__PURE__*/ Fn( ( [ height, zenithCos, betaR, betaM, ozoneDepth ] ) => {
+
+	// At altitude, the observer's horizon lies below the local horizontal.
+	// Fade over the angular radius of the solar disc as it passes that horizon.
+	const radius = height.add( EARTH_RADIUS );
+	const horizonDip = sqrt( height.mul( radius.add( EARTH_RADIUS ) ) ).div( radius );
+	const visibility = smoothstep( - SOLAR_RADIUS, SOLAR_RADIUS, zenithCos.add( horizonDip ) );
+
+	return transmittance( opticalLengths( height, zenithCos ), betaR, betaM, ozoneDepth ).mul( visibility );
+
+}, { height: 'float', zenithCos: 'float', betaR: 'vec3', betaM: 'vec3', ozoneDepth: 'vec3', return: 'vec3' } );
+
+const cross2 = ( a, b ) => a.x.mul( b.y ).sub( a.y.mul( b.x ) );
+
+// Signed area of the unit disc within the triangle formed by an edge and the
+// origin. The section inside the circle gives a triangle and the sections
+// outside it give circular sectors. Summing the edges gives the overlap area.
+const discEdgeArea = /*@__PURE__*/ Fn( ( [ a, b ] ) => {
+
+	const edge = b.sub( a ).toVar();
+	const lengthSquared = max( dot( edge, edge ), 1e-12 ).toVar();
+	const closest = dot( a, edge ).negate().div( lengthSquared ).toVar();
+	const edgeCross = cross2( a, edge ).toVar();
+	const halfSpan = sqrt( max( 0.0, lengthSquared.sub( edgeCross.mul( edgeCross ) ) ) ).div( lengthSquared );
+	const start = clamp( closest.sub( halfSpan ), 0.0, 1.0 ).toVar();
+	const end = clamp( closest.add( halfSpan ), 0.0, 1.0 ).toVar();
+	const area = edgeCross.mul( end.sub( start ) ).toVar();
+
+	If( start.greaterThan( 0.0 ), () => {
+
+		area.addAssign( atan( edgeCross.mul( start ), dot( a, mix( a, b, start ) ) ) );
+
+	} );
+
+	If( end.lessThan( 1.0 ), () => {
+
+		area.addAssign( atan( edgeCross.mul( sub( 1.0, end ) ), dot( mix( a, b, end ), b ) ) );
+
+	} );
+
+	return area.mul( 0.5 );
+
+}, { a: 'vec2', b: 'vec2', return: 'float' } );
+
+// Keep the visible part of the edge and close the clipped polygon along the
+// horizon. The horizon segments meet at the same point for every edge.
+const visibleDiscEdgeArea = /*@__PURE__*/ Fn( ( [ a, b, horizon ] ) => {
+
+	const heightA = dot( a, horizon.xy ).add( horizon.z ).toVar();
+	const heightB = dot( b, horizon.xy ).add( horizon.z ).toVar();
+	const aboveA = heightA.greaterThanEqual( 0.0 ).toVar();
+	const aboveB = heightB.greaterThanEqual( 0.0 ).toVar();
+	const area = float( 0.0 ).toVar();
+
+	If( aboveA.and( aboveB ), () => {
+
+		area.assign( discEdgeArea( a, b ) );
+
+	} ).ElseIf( aboveA.or( aboveB ), () => {
+
+		const crossing = mix( a, b, heightA.div( heightA.sub( heightB ) ) ).toVar();
+		const foot = horizon.xy.mul( horizon.z.negate().div( dot( horizon.xy, horizon.xy ) ) ).toVar();
+		const start = aboveA.select( a, foot );
+		const end = aboveB.select( b, foot );
+		area.assign( discEdgeArea( start, crossing ).add( discEdgeArea( crossing, end ) ) );
+
+	} );
+
+	return area;
+
+}, { a: 'vec2', b: 'vec2', horizon: 'vec3', return: 'float' } );
 
 // warns when the deprecated uniform is set, reads stay silent for the renderer
 function deprecateValue( uniform, message ) {
@@ -66,16 +208,24 @@ const noise = /*@__PURE__*/ Fn( ( [ p ] ) => {
 }, { p: 'vec2', return: 'float' } );
 
 /**
- * Represents a skydome for scene backgrounds. Based on [A Practical Analytic Model for Daylight](https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight)
- * aka The Preetham Model, the de facto standard for analytical skydomes.
+ * Represents a skydome for scene backgrounds. It approximates clear-sky daylight
+ * with single scattering in a spherical atmosphere and an empirical twilight
+ * contribution calibrated at the zenith. It includes a solar disc and procedural
+ * clouds. The model assumes a ground-level observer. It approximates cloud lighting
+ * using direct sunlight and ambient skylight.
+ *
+ * The sky emits linear RGB values. With the default {@link SkyMesh#luminanceScale}
+ * of `1e-5`, multiply the stored linear color's luminance by `100000` to recover cd/m²
+ * within the precision of the render target. The default scale keeps the solar disc
+ * in range for half-float HDR targets, where night-sky values can round to zero.
+ * To capture the full range from the night sky through the solar disc, set
+ * `sky.luminanceScale.value = 1` and render to a {@link FloatType} target before tone mapping.
+ * Adjust the exposure when displaying the sky.
+ * For the default Linear-sRGB working space, compute luminance with
+ * `0.2126 * r + 0.7152 * g + 0.0722 * b`.
  *
  * Note that this class can only be used with {@link WebGPURenderer}.
  * When using {@link WebGLRenderer}, use {@link Sky}.
- *
- * More references:
- *
- * - {@link http://simonwallner.at/project/atmospheric-scattering/}
- * - {@link http://blenderartists.org/forum/showthread.php?245954-preethams-sky-impementation-HDR}
  *
  * ```js
  * const sky = new SkyMesh();
@@ -193,14 +343,17 @@ class SkyMesh extends Mesh {
 		this.absorptionColor = uniform( new Color( 0.3125, 1.0, 0.04375 ) );
 
 		/**
-		 * The sun position uniform.
+		 * The direction from the observer to the sun. The vector is normalized
+		 * internally. A zero vector places the sun at the zenith.
 		 *
 		 * @type {UniformNode<vec3>}
 		 */
 		this.sunPosition = uniform( new Vector3() );
 
 		/**
-		 * The size of the sun disc relative to the sun seen from Earth.
+		 * The angular size of the sun disc relative to the sun seen from Earth.
+		 * Changing the size changes the total light emitted by the disc while
+		 * keeping its surface luminance fixed. A value of `0` hides the disc.
 		 *
 		 * @type {UniformNode<float>}
 		 */
@@ -249,6 +402,14 @@ class SkyMesh extends Mesh {
 		this.showSunDisc = uniform( 1 );
 
 		/**
+		 * Multiplier applied to the sky and sun luminance before tone mapping.
+		 * Use `1` for absolute luminance in cd/m² with a full-float render target.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.luminanceScale = uniform( DEFAULT_LUMINANCE_SCALE );
+
+		/**
 		 * This flag can be used for type testing.
 		 *
 		 * @type {boolean}
@@ -270,78 +431,35 @@ class SkyMesh extends Mesh {
 		// Varyings
 
 		const vSunDirection = varyingProperty( 'vec3' );
-		const vSunE = varyingProperty( 'vec3' );
-		const vSunFex = varyingProperty( 'vec3' );
+		const vCloudSunTransmittance = varyingProperty( 'vec3' );
 		const vBetaR = varyingProperty( 'vec3' );
 		const vBetaM = varyingProperty( 'vec3' );
 		const vBetaMExt = varyingProperty( 'vec3' );
 
+		// Vertical optical depth in the ozone Chappuis band.
+		const ozoneDepth = this.absorptionColor.mul( this.absorptionScale.mul( 0.016 ) );
+
 		const vertexNode = /*@__PURE__*/ Fn( ( builder ) => {
 
-			// wavelength of used primaries, according to preetham
-			// const lambda = vec3( 680E-9, 550E-9, 450E-9 );
-			// this pre-calculation replaces older TotalRayleigh(vec3 lambda) function:
-			// (8.0 * pow(pi, 3.0) * pow(pow(n, 2.0) - 1.0, 2.0) * (6.0 + 3.0 * pn)) / (3.0 * N * pow(lambda, vec3(4.0)) * (6.0 - 7.0 * pn))
-			const totalRayleigh = vec3( 5.804542996261093E-6, 1.3562911419845635E-5, 3.0265902468824876E-5 );
-
-			// mie stuff
-			// K coefficient for the primaries
-			// const v = float( 4.0 );
-			// const K = vec3( 0.686, 0.678, 0.666 );
-			// MieConst = pi * pow( ( 2.0 * pi ) / lambda, vec3( v - 2.0 ) ) * K
-			const MieConst = float( 4.0790479543861094E14 );
-
-			// earth shadow hack
-			// cutoffAngle = pi / 1.95;
-			const cutoffAngle = float( 1.6110731556870734 );
-			const steepness = float( 1.5 );
-			const EE = float( 1000.0 );
-
-			// varying sun position
-
-			const sunDirection = normalize( this.sunPosition );
+			const sunLengthSquared = dot( this.sunPosition, this.sunPosition );
+			const sunDirection = normalize( sunLengthSquared.greaterThan( 0.0 ).select( this.sunPosition, vec3( 0.0, 1.0, 0.0 ) ) );
 			vSunDirection.assign( sunDirection );
 
-			// varying sun intensity
+			// Rayleigh coefficients for the red, green and blue wavelengths used by the sky.
+			const betaR = vec3( 0.005804543, 0.013562911, 0.030265902 ).mul( this.rayleigh );
 
-			const angle = sunDirection.y;
-			const zenithAngleCos = clamp( angle, - 1, 1 );
-			const sunIntensity = EE.mul( max( 0.0, float( 1.0 ).sub( exp( cutoffAngle.sub( acos( zenithAngleCos ) ).div( steepness ).negate() ) ) ) );
-
-			// stratospheric ozone (Chappuis band) absorption along incoming sun path
-			const sunCos = max( 0.0, angle );
-			const sunOzoneAirMass = float( 1.0 ).div( sqrt( sunCos.mul( sunCos ).add( 0.004 ) ) );
-			const ozoneExtinction = this.absorptionColor.mul( this.absorptionScale.mul( 0.016 ) );
-			vSunE.assign( exp( ozoneExtinction.mul( sunOzoneAirMass ).negate() ).mul( sunIntensity ) );
-
-			// sun fade
-
-			const sunfade = float( 1.0 ).sub( clamp( float( 1.0 ).sub( exp( sunDirection.y ) ), 0, 1 ) );
-
-			// varying vBetaR
-
-			const rayleighCoefficient = max( 0.0, this.rayleigh.sub( float( 1.0 ).sub( sunfade ) ) );
-			const betaR = totalRayleigh.mul( rayleighCoefficient );
-
-			// extinction (absorption + out scattering)
-			// rayleigh coefficients
-			vBetaR.assign( betaR );
-
-			// varying vBetaM, the aerosols scatter mieAlbedo of the light they extinguish
-
-			const c = float( 0.2 ).mul( this.turbidity ).mul( 10E-18 );
-			const totalMie = float( 0.434 ).mul( c ).mul( MieConst );
-			const betaMExt = totalMie.mul( this.mieCoefficient ).mul( this.mieColor );
+			// Preserve the aerosol coefficient and color controls. Only the non-absorbed
+			// fraction of aerosol extinction contributes to scattering.
+			const totalMie = float( 0.3540613624407144 ).mul( this.turbidity );
+			const betaMExt = this.mieCoefficient.mul( totalMie ).mul( this.mieColor );
 			const betaM = betaMExt.mul( this.mieAlbedo );
 
+			vBetaR.assign( betaR );
 			vBetaM.assign( betaM );
 			vBetaMExt.assign( betaMExt );
 
-			// sun-path transmittance through lower troposphere to cloud altitude (~2km)
-
-			const sunCloudCos = max( 0.0, angle.add( 0.03 ) );
-			const sunCloudAirMass = float( 2.0 ).div( sunCloudCos.add( sqrt( sunCloudCos.mul( sunCloudCos ).add( 0.012 ) ) ) );
-			vSunFex.assign( exp( betaR.mul( 4600.0 ).add( betaMExt.mul( 190.0 ) ).mul( sunCloudAirMass ).negate() ) );
+			// Approximate incident sunlight at the cloud layer, two kilometers up.
+			vCloudSunTransmittance.assign( sunlightTransmittance( 2.0, sunDirection.y, betaR, betaMExt, ozoneDepth ) );
 
 			// position
 
@@ -389,73 +507,139 @@ class SkyMesh extends Mesh {
 		const viewDirection = new Vector3( 0, 0, - 1 );
 		const cameraDirection = uniform( viewDirection ).onRenderUpdate( ( { camera } ) => viewDirection.setFromMatrixColumn( camera.matrixWorld, 2 ).negate() );
 
-		const colorNode = /*@__PURE__*/ Fn( () => {
-
-			// optical length at zenith for molecules
-			const rayleighZenithLength = float( 8.4E3 );
-			const mieZenithLength = float( 1.25E3 );
-			// angular radius of the sun disc in radians
-			const sunAngularRadius = float( 0.009308389071322325 );
-
-			// 3.0 / ( 16.0 * pi )
-			const THREE_OVER_SIXTEENPI = float( 0.05968310365946075 );
-			// 1.0 / ( 4.0 * pi )
-			const ONE_OVER_FOURPI = float( 0.07957747154594767 );
-
-			//
+		const colorNode = /*@__PURE__*/ Fn( ( { camera } ) => {
 
 			const direction = normalize( positionWorld.sub( cameraPosition ) );
-
-			// optical length (rational Kasten-Young air mass fit, <0.06% error on [0, 1])
-			const cosZenith = max( 0.0, direction.y );
-			const inverse = float( 1.0 ).div( cosZenith.add( float( 0.02739 ).div( cosZenith.mul( cosZenith.mul( 26.0 ).add( 18.6 ) ).add( 1.0 ) ) ) );
-			const sR = rayleighZenithLength.mul( inverse );
-			const sM = mieZenithLength.mul( inverse );
-
-			// combined extinction factor
-			const Fex = exp( mul( vBetaR, sR ).add( mul( vBetaMExt, sM ) ).negate() );
-
-			// in scattering
-			const cosTheta = dot( direction, vSunDirection );
+			const viewCos = max( 0.0, direction.y );
+			// Continue the horizon color into the fade below the horizon.
+			const horizontal = direction.xz.mul( inverseSqrt( max( 1e-6, dot( direction.xz, direction.xz ) ) ) );
+			const skyDirection = direction.y.lessThan( 0.0 ).select( vec3( horizontal.x, 0.0, horizontal.y ), direction );
+			const cosTheta = clamp( dot( skyDirection, vSunDirection ), - 1.0, 1.0 );
 			const horizonMask = smoothstep( - 0.15, 0.0, direction.y );
 
-			// betaRTheta
+			const rPhase = float( RAYLEIGH_PHASE ).mul( cosTheta.mul( cosTheta ).add( 1.0 ) );
 
-			const c = cosTheta.mul( horizonMask ).mul( 0.5 ).add( 0.5 );
-			const rPhase = THREE_OVER_SIXTEENPI.mul( float( 1.0 ).add( c.mul( c ) ) );
-			const betaRTheta = vBetaR.mul( rPhase );
-
-			// betaMTheta
-
-			// shorter wavelengths can scatter more strongly forward
+			// Shorter wavelengths can scatter more strongly forward.
 			const g = clamp( this.mieDirectionalG.add( this.mieDirectionalGSpread.mul( vec3( - 1.0, 0.0, 1.0 ) ) ), - 0.99, 0.99 );
 			const g2 = g.mul( g );
 			const invSqrt = inverseSqrt( max( vec3( 1e-4 ), float( 1.0 ).sub( float( 2.0 ).mul( g ).mul( cosTheta ) ).add( g2 ) ) );
-			const mPhase = ONE_OVER_FOURPI.mul( float( 1.0 ).sub( g2 ) ).mul( invSqrt.mul( invSqrt ).mul( invSqrt ) ).mul( smoothstep( - 0.06, 0.0, direction.y ) );
-			const betaMTheta = vBetaM.mul( mPhase );
+			const mPhase = float( ISOTROPIC_PHASE ).mul( sub( 1.0, g2 ) ).mul( invSqrt.mul( invSqrt ).mul( invSqrt ) );
 
-			const betaScatOverExt = add( betaRTheta, betaMTheta ).div( add( vBetaR, vBetaMExt ) );
-			const LinBase = max( vec3( 0.0 ), vSunE.mul( betaScatOverExt ).mul( sub( 1.0, Fex ) ) );
-			const Lin = LinBase.mul( sqrt( LinBase ) ).toVar();
-			const sunHorizon = clamp( sub( 1.0, vSunDirection.y ), 0.0, 1.0 );
-			const sunHorizon2 = sunHorizon.mul( sunHorizon );
-			Lin.mulAssign( mix( vec3( 1.0 ), sqrt( max( vec3( 0.0 ), vSunE.mul( betaScatOverExt ).mul( Fex ) ) ), sunHorizon2.mul( sunHorizon2 ).mul( sunHorizon ) ) );
+			const projection = viewCos.mul( EARTH_RADIUS );
+			const distance = spherePath( float( EARTH_RADIUS ), projection, EARTH_RADIUS + ATMOSPHERE_HEIGHT ).toVar();
+			const lengths = opticalLengths( 0.0, viewCos ).toVar();
+			const viewTransmittance = transmittance( lengths, vBetaR, vBetaMExt, ozoneDepth );
 
-			// nightsky
+			const rayleighLight = vec3( 0.0 ).toVar();
+			const mieLight = vec3( 0.0 ).toVar();
+			const steps = 8;
 
-			const L0 = vec3( 0.1 ).mul( Fex );
+			// Integrate single scattering along the view ray. Quadratic spacing puts
+			// the most samples in the dense air near the observer.
+			Loop( steps, ( { i } ) => {
 
-			// composition + solar disc with photospheric limb darkening: a linear law per channel
-			// ( u ~ 0.54, 0.62, 0.73 ), normalized so the disc keeps its average color
-			// small angles: 1 - cos( x ) = x * x / 2
-			const sunRadius = sunAngularRadius.mul( this.sunSize );
-			const mu2 = clamp( sub( 1.0, sub( 1.0, cosTheta ).mul( 2.0 ).div( sunRadius.mul( sunRadius ) ) ), 0.0, 1.0 );
-			const mu = sqrt( mu2 );
-			const sundisc = smoothstep( 0.0, 0.1, mu2 ).mul( vec3( 0.561, 0.479, 0.3568 ).add( vec3( 0.6585, 0.7815, 0.9648 ).mul( mu ) ) ).mul( this.showSunDisc ).mul( smoothstep( - 0.002, 0.002, direction.y ) );
-			const sundiscColor = min( vSunE.mul( Fex ), 80.0 ).mul( 760.0 ).mul( sundisc );
+				const start = float( i ).div( steps );
+				const end = float( i ).add( 1.0 ).div( steps );
+				const segmentStart = start.mul( start ).mul( distance );
+				const segmentEnd = end.mul( end ).mul( distance );
+				const sampleDistance = segmentStart.add( segmentEnd ).mul( 0.5 ).toVar();
+				const segmentLength = segmentEnd.sub( segmentStart );
 
-			const skyInscatter = Lin.mul( 0.04 ).add( vec3( 0.0, 0.0003, 0.00075 ) ).toVar();
-			const texColor = skyInscatter.add( L0.mul( 0.04 ) ).add( sundiscColor ).toVar();
+				const radialDifference = sampleDistance.mul( sampleDistance.add( projection.mul( 2.0 ) ) );
+				const radius = sqrt( radialDifference.add( EARTH_RADIUS * EARTH_RADIUS ) );
+				const height = radialDifference.div( radius.add( EARTH_RADIUS ) ).toVar();
+				const sampleViewCos = projection.add( sampleDistance ).div( radius );
+				const sampleSunCos = vSunDirection.y.mul( EARTH_RADIUS ).add( cosTheta.mul( sampleDistance ) ).div( radius );
+
+				const sunTransmittance = sunlightTransmittance( height, sampleSunCos, vBetaR, vBetaMExt, ozoneDepth );
+				const viewLengths = max( vec3( 0.0 ), lengths.sub( opticalLengths( height, sampleViewCos ) ) );
+				const sampleTransmittance = transmittance( viewLengths, vBetaR, vBetaMExt, ozoneDepth );
+				const light = sampleTransmittance.mul( sunTransmittance ).mul( segmentLength ).toVar();
+
+				rayleighLight.addAssign( light.mul( exp( height.div( - RAYLEIGH_HEIGHT ) ) ) );
+				mieLight.addAssign( light.mul( exp( height.div( - MIE_HEIGHT ) ) ) );
+
+			} );
+
+			const rayleighScattered = rayleighLight.mul( vBetaR ).toVar();
+			const mieScattered = mieLight.mul( vBetaM ).toVar();
+			const skyInscatter = rayleighScattered.mul( rPhase ).add( mieScattered.mul( mPhase ) ).mul( SOLAR_ILLUMINANCE ).mul( horizonMask ).toVar();
+
+			// An approximate clear night-sky luminance in cd/m².
+			const texColor = skyInscatter.add( viewTransmittance.mul( 0.0002 ) ).toVar();
+
+			// Fill the missing multiple scattering with the Paranal zenith V-band fit
+			// for solar depressions of 5–15 degrees (Patat et al., Table 1).
+			// https://arxiv.org/abs/astro-ph/0604128
+			// Convert mag/arcsec² to cd/m² using Puschnig et al., Eq. 1.
+			// https://arxiv.org/abs/1307.2038
+			If( vSunDirection.y.lessThan( 0.0 ).and( vSunDirection.y.greaterThan( Math.sin( - 16 * Math.PI / 180 ) ) ), () => {
+
+				const depression = vSunDirection.y.asin().mul( - 180 / Math.PI ).toVar();
+				const x = clamp( depression.sub( 5.0 ), 0.0, 10.0 );
+				const magnitude = float( 11.84 ).add( x.mul( float( 1.518 ).sub( x.mul( 0.057 ) ) ) );
+				const measured = float( 10.0 ).pow( sub( 12.6, magnitude ).mul( 0.4 ) );
+				const missing = max( 0.0, measured.sub( luminance( texColor ) ) );
+				const weight = smoothstep( 0.0, 5.0, depression ).mul( sub( 1.0, smoothstep( 15.0, 16.0, depression ) ) );
+				const twilightColor = vec3( 0.6, 1.0, 1.6 );
+				texColor.addAssign( twilightColor.mul( missing.mul( weight ).mul( clamp( this.rayleigh, 0.0, 1.0 ) ).mul( horizonMask ).div( luminance( twilightColor ) ) ) );
+
+			} );
+
+			// Derivatives must be evaluated before the per-fragment disc branch.
+			// Rays on the perspective camera plane vary linearly across a pixel,
+			// so adjacent pixels and cubemap faces project to matching edges.
+			const ray = ( camera.isOrthographicCamera ? direction : direction.div( max( 1e-6, dot( direction, cameraDirection ) ) ) ).toVar();
+			const dx = ray.dFdx().toVar();
+			const dy = ray.dFdy().toVar();
+			const sunRadius = this.sunSize.mul( SOLAR_RADIUS );
+			const sunDelta = vSunDirection.sub( direction ).toVar();
+			const distanceSquared = dot( sunDelta, sunDelta ).toVar();
+			const pixelWidth = vec2( dx.length(), dy.length() ).div( ray.length() ).toVar();
+			const bounds = sunRadius.add( pixelWidth.x ).add( pixelWidth.y ).toVar();
+
+			If( this.sunSize.greaterThan( 0.0 ).and( this.showSunDisc.notEqual( 0.0 ) )
+				.and( vSunDirection.y.greaterThan( sunRadius.negate() ) ).and( distanceSquared.lessThan( bounds.mul( bounds ) ) ), () => {
+
+				// Project the pixel onto the plane tangent to the sun direction, in
+				// units of the disc radius. Its four corners retain the pixel skew.
+				const axis = abs( vSunDirection.y ).lessThan( 0.99 ).select( vec3( 0.0, 1.0, 0.0 ), vec3( 1.0, 0.0, 0.0 ) );
+				const right = normalize( axis.cross( vSunDirection ) ).toVar();
+				const up = vSunDirection.cross( right ).toVar();
+				const radius = max( sunRadius, 1e-8 ).toVar();
+				const project = corner => vec2( dot( corner, right ), dot( corner, up ) ).div( max( dot( corner, vSunDirection ), 1e-6 ).mul( radius ) ).toVar();
+				const x = dx.mul( 0.5 ).toVar();
+				const y = dy.mul( 0.5 ).toVar();
+				const a = project( ray.sub( x ).sub( y ) );
+				const b = project( ray.add( x ).sub( y ) );
+				const c = project( ray.add( x ).add( y ) );
+				const d = project( ray.sub( x ).add( y ) );
+				const pixelArea = abs( cross2( c.sub( a ), d.sub( b ) ) ).mul( 0.5 ).toVar();
+				const area = pixelArea.toVar();
+
+				If( vSunDirection.y.lessThan( sunRadius ), () => {
+
+					const horizon = vec3( right.y, up.y, vSunDirection.y.div( radius ) ).toVar();
+					area.assign( abs( visibleDiscEdgeArea( a, b, horizon ).add( visibleDiscEdgeArea( b, c, horizon ) )
+						.add( visibleDiscEdgeArea( c, d, horizon ) ).add( visibleDiscEdgeArea( d, a, horizon ) ) ) );
+
+				} ).ElseIf( max( max( dot( a, a ), dot( b, b ) ), max( dot( c, c ), dot( d, d ) ) ).greaterThan( 1.0 ), () => {
+
+					area.assign( abs( discEdgeArea( a, b ).add( discEdgeArea( b, c ) ).add( discEdgeArea( c, d ) ).add( discEdgeArea( d, a ) ) ) );
+
+				} );
+
+				const coverage = clamp( area.div( max( pixelArea, 1e-12 ) ), 0.0, 1.0 );
+
+				// Use the mean disc luminance for unresolved discs, and sample the
+				// normalized limb-darkening profile when several pixels span the radius.
+				const muSquared = clamp( sub( 1.0, distanceSquared.div( max( 1e-12, sunRadius.mul( sunRadius ) ) ) ), 0.0, 1.0 );
+				const limbDarkening = vec3( 0.561, 0.479, 0.3568 ).add( vec3( 0.6585, 0.7815, 0.9648 ).mul( sqrt( muSquared ) ) );
+				const radiusInPixels = sunRadius.div( max( max( pixelWidth.x, pixelWidth.y ), 1e-8 ) );
+				const limb = mix( vec3( 1.0 ), limbDarkening, smoothstep( 1.0, 3.0, radiusInPixels ) );
+				texColor.addAssign( viewTransmittance.mul( limb ).mul( coverage ).mul( this.showSunDisc ).mul( SOLAR_LUMINANCE ) );
+
+			} );
 
 			// gradient noise baked into a tiling texture; level picks the mipmap that fits the pixel footprint
 			const sampleNoise = ( p, level ) => noiseTexture.sample( p.div( NOISE_CELLS ) ).level( level ).r;
@@ -661,22 +845,18 @@ class SkyMesh extends Mesh {
 									const scatter = exp( tau.negate() ).mul( phase ).mul( powder )
 										.add( float( 0.48 ).div( tau.mul( 0.32 ).add( 1.0 ) ).mul( mix( 1.0, min( phase, 1.3 ), 0.28 ) ) );
 
-									// Attenuate overhead sky ambient through column above hEff to shade flat cloud bases
-									const dayFactor = max( smoothstep( - 0.1, 0.02, vSunDirection.y ), 0.03 );
-									const sunColor = vSunE.mul( vSunFex ).mul( mix( 0.011, 0.028, smoothstep( 0.0, 0.5, vSunDirection.y ) ) );
-									const ambientScat = vBetaR.mul( THREE_OVER_SIXTEENPI.mul( 1.5 ) ).add( vBetaM.mul( ONE_OVER_FOURPI ) ).div( add( vBetaR, vBetaMExt ) );
-									const ambientBase = max( vec3( 0.0 ), vSunE.mul( ambientScat ).mul( sub( 1.0, Fex ) ) );
-									const skyAmbientTop = ambientBase.mul( sqrt( ambientBase ) ).mul( 0.04 ).add( vec3( 0.0, 0.0003, 0.00075 ) );
+									// The cloud phase above is relative to isotropic scattering.
+									const sunColor = vCloudSunTransmittance.mul( SOLAR_ILLUMINANCE * ISOTROPIC_PHASE );
+									const skyAmbientTop = rayleighScattered.add( mieScattered ).mul( SOLAR_ILLUMINANCE * ISOTROPIC_PHASE );
 
 									const baseAlbedo = mix( 0.42, 0.20, this.cloudDensity );
 									const skyAccess = exp( overheadDepth.mul( add( 0.65, this.cloudDensity.mul( 1.65 ) ) ).negate() );
 									const heightBounce = add( baseAlbedo, sub( 1.08, baseAlbedo ).mul( skyAccess ).mul( mix( 0.72, 1.0, hEff ) ) );
-									const cloudColor = skyAmbientTop.mul( heightBounce ).add( sunColor.mul( scatter ) ).mul( dayFactor );
+									const cloudColor = skyAmbientTop.mul( heightBounce ).add( sunColor.mul( scatter ) );
 
 									// Composite through sub-cloud airlight while occluding solar disc and nightsky behind clouds
 									const airFraction = mix( 0.35, 0.08, this.cloudElevation );
-									const cloudOpticalDepth = dot( mul( vBetaR, sR ).mul( airFraction ).add( mul( vBetaMExt, sM ).mul( min( 1.0, airFraction.mul( 2.5 ) ) ) ), vec3( 0.2126, 0.7152, 0.0722 ) );
-									const cloudTransmittance = exp( cloudOpticalDepth.negate() );
+									const cloudTransmittance = transmittance( lengths.mul( vec3( airFraction, min( 1.0, airFraction.mul( 2.5 ) ), 0.0 ) ), vBetaR, vBetaMExt, ozoneDepth );
 									const aerialCloud = mix( skyInscatter, cloudColor, cloudTransmittance );
 									texColor.assign( mix( texColor, aerialCloud, alpha ) );
 
@@ -692,7 +872,7 @@ class SkyMesh extends Mesh {
 
 			} );
 
-			return vec4( texColor, 1.0 );
+			return vec4( texColor.mul( this.luminanceScale ), 1.0 );
 
 		} )();
 
