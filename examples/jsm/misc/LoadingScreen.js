@@ -880,33 +880,29 @@ class LoadingScreen {
 
 		this._targetProgress = 1;
 
-		// wait two frames so that 100% is painted before the first heavy frame of the scene
+		// the log ends its steps before the loading screen fades out, for at most some seconds
 
-		requestAnimationFrame( () => requestAnimationFrame( () => {
+		const deadline = performance.now() + 2000;
 
-			const deadline = performance.now() + 1500;
+		const hide = () => {
 
-			const hide = () => {
+			if ( this._logTimeout !== null && performance.now() < deadline ) {
 
-				// the log ends its steps, for at most some seconds
+				this._hideTimeout = setTimeout( hide, 100 );
+				return;
 
-				if ( this._logTimeout !== null && performance.now() < deadline ) {
+			}
 
-					this._hideTimeout = setTimeout( hide, 100 );
-					return;
+			this._overlay.classList.remove( 'visible' );
+			this._showParameters();
 
-				}
+			this._hideTimeout = setTimeout( () => this.dispose(), FADE_DURATION );
 
-				this._overlay.classList.remove( 'visible' );
-				this._showParameters();
+		};
 
-				this._hideTimeout = setTimeout( () => this.dispose(), FADE_DURATION );
+		// a pause to see 100%, or the error
 
-			};
-
-			this._hideTimeout = setTimeout( hide, failed ? 2000 : 300 );
-
-		} ) );
+		this._hideTimeout = setTimeout( hide, failed ? 2000 : 300 );
 
 	}
 
