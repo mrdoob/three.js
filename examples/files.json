@@ -283,7 +283,6 @@
 		"webgl_shadowmap_csm",
 		"webgl_shadowmap_pcss",
 		"webgl_shadowmap_progressive",
-		"webgl_simple_gi",
 		"webgl_texture2darray",
 		"webgl_texture2darray_compressed",
 		"webgl_texture2darray_layerupdate",
