@@ -16,17 +16,17 @@ import { Break, Fn, If, Loop, abs, float, frameId, int, interleavedGradientNoise
  * @param {Node<int>|number} [options.rays=8] - The number of rays per pixel.
  * @param {Node<int>|number} [options.steps=8] - The number of shadow map samples per ray.
  * @param {Node<float>|number} [options.maxDistance=10] - The length of a ray in world units. Occluders beyond it cast hard shadows.
- * @param {Node<float>|number} [options.thickness=0.1] - The assumed thickness of an occluder in world units.
+ * @param {Node<float>|number} [options.maxDepthSlope=5] - The maximum extrapolated depth change, in world units over a full ray.
  * @param {Node<bool>|boolean} [options.temporal=false] - Whether the noise changes every frame.
  * @return {Function} The shadow filter.
  */
-export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistance = 10, thickness = 0.1, temporal = false } = {} ) {
+export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistance = 10, maxDepthSlope = 5, temporal = false } = {} ) {
 
 	angle = nodeObject( angle );
 	rays = int( rays );
 	steps = int( steps );
 	maxDistance = nodeObject( maxDistance );
-	thickness = nodeObject( thickness );
+	maxDepthSlope = nodeObject( maxDepthSlope );
 	temporal = nodeObject( temporal );
 
 	return Fn( ( { depthTexture, shadowCoord, shadow }, builder ) => {
@@ -49,6 +49,8 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistan
 		const stepNoise = interleavedGradientNoise( noiseCoord.add( 61 ) ).toConst();
 
 		const stepScale = float( 1 ).div( float( steps ) ).toConst();
+		const slopeLimit = maxDepthSlope.div( extents.z ).toConst();
+		const behind = ( z, raw ) => z.sub( raw ).mul( - towardsLight );
 
 		const lit = float( 0 ).toVar();
 
@@ -64,15 +66,13 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistan
 
 			const origin = shadowCoord.add( direction.mul( rayLength ) ).toConst();
 
-			// world distance of a ray sample behind the surface stored in the shadow map
-			const behind = ( z, raw ) => z.sub( raw ).mul( - towardsLight ).mul( extents.z );
-
-			const previousRaw = load( origin.xy ).toVar();
-			const previousGap = behind( origin.z, previousRaw ).toVar();
+			const depthHistory = load( origin.xy ).toVar();
+			const historyS = float( 0 ).toVar();
+			const depthSlope = float( 0 ).toVar();
 			const previousS = float( 0 ).toVar();
 
 			// a far end below a surface is assumed to be blocked
-			const blocked = previousGap.greaterThan( 0 ).toVar();
+			const blocked = behind( origin.z, depthHistory ).greaterThan( 0 ).toVar();
 
 			const jitter = stepNoise.add( float( ray ).mul( 0.618034 ) ).fract().toConst();
 
@@ -90,16 +90,26 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistan
 				const raw = load( position.xy ).toConst();
 				const gap = behind( position.z, raw ).toConst();
 
-				// the ray went through a surface, further behind it passed below a silhouette instead
-				const through = previousGap.lessThanEqual( 0 ).and( gap.lessThan( thickness.add( s.sub( previousS ).mul( rayLength ) ) ) );
+				// The hit window spans one depth step, with a small allowance for floating-point error.
+				const tolerance = s.sub( previousS ).mul( rayLength ).div( extents.z ).mul( 1.05 ).toConst();
+				const historyDistance = s.sub( historyS ).toConst();
+				const hitDepth = raw.toVar();
 
-				// the ray left the cover of one occluder below another one, which it must have crossed unseen
-				const hidden = previousGap.greaterThan( 0 ).and( behind( raw, previousRaw ).greaterThan( thickness ) );
+				If( gap.greaterThan( tolerance ), () => {
 
-				blocked.assign( gap.greaterThan( 0 ).and( through.or( hidden ) ) );
+					// The visible surface is too far in front of the ray. Continue the last usable surface behind it.
+					hitDepth.assign( depthHistory.add( depthSlope.mul( historyDistance ) ) );
 
-				previousRaw.assign( raw );
-				previousGap.assign( gap );
+				} ).ElseIf( raw.notEqual( depthHistory ), () => {
+
+					depthSlope.assign( raw.sub( depthHistory ).div( historyDistance.max( 1e-6 ) ).clamp( slopeLimit.negate(), slopeLimit ) );
+					depthHistory.assign( raw );
+					historyS.assign( s );
+
+				} );
+
+				const hitGap = behind( position.z, hitDepth ).toConst();
+				blocked.assign( hitGap.greaterThan( 0 ).and( hitGap.lessThanEqual( tolerance ) ) );
 				previousS.assign( s );
 
 			} );

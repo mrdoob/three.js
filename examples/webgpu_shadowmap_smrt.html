@@ -156,10 +156,10 @@
 				const rays = uniform( 0, 'int' );
 				const steps = uniform( 12, 'int' );
 				const maxDistance = uniform( 8 );
-				const thickness = uniform( 0.1 );
+				const maxDepthSlope = uniform( 5 );
 				const temporal = uniform( false );
 
-				const smrtFilter = smrtShadowFilter( { angle, rays, steps, maxDistance, thickness, temporal } );
+				const smrtFilter = smrtShadowFilter( { angle, rays, steps, maxDistance, maxDepthSlope, temporal } );
 
 				// postprocessing
 
@@ -179,7 +179,7 @@
 				const raysController = gui.add( rays, 'value', 1, 64, 1 ).name( 'rays' );
 				gui.add( steps, 'value', 2, 32, 1 ).name( 'steps' );
 				gui.add( maxDistance, 'value', 0.5, 20 ).name( 'max distance' );
-				gui.add( thickness, 'value', 0.01, 1 ).name( 'thickness' );
+				gui.add( maxDepthSlope, 'value', 0, 20 ).name( 'max depth slope' );
 				gui.add( params, 'animate' );
 
 				function updateAngle() {
