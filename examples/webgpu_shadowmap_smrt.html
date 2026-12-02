@@ -48,16 +48,10 @@
 			let camera, scene, renderer, renderPipeline, timer, controls, knot;
 
 			const params = {
-				mode: 'Stochastic + TRAA',
+				mode: 'SMRT',
 				angle: 2,
+				temporalAccumulation: true,
 				animate: true
-			};
-
-			// rays per pixel and whether TRAA resolves them
-			const modes = {
-				'Stochastic + TRAA': { rays: 2, temporal: true },
-				'Multi-sample': { rays: 16, temporal: false },
-				'PCF': { rays: 0, temporal: false }
 			};
 
 			init();
@@ -153,17 +147,14 @@
 				// shadows
 
 				const angle = uniform( 0 );
-				const rays = uniform( 0, 'int' );
+				const rays = uniform( 2, 'int' );
 				const steps = uniform( 12, 'int' );
 				const maxDistance = uniform( 8 );
 				const maxDepthSlope = uniform( 5 );
-				const temporal = uniform( false );
 
-				const smrtFilter = smrtShadowFilter( { angle, rays, steps, maxDistance, maxDepthSlope, temporal } );
+				const smrtFilter = smrtShadowFilter( { angle, rays, steps, maxDistance, maxDepthSlope, temporal: true } );
 
 				// postprocessing
-
-				renderPipeline = new THREE.RenderPipeline( renderer );
 
 				const scenePass = pass( scene, camera );
 				scenePass.setMRT( mrt( { output, velocity } ) );
@@ -171,14 +162,16 @@
 				const scenePassColor = scenePass.getTextureNode( 'output' );
 				const scenePassDepth = scenePass.getTextureNode( 'depth' );
 				const scenePassVelocity = scenePass.getTextureNode( 'velocity' );
+				renderPipeline = new THREE.RenderPipeline( renderer, scenePassColor );
 				let traaNode = null;
 
 				// gui
 
 				const gui = renderer.inspector.createParameters( 'Settings' );
-				gui.add( params, 'mode', Object.keys( modes ) ).onChange( updateMode );
+				gui.add( params, 'mode', [ 'SMRT', 'PCF' ] ).onChange( updateMode );
+				const accumulationController = gui.add( params, 'temporalAccumulation' ).name( 'temporal accumulation' ).onChange( updateTemporalAccumulation );
 				gui.add( params, 'angle', 0.1, 5 ).name( 'penumbra angle' ).onChange( updateAngle );
-				const raysController = gui.add( rays, 'value', [ 1, 2, 4, 8, 16, 32, 64 ] ).name( 'rays/pixel' );
+				gui.add( rays, 'value', [ 1, 2, 4, 8, 16, 32, 64 ] ).name( 'rays/pixel' );
 				gui.add( steps, 'value', 2, 32, 1 ).name( 'ray steps' );
 				gui.add( maxDistance, 'value', 0.5, 20 ).name( 'max distance' );
 				gui.add( maxDepthSlope, 'value', 0, 20 ).name( 'max depth slope' );
@@ -192,22 +185,28 @@
 
 				function updateMode() {
 
-					const mode = modes[ params.mode ];
-					const filterNode = mode.rays > 0 ? smrtFilter : null;
-
-					if ( mode.rays > 0 ) raysController.setValue( mode.rays );
-					temporal.value = mode.temporal;
+					const useSMRT = params.mode === 'SMRT';
 
 					// the type change rebuilds the shadow
-					light.shadow.filterNode = filterNode;
-					renderer.shadowMap.type = filterNode ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+					light.shadow.filterNode = useSMRT ? smrtFilter : null;
+					renderer.shadowMap.type = useSMRT ? THREE.BasicShadowMap : THREE.PCFShadowMap;
 					material.needsUpdate = accent.needsUpdate = true;
 
-					// Re-entering TRAA should use history from the current mode and camera.
-					if ( traaNode !== null ) traaNode.dispose();
+					if ( useSMRT ) accumulationController.show();
+					else accumulationController.hide();
 
-					traaNode = mode.temporal ? traa( scenePassColor, scenePassDepth, scenePassVelocity, camera ) : null;
-					renderPipeline.outputNode = traaNode || scenePassColor;
+					updateTemporalAccumulation();
+
+				}
+
+				function updateTemporalAccumulation() {
+
+					const useTRAA = params.mode === 'SMRT' && params.temporalAccumulation;
+					if ( useTRAA === ( traaNode !== null ) ) return;
+
+					traaNode?.dispose();
+					traaNode = useTRAA ? traa( scenePassColor, scenePassDepth, scenePassVelocity, camera ) : null;
+					renderPipeline.outputNode = traaNode ?? scenePassColor;
 					renderPipeline.needsUpdate = true;
 
 				}
