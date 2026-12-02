@@ -16489,8 +16489,6 @@ class Box3 {
 	 */
 	intersectsSphere( sphere ) {
 
-		if ( sphere.isEmpty() ) return false;
-
 		// Find the point on the AABB closest to the sphere center.
 		this.clampPoint( sphere.center, _vector$b );
 
@@ -17936,7 +17934,7 @@ class Sphere {
 	 */
 	containsPoint( point ) {
 
-		return ( this.radius >= 0 ) && ( point.distanceToSquared( this.center ) <= ( this.radius * this.radius ) );
+		return ( point.distanceToSquared( this.center ) <= ( this.radius * this.radius ) );
 
 	}
 
