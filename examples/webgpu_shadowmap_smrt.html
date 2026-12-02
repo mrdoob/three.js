@@ -175,9 +175,9 @@
 
 				const gui = renderer.inspector.createParameters( 'Settings' );
 				gui.add( params, 'mode', Object.keys( modes ) ).onChange( updateMode );
-				gui.add( params, 'angle', 0.1, 5 ).name( 'light angle' ).onChange( updateAngle );
-				const raysController = gui.add( rays, 'value', 1, 64, 1 ).name( 'rays' );
-				gui.add( steps, 'value', 2, 32, 1 ).name( 'steps' );
+				gui.add( params, 'angle', 0.1, 5 ).name( 'penumbra angle' ).onChange( updateAngle );
+				const raysController = gui.add( rays, 'value', [ 1, 2, 4, 8, 16, 32, 64 ] ).name( 'rays/pixel' );
+				gui.add( steps, 'value', 2, 32, 1 ).name( 'ray steps' );
 				gui.add( maxDistance, 'value', 0.5, 20 ).name( 'max distance' );
 				gui.add( maxDepthSlope, 'value', 0, 20 ).name( 'max depth slope' );
 				gui.add( params, 'animate' );
