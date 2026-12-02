@@ -442,9 +442,7 @@ class GaussianSplat extends Mesh {
 	dispose() {
 
 		this._buffers.centerAttribute.dispose();
-		this._buffers.covarianceAAttribute.dispose();
-		this._buffers.covarianceBAttribute.dispose();
-		this._buffers.colorAttribute.dispose();
+		this._buffers.splatAttribute.dispose();
 
 		for ( let degree = 1; degree <= this._buffers.sphericalHarmonicsDegree; degree ++ ) {
 
@@ -726,9 +724,7 @@ function createStorageBuffers( count, centers, covariances, colors, sphericalHar
 		sphericalHarmonicsDegree,
 		webGLBuffersEnabled: false,
 		centerAttribute,
-		covarianceAAttribute,
-		covarianceBAttribute,
-		colorAttribute,
+		splatAttribute,
 		centerRead: storage( centerAttribute, 'vec4' ).toReadOnly(),
 		splatRead: storage( splatAttribute, 'uvec4' ).toReadOnly()
 	};
