@@ -50,6 +50,7 @@
 			import * as THREE from 'three/webgpu';
 			import { Fn, color, mix, positionWorld, uniform, uv } from 'three/tsl';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 			import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
@@ -97,7 +98,11 @@
 				// renderer
 
 				renderer = new THREE.WebGPURenderer( { antialias: true } );
-				renderer.inspector = new Inspector( { loading: true } );
+				renderer.inspector = new Inspector();
+
+				const loadingScreen = new LoadingScreen( renderer );
+				loadingScreen.show();
+
 				renderer.setPixelRatio( window.devicePixelRatio );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				document.body.appendChild( renderer.domElement );

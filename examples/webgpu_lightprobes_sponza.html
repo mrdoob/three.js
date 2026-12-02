@@ -41,6 +41,7 @@
 			import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 			import { FirstPersonControls } from 'three/addons/controls/FirstPersonControls.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
 			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 			import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 			import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
@@ -110,7 +111,11 @@
 				renderer.shadowMap.enabled = true;
 				renderer.toneMapping = THREE.ACESFilmicToneMapping;
 				renderer.toneMappingExposure = 1.0;
-				renderer.inspector = new Inspector( { loading: true } );
+				renderer.inspector = new Inspector();
+
+				const loadingScreen = new LoadingScreen( renderer );
+				loadingScreen.show();
+
 				document.body.appendChild( renderer.domElement );
 
 				// the clusters of the objects are culled and drawn on the GPU, also in the cubemap captures of the probes
