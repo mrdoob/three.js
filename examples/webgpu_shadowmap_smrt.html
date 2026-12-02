@@ -38,7 +38,7 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { mrt, output, pass, uniform, velocity } from 'three/tsl';
+			import { mrt, output, pass, renderGroup, uniform, velocity } from 'three/tsl';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
 			import { smrtShadowFilter } from 'three/addons/tsl/shadows/SMRTShadowFilter.js';
 
@@ -154,9 +154,10 @@
 
 				// shadows
 
-				const angle = uniform( 0 );
-				const rays = uniform( 2, 'int' );
-				const steps = uniform( 8, 'int' );
+				// uniforms of a shadow filter are not observed per object, so they are updated per render
+				const angle = uniform( 0 ).setGroup( renderGroup );
+				const rays = uniform( 2, 'int' ).setGroup( renderGroup );
+				const steps = uniform( 8, 'int' ).setGroup( renderGroup );
 
 				const smrtFilter = smrtShadowFilter( { angle, rays, steps } );
 
