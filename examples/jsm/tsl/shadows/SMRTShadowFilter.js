@@ -1,5 +1,5 @@
 import { Vector3 } from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, float, frameId, int, interleavedGradientNoise, ivec2, min, nodeObject, reference, renderGroup, screenCoordinate, textureLoad, uniform, vec2, vec3, vogelDiskSample } from 'three/tsl';
+import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradientNoise, ivec2, min, nodeObject, reference, renderGroup, screenCoordinate, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
 
 /**
  * Returns a shadow filter that traces rays towards a disk light through the shadow map, read as a heightfield
@@ -45,7 +45,9 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistan
 		const lightDistance = ( reversed ? shadowCoord.z.oneMinus() : shadowCoord.z ).mul( extents.z );
 
 		const noiseCoord = screenCoordinate.xy.add( float( frameId.mod( 64 ) ).mul( 5.588238 ).mul( float( temporal ) ) ).toConst();
-		const phi = interleavedGradientNoise( noiseCoord ).mul( Math.PI * 2 ).toConst();
+		const seed = screenCoordinate.x.toUint().mul( 1973 ).add( screenCoordinate.y.toUint().mul( 9277 ) ).add( frameId.mul( 26699 ) ).toConst();
+		const phi = temporal.select( hash( seed ), interleavedGradientNoise( screenCoordinate.xy ) ).mul( Math.PI * 2 ).toConst();
+		const radialJitter = temporal.select( hash( seed.add( 1 ) ), float( 0.5 ) ).toConst();
 		const stepNoise = interleavedGradientNoise( noiseCoord.add( 61 ) ).toConst();
 
 		const stepScale = float( 1 ).div( float( steps ) ).toConst();
@@ -56,8 +58,12 @@ export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8, maxDistan
 
 		Loop( { start: int( 0 ), end: rays, name: 'ray' }, ( { ray } ) => {
 
+			// Stratify in disk area. In temporal mode, cover the full area of each annulus over time.
+			const radius = float( ray ).add( radialJitter ).div( float( rays ) ).sqrt();
+			const theta = float( ray ).mul( 2.399963229728653 ).add( phi );
+			const disk = vec2( theta.cos(), theta.sin() ).mul( radius ).mul( angle.tan() );
+
 			// shadow coordinate change per world unit travelled towards the light
-			const disk = vogelDiskSample( ray, rays, phi ).mul( angle.tan() );
 			const direction = vec3( disk.div( extents.xy ), float( towardsLight ).div( extents.z ) ).toConst();
 
 			// clip the ray to the light's near plane and the sides of the shadow map
