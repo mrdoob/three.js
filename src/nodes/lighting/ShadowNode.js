@@ -610,6 +610,9 @@ class ShadowNode extends ShadowBaseNode {
 				this._reset();
 				this._node = null;
 
+				// cached builds refer to the disposed shadow map
+				this.needsUpdate = true;
+
 			}
 
 			let node = this._node;
