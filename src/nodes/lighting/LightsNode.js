@@ -168,7 +168,9 @@ class LightsNode extends Node {
 				const lightNode = _lightsNodeRef.get( light );
 				const lightVersion = ( lightNode ) ? lightNode.version : 0; // light nodes start at version 0, see #35019
 
-				_hashData.push( lightVersion );
+				const filterNode = light.shadow.filterNode;
+
+				_hashData.push( lightVersion, filterNode ? filterNode.id : - 1 );
 
 			}
 
