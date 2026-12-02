@@ -45,15 +45,16 @@ const ROW_HTML = `<svg viewBox="0 0 12 12">
 
 const STYLE = /* css */`
 :host {
-	all: initial !important;
+	all: initial;
 	position: fixed !important;
 	inset: 0 !important;
 	z-index: 10 !important; /* above the canvas, below the page info and the inspector */
-	display: block !important;
 	pointer-events: none !important;
 }
 
 .overlay {
+	all: initial;
+
 	--accent: #00aaff;
 	--red: #f44336;
 	--mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
