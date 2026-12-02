@@ -305,9 +305,9 @@ function calcBSplineDerivatives( p, U, P, u, nd ) {
 
 	}
 
-	for ( let k = du + 1; k <= nd + 1; ++ k ) {
+	for ( let k = du + 1; k <= nd; ++ k ) {
 
-		CK[ k ] = new Vector4( 0, 0, 0 );
+		CK[ k ] = new Vector4( 0, 0, 0, 0 );
 
 	}
 

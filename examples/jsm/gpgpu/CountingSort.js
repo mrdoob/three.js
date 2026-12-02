@@ -1,5 +1,5 @@
 import { StorageBufferAttribute, DynamicDrawUsage } from 'three/webgpu';
-import { Fn, Loop, atomicAdd, atomicLoad, atomicStore, instanceIndex, storage, uint } from 'three/tsl';
+import { Fn, Loop, atomicAdd, atomicExchange, atomicStore, instanceIndex, storage, uint } from 'three/tsl';
 
 /**
  * A reusable GPU counting sort.
@@ -129,7 +129,6 @@ class CountingSort {
 		this._cpuCounts = new Uint32Array( binCount );
 		this._cpuOffsets = new Uint32Array( binCount );
 
-		this._resetNode = null;
 		this._histogramNode = null;
 		this._prefixNode = null;
 		this._scatterNode = null;
@@ -146,13 +145,6 @@ class CountingSort {
 
 		const { binCount, workgroupSize, count } = this;
 
-		this._resetNode = Fn( () => {
-
-			atomicStore( this.histogramAtomic.element( instanceIndex ), uint( 0 ) );
-			atomicStore( this.offsetAtomic.element( instanceIndex ), uint( 0 ) );
-
-		} )().compute( binCount, [ workgroupSize ] ).setName( 'CountingSortReset' );
-
 		this._histogramNode = Fn( () => {
 
 			const bin = binNode().toVar( 'bin' );
@@ -160,7 +152,7 @@ class CountingSort {
 			this.binWrite.element( instanceIndex ).assign( bin );
 			atomicAdd( this.histogramAtomic.element( bin ), uint( 1 ) );
 
-		} )().compute( count, [ workgroupSize ] ).setName( 'CountingSortHistogram' );
+		} )().compute( count, [ workgroupSize ] ).setName( 'Counting Sort / Histogram' );
 
 		this._prefixNode = Fn( () => {
 
@@ -168,13 +160,13 @@ class CountingSort {
 
 			Loop( { start: 0, end: binCount, type: 'uint', name: 'bin', condition: '<' }, ( { bin } ) => {
 
-				const binCountValue = atomicLoad( this.histogramAtomic.element( bin ) ).toVar( 'count' );
+				const binCountValue = atomicExchange( this.histogramAtomic.element( bin ), uint( 0 ) ).toVar( 'count' );
 				atomicStore( this.offsetAtomic.element( bin ), sum );
 				sum.addAssign( binCountValue );
 
 			} );
 
-		} )().compute( 1 ).setName( 'CountingSortPrefix' );
+		} )().compute( 1 ).setName( 'Counting Sort / Prefix' );
 
 		this._scatterNode = Fn( () => {
 
@@ -183,7 +175,7 @@ class CountingSort {
 
 			this.orderWrite.element( targetIndex ).assign( instanceIndex );
 
-		} )().compute( count, [ workgroupSize ] ).setName( 'CountingSortScatter' );
+		} )().compute( count, [ workgroupSize ] ).setName( 'Counting Sort / Scatter' );
 
 	}
 
@@ -194,7 +186,6 @@ class CountingSort {
 	 */
 	compute( renderer ) {
 
-		renderer.compute( this._resetNode );
 		renderer.compute( this._histogramNode );
 		renderer.compute( this._prefixNode );
 		renderer.compute( this._scatterNode );
@@ -263,6 +254,23 @@ class CountingSort {
 		this.orderRead.setPBO( true );
 
 		this._webGLBuffersEnabled = true;
+
+	}
+
+	/**
+	 * Frees the GPU-related resources allocated by this instance. Call this
+	 * method whenever this instance is no longer used in your app.
+	 */
+	dispose() {
+
+		this.orderAttribute.dispose();
+		this.binRead.value.dispose();
+		this.histogramAtomic.value.dispose();
+		this.offsetAtomic.value.dispose();
+
+		if ( this._histogramNode !== null ) this._histogramNode.dispose();
+		if ( this._prefixNode !== null ) this._prefixNode.dispose();
+		if ( this._scatterNode !== null ) this._scatterNode.dispose();
 
 	}
 

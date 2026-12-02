@@ -1,5 +1,5 @@
 import { DepthTexture, FloatType, RenderTarget, Vector2, Node, QuadMesh, NodeMaterial, SpriteNodeMaterial, RendererUtils, NodeUpdateType } from 'three/webgpu';
-import { Loop, int, exp, min, float, mul, uv, vec2, vec3, Fn, textureSize, orthographicDepthToViewZ, screenUV, nodeObject, uniform, vec4, passTexture, texture, perspectiveDepthToViewZ, positionView, reference, color } from 'three/tsl';
+import { Loop, int, exp, min, float, mul, uv, vec2, vec3, Fn, textureSize, screenUV, nodeObject, uniform, vec4, passTexture, texture, depthToViewZ, positionView, reference, color } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -561,7 +561,7 @@ class OutlineNode extends Node {
 
 		} );
 
-		scene.name = 'Outline [ Non-Selected Objects Pass ]';
+		scene.name = 'Outline / Non-Selected Objects Pass';
 		renderer.render( scene, camera );
 
 		// 2. Draw only the selected objects by comparing the depth buffer of non-selected objects
@@ -580,7 +580,7 @@ class OutlineNode extends Node {
 
 		} );
 
-		scene.name = 'Outline [ Selected Objects Pass ]';
+		scene.name = 'Outline / Selected Objects Pass';
 		renderer.render( scene, camera );
 
 		//
@@ -594,14 +594,14 @@ class OutlineNode extends Node {
 		// 3. Downsample to (at least) half resolution
 
 		_quadMesh.material = this._materialCopy;
-		_quadMesh.name = 'Outline [ Downsample ]';
+		_quadMesh.name = 'Outline / Downsample';
 		renderer.setRenderTarget( this._renderTargetMaskDownSampleBuffer );
 		_quadMesh.render( renderer );
 
 		// 4. Perform edge detection (half resolution)
 
 		_quadMesh.material = this._edgeDetectionMaterial;
-		_quadMesh.name = 'Outline [ Edge Detection ]';
+		_quadMesh.name = 'Outline / Edge Detection';
 		renderer.setRenderTarget( this._renderTargetEdgeBuffer1 );
 		_quadMesh.render( renderer );
 
@@ -611,7 +611,7 @@ class OutlineNode extends Node {
 		this._blurDirection.value.copy( _BLUR_DIRECTION_X );
 
 		_quadMesh.material = this._separableBlurMaterial;
-		_quadMesh.name = 'Outline [ Blur Half Resolution ]';
+		_quadMesh.name = 'Outline / Blur Half Resolution';
 		renderer.setRenderTarget( this._renderTargetBlurBuffer1 );
 		_quadMesh.render( renderer );
 
@@ -627,7 +627,7 @@ class OutlineNode extends Node {
 		this._blurDirection.value.copy( _BLUR_DIRECTION_X );
 
 		_quadMesh.material = this._separableBlurMaterial2;
-		_quadMesh.name = 'Outline [ Blur Quarter Resolution ]';
+		_quadMesh.name = 'Outline / Blur Quarter Resolution';
 		renderer.setRenderTarget( this._renderTargetBlurBuffer2 );
 		_quadMesh.render( renderer );
 
@@ -640,7 +640,7 @@ class OutlineNode extends Node {
 		// 7. Composite
 
 		_quadMesh.material = this._compositeMaterial;
-		_quadMesh.name = 'Outline [ Blur Quarter Resolution ]';
+		_quadMesh.name = 'Outline / Blur Quarter Resolution';
 		renderer.setRenderTarget( this._renderTargetComposite );
 		_quadMesh.render( renderer );
 
@@ -664,17 +664,7 @@ class OutlineNode extends Node {
 
 			const depth = this._depthTextureUniform.sample( screenUV );
 
-			let viewZNode;
-
-			if ( this.camera.isPerspectiveCamera ) {
-
-				viewZNode = perspectiveDepthToViewZ( depth, this._cameraNear, this._cameraFar );
-
-			} else {
-
-				viewZNode = orthographicDepthToViewZ( depth, this._cameraNear, this._cameraFar );
-
-			}
+			const viewZNode = depthToViewZ( depth, this._cameraNear, this._cameraFar, this.camera );
 
 			const depthTest = positionView.z.lessThanEqual( viewZNode ).select( 1, 0 );
 			return vec3( 0.0, depthTest, 1.0 );

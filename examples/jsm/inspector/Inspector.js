@@ -311,8 +311,6 @@ class Inspector extends RendererInspector {
 
 					if ( renderer.hasInitialized() === false ) await renderer.init();
 
-					renderer.backend.trackTimestamp = true;
-
 					if ( renderer.hasFeature( 'timestamp-query' ) !== true ) {
 
 						this.console.addMessage( 'error', 'THREE.Inspector: GPU Timestamp Queries not available.' );
@@ -468,21 +466,16 @@ class Inspector extends RendererInspector {
 
 		data.cpu = this.getAverageDeltaTime( data, 'cpu' );
 		data.gpu = this.getAverageDeltaTime( data, 'gpu' );
+		data.cpuOffset = this.getAverageDeltaTime( data, 'cpuOffset' );
+		data.gpuOffset = stats.gpuOffset >= 0 ? this.getAverageDeltaTime( data, 'gpuOffset' ) : null;
 
-		// children: the CPU time of a render or compute call includes the calls nested in it, the GPU time of each
-		// pass is measured separately
+		// children: the CPU and GPU time of a render or compute call include the calls nested in it
 
 		for ( const child of stats.children ) {
 
 			this.resolveStats( child );
 
-			const childData = this.getStatsData( child.cid );
-
-			data.gpu += childData.gpu;
-
 		}
-
-		data.total = data.cpu + data.gpu;
 
 	}
 
@@ -504,7 +497,7 @@ class Inspector extends RendererInspector {
 			const stats = statsArray[ i ];
 			const value = stats[ property ];
 
-			if ( value > 0 ) {
+			if ( value >= 0 && ( property !== 'gpu' || stats.gpuNotAvailable === false ) ) {
 
 				// ignore invalid values
 
@@ -552,8 +545,6 @@ class Inspector extends RendererInspector {
 		if ( ! previousFrame ) return;
 
 		frame.cpu = 0;
-		frame.gpu = 0;
-		frame.total = 0;
 
 		for ( const stats of frame.children ) {
 
@@ -562,10 +553,13 @@ class Inspector extends RendererInspector {
 			const data = this.getStatsData( stats.cid );
 
 			frame.cpu += data.cpu;
-			frame.gpu += data.gpu;
-			frame.total += data.total;
 
 		}
+
+		const frames = this.frames.filter( ( sample ) => sample.frameId <= frame.frameId && sample.gpuSpanTime !== undefined && sample.children.length > 0 ).slice( - Math.max( Math.ceil( this.fps ), 1 ) );
+
+		frame.gpu = frames.length > 0 ? frames.reduce( ( sum, sample ) => sum + sample.gpuSpanTime, 0 ) / frames.length : 0;
+		frame.total = frame.cpu + frame.gpu;
 
 		// the time since the last frame which rendered, see RendererInspector.finish()
 
