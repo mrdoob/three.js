@@ -258,6 +258,86 @@ function html2canvas( element ) {
 
 	}
 
+	function drawWrappedText( style, node ) {
+
+		// Split the text node into lines using the layout of the browser.
+		// For each line, search the largest range that still gives a single rect.
+
+		const text = node.nodeValue;
+		const length = text.length;
+
+		function fitsInOneLine( start, end ) {
+
+			range.setStart( node, start );
+			range.setEnd( node, end );
+
+			const rects = range.getClientRects();
+
+			let count = 0;
+
+			for ( let i = 0; i < rects.length; i ++ ) {
+
+				if ( rects[ i ].width > 0 ) count ++;
+
+			}
+
+			return count <= 1;
+
+		}
+
+		function nextBoundary( index ) {
+
+			// do not split surrogate pairs
+
+			return text.codePointAt( index ) > 0xFFFF ? index + 2 : index + 1;
+
+		}
+
+		let start = 0;
+
+		while ( start < length ) {
+
+			// skip white space at the start of a line
+
+			while ( start < length && text[ start ].trim() === '' ) start ++;
+
+			if ( start >= length ) break;
+
+			// exponential search, then binary search for the end of the line
+
+			let low = nextBoundary( start );
+			let step = 16;
+			let high = Math.min( low + step, length );
+
+			while ( high > low && fitsInOneLine( start, high ) ) {
+
+				low = high;
+				step *= 2;
+				high = Math.min( low + step, length );
+
+			}
+
+			while ( high - low > 1 ) {
+
+				const middle = ( low + high ) >> 1;
+
+				if ( fitsInOneLine( start, middle ) ) low = middle; else high = middle;
+
+			}
+
+			range.setStart( node, start );
+			range.setEnd( node, low );
+
+			const rect = range.getBoundingClientRect();
+
+			drawText( style, rect.left - offset.left - 0.5, rect.top - offset.top - 0.5, text.slice( start, low ).trim() );
+
+			start = low;
+
+		}
+
+	}
+
 	function buildRectPath( x, y, w, h, r ) {
 
 		if ( w < 2 * r ) r = w / 2;
@@ -316,7 +396,17 @@ function html2canvas( element ) {
 			width = rect.width;
 			height = rect.height;
 
-			drawText( style, x, y, element.nodeValue.trim() );
+			if ( range.getClientRects().length > 1 ) {
+
+				// the text wraps to several lines, draw each line separately
+
+				drawWrappedText( style, element );
+
+			} else {
+
+				drawText( style, x, y, element.nodeValue.trim() );
+
+			}
 
 		} else if ( element instanceof HTMLCanvasElement ) {
 
