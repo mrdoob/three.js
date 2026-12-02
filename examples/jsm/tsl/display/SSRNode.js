@@ -1,5 +1,5 @@
-import { DFGLUT, EnvironmentBRDF_MultiScattering, Fn, If, cross, distance, dot, float, getViewPosition, int, luminance, max, min, mix, mul, nodeObject, normalize, passTexture, reference, reflect, sub, texture, textureSize, trunc, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth, projectionDepth, getScreenPositionAndDepth } from 'three/tsl';
-import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, NodeUpdateType, QuadMesh, RenderTarget, RendererUtils, Node, Vector2, Vector3 } from 'three/webgpu';
+import { DFGLUT, EnvironmentBRDF_MultiScattering, Fn, If, cross, distance, dot, float, getViewPosition, int, luminance, max, min, mix, mul, nodeObject, normalize, outputStruct, passTexture, reference, reflect, struct, sub, texture, textureSize, trunc, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth, projectionDepth, getScreenPositionAndDepth } from 'three/tsl';
+import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, NodeUpdateType, QuadMesh, RedFormat, RenderTarget, RendererUtils, Node, Vector2, Vector3 } from 'three/webgpu';
 import { bindAnalyticNoise } from '../utils/RNoise.js';
 import { ENV_RAY_LENGTH, getSpecularDominantFactor, ggxReflectionSample } from '../utils/SpecularHelpers.js';
 import { boxBlur } from './boxBlur.js';
@@ -30,6 +30,8 @@ const MAX_STEPS = 64;
 
 /**
  * Post processing node for computing screen space reflections (SSR).
+ *
+ * The output is the reflection premultiplied by its coverage, with the coverage in alpha.
  *
  * Reference: {@link https://lettier.github.io/3d-game-shaders-for-beginners/screen-space-reflection.html}
  *
@@ -422,8 +424,15 @@ class SSRNode extends Node {
 		 * @private
 		 * @type {RenderTarget}
 		 */
-		this._ssrRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
+		this._ssrRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, count: stochastic === true ? 2 : 1 } );
 		this._ssrRenderTarget.texture.name = 'SSR / Reflections';
+
+		if ( stochastic === true ) {
+
+			this._ssrRenderTarget.textures[ 1 ].name = 'SSR / Hit Distance';
+			this._ssrRenderTarget.textures[ 1 ].format = RedFormat;
+
+		}
 
 		/**
 		 * The render target for the blurred SSR reflections.
@@ -479,6 +488,14 @@ class SSRNode extends Node {
 		 * @type {PassTextureNode}
 		 */
 		this._textureNode = passTexture( this, this._ssrRenderTarget.texture );
+
+		/**
+		 * The hit distance of the reflection, `null` when `stochastic` is `false`.
+		 *
+		 * @private
+		 * @type {?PassTextureNode}
+		 */
+		this._hitDistanceNode = stochastic === true ? passTexture( this, this._ssrRenderTarget.textures[ 1 ] ) : null;
 
 		let blurredTextureNode = null;
 
@@ -650,8 +667,10 @@ class SSRNode extends Node {
 
 		if ( this._ssrFn === null ) return;
 
+		const result = this._ssrFn();
+
 		this._ssrMaterial.contextNode = context( this._sharedContext );
-		this._ssrMaterial.fragmentNode = this._ssrFn();
+		this._ssrMaterial.fragmentNode = this.stochastic === true ? outputStruct( result.get( 'color' ), result.get( 'hitDistance' ) ) : result;
 		this._ssrMaterial.needsUpdate = true;
 
 	}
@@ -664,6 +683,18 @@ class SSRNode extends Node {
 	getTextureNode() {
 
 		return ( this.stochastic === false && this.roughnessNode !== null ) ? this._blurredTextureNode : this._textureNode;
+
+	}
+
+	/**
+	 * Returns the world-space hit distance of the reflection, `ENV_RAY_LENGTH` for an environment sample and 0 without a reflection.
+	 * Only available when `stochastic` is `true`.
+	 *
+	 * @return {?PassTextureNode} A texture node that represents the hit distance.
+	 */
+	getHitDistanceNode() {
+
+		return this._hitDistanceNode;
 
 	}
 
@@ -873,6 +904,8 @@ class SSRNode extends Node {
 
 		}, { uvCoord: 'vec2', borderWidth: 'float', return: 'float' } );
 
+		const outputs = struct( { color: 'vec4', hitDistance: 'float' } );
+
 		const ssr = Fn( () => {
 
 			const noise = this.stochastic === true ? sampleMarchNoise( uvNode, this._noiseIndex ) : null;
@@ -917,6 +950,7 @@ class SSRNode extends Node {
 
 			let viewReflectDir, finalSampleWeight, specDominantFactor;
 			let sampleEnvReflection = null;
+			const hasEnvironment = this._importanceEnvironment !== null;
 
 			if ( this.stochastic === false ) {
 
@@ -1009,18 +1043,23 @@ class SSRNode extends Node {
 
 				if ( this.screenEdgeFadeBlack ) {
 
-					const hitBorderFactor = computeScreenBorderFactor( uvS, this.screenEdgeFade );
+					const hitBorderFactor = computeScreenBorderFactor( uvS, this.screenEdgeFade ).toConst();
 					reflectColor.rgb.mulAssign( hitBorderFactor );
+
+					return hitBorderFactor;
 
 				} else {
 
-					const hitBorderFactor = computeScreenBorderFactor( uvS, hitBorderWidth );
+					const hitBorderFactor = computeScreenBorderFactor( uvS, hitBorderWidth ).toConst();
 
 					If( hitBorderFactor.lessThan( 1 ), () => {
 
 						reflectColor.rgb.assign( mix( sampleEnvReflection().mul( this.environmentIntensity ), reflectColor.rgb, hitBorderFactor ) );
 
 					} );
+
+					// the environment fills what the fade removes
+					return hasEnvironment ? float( 1 ) : hitBorderFactor;
 
 				}
 
@@ -1068,6 +1107,7 @@ class SSRNode extends Node {
 			const uvPixelStepX = vec2( this._resolution.x.reciprocal(), float( 0 ) ).toVar();
 
 			const output = vec4( 0 ).toVar();
+			const hitDistance = this.stochastic === true ? float( 0 ).toVar() : null;
 			const hit = float( 0 ).toVar();
 
 			// Ray parameter s ∈ [0,1] for step `idx`. Blur marches uniformly (matching the original loop:
@@ -1140,15 +1180,14 @@ class SSRNode extends Node {
 
 				If( withinRange, () => {
 
-					const hitWorldPosition = this._cameraWorldMatrix.mul( vec4( vP, 1.0 ) ).xyz.toVar();
-					const worldDistance = distance( worldPosition, hitWorldPosition ).mul( specDominantFactor ).toVar();
-
 					const reflectColor = this.colorNode.sample( uvS ).toVar();
 
 					// Multi-bounce: add the reprojected previous-frame reflection at the hit point.
 					reflectColor.rgb.assign( reprojectHitPointHistory( uvS, reflectColor.rgb ) );
 
-					if ( this.stochastic === true ) applyHitEdgeFade( reflectColor, uvS, hitBorderWidth );
+					let coverage;
+
+					if ( this.stochastic === true ) coverage = applyHitEdgeFade( reflectColor, uvS, hitBorderWidth );
 
 					let weightedColor = reflectColor.rgb.mul( finalSampleWeight );
 
@@ -1156,12 +1195,23 @@ class SSRNode extends Node {
 
 						// the mirror path fades hits out toward maxDistance
 						const ratio = float( 1 ).sub( distancePointPlane.div( this.maxDistance ) ).toVar();
-						weightedColor = weightedColor.mul( ratio.mul( ratio ) );
+						const fade = ratio.mul( ratio ).toConst();
+						weightedColor = weightedColor.mul( fade );
+
+						// the fade exceeds 1 for a hit behind the plane of the surface
+						coverage = fade.min( 1 );
 
 					}
 
 					hit.assign( 1 );
-					output.assign( vec4( weightedColor, worldDistance ) );
+					output.assign( vec4( weightedColor, coverage ) );
+
+					if ( this.stochastic === true ) {
+
+						const hitWorldPosition = this._cameraWorldMatrix.mul( vec4( vP, 1.0 ) ).xyz;
+						hitDistance.assign( distance( worldPosition, hitWorldPosition ).mul( specDominantFactor ) );
+
+					}
 
 				} );
 
@@ -1172,12 +1222,14 @@ class SSRNode extends Node {
 
 				if ( this.stochastic === true ) {
 
-					output.assign( vec4( sampleEnvReflection().mul( this.environmentIntensity ), float( ENV_RAY_LENGTH ) ) );
+					output.assign( vec4( sampleEnvReflection().mul( this.environmentIntensity ), hasEnvironment ? 1 : 0 ) );
+
+					hitDistance.assign( ENV_RAY_LENGTH );
 
 					// Misses fade by the surface pixel UV (where the reflection is being shaded).
 					if ( this.screenEdgeFadeBlack ) {
 
-						output.rgb.mulAssign( surfaceBorderFactor );
+						output.mulAssign( surfaceBorderFactor );
 
 					}
 
@@ -1191,7 +1243,7 @@ class SSRNode extends Node {
 			// scale the reflection color by the user-controlled intensity
 			output.rgb.mulAssign( this.intensity );
 
-			return output.max( 0 );
+			return this.stochastic === true ? outputs( output.max( 0 ), hitDistance ) : output.max( 0 );
 
 		} );
 
