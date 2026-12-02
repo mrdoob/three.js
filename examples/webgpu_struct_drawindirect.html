@@ -70,7 +70,7 @@
 			camera.position.set( 1, 1, 1 );
 			const controls = new OrbitControls( camera, renderer.domElement );
 
-			let computeDrawBuffer, computeInitDrawBuffer;
+			const computeNodes = [];
 
 			init();
 
@@ -144,7 +144,7 @@
 
 				const drawStorage = storageStruct( drawBuffer, drawBufferStruct );
 
-				computeDrawBuffer = Fn( () => {
+				const computeDrawBuffer = Fn( () => {
 
 					const halfTime = sin( time.mul( 0.5 ) );
 
@@ -152,8 +152,8 @@
 					atomicStore( drawStorage.get( 'instanceCount' ), instanceCount );
 
 				} )().compute( instances );
-
-				computeInitDrawBuffer = Fn( () => {
+			
+				const computeInitDrawBuffer = Fn( () => {
 
 					drawStorage.get( 'vertexCount' ).assign( 3 );
 					atomicStore( drawStorage.get( 'instanceCount' ), uint( 0 ) );
@@ -162,6 +162,8 @@
 					drawStorage.get( 'offset' ).assign( 0 );
 
 				} )().compute( 1 );
+
+				computeNodes.push( computeInitDrawBuffer, computeDrawBuffer );
 			
 
   			const vPosition = varyingProperty( 'vec3', 'vPosition' );
@@ -232,11 +234,7 @@
 				controls.update();
 
 				renderer.render( scene, camera );
-
-				renderer.compute( [
-					computeInitDrawBuffer,
-					computeDrawBuffer
-				] );
+				renderer.compute( computeNodes );
 
 			}
 
