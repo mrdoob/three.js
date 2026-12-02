@@ -86,4 +86,4 @@ We welcome the thoughtful use of AI tools when contributing to three.js, provide
 2. **Keep PR descriptions concise** — Using AI to help write a PR description is fine, as long as it is clear and concise. Avoid pasting verbose, unedited AI output.
 3. **Focus on real issues** — Prefer fixing issues you have encountered yourself. Avoid using AI to scan the repository for hypothetical bugs or submitting speculative fixes without reproducing and verifying the problem.
 
-Issues or pull requests that appear to be unreviewed AI output may be closed directly.
+Issues or pull requests that appear to be unreviewed AI output may be closed directly, and accounts that violate these guidelines may be blocked from the repository.
