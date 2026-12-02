@@ -464,6 +464,8 @@ class LoadingScreen {
 		this._pending = []; // in start order
 		this._completed = []; // newest first
 		this._startup = null; // the GPU, until the first frame
+		this._groups = new Map(); // resource type -> item
+		this._seen = new WeakSet(); // the listed resources
 		this._endTimeout = null;
 
 		// the log: a row per shown item
@@ -495,7 +497,7 @@ class LoadingScreen {
 	 */
 	show() {
 
-		if ( this.visible || this._disposed ) return this;
+		if ( this.domElement.isConnected || this._disposed ) return this;
 
 		if ( styleSheet === null ) {
 
@@ -512,8 +514,6 @@ class LoadingScreen {
 		this._overlay.classList.add( 'visible' );
 
 		this._startup = createItem( { label: 'GPU', tag: 'GPU', asset: 'Preparing Scene' } );
-		this._startup.groups = new Map();
-		this._startup.seen = new WeakSet();
 
 		this._pending.push( this._startup );
 
@@ -568,46 +568,40 @@ class LoadingScreen {
 	 */
 	_track( manager, info ) {
 
-		const { itemStart, itemEnd, itemError } = manager;
-		const { beginRender } = info;
-		const scope = this;
+		// calls back after the original method, the returned function restores it
 
-		manager.itemStart = function ( url ) {
+		const wrap = ( target, name, callback ) => {
 
-			itemStart.call( this, url );
-			scope._onStart( url );
+			const original = target[ name ];
 
-		};
+			target[ name ] = function ( ...args ) {
 
-		manager.itemEnd = function ( url ) {
+				original.apply( this, args );
+				callback( ...args );
 
-			itemEnd.call( this, url );
-			scope._onEnd( url );
+			};
 
-		};
-
-		manager.itemError = function ( url ) {
-
-			itemError.call( this, url );
-			scope._onError( url );
+			return () => target[ name ] = original;
 
 		};
 
-		// the first render on the screen ends the GPU startup
+		const restores = [
+			wrap( manager, 'itemStart', ( url ) => this._onStart( url ) ),
+			wrap( manager, 'itemEnd', ( url ) => this._onEnd( url ) ),
+			wrap( manager, 'itemError', ( url ) => this._onError( url ) ),
 
-		info.beginRender = function ( scene, camera, renderTarget, ...args ) {
+			// the first render on the screen ends the GPU startup
 
-			beginRender.call( this, scene, camera, renderTarget, ...args );
+			wrap( info, 'beginRender', ( scene, camera, renderTarget ) => {
 
-			if ( renderTarget === null || renderTarget.isPostProcessingRenderTarget === true ) scope._finishStartup();
+				if ( renderTarget === null || renderTarget.isPostProcessingRenderTarget === true ) this._finishStartup();
 
-		};
+			} )
+		];
 
 		this._untrack = () => {
 
-			Object.assign( manager, { itemStart, itemEnd, itemError } );
-
-			delete info.beginRender;
+			for ( const restore of restores ) restore();
 
 			this._untrack = () => {};
 
@@ -748,19 +742,19 @@ class LoadingScreen {
 
 		for ( const resource of this.renderer.info.resources ) {
 
-			if ( startup.seen.has( resource ) ) continue;
+			if ( this._seen.has( resource ) ) continue;
 
-			startup.seen.add( resource );
+			this._seen.add( resource );
 
 			const [ tag, label ] = RESOURCE_TYPES[ resource.type ] || [ resource.type.toUpperCase(), resource.type ];
 
-			let group = startup.groups.get( resource.type );
+			let group = this._groups.get( resource.type );
 
 			if ( group === undefined ) {
 
 				group = createItem( { parent: startup, label, tag, resources: 0, size: 0 } );
 
-				startup.groups.set( resource.type, group );
+				this._groups.set( resource.type, group );
 
 			}
 
@@ -886,6 +880,9 @@ class LoadingScreen {
 		const delta = this._time > 0 ? ( time - this._time ) / 1000 : 0;
 
 		this._time = time;
+
+		if ( this._progress === this._targetProgress ) return;
+
 		this._progress += ( this._targetProgress - this._progress ) * ( 1 - Math.exp( - delta / 0.2 ) );
 
 		if ( this._targetProgress - this._progress < 0.001 ) this._progress = this._targetProgress;
@@ -1280,7 +1277,6 @@ class LoadingScreen {
 		this._parameters = null;
 
 	}
-
 
 }
 
