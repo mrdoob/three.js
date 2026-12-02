@@ -98,12 +98,20 @@
 
 				// scene
 
-				const material = new THREE.MeshStandardMaterial( { color: 0xd9d4cc, roughness: 0.9 } );
-				const accent = new THREE.MeshStandardMaterial( { color: 0xc8553d, roughness: 0.6 } );
+				const matte = ( color ) => new THREE.MeshStandardMaterial( { color, roughness: 0.9 } );
+				const materials = {
+					ground: matte( 0xd9d4cc ),
+					poles: matte( 0x8eabc9 ),
+					table: matte( 0xc2a0c3 ),
+					roof: matte( 0x9bba9f ),
+					fence: matte( 0xd7b579 ),
+					ramp: matte( 0x87b5bc ),
+					knot: new THREE.MeshStandardMaterial( { color: 0xda927d, roughness: 0.6 } )
+				};
 
-				const add = ( geometry, x, y, z, meshMaterial = material ) => {
+				const add = ( geometry, x, y, z, material ) => {
 
-					const mesh = new THREE.Mesh( geometry, meshMaterial );
+					const mesh = new THREE.Mesh( geometry, material );
 					mesh.position.set( x, y, z );
 					mesh.castShadow = mesh.receiveShadow = true;
 					scene.add( mesh );
@@ -111,38 +119,38 @@
 
 				};
 
-				add( new THREE.BoxGeometry( 30, 1, 30 ), 0, - 0.5, 0 );
+				add( new THREE.BoxGeometry( 30, 1, 30 ), 0, - 0.5, 0, materials.ground );
 
 				// poles of increasing height: contact hardening
 
 				for ( let i = 0; i < 6; i ++ ) {
 
 					const height = 1 + i;
-					add( new THREE.CylinderGeometry( 0.08, 0.08, height ), - 7 + i * 1.4, height / 2, - 5 );
+					add( new THREE.CylinderGeometry( 0.08, 0.08, height ), - 7 + i * 1.4, height / 2, - 5, materials.poles );
 
 				}
 
 				// table
 
-				add( new THREE.BoxGeometry( 3, 0.12, 2 ), - 5, 1.2, 2 );
+				add( new THREE.BoxGeometry( 3, 0.12, 2 ), - 5, 1.2, 2, materials.table );
 
-				for ( const x of [ - 1.35, 1.35 ] ) for ( const z of [ - 0.85, 0.85 ] ) add( new THREE.BoxGeometry( 0.12, 1.2, 0.12 ), - 5 + x, 0.6, 2 + z );
+				for ( const x of [ - 1.35, 1.35 ] ) for ( const z of [ - 0.85, 0.85 ] ) add( new THREE.BoxGeometry( 0.12, 1.2, 0.12 ), - 5 + x, 0.6, 2 + z, materials.table );
 
 				// fence below a roof: layered occluders
 
-				add( new THREE.BoxGeometry( 5, 0.15, 3 ), 3, 4, 1 );
+				add( new THREE.BoxGeometry( 5, 0.15, 3 ), 3, 4, 1, materials.roof );
 
-				for ( const x of [ 0.6, 5.4 ] ) for ( const z of [ - 0.4, 2.4 ] ) add( new THREE.BoxGeometry( 0.15, 4, 0.15 ), x, 2, z );
+				for ( const x of [ 0.6, 5.4 ] ) for ( const z of [ - 0.4, 2.4 ] ) add( new THREE.BoxGeometry( 0.15, 4, 0.15 ), x, 2, z, materials.roof );
 
-				for ( let i = 0; i < 12; i ++ ) add( new THREE.BoxGeometry( 0.08, 1, 0.08 ), 1.5 + i * 0.4, 0.5, 3.5 );
+				for ( let i = 0; i < 12; i ++ ) add( new THREE.BoxGeometry( 0.08, 1, 0.08 ), 1.5 + i * 0.4, 0.5, 3.5, materials.fence );
 
-				add( new THREE.BoxGeometry( 4.6, 0.08, 0.08 ), 3.7, 0.9, 3.5 );
+				add( new THREE.BoxGeometry( 4.6, 0.08, 0.08 ), 3.7, 0.9, 3.5, materials.fence );
 
 				// steep ramp
 
-				add( new THREE.BoxGeometry( 0.2, 3.5, 3 ), 6, 1.5, - 5 ).rotation.z = 0.5;
+				add( new THREE.BoxGeometry( 0.2, 3.5, 3 ), 6, 1.5, - 5, materials.ramp ).rotation.z = 0.5;
 
-				knot = add( new THREE.TorusKnotGeometry( 0.6, 0.2, 128, 24 ), - 1, 2.6, - 1, accent );
+				knot = add( new THREE.TorusKnotGeometry( 0.6, 0.2, 128, 24 ), - 1, 2.6, - 1, materials.knot );
 
 				// shadows
 
@@ -190,7 +198,7 @@
 					// the type change rebuilds the shadow
 					light.shadow.filterNode = useSMRT ? smrtFilter : null;
 					renderer.shadowMap.type = useSMRT ? THREE.BasicShadowMap : THREE.PCFShadowMap;
-					material.needsUpdate = accent.needsUpdate = true;
+					for ( const material of Object.values( materials ) ) material.needsUpdate = true;
 
 					if ( useSMRT ) accumulationController.show();
 					else accumulationController.hide();
