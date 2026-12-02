@@ -112,7 +112,7 @@ class SkyNode extends Node {
 		 */
 		this.turbidity = uniform( 2 );
 
-		deprecateValue( this.turbidity, 'SkyMesh: "turbidity" has been deprecated. Multiply "mieCoefficient" by turbidity / 2 instead.' ); // @deprecated r188
+		deprecateValue( this.turbidity, 'SkyNode: "turbidity" has been deprecated. Multiply "mieCoefficient" by turbidity / 2 instead.' ); // @deprecated r188
 
 		/**
 		 * The strength of Rayleigh scattering by air molecules
@@ -285,7 +285,7 @@ class SkyNode extends Node {
 		const viewDirection = new Vector3( 0, 0, - 1 );
 		const cameraDirection = uniform( viewDirection ).onRenderUpdate( ( { camera } ) => viewDirection.setFromMatrixColumn( camera.matrixWorld, 2 ).negate() );
 
-		const colorNode = /*@__PURE__*/ Fn( () => {
+		const colorNode = Fn( () => {
 
 			//
 			// vertex stage
@@ -890,7 +890,7 @@ class SkyMesh extends Mesh {
 		 */
 		this.isSkyMesh = true;
 
-		const vertexNode = /*@__PURE__*/ Fn( ( builder ) => {
+		const vertexNode = Fn( ( builder ) => {
 
 			const position = modelViewProjection;
 			position.z.assign( builder.renderer.reversedDepthBuffer === true ? 0 : position.w ); // set z to camera.far
