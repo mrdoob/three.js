@@ -218,6 +218,15 @@ class ShadowNode extends ShadowBaseNode {
 		this._currentTransmitted = null;
 
 		/**
+		 * The shadow filter the output node of this shadow node was set up with.
+		 *
+		 * @type {?Function}
+		 * @private
+		 * @default null
+		 */
+		this._currentFilterNode = null;
+
+		/**
 		 * This flag can be used for type testing.
 		 *
 		 * @type {boolean}
@@ -594,8 +603,9 @@ class ShadowNode extends ShadowBaseNode {
 
 			const currentShadowType = builder.renderer.shadowMap.type;
 			const currentTransmitted = builder.renderer.shadowMap.transmitted;
+			const currentFilterNode = this.shadow.filterNode;
 
-			if ( this._currentShadowType !== currentShadowType || this._currentTransmitted !== currentTransmitted ) {
+			if ( this._currentShadowType !== currentShadowType || this._currentTransmitted !== currentTransmitted || this._currentFilterNode !== currentFilterNode ) {
 
 				this._reset();
 				this._node = null;
@@ -611,6 +621,7 @@ class ShadowNode extends ShadowBaseNode {
 				this._node = node = this.setupShadow( builder );
 				this._currentShadowType = currentShadowType;
 				this._currentTransmitted = currentTransmitted;
+				this._currentFilterNode = currentFilterNode;
 
 			}
 
@@ -753,6 +764,7 @@ class ShadowNode extends ShadowBaseNode {
 
 		this._currentShadowType = null;
 		this._currentTransmitted = null;
+		this._currentFilterNode = null;
 
 		this.disposeShadowMaterial();
 
