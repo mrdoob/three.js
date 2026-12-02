@@ -41,7 +41,7 @@ function parseSPZ( buffer ) {
 
 }
 
-function createSPZBuffer( shDegree = 0 ) {
+function createSPZBuffer( shDegree = 0, colors = [ 128, 128, 128 ] ) {
 
 	const raw = new Uint8Array( 16 + 9 + 1 + 3 + 3 + 3 + SH_DEGREE_TO_VECTORS[ shDegree ] * 3 );
 	const view = new DataView( raw.buffer );
@@ -62,7 +62,7 @@ function createSPZBuffer( shDegree = 0 ) {
 	offset += 9;
 
 	raw[ offset ++ ] = 64;
-	raw.set( [ 128, 128, 128 ], offset );
+	raw.set( colors, offset );
 	offset += 3;
 	raw.set( [ 160, 160, 160 ], offset );
 	offset += 3;
@@ -332,6 +332,24 @@ export default QUnit.module( 'Addons', () => {
 					132, 133, 134,
 					135, 136, 137
 				], 'SH1 coefficients' );
+
+			} );
+
+			QUnit.test( 'keeps the base color unclamped when spherical harmonics are present', async ( assert ) => {
+
+				// Base colors below 0, inside [ 0, 1 ] and above 1.
+				const colors = [ 0, 100, 255 ];
+				const data = await parseSPZ( createSPZBuffer( 1, colors ) );
+				const baseColor = data.getAttribute( 'baseColor' );
+
+				closeTo( assert, baseColor.array[ 0 ], - 0.4403160, 'base color below 0' );
+				closeTo( assert, baseColor.array[ 1 ], 0.2971868, 'base color inside [ 0, 1 ]' );
+				closeTo( assert, baseColor.array[ 2 ], 1.4403160, 'base color above 1' );
+				assert.deepEqual( Array.from( data.getAttribute( 'color' ).array ), [ 0, 76, 255, 64 ], 'color stays clamped' );
+
+				const degree0 = await parseSPZ( createSPZBuffer( 0, colors ) );
+
+				assert.strictEqual( degree0.getAttribute( 'baseColor' ), undefined, 'degree 0 has no bands to add, so no base color' );
 
 			} );
 

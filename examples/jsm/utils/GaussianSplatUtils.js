@@ -182,6 +182,7 @@ function getSphericalHarmonicsDegree( geometry ) {
  * @param {Float32Array} covariances - Splat covariance matrices.
  * @param {Uint8Array|Uint8ClampedArray} colors - RGBA colors.
  * @param {Object} [sphericalHarmonics={}] - Optional packed SH band arrays.
+ * @param {Float32Array} [sphericalHarmonics.baseColors] - The RGB of `colors` before the clamp to `[0, 1]`, three components per splat. Stored as the `baseColor` attribute, which `GaussianSplat` uses in place of the RGB of `color` so the bands are added before clamping.
  * @return {BufferGeometry} The Gaussian splat geometry.
  */
 function createGaussianSplatGeometry( centers, covariances, colors, sphericalHarmonics = {} ) {
@@ -202,6 +203,20 @@ function createGaussianSplatGeometry( centers, covariances, colors, sphericalHar
 			geometry.setAttribute( `sphericalHarmonics${ i }`, createSphericalHarmonicsAttribute( values, count, i ) );
 
 		}
+
+	}
+
+	const baseColors = sphericalHarmonics.baseColors;
+
+	if ( baseColors !== undefined ) {
+
+		if ( baseColors instanceof Float32Array === false || baseColors.length !== count * 3 ) {
+
+			throw new Error( 'THREE.createGaussianSplatGeometry: baseColors must be a Float32Array with three components per splat.' );
+
+		}
+
+		geometry.setAttribute( 'baseColor', new BufferAttribute( baseColors, 3 ) );
 
 	}
 
