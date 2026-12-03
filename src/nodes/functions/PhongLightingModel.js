@@ -1,6 +1,7 @@
 import BasicLightingModel from './BasicLightingModel.js';
 import F_Schlick from './BSDF/F_Schlick.js';
 import BRDF_Lambert from './BSDF/BRDF_Lambert.js';
+import { applyIndirectProviderCoverage } from './material/applyIndirectCoverage.js';
 import { diffuseColor, shininess, specularColor } from '../core/PropertyNode.js';
 import { normalView } from '../accessors/Normal.js';
 import { materialSpecularStrength } from '../accessors/MaterialNode.js';
@@ -86,9 +87,11 @@ class PhongLightingModel extends BasicLightingModel {
 	 */
 	indirect( builder ) {
 
-		const { ambientOcclusion, irradiance, occlusionAwareIrradiance, reflectedLight } = builder.context;
+		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
 
-		reflectedLight.indirectDiffuse.addAssign( irradiance.mul( ambientOcclusion ).add( occlusionAwareIrradiance ).mul( BRDF_Lambert( { diffuseColor } ) ) );
+		const diffuseIrradiance = applyIndirectProviderCoverage( irradiance.mul( ambientOcclusion ), getIndirectDiffuse, builder );
+
+		reflectedLight.indirectDiffuse.addAssign( diffuseIrradiance.mul( BRDF_Lambert( { diffuseColor } ) ) );
 
 	}
 

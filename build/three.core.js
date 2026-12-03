@@ -2654,7 +2654,7 @@ function isPowerOfTwo( value ) {
  */
 function ceilPowerOfTwo( value ) {
 
-	return Math.pow( 2, Math.ceil( Math.log( value ) / Math.LN2 ) );
+	return Math.pow( 2, Math.ceil( Math.log2( value ) ) );
 
 }
 
@@ -2666,7 +2666,7 @@ function ceilPowerOfTwo( value ) {
  */
 function floorPowerOfTwo( value ) {
 
-	return Math.pow( 2, Math.floor( Math.log( value ) / Math.LN2 ) );
+	return Math.pow( 2, Math.floor( Math.log2( value ) ) );
 
 }
 
@@ -13353,6 +13353,7 @@ class Object3D extends EventDispatcher {
 			object.count = this.count;
 			object.instanceMatrix = this.instanceMatrix.toJSON();
 			if ( this.instanceColor !== null ) object.instanceColor = this.instanceColor.toJSON();
+			if ( this.morphTexture !== null ) object.morphTexture = this.morphTexture.toJSON( meta );
 
 		}
 
@@ -16488,6 +16489,8 @@ class Box3 {
 	 */
 	intersectsSphere( sphere ) {
 
+		if ( sphere.isEmpty() ) return false;
+
 		// Find the point on the AABB closest to the sphere center.
 		this.clampPoint( sphere.center, _vector$b );
 
@@ -17933,7 +17936,7 @@ class Sphere {
 	 */
 	containsPoint( point ) {
 
-		return ( point.distanceToSquared( this.center ) <= ( this.radius * this.radius ) );
+		return ( this.radius >= 0 ) && ( point.distanceToSquared( this.center ) <= ( this.radius * this.radius ) );
 
 	}
 
@@ -17958,6 +17961,8 @@ class Sphere {
 	 * @return {boolean} Whether this sphere intersects with the given one or not.
 	 */
 	intersectsSphere( sphere ) {
+
+		if ( this.isEmpty() || sphere.isEmpty() ) return false;
 
 		const radiusSum = this.radius + sphere.radius;
 
@@ -50668,6 +50673,7 @@ class ObjectLoader extends Loader {
 				object = new InstancedMesh( geometry, material, count );
 				object.instanceMatrix = new InstancedBufferAttribute( new Float32Array( instanceMatrix.array ), 16 );
 				if ( instanceColor !== undefined ) object.instanceColor = new InstancedBufferAttribute( new Float32Array( instanceColor.array ), instanceColor.itemSize );
+				if ( data.morphTexture !== undefined ) object.morphTexture = getTexture( data.morphTexture.uuid );
 
 				break;
 

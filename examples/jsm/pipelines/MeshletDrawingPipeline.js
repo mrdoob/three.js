@@ -16,10 +16,10 @@ import {
 	Matrix4,
 	FrontSide,
 	BackSide,
+	DoubleSide,
 	NoBlending,
 	VSMShadowMap,
-	NodeMaterial,
-	MeshBasicNodeMaterial
+	NodeMaterial
 } from 'three/webgpu';
 
 import {
@@ -119,7 +119,7 @@ const PULLED_VERTICES = 65536 * 3;
 
 const UNSUPPORTED_NODES = [
 	'vertexNode', 'geometryNode', 'depthNode', 'fragmentNode', 'outputNode',
-	'contextNode', 'backdropNode', 'backdropAlphaNode', 'alphaTestNode', 'castShadowNode', 'maskShadowNode'
+	'contextNode', 'backdropNode', 'backdropAlphaNode', 'alphaTestNode', 'castShadowNode', 'maskShadowNode', 'castShadowPositionNode'
 ];
 
 const _size = /*@__PURE__*/ new Vector2();
@@ -175,11 +175,11 @@ const hashColor = /*@__PURE__*/ Fn( ( [ id ] ) => {
  * @private
  * @param {Node<uint>} cluster - The cluster index.
  * @param {Node<uint>} instance - The object index in the batch.
- * @return {MeshBasicNodeMaterial} The debug material.
+ * @return {NodeMaterial} The debug material.
  */
 function createDebugMaterial( cluster, instance ) {
 
-	const material = new MeshBasicNodeMaterial();
+	const material = new NodeMaterial();
 	material.colorNode = hashColor( cluster.add( instance.mul( 7919 ) ) );
 	material.toneMapped = false;
 	material.fog = false;
@@ -248,11 +248,11 @@ function createDrawMaterial( source, renderer ) {
  *
  * @private
  * @param {Material} source - The alpha-tested material.
- * @return {MeshBasicNodeMaterial} The material.
+ * @return {NodeMaterial} The material.
  */
 function createAlphaDepthMaterial( source ) {
 
-	const material = new MeshBasicNodeMaterial();
+	const material = new NodeMaterial();
 
 	for ( const key of [ 'color', 'map', 'alphaMap', 'opacity', 'opacityNode', 'colorNode', 'alphaTest' ] ) {
 
@@ -260,13 +260,17 @@ function createAlphaDepthMaterial( source ) {
 
 	}
 
+	// only the alpha is needed, so the color is dead code
+	material.outputNode = vec4( 0, 0, 0, 1 );
+
 	return material;
 
 }
 
 /**
  * Returns `true` if objects with the given material can be drawn by the GPU-driven pipeline. The material
- * must be opaque or alpha-tested and its nodes must not change the geometry, the coverage or the output of the draw.
+ * must be opaque or alpha-tested, front or double sided, and its nodes must not change the geometry, the coverage
+ * or the output of the draw.
  *
  * @private
  * @param {Material} material - The material.
@@ -278,7 +282,7 @@ function isSupportedMaterial( material, renderer ) {
 	if ( material.isNodeMaterial !== true && renderer.library.getMaterialNodeClass( material.type ) === null ) return false;
 
 	if ( material.transparent === true || material.transmission > 0 || material.alphaHash === true || material.alphaToCoverage === true ) return false;
-	if ( material.side !== FrontSide || material.vertexColors === true || material.flatShading === true || material.wireframe === true ) return false;
+	if ( ( material.side !== FrontSide && material.side !== DoubleSide ) || material.vertexColors === true || material.flatShading === true || material.wireframe === true ) return false;
 	if ( material.displacementMap ) return false;
 	if ( material.clippingPlanes !== null && material.clippingPlanes.length > 0 ) return false;
 	if ( material.depthTest === false || material.depthWrite === false || material.colorWrite === false || material.polygonOffset === true ) return false;
@@ -610,6 +614,10 @@ function isSupportedObject( object, geometry, group, allowEmpty = false ) {
 
 	if ( position === undefined || normal === undefined || position.itemSize !== 3 ) return false;
 	if ( geometry.drawRange.start !== 0 || geometry.drawRange.count !== Infinity ) return false;
+
+	// indirect draws are sized by the GPU, like the instances of a culling of the application
+
+	if ( geometry.indirect !== null ) return false;
 	if ( Object.keys( geometry.morphAttributes ).length > 0 ) return false;
 
 	return true;
@@ -950,7 +958,7 @@ class MeshletCulling {
 		this.objectEndNode = uniform( 0, 'uint' );
 
 		const objectEnd = this.objectEndNode;
-		const workgroupClusters = workgroupArray( 'uint', 1 ).toAtomic();
+		const workgroupOffsets = workgroupArray( 'uint', WORKGROUP_SIZE );
 		const workgroupBase = workgroupArray( 'uint', 1 );
 
 		const computeCull = Fn( () => {
@@ -1102,21 +1110,43 @@ class MeshletCulling {
 
 			} );
 
-			// the offset of the clusters of the object in the workgroup, then one atomic operation per workgroup
+			// the end of the clusters of each object in the workgroup ( an inclusive prefix sum, in the order of the
+			// objects ), then one atomic operation per workgroup
 
-			const localOffset = atomicAdd( workgroupClusters.element( uint( 0 ) ), clusterCount ).toVar();
+			workgroupOffsets.element( localId.x ).assign( clusterCount );
+
+			for ( let step = 1; step < WORKGROUP_SIZE; step <<= 1 ) {
+
+				const previous = uint( 0 ).toVar();
+
+				workgroupBarrier();
+
+				If( localId.x.greaterThanEqual( uint( step ) ), () => {
+
+					previous.assign( workgroupOffsets.element( localId.x.sub( step ) ) );
+
+				} );
+
+				workgroupBarrier();
+
+				workgroupOffsets.element( localId.x ).addAssign( previous );
+
+			}
 
 			workgroupBarrier();
 
+			const workgroupClusters = workgroupOffsets.element( uint( WORKGROUP_SIZE - 1 ) ).toVar();
+
 			If( localId.x.equal( uint( 0 ) ), () => {
 
-				workgroupBase.element( uint( 0 ) ).assign( atomicAdd( counters.element( 0 ), atomicLoad( workgroupClusters.element( uint( 0 ) ) ) ) );
+				workgroupBase.element( uint( 0 ) ).assign( atomicAdd( counters.element( 0 ), workgroupClusters ) );
 
 			} );
 
 			workgroupBarrier();
 
-			const firstCluster = workgroupBase.element( uint( 0 ) ).add( localOffset ).toVar();
+			const base = workgroupBase.element( uint( 0 ) ).toVar();
+			const firstCluster = base.add( workgroupOffsets.element( localId.x ) ).sub( clusterCount ).toVar();
 
 			If( slot.lessThan( objectEnd ), () => {
 
@@ -1124,19 +1154,31 @@ class MeshletCulling {
 
 			} );
 
-			Loop( { name: 'cluster', type: 'uint', start: uint( 0 ), end: clusterCount, condition: '<' }, ( { cluster } ) => {
+			// the objects of the clusters, written by the whole workgroup: consecutive threads write consecutive clusters,
+			// and a thread doesn't wait for the objects with the most clusters. the object of a cluster is the first whose
+			// end is after it, a binary search of the prefix sum
 
-				const index = firstCluster.add( cluster );
+			const firstSlot = slot.sub( localId.x );
 
-				If( index.lessThan( maxClusters ), () => {
+			Loop( { name: 'cluster', type: 'uint', start: localId.x, end: min( workgroupClusters, maxClusters.sub( min( base, maxClusters ) ) ), update: WORKGROUP_SIZE, condition: '<' }, ( { cluster } ) => {
 
-					clusterOwner.element( index ).assign( slot );
+				const owner = uint( 0 ).toVar();
 
-				} );
+				for ( let half = WORKGROUP_SIZE >> 1; half > 0; half >>= 1 ) {
+
+					If( workgroupOffsets.element( owner.add( half - 1 ) ).lessThanEqual( cluster ), () => {
+
+						owner.addAssign( half );
+
+					} );
+
+				}
+
+				clusterOwner.element( base.add( cluster ) ).assign( firstSlot.add( owner ) );
 
 			} );
 
-		} )().compute( capacity.objects ).setName( 'MeshletDrawingPipeline Cull' );
+		} )().compute( capacity.objects, [ WORKGROUP_SIZE ] ).setName( 'MeshletDrawingPipeline Cull' );
 
 		// the dispatch of one thread per cluster, in rows of MAX_WORKGROUPS workgroups
 
@@ -2310,7 +2352,9 @@ class MeshletBatch {
 		this.count = 0;
 		this.view = view;
 
-		this.cone = shadow === false && deformed === false;
+		// the normal cones only cull the back faces of single sided materials
+
+		this.cone = shadow === false && deformed === false && material.side === FrontSide;
 
 		this.attributes = [];
 		this.ownedGeometries = [];
@@ -2565,14 +2609,16 @@ class MeshletBatch {
 
 		if ( this.occlusion !== null ) {
 
-			this.prepassMeshes.push( this.createDepthMesh( culling.argsAttribute, clusterSource, shared, FrontSide, this.getArgsOffset( 0, true ) ) );
+			const side = material.side === DoubleSide ? DoubleSide : FrontSide;
 
-			if ( farClusterSource !== null ) this.prepassMeshes.push( this.createDepthMesh( culling.argsAttribute, farClusterSource, { ...shared, material: this.farMaterial }, FrontSide, this.getArgsOffset( 1, true ) ) );
+			this.prepassMeshes.push( this.createDepthMesh( culling.argsAttribute, clusterSource, shared, side, this.getArgsOffset( 0, true ) ) );
+
+			if ( farClusterSource !== null ) this.prepassMeshes.push( this.createDepthMesh( culling.argsAttribute, farClusterSource, { ...shared, material: this.farMaterial }, side, this.getArgsOffset( 1, true ) ) );
 
 			// the finer level of the transitions without the dither mask: the holes of the mask would be the farthest
 			// depth of every tile of the hierarchical depth, the level of detail error is within the error of the levels
 
-			if ( ditherClusterSource !== null ) this.prepassMeshes.push( this.createDepthMesh( culling.argsAttribute, ditherClusterSource, shared, FrontSide, this.getArgsOffset( 1, true ) ) );
+			if ( ditherClusterSource !== null ) this.prepassMeshes.push( this.createDepthMesh( culling.argsAttribute, ditherClusterSource, shared, side, this.getArgsOffset( 1, true ) ) );
 
 		}
 
@@ -2897,9 +2943,9 @@ class MeshletBatch {
 
 		if ( shadow === true ) {
 
-			// the shadow pass draws the back faces like the shadow material of the renderer
+			// the shadow pass draws the back faces like the shadow material of the renderer, both faces of double sided materials
 
-			const side = ( material.shadowSide !== null && material.shadowSide !== undefined ) ? material.shadowSide : BackSide;
+			const side = ( material.shadowSide !== null && material.shadowSide !== undefined ) ? material.shadowSide : ( material.side === DoubleSide ? DoubleSide : BackSide );
 
 			const mesh = this.createDepthMesh( drawAttribute, source, shared, side, drawOffset, lodTransition );
 			mesh.castShadow = true;
@@ -3428,8 +3474,8 @@ class MeshletBatch {
  *
  * The node graph of the material is evaluated on the pulled vertices (position, normal, model matrices and
  * the attributes of the geometry), so custom nodes, lights, shadows and the environment work as usual.
- * Supported are opaque and alpha-tested meshes using front side rendering whose material nodes don't change the geometry,
- * the coverage or the output of the draw. All other objects, and all objects in render calls using a custom
+ * Supported are opaque and alpha-tested meshes using front or double side rendering whose material nodes don't change the geometry,
+ * the coverage or the output of the draw. Double sided materials are not cone culled. All other objects, and all objects in render calls using a custom
  * render object function like shadow passes, are drawn by the regular pipeline. Objects are drawn by the
  * regular pipeline until their geometry is processed.
  * Objects affected by clipping planes use the regular pipeline, including their depth-only passes.
@@ -5200,6 +5246,38 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		const capacity = { batches: 0, objects: 0, data: 0, queue: 0, clusters: 0, visibility: 0, chunks: 0, geometries: 0 };
 		const geometries = new Set();
+		const maxBindingSize = this._getMaxBindingSize();
+
+		// the queues of the batches whose visible clusters were not measured yet hold all clusters of their objects. if
+		// they exceed the largest buffer, the budgets are shared in proportion, the measures grow them where needed
+
+		const queueSize = ( i ) => {
+
+			const entry = entries[ i ];
+			const maxChunks = Math.max( entry.maxChunks, entry.batch !== null ? entry.batch.maxChunks : 0 );
+			const maxPairChunks = Math.max( entry.maxPairChunks, entry.batch !== null ? entry.batch.maxPairChunks : 0, maxChunks );
+
+			return getQueueCapacity( capacities[ i ], maxPairChunks, entry.queueBudget ) * ( entry.farMaterial !== null && shadow === false ? 2 : 1 );
+
+		};
+
+		const maxQueue = Math.floor( maxBindingSize / 16 / CULLING_GROWTH * 0.9 );
+
+		let queue = 0;
+
+		for ( let i = 0; i < entries.length; i ++ ) queue += queueSize( i );
+
+		if ( queue > maxQueue ) {
+
+			const scale = maxQueue / queue;
+
+			for ( let i = 0; i < entries.length; i ++ ) {
+
+				if ( entries[ i ].queueMeasured === false ) entries[ i ].queueBudget = Math.floor( queueSize( i ) * scale );
+
+			}
+
+		}
 
 		for ( let i = 0; i < entries.length; i ++ ) {
 
@@ -5234,7 +5312,6 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		// room for more batches and objects without creating the culling again, the capacities of the batches have
 		// room for more objects as well. the buffers are limited by the maximum size of a storage buffer binding
 
-		const maxBindingSize = this._getMaxBindingSize();
 		const grow = ( value, minimum, bytes ) => Math.min( Math.max( Math.ceil( value * CULLING_GROWTH ), minimum ), Math.floor( maxBindingSize / bytes ) );
 
 		capacity.batches = Math.max( capacity.batches * 2, 16 );

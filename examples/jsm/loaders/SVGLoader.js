@@ -152,6 +152,10 @@ class SVGLoader extends Loader {
 
 			if ( node.nodeType !== 1 ) return;
 
+			style = parseStyle( node, style );
+
+			if ( style.display === 'none' ) return;
+
 			if ( node.hasAttribute( 'filter' ) ) {
 
 				console.warn( 'THREE.SVGLoader: Filters are not supported.' );
@@ -166,50 +170,31 @@ class SVGLoader extends Loader {
 
 			switch ( node.nodeName ) {
 
-				case 'svg':
-					style = parseStyle( node, style );
-					break;
-
-				case 'style':
-					parseCSSStylesheet( node );
-					break;
-
-				case 'g':
-					style = parseStyle( node, style );
-					break;
-
 				case 'path':
-					style = parseStyle( node, style );
 					if ( node.hasAttribute( 'd' ) ) path = parsePathNode( node );
 					break;
 
 				case 'rect':
-					style = parseStyle( node, style );
 					path = parseRectNode( node );
 					break;
 
 				case 'polygon':
-					style = parseStyle( node, style );
 					path = parsePolygonNode( node );
 					break;
 
 				case 'polyline':
-					style = parseStyle( node, style );
 					path = parsePolylineNode( node );
 					break;
 
 				case 'circle':
-					style = parseStyle( node, style );
 					path = parseCircleNode( node );
 					break;
 
 				case 'ellipse':
-					style = parseStyle( node, style );
 					path = parseEllipseNode( node );
 					break;
 
 				case 'line':
-					style = parseStyle( node, style );
 					path = parseLineNode( node );
 					break;
 
@@ -222,8 +207,6 @@ class SVGLoader extends Loader {
 					break;
 
 				case 'use':
-					style = parseStyle( node, style );
-
 					const href = node.getAttributeNS( 'http://www.w3.org/1999/xlink', 'href' ) || node.getAttribute( 'href' ) || '';
 					const usedNodeId = href.substring( 1 );
 					const usedNode = node.viewportElement.getElementById( usedNodeId );
@@ -269,14 +252,7 @@ class SVGLoader extends Loader {
 
 				const node = childNodes[ i ];
 
-				if ( isDefsNode && node.nodeName !== 'style' && node.nodeName !== 'defs' ) {
-
-					// Ignore everything in defs except CSS style definitions
-					// and nested defs, because it is OK by the standard to have
-					// <style/> there.
-					continue;
-
-				}
+				if ( isDefsNode ) continue;
 
 				if ( node.nodeName === 'symbol' ) continue; // only rendered when referenced by a use element
 
@@ -1247,6 +1223,7 @@ class SVGLoader extends Loader {
 			addStyle( 'stroke-linecap', 'strokeLineCap' );
 			addStyle( 'stroke-miterlimit', 'strokeMiterLimit', positive );
 			addStyle( 'visibility', 'visibility' );
+			addStyle( 'display', 'display' );
 
 			return style;
 
@@ -2128,6 +2105,8 @@ class SVGLoader extends Loader {
 		const xml = new DOMParser().parseFromString( text, 'image/svg+xml' ); // application/xml
 
 		parseGradients( xml );
+
+		xml.querySelectorAll( 'style' ).forEach( parseCSSStylesheet );
 
 		parseNode( xml.documentElement, {
 			fill: '#000',

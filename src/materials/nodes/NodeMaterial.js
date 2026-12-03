@@ -14,7 +14,6 @@ import { morphReference, morphColor } from '../../nodes/accessors/Morph.js';
 import { fwidth, mix, smoothstep } from '../../nodes/math/MathNode.js';
 import { float, vec3, vec4, bool } from '../../nodes/tsl/TSLBase.js';
 import AONode from '../../nodes/lighting/AONode.js';
-import OcclusionAwareIrradianceNode from '../../nodes/lighting/OcclusionAwareIrradianceNode.js';
 import { lightingContext } from '../../nodes/lighting/LightingContextNode.js';
 import IrradianceNode from '../../nodes/lighting/IrradianceNode.js';
 import { depth, viewZToLogarithmicDepth, viewZToOrthographicDepth } from '../../nodes/display/ViewportDepthNode.js';
@@ -1047,18 +1046,6 @@ class NodeMaterial extends Material {
 		if ( builder.context.ambientOcclusion ) {
 
 			materialLightsNode.push( new AONode( builder.context.ambientOcclusion ) );
-
-		}
-
-		if ( builder.context.getGI ) {
-
-			const giNode = builder.context.getGI( null, builder );
-
-			if ( giNode !== null ) {
-
-				materialLightsNode.push( new OcclusionAwareIrradianceNode( giNode ) );
-
-			}
 
 		}
 
