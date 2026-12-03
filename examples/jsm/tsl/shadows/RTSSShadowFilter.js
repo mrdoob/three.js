@@ -3,12 +3,12 @@ import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradien
 
 /**
  * Returns a shadow filter that traces rays towards a disk light through the shadow map, read as a heightfield
- * (Shadow Map Ray Tracing). Assign it to `light.shadow.filterNode` of a directional light.
+ * (Ray Traced Soft Shadows). Assign it to `light.shadow.filterNode` of a directional light.
  *
  * The sample pattern changes every frame. Use a few rays with TRAA, or more rays for a smoother frame.
  *
  * ```js
- * light.shadow.filterNode = smrtShadowFilter( { angle: 0.03, rays: 2 } );
+ * light.shadow.filterNode = rtssShadowFilter( { angle: 0.03, rays: 2 } );
  * ```
  *
  * @param {Object} [options] - The filter configuration.
@@ -17,7 +17,7 @@ import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradien
  * @param {Node<int>|number} [options.steps=8] - The number of shadow map samples per ray between its endpoints.
  * @return {Function} The shadow filter.
  */
-export function smrtShadowFilter( { angle = 0.02, rays = 8, steps = 8 } = {} ) {
+export function rtssShadowFilter( { angle = 0.02, rays = 8, steps = 8 } = {} ) {
 
 	angle = nodeObject( angle );
 	rays = int( rays );

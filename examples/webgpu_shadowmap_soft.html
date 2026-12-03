@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 	<head>
-		<title>three.js webgpu - shadow map ray tracing</title>
+		<title>three.js webgpu - soft shadows</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
-		<meta property="og:title" content="three.js webgpu - shadow map ray tracing">
+		<meta property="og:title" content="three.js webgpu - soft shadows">
 		<meta property="og:type" content="website">
-		<meta property="og:url" content="https://threejs.org/examples/webgpu_shadowmap_smrt.html">
-		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_shadowmap_smrt.jpg">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_shadowmap_soft.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_shadowmap_soft.jpg">
 		<link type="text/css" rel="stylesheet" href="example.css">
 	</head>
 	<body>
@@ -16,11 +16,11 @@
 			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
 
 			<div class="title-wrapper">
-				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Shadow Map Ray Tracing</span>
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Soft Shadows</span>
 			</div>
 
 			<small>
-				Soft shadows from rays traced through the shadow map by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a>.
+				Soft shadow map filter comparison by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a>
 			</small>
 		</div>
 
@@ -40,15 +40,16 @@
 			import * as THREE from 'three/webgpu';
 			import { mrt, output, pass, renderGroup, uniform, velocity } from 'three/tsl';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
-			import { smrtShadowFilter } from 'three/addons/tsl/shadows/SMRTShadowFilter.js';
+			import { rtssShadowFilter } from 'three/addons/tsl/shadows/RTSSShadowFilter.js';
+			import { pcssShadowFilter } from 'three/addons/tsl/shadows/PCSSShadowFilter.js';
 
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-			let camera, scene, renderer, renderPipeline, timer, controls, knot;
+			let camera, scene, renderer, renderPipeline, timer, controls, knot, pcss;
 
 			const params = {
-				mode: 'SMRT',
+				mode: 'RTSS',
 				angle: 2,
 				temporalAccumulation: true,
 				animate: true
@@ -159,7 +160,8 @@
 				const rays = uniform( 2, 'int' ).setGroup( renderGroup );
 				const steps = uniform( 8, 'int' ).setGroup( renderGroup );
 
-				const smrtFilter = smrtShadowFilter( { angle, rays, steps } );
+				const rtssFilter = rtssShadowFilter( { angle, rays, steps } );
+				pcss = pcssShadowFilter( light );
 
 				// postprocessing
 
@@ -175,26 +177,44 @@
 				// gui
 
 				const gui = renderer.inspector.createParameters( 'Settings' );
-				gui.add( params, 'mode', [ 'SMRT', 'PCF' ] ).onChange( updateMode );
-				gui.add( params, 'temporalAccumulation' ).name( 'temporal accumulation' ).onChange( updateTemporalAccumulation );
-				gui.add( params, 'angle', 0.1, 5 ).name( 'penumbra angle' ).onChange( updateAngle );
-				gui.add( rays, 'value', [ 1, 2, 4, 8, 16, 32, 64 ] ).name( 'rays/pixel' );
-				gui.add( steps, 'value', 2, 32, 1 ).name( 'ray steps' );
-				gui.add( params, 'animate' );
+				gui.add( params, 'mode', [ 'RTSS', 'PCSS', 'PCF' ] ).name( 'Filter Type' ).onChange( updateMode );
+				gui.add( params, 'temporalAccumulation' ).name( 'TRAA' ).onChange( updateTemporalAccumulation );
+				gui.add( params, 'animate' ).name( 'Animate' );
+
+				const folder = gui.addFolder( 'Shadow Filter' );
+				const angleControl = folder.add( params, 'angle', 0.1, 5 ).name( 'Penumbra Angle' ).onChange( updateAngle );
+
+				// only the controls of the active filter are shown
+				const filterControls = {
+					RTSS: [
+						angleControl,
+						folder.add( rays, 'value', [ 1, 2, 4, 8, 16, 32, 64 ] ).name( 'Rays / Pixel' ),
+						folder.add( steps, 'value', 2, 32, 1 ).name( 'Ray Steps' )
+					],
+					PCSS: [
+						angleControl,
+						folder.add( pcss.blockerSamples, 'value', 1, 64, 1 ).name( 'Blocker Samples' ),
+						folder.add( pcss.filterSamples, 'value', 1, 64, 1 ).name( 'Filter Samples' ),
+						folder.add( pcss.maxRadius, 'value', 1, 128, 1 ).name( 'Max Radius' )
+					],
+					PCF: [
+						folder.add( light.shadow, 'radius', 0, 10 ).name( 'Radius' )
+					]
+				};
 
 				function updateAngle() {
 
-					angle.value = THREE.MathUtils.degToRad( params.angle );
+					angle.value = pcss.lightAngle.value = THREE.MathUtils.degToRad( params.angle );
 
 				}
 
 				function updateMode() {
 
-					const useSMRT = params.mode === 'SMRT';
+					for ( const control of Object.values( filterControls ).flat() ) control.hide();
+					for ( const control of filterControls[ params.mode ] ) control.show();
 
-					// the type change rebuilds the shadow
-					light.shadow.filterNode = useSMRT ? smrtFilter : null;
-					renderer.shadowMap.type = useSMRT ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+					light.shadow.filterNode = { RTSS: rtssFilter, PCSS: pcss.filterNode, PCF: null }[ params.mode ];
+					renderer.shadowMap.type = params.mode === 'RTSS' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
 					for ( const material of Object.values( materials ) ) material.needsUpdate = true;
 
 					// Start with fresh history when switching shadow filters.
@@ -242,6 +262,9 @@
 					knot.position.x = - 1 + Math.sin( timer.getElapsed() * 0.5 ) * 2;
 
 				}
+
+				// a new PCSS sample pattern per frame for TRAA to accumulate
+				if ( params.temporalAccumulation ) pcss.frame.value = ( pcss.frame.value + 1 ) % 64;
 
 				renderPipeline.render();
 
