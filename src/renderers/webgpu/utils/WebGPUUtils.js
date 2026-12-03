@@ -119,7 +119,7 @@ class WebGPUUtils {
 
 				samples = textureData.texture.sampleCount;
 
-			} else {
+			} else if ( texture.compareFunction === null ) {
 
 				// otherwise use the current samples of the renderer
 
