@@ -155,7 +155,7 @@ class VaryingNode extends Node {
 		// the context can evaluate varyings directly in the fragment stage, e.g. if the surface is reconstructed per fragment.
 		// indices and attributes create their own varyings in the fragment stage, so their varyings are kept unless the
 		// context provides the attribute. Compute has no vertex stage, so varyings are always evaluated directly there,
-		// where indices are read directly too. The WebGL fallback runs compute as a vertex shader, where varyings stay varyings
+		// where indices are read directly too, except in the WebGL fallback
 
 		const isCompute = builder.shaderStage === 'compute' && builder.renderer.backend.isWebGLBackend !== true;
 
