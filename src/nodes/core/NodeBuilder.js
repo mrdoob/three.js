@@ -2421,7 +2421,39 @@ class NodeBuilder {
 	 */
 	getStructTypeNode( name, shaderStage = this.shaderStage ) {
 
-		return this.types[ shaderStage ][ name ] || null;
+		let structTypeNode = this.types[ shaderStage ][ name ];
+
+		if ( structTypeNode === undefined ) {
+
+			for ( const stage of shaderStages ) {
+
+				const candidate = stage !== shaderStage ? this.types[ stage ][ name ] : undefined;
+
+				if ( candidate !== undefined && candidate.isStructTypeNode === true ) {
+
+					structTypeNode = candidate;
+
+					for ( const member of structTypeNode.membersLayout ) {
+
+						if ( member.type !== name ) {
+
+							this.getStructTypeNode( member.type, shaderStage );
+
+						}
+
+					}
+
+					this.getStructTypeFromNode( structTypeNode, structTypeNode.membersLayout, name, shaderStage );
+
+					break;
+
+				}
+
+			}
+
+		}
+
+		return structTypeNode || null;
 
 	}
 

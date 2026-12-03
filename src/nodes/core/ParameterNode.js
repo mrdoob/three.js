@@ -56,7 +56,7 @@ class ParameterNode extends PropertyNode {
 
 		} else {
 
-			error( `TSL: Member "${ name }" not found in struct "${ type }".`, new StackTrace() );
+			error( `TSL: Struct type "${ type }" is not registered for the "${ builder.shaderStage }" stage when resolving member "${ name }" of parameter "${ this.name }".`, new StackTrace() );
 
 			memberType = 'float';
 
