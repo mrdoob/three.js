@@ -19,8 +19,7 @@ import {
 	DoubleSide,
 	NoBlending,
 	VSMShadowMap,
-	NodeMaterial,
-	MeshBasicNodeMaterial
+	NodeMaterial
 } from 'three/webgpu';
 
 import {
@@ -120,7 +119,7 @@ const PULLED_VERTICES = 65536 * 3;
 
 const UNSUPPORTED_NODES = [
 	'vertexNode', 'geometryNode', 'depthNode', 'fragmentNode', 'outputNode',
-	'contextNode', 'backdropNode', 'backdropAlphaNode', 'alphaTestNode', 'castShadowNode', 'maskShadowNode'
+	'contextNode', 'backdropNode', 'backdropAlphaNode', 'alphaTestNode', 'castShadowNode', 'maskShadowNode', 'castShadowPositionNode'
 ];
 
 const _size = /*@__PURE__*/ new Vector2();
@@ -176,11 +175,11 @@ const hashColor = /*@__PURE__*/ Fn( ( [ id ] ) => {
  * @private
  * @param {Node<uint>} cluster - The cluster index.
  * @param {Node<uint>} instance - The object index in the batch.
- * @return {MeshBasicNodeMaterial} The debug material.
+ * @return {NodeMaterial} The debug material.
  */
 function createDebugMaterial( cluster, instance ) {
 
-	const material = new MeshBasicNodeMaterial();
+	const material = new NodeMaterial();
 	material.colorNode = hashColor( cluster.add( instance.mul( 7919 ) ) );
 	material.toneMapped = false;
 	material.fog = false;
@@ -249,17 +248,20 @@ function createDrawMaterial( source, renderer ) {
  *
  * @private
  * @param {Material} source - The alpha-tested material.
- * @return {MeshBasicNodeMaterial} The material.
+ * @return {NodeMaterial} The material.
  */
 function createAlphaDepthMaterial( source ) {
 
-	const material = new MeshBasicNodeMaterial();
+	const material = new NodeMaterial();
 
 	for ( const key of [ 'color', 'map', 'alphaMap', 'opacity', 'opacityNode', 'colorNode', 'alphaTest' ] ) {
 
 		if ( source[ key ] !== undefined ) linkMaterialProperty( material, source, key );
 
 	}
+
+	// only the alpha is needed, so the color is dead code
+	material.outputNode = vec4( 0, 0, 0, 1 );
 
 	return material;
 
