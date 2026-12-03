@@ -967,12 +967,12 @@ class PassNode extends Node {
 	}
 
 	/**
-	 * Configures the render target attachments of the pass to match the renderer.
+	 * Setups the render target attachments of the pass to match the renderer.
 	 *
 	 * @private
 	 * @param {Renderer} renderer - The renderer.
 	 */
-	_configureRenderTarget( renderer ) {
+	_setupRenderTarget( renderer ) {
 
 		this.renderTarget.samples = this.options.samples !== undefined ? this.options.samples : renderer.samples;
 		this.renderTarget.texture.type = this.options.type !== undefined ? this.options.type : renderer.getOutputBufferType();
