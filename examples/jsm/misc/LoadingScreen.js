@@ -20,7 +20,7 @@ const RESOURCE_TYPES = {
 	readbackBuffers: [ 'READBACK', 'Readback Buffers' ]
 };
 
-const HTML = `
+const HTML = /* html */`
 <div class="container" role="status">
 	<div class="header">
 		<div class="info">
@@ -33,7 +33,7 @@ const HTML = `
 	<div class="log"></div>
 </div>`;
 
-const ROW_HTML = `<svg viewBox="0 0 12 12">
+const ROW_HTML = /* html */`<svg viewBox="0 0 12 12">
 	<circle class="ring" cx="6" cy="6" r="4.75" />
 	<circle class="arc" cx="6" cy="6" r="4.75" pathLength="100" />
 	<path class="check" d="M2.8 6.4 5.1 8.6 9.3 3.7" pathLength="100" />
