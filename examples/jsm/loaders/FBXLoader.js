@@ -2742,6 +2742,8 @@ class AnimationParser {
 				const animationCurveID = relationships.parents[ 0 ].ID;
 				const animationCurveRelationship = relationships.parents[ 0 ].relationship;
 
+				if ( ! curveNodesMap.has( animationCurveID ) ) continue;
+
 				if ( animationCurveRelationship.match( /X/ ) ) {
 
 					curveNodesMap.get( animationCurveID ).curves[ 'x' ] = animationCurve;
@@ -2754,7 +2756,7 @@ class AnimationParser {
 
 					curveNodesMap.get( animationCurveID ).curves[ 'z' ] = animationCurve;
 
-				} else if ( animationCurveRelationship.match( /DeformPercent/ ) && curveNodesMap.has( animationCurveID ) ) {
+				} else if ( animationCurveRelationship.match( /DeformPercent/ ) ) {
 
 					curveNodesMap.get( animationCurveID ).curves[ 'morph' ] = animationCurve;
 
@@ -4077,7 +4079,12 @@ class BinaryParser {
 
 				}
 
-				const data = unzlibSync( new Uint8Array( reader.getArrayBuffer( compressedLength ) ) );
+				const elementSize = ( type === 'b' || type === 'c' ) ? 1 : ( type === 'f' || type === 'i' ) ? 4 : 8;
+
+				const compressed = new Uint8Array( reader.getArrayBuffer( compressedLength ) );
+				const out = new Uint8Array( arrayLength * elementSize );
+
+				const data = unzlibSync( compressed, { out } );
 				const reader2 = new BinaryReader( data.buffer );
 
 				switch ( type ) {

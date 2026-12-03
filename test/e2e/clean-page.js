@@ -8,7 +8,7 @@
 	/* Remove gui and fonts */
 
 	const style = document.createElement( 'style' );
-	style.innerHTML = '#info, #camera-info, .three-inspector, button, input, body > div.lil-gui, body > div.lbl { display: none !important; }';
+	style.innerHTML = '#info, #camera-info, .three-inspector, .three-loading, button, input, body > div.lil-gui, body > div.lbl { display: none !important; }';
 
 	document.querySelector( 'head' ).appendChild( style );
 

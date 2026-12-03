@@ -2,7 +2,7 @@ import InputNode from './InputNode.js';
 import StackTrace from '../core/StackTrace.js';
 import { objectGroup } from './UniformGroupNode.js';
 import { getConstNodeType } from '../tsl/TSLCore.js';
-import { getValueFromType } from './NodeUtils.js';
+import { getValueFromParameter, getValueFromType } from './NodeUtils.js';
 import { warn } from '../../utils.js';
 
 /**
@@ -115,7 +115,7 @@ class UniformNode extends InputNode {
 	 * classes might overwrite this method with a different implementation.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
-	 * @return {string} The uniform hash.
+	 * @return {number|string} The uniform hash.
 	 */
 	getUniformHash( builder ) {
 
@@ -250,23 +250,7 @@ export const uniform = ( value, type ) => {
 
 	}
 
-	if ( value && value.isNode === true ) {
-
-		let v = value.value;
-
-		value.traverse( n => {
-
-			if ( n.isConstNode === true ) {
-
-				v = n.value;
-
-			}
-
-		} );
-
-		value = v;
-
-	}
+	value = getValueFromParameter( value );
 
 	return new UniformNode( value, nodeType );
 

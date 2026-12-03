@@ -106,7 +106,6 @@
 	"webgl_shadowmap_pcss": [ "soft" ],
 	"webgl_shadowmap_progressive": [ "soft", "lightmap", "onBeforeCompile" ],
 	"webgl_shadowmap_viewer": [ "directional", "spot" ],
-	"webgl_simple_gi": [ "global illumination" ],
 	"webgl_tonemapping": [ "gltf" ],
 	"webgpu_clearcoat": [ "anisotropy" ],
 	"webgpu_compute_audio": [ "gpgpu" ],

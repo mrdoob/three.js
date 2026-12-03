@@ -23,7 +23,6 @@ import {
 	mat3,
 	mat4,
 	element,
-	mx_transform_uv,
 	mx_srgb_texture_to_lin_rec709,
 	positionLocal,
 	positionWorld,
@@ -171,7 +170,6 @@ function getBottomLeftUvSpaceHelpers( uvSpace ) {
 	const helper = uvSpace === 'top-left' ? mxFlipUvY : mxIdentityUv;
 	return {
 		mxToBottomLeftUvSpace: helper,
-		mxFromBottomLeftUvSpace: helper,
 	};
 
 }
@@ -740,6 +738,21 @@ class MaterialXNode {
 
 	}
 
+	// the geometric property each nodedef input defaults to by input name, e.g. { normal: 'Nworld' }
+	getInputGeomProps() {
+
+		const geomProps = {};
+		const inputs = this.nodeDef !== null ? this.nodeDef.inputs : {};
+		for ( const name in inputs ) {
+
+			geomProps[ name ] = inputs[ name ].defaultgeomprop;
+
+		}
+
+		return geomProps;
+
+	}
+
 	// nodes without a nodedef (e.g. from a host node resolver) accept any input
 	declaresInput( name ) {
 
@@ -835,7 +848,7 @@ class MaterialXNode {
 		if ( mapper ) {
 
 			const authored = this.getNodes();
-			mapper.apply( material, { ...this.getDefaultInputNodes(), ...authored }, this.materialX.log, this.name, authored, this.getInputTypes() );
+			mapper.apply( material, { ...this.getDefaultInputNodes(), ...authored }, this.materialX.log, this.name, authored, this.getInputTypes(), this.getInputGeomProps() );
 
 		} else {
 
@@ -1018,6 +1031,8 @@ class MaterialXDocument {
 			compileRegistry: COMPILE_REGISTRY,
 			nodeLibrary: MtlXLibrary,
 			...bottomLeftUvSpaceHelpers,
+			// Graph coordinates start at the bottom-left; images are stored top-first.
+			mxToImageUv: ( uvNode ) => uvNode.flipY(),
 			getTexcoordNode: ( index = 0 ) => bottomLeftUvSpaceHelpers.mxToBottomLeftUvSpace( uv( index ) ),
 			getGeomPropNode: ( name ) => {
 
@@ -1026,7 +1041,6 @@ class MaterialXDocument {
 				return GEOMPROP_NODES[ name ];
 
 			},
-			mxTransformUv: mx_transform_uv,
 			mxHextileCoord,
 			mxHextileComputeBlendWeights,
 			invertConstantMatrixValues,

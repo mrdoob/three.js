@@ -1410,9 +1410,19 @@ class ColladaComposer {
 		switch ( data.optics.technique ) {
 
 			case 'perspective':
+				let yfov = data.optics.parameters.yfov;
+				const xfov = data.optics.parameters.xfov;
+				const aspect = data.optics.parameters.aspect_ratio;
+
+				if ( yfov === undefined && xfov !== undefined && aspect !== undefined ) {
+
+					yfov = MathUtils.radToDeg( 2 * Math.atan( Math.tan( MathUtils.degToRad( xfov ) / 2 ) / aspect ) );
+
+				}
+
 				camera = new PerspectiveCamera(
-					data.optics.parameters.yfov,
-					data.optics.parameters.aspect_ratio,
+					yfov,
+					aspect,
 					data.optics.parameters.znear,
 					data.optics.parameters.zfar
 				);
@@ -2449,25 +2459,26 @@ class ColladaComposer {
 			const geometries = this.getGeometry( controller.id );
 			const newObjects = this.buildObjects( geometries, instance.materials );
 
-			const skeletons = instance.skeletons;
-			const joints = controller.skin.joints;
+			if ( controller.skin !== undefined ) {
 
-			const skeleton = this.buildSkeleton( skeletons, joints );
+				const skeleton = this.buildSkeleton( instance.skeletons, controller.skin.joints );
 
-			for ( let j = 0, jl = newObjects.length; j < jl; j ++ ) {
+				for ( let j = 0, jl = newObjects.length; j < jl; j ++ ) {
 
-				const object = newObjects[ j ];
+					const object = newObjects[ j ];
 
-				if ( object.isSkinnedMesh ) {
+					if ( object.isSkinnedMesh ) {
 
-					object.bind( skeleton, controller.skin.bindMatrix );
-					object.normalizeSkinWeights();
+						object.bind( skeleton, controller.skin.bindMatrix );
+						object.normalizeSkinWeights();
+
+					}
 
 				}
 
-				objects.push( object );
-
 			}
+
+			objects.push( ...newObjects );
 
 		}
 
