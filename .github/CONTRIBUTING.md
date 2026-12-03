@@ -77,3 +77,13 @@ When you’ve decided to make changes, start with the following:
 * If you make a PR but it is not actually ready to be pulled into the dev branch then please [convert it to a draft PR](https://docs.github.com/en/github/collaborating-with-issues-and-pull-requests/changing-the-stage-of-a-pull-request#converting-a-pull-request-to-a-draft).
 
 This project is currently contributed mostly via everyone's spare time. Please keep that in mind as it may take some time for the appropriate feedback to get to you. If you are unsure about adding a new feature, it might be better to ask first to see whether other people think it's a good idea.
+
+## AI Policy
+
+We welcome the thoughtful use of AI tools when contributing to three.js, provided you follow these guidelines:
+
+1. **Understand and review your changes** — Only submit code you have personally reviewed, tested, and can explain.
+2. **Keep PR descriptions concise** — Using AI to help write a PR description is fine, as long as it is clear and concise. Avoid pasting verbose, unedited AI output.
+3. **Focus on real issues** — Prefer fixing issues you have encountered yourself. Avoid using AI to scan the repository for hypothetical bugs or submitting speculative fixes without reproducing and verifying the problem.
+
+Issues or pull requests that appear to be unreviewed AI output may be closed directly, and accounts that violate these guidelines may be blocked from the repository.

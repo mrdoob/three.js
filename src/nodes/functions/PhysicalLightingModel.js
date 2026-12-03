@@ -8,7 +8,7 @@ import Schlick_to_F0 from './BSDF/Schlick_to_F0.js';
 import BRDF_Sheen from './BSDF/BRDF_Sheen.js';
 import { LTC_Evaluate, LTC_Uv } from './BSDF/LTC.js';
 import LightingModel from '../core/LightingModel.js';
-import { applyIndirectProviderCoverage } from './material/applyIndirectCoverage.js';
+import { applyIndirectCoverage, applyIndirectProviderCoverage } from './material/applyIndirectCoverage.js';
 import { diffuseColor, diffuseContribution, diffuseRoughness, specularColor, specularColorBlended, specularF90, roughness, metalness, clearcoat, clearcoatRoughness, sheen, sheenRoughness, iridescence, iridescenceIOR, iridescenceThickness, ior, thickness, transmission, attenuationDistance, attenuationColor, dispersion, retroreflectivity } from '../core/PropertyNode.js';
 import { normalView, clearcoatNormalView, normalWorld } from '../accessors/Normal.js';
 import { positionViewDirection, positionView, positionWorld } from '../accessors/Position.js';
@@ -805,7 +805,9 @@ class PhysicalLightingModel extends LightingModel {
 	 */
 	indirectDiffuse( builder ) {
 
-		const { ambientOcclusion, irradiance, occlusionAwareIrradiance, reflectedLight } = builder.context;
+		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
+
+		const indirectDiffuse = getIndirectDiffuse?.( builder )?.toVar() ?? null;
 
 		// Energy reflected by the specular lobe is not available to the diffuse layer
 		const totalScattering = this.totalScatteringDielectric;
@@ -814,7 +816,7 @@ class PhysicalLightingModel extends LightingModel {
 			? this.eonDirectionalAlbedo.mul( metalness.oneMinus(), 1 / Math.PI )
 			: BRDF_Lambert( { diffuseColor: diffuseContribution } );
 
-		const diffuseIrradiance = irradiance.mul( multiBounceOcclusion( ambientOcclusion, diffuseContribution ) ).add( occlusionAwareIrradiance );
+		const diffuseIrradiance = applyIndirectCoverage( irradiance.mul( multiBounceOcclusion( ambientOcclusion, diffuseContribution ) ), indirectDiffuse );
 
 		const diffuse = diffuseIrradiance.mul( diffuseBRDF ).mul( totalScattering.oneMinus() ).toVar();
 
@@ -822,7 +824,9 @@ class PhysicalLightingModel extends LightingModel {
 
 			const sheenAlbedo = IBLSheenBRDF( { normal: normalView, viewDir: positionViewDirection, roughness: sheenRoughness } );
 
-			this.sheenSpecularIndirect.addAssign( irradiance.mul( ambientOcclusion ).add( occlusionAwareIrradiance ).mul( sheen, sheenAlbedo, 1 / Math.PI ) );
+			const sheenIrradiance = applyIndirectCoverage( irradiance.mul( ambientOcclusion ), indirectDiffuse );
+
+			this.sheenSpecularIndirect.addAssign( sheenIrradiance.mul( sheen, sheenAlbedo, 1 / Math.PI ) );
 
 			const sheenEnergyComp = sheen.r.max( sheen.g ).max( sheen.b ).mul( sheenAlbedo ).oneMinus();
 
@@ -843,7 +847,7 @@ class PhysicalLightingModel extends LightingModel {
 
 		const { reflectedLight, getIndirectSpecular } = builder.context;
 
-		const radiance = applyIndirectProviderCoverage( builder.context.radiance, getIndirectSpecular );
+		const radiance = applyIndirectProviderCoverage( builder.context.radiance, getIndirectSpecular, builder );
 
 		if ( this.clearcoat === true ) {
 

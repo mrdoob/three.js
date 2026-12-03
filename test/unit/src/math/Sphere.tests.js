@@ -164,6 +164,11 @@ export default QUnit.module( 'Maths', () => {
 			assert.ok( a.intersectsSphere( b ), 'Passed!' );
 			assert.ok( ! a.intersectsSphere( c ), 'Passed!' );
 
+			const d = new Sphere( zero3.clone(), 3 );
+			const e = new Sphere( new Vector3( 1, 0, 0 ), - 1 );
+			assert.ok( ! d.intersectsSphere( e ), 'Empty sphere intersects nothing' );
+			assert.ok( ! e.intersectsSphere( d ), 'Empty sphere intersects nothing' );
+
 		} );
 
 		QUnit.test( 'intersectsBox', ( assert ) => {

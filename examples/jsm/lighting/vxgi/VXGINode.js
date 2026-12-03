@@ -325,7 +325,7 @@ class VXGINode extends Node {
 
 	/**
 	 * Returns the GI result of the effect as a texture node. The texture holds the indirect
-	 * diffuse irradiance, ready to be added to the lighting via `builtinGIContext()`.
+	 * diffuse irradiance, ready to be applied to the lighting via `builtinIndirectDiffuseContext()`.
 	 *
 	 * @return {PassTextureNode} A texture node that represents the GI result of the effect.
 	 */

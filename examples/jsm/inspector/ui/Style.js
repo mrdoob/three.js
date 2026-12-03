@@ -1719,6 +1719,11 @@ export class Style {
 		margin-left: 2px;
 	}
 
+	.list-container.parameters .list-item-row:has(.custom-checkbox),
+	.mini-panel-content .list-container.parameters .list-item-row:has(.param-control > input[type="number"]:only-child) {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
 	.list-container.parameters .list-item-cell:first-child .value {
 		overflow: hidden;
 		text-overflow: ellipsis;

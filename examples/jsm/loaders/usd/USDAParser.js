@@ -762,7 +762,7 @@ class USDAParser {
 
 	_parseAttributeValue( valueType, rawValue ) {
 
-		if ( rawValue === undefined || rawValue === null ) return undefined;
+		if ( rawValue === undefined || rawValue === null || rawValue === 'None' ) return undefined;
 
 		const str = String( rawValue ).trim();
 
