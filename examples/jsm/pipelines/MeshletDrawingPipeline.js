@@ -20,8 +20,7 @@ import {
 	DoubleSide,
 	NoBlending,
 	VSMShadowMap,
-	NodeMaterial,
-	MeshBasicNodeMaterial
+	NodeMaterial
 } from 'three/webgpu';
 
 import {
@@ -128,7 +127,7 @@ const PULLED_VERTICES = 65536 * 3;
 
 const UNSUPPORTED_NODES = [
 	'vertexNode', 'geometryNode', 'depthNode', 'fragmentNode', 'outputNode',
-	'contextNode', 'backdropNode', 'backdropAlphaNode', 'alphaTestNode', 'castShadowNode', 'maskShadowNode'
+	'contextNode', 'backdropNode', 'backdropAlphaNode', 'alphaTestNode', 'castShadowNode', 'maskShadowNode', 'castShadowPositionNode'
 ];
 
 const _size = /*@__PURE__*/ new Vector2();
@@ -204,11 +203,11 @@ const hashColor = /*@__PURE__*/ Fn( ( [ id ] ) => {
  * @private
  * @param {Node<uint>} cluster - The cluster index.
  * @param {Node<uint>} instance - The object index in the batch.
- * @return {MeshBasicNodeMaterial} The debug material.
+ * @return {NodeMaterial} The debug material.
  */
 function createDebugMaterial( cluster, instance ) {
 
-	const material = new MeshBasicNodeMaterial();
+	const material = new NodeMaterial();
 	material.colorNode = hashColor( cluster.add( instance.mul( 7919 ) ) );
 	material.toneMapped = false;
 	material.fog = false;
@@ -277,17 +276,20 @@ function createDrawMaterial( source, renderer ) {
  *
  * @private
  * @param {Material} source - The alpha-tested material.
- * @return {MeshBasicNodeMaterial} The material.
+ * @return {NodeMaterial} The material.
  */
 function createAlphaDepthMaterial( source ) {
 
-	const material = new MeshBasicNodeMaterial();
+	const material = new NodeMaterial();
 
 	for ( const key of [ 'color', 'map', 'alphaMap', 'opacity', 'opacityNode', 'colorNode', 'alphaTest' ] ) {
 
 		if ( source[ key ] !== undefined ) linkMaterialProperty( material, source, key );
 
 	}
+
+	// only the alpha is needed, so the color is dead code
+	material.outputNode = vec4( 0, 0, 0, 1 );
 
 	return material;
 
@@ -1027,7 +1029,7 @@ class MeshletCulling {
 		this.objectEndNode = uniform( 0, 'uint' );
 
 		const objectEnd = this.objectEndNode;
-		const workgroupClusters = workgroupArray( 'uint', 1 ).toAtomic();
+		const workgroupOffsets = workgroupArray( 'uint', WORKGROUP_SIZE );
 		const workgroupBase = workgroupArray( 'uint', 1 );
 
 		const computeCull = Fn( () => {
@@ -1223,21 +1225,43 @@ class MeshletCulling {
 
 			} );
 
-			// the offset of the clusters of the object in the workgroup, then one atomic operation per workgroup
+			// the end of the clusters of each object in the workgroup ( an inclusive prefix sum, in the order of the
+			// objects ), then one atomic operation per workgroup
 
-			const localOffset = atomicAdd( workgroupClusters.element( uint( 0 ) ), clusterCount ).toVar();
+			workgroupOffsets.element( localId.x ).assign( clusterCount );
+
+			for ( let step = 1; step < WORKGROUP_SIZE; step <<= 1 ) {
+
+				const previous = uint( 0 ).toVar();
+
+				workgroupBarrier();
+
+				If( localId.x.greaterThanEqual( uint( step ) ), () => {
+
+					previous.assign( workgroupOffsets.element( localId.x.sub( step ) ) );
+
+				} );
+
+				workgroupBarrier();
+
+				workgroupOffsets.element( localId.x ).addAssign( previous );
+
+			}
 
 			workgroupBarrier();
 
+			const workgroupClusters = workgroupOffsets.element( uint( WORKGROUP_SIZE - 1 ) ).toVar();
+
 			If( localId.x.equal( uint( 0 ) ), () => {
 
-				workgroupBase.element( uint( 0 ) ).assign( atomicAdd( counters.element( 0 ), atomicLoad( workgroupClusters.element( uint( 0 ) ) ) ) );
+				workgroupBase.element( uint( 0 ) ).assign( atomicAdd( counters.element( 0 ), workgroupClusters ) );
 
 			} );
 
 			workgroupBarrier();
 
-			const firstCluster = workgroupBase.element( uint( 0 ) ).add( localOffset ).toVar();
+			const base = workgroupBase.element( uint( 0 ) ).toVar();
+			const firstCluster = base.add( workgroupOffsets.element( localId.x ) ).sub( clusterCount ).toVar();
 
 			If( slot.lessThan( objectEnd ), () => {
 
@@ -1245,19 +1269,31 @@ class MeshletCulling {
 
 			} );
 
-			Loop( { name: 'cluster', type: 'uint', start: uint( 0 ), end: clusterCount, condition: '<' }, ( { cluster } ) => {
+			// the objects of the clusters, written by the whole workgroup: consecutive threads write consecutive clusters,
+			// and a thread doesn't wait for the objects with the most clusters. the object of a cluster is the first whose
+			// end is after it, a binary search of the prefix sum
 
-				const index = firstCluster.add( cluster );
+			const firstSlot = slot.sub( localId.x );
 
-				If( index.lessThan( maxClusters ), () => {
+			Loop( { name: 'cluster', type: 'uint', start: localId.x, end: min( workgroupClusters, maxClusters.sub( min( base, maxClusters ) ) ), update: WORKGROUP_SIZE, condition: '<' }, ( { cluster } ) => {
 
-					clusterOwner.element( index ).assign( slot );
+				const owner = uint( 0 ).toVar();
 
-				} );
+				for ( let half = WORKGROUP_SIZE >> 1; half > 0; half >>= 1 ) {
+
+					If( workgroupOffsets.element( owner.add( half - 1 ) ).lessThanEqual( cluster ), () => {
+
+						owner.addAssign( half );
+
+					} );
+
+				}
+
+				clusterOwner.element( base.add( cluster ) ).assign( firstSlot.add( owner ) );
 
 			} );
 
-		} )().compute( capacity.objects ).setName( 'MeshletDrawingPipeline Cull' );
+		} )().compute( capacity.objects, [ WORKGROUP_SIZE ] ).setName( 'MeshletDrawingPipeline Cull' );
 
 		// the dispatch of one thread per cluster, in rows of MAX_WORKGROUPS workgroups
 
