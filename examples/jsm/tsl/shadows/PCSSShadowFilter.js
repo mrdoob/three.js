@@ -1,53 +1,40 @@
 import { Vector3 } from 'three/webgpu';
-import { Fn, If, Loop, float, vec2, vec3, ivec2, uniform, reference, renderGroup, texture, textureLoad, screenCoordinate, interleavedGradientNoise, vogelDiskSample, dFdx, dFdy, abs } from 'three/tsl';
+import { Fn, If, Loop, abs, dFdx, dFdy, float, frameId, int, interleavedGradientNoise, ivec2, nodeObject, reference, renderGroup, screenCoordinate, texture, textureLoad, uniform, vec2, vec3, vogelDiskSample } from 'three/tsl';
 
 /**
- * Creates a PCSS (Percentage-Closer Soft Shadows) filter for a directional light: a blocker search
- * estimates the penumbra width which then sizes a PCF disk, so shadows harden on contact.
+ * Returns a PCSS (Percentage-Closer Soft Shadows) filter: a blocker search estimates the penumbra width,
+ * which sizes a PCF disk. Assign it to `light.shadow.filterNode` of a directional light.
  *
- * Use few samples and advance `frame` each frame to resolve the noise with TRAA, or use many
- * samples with a constant `frame` for a smooth result per frame.
- *
+ * The sample pattern changes every frame. Use a few samples with TRAA, or more samples for a smoother frame.
  * Only supports the WebGPU backend and a single (non-array) shadow map with `PCFShadowMap` or `BasicShadowMap`.
  *
  * ```js
- * const pcss = pcssShadowFilter( light );
- * light.shadow.filterNode = pcss.filterNode;
+ * light.shadow.filterNode = pcssShadowFilter( { angle: 0.03 } );
  * ```
  *
  * Reference: {@link https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf}.
  *
- * @param {DirectionalLight} light - The shadow casting directional light.
- * @return {{filterNode: Function, lightAngle: UniformNode<float>, maxRadius: UniformNode<float>, blockerSamples: UniformNode<int>, filterSamples: UniformNode<int>, frame: UniformNode<float>}} The filter and its uniforms.
+ * @param {Object} [options] - The filter configuration.
+ * @param {Node<float>|number} [options.angle=0.02] - The angular radius of the light in radians.
+ * @param {Node<int>|number} [options.blockerSamples=8] - The number of blocker search samples.
+ * @param {Node<int>|number} [options.filterSamples=8] - The number of PCF samples.
+ * @param {Node<float>|number} [options.maxRadius=64] - The upper limit of the search and filter radius in shadow map texels.
+ * @return {Function} The shadow filter.
  */
-export function pcssShadowFilter( light ) {
+export function pcssShadowFilter( { angle = 0.02, blockerSamples = 8, filterSamples = 8, maxRadius = 64 } = {} ) {
 
-	const shadow = light.shadow;
+	angle = nodeObject( angle );
+	blockerSamples = int( blockerSamples );
+	filterSamples = int( filterSamples );
+	maxRadius = float( maxRadius );
 
-	// angular radius of the light in radians
-	const lightAngle = uniform( 0.026 );
-
-	// upper limit of the search and filter radius in shadow map texels
-	const maxRadius = uniform( 64 );
-
-	const blockerSamples = uniform( 8, 'int' );
-	const filterSamples = uniform( 8, 'int' );
-
-	// rotates the sample pattern, increment per frame for temporal accumulation
-	const frame = uniform( 0 );
-
-	const mapSize = reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
-
-	// world space size of the shadow camera frustum
-	const extents = uniform( new Vector3() ).onRenderUpdate( () => {
+	return Fn( ( { depthTexture, shadowCoord, shadow }, builder ) => {
 
 		const camera = shadow.camera;
 
-		return extents.value.set( camera.right - camera.left, camera.top - camera.bottom, 0 ).divideScalar( camera.zoom ).setZ( camera.far - camera.near );
-
-	} );
-
-	const filterNode = Fn( ( { depthTexture, shadowCoord }, builder ) => {
+		// world size of the shadow frustum
+		const extents = uniform( new Vector3() ).setGroup( renderGroup ).onRenderUpdate( ( frame, self ) => self.value.set( ( camera.right - camera.left ) / camera.zoom, ( camera.top - camera.bottom ) / camera.zoom, camera.far - camera.near ) );
+		const mapSize = reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
 
 		const reversed = builder.renderer.reversedDepthBuffer;
 		const toLinear = ( depth ) => reversed ? depth.oneMinus() : depth;
@@ -56,7 +43,7 @@ export function pcssShadowFilter( light ) {
 		const maxRadiusUV = texel.mul( maxRadius );
 
 		// uv radius of the penumbra per unit of depth between blocker and receiver
-		const penumbraScale = extents.z.mul( lightAngle.tan() ).div( extents.xy );
+		const penumbraScale = extents.z.mul( angle.tan() ).div( extents.xy );
 
 		const coord = vec3( shadowCoord.xy, toLinear( shadowCoord.z ) ).toVar();
 
@@ -69,7 +56,7 @@ export function pcssShadowFilter( light ) {
 		const receiverDepth = ( uv ) => coord.z.add( gradient.dot( uv.sub( coord.xy ) ) );
 		const compare = ( uv ) => texture( depthTexture, uv ).compare( toLinear( receiverDepth( uv ) ) );
 
-		const noise = screenCoordinate.xy.add( frame.mul( 5.588238 ) );
+		const noise = screenCoordinate.xy.add( float( frameId.mod( 64 ) ).mul( 5.588238 ) );
 		const phiSearch = interleavedGradientNoise( noise ).mul( Math.PI * 2 );
 		const phiFilter = interleavedGradientNoise( noise.add( 37 ) ).mul( Math.PI * 2 );
 
@@ -125,7 +112,5 @@ export function pcssShadowFilter( light ) {
 		return visibility;
 
 	} );
-
-	return { filterNode, lightAngle, maxRadius, blockerSamples, filterSamples, frame };
 
 }

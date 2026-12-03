@@ -46,7 +46,7 @@
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-			let camera, scene, renderer, renderPipeline, timer, controls, knot, pcss;
+			let camera, scene, renderer, renderPipeline, timer, controls, knot;
 
 			const params = {
 				mode: 'RTSS',
@@ -161,7 +161,12 @@
 				const steps = uniform( 8, 'int' ).setGroup( renderGroup );
 
 				const rtssFilter = rtssShadowFilter( { angle, rays, steps } );
-				pcss = pcssShadowFilter( light );
+
+				const blockerSamples = uniform( 8, 'int' ).setGroup( renderGroup );
+				const filterSamples = uniform( 8, 'int' ).setGroup( renderGroup );
+				const maxRadius = uniform( 64 ).setGroup( renderGroup );
+
+				const pcssFilter = pcssShadowFilter( { angle, blockerSamples, filterSamples, maxRadius } );
 
 				// postprocessing
 
@@ -193,9 +198,9 @@
 					],
 					PCSS: [
 						angleControl,
-						folder.add( pcss.blockerSamples, 'value', 1, 64, 1 ).name( 'Blocker Samples' ),
-						folder.add( pcss.filterSamples, 'value', 1, 64, 1 ).name( 'Filter Samples' ),
-						folder.add( pcss.maxRadius, 'value', 1, 128, 1 ).name( 'Max Radius' )
+						folder.add( blockerSamples, 'value', 1, 64, 1 ).name( 'Blocker Samples' ),
+						folder.add( filterSamples, 'value', 1, 64, 1 ).name( 'Filter Samples' ),
+						folder.add( maxRadius, 'value', 1, 128, 1 ).name( 'Max Radius' )
 					],
 					PCF: [
 						folder.add( light.shadow, 'radius', 0, 10 ).name( 'Radius' )
@@ -204,7 +209,7 @@
 
 				function updateAngle() {
 
-					angle.value = pcss.lightAngle.value = THREE.MathUtils.degToRad( params.angle );
+					angle.value = THREE.MathUtils.degToRad( params.angle );
 
 				}
 
@@ -213,7 +218,7 @@
 					for ( const control of Object.values( filterControls ).flat() ) control.hide();
 					for ( const control of filterControls[ params.mode ] ) control.show();
 
-					light.shadow.filterNode = { RTSS: rtssFilter, PCSS: pcss.filterNode, PCF: null }[ params.mode ];
+					light.shadow.filterNode = { RTSS: rtssFilter, PCSS: pcssFilter, PCF: null }[ params.mode ];
 					renderer.shadowMap.type = params.mode === 'RTSS' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
 					for ( const material of Object.values( materials ) ) material.needsUpdate = true;
 
@@ -262,9 +267,6 @@
 					knot.position.x = - 1 + Math.sin( timer.getElapsed() * 0.5 ) * 2;
 
 				}
-
-				// a new PCSS sample pattern per frame for TRAA to accumulate
-				if ( params.temporalAccumulation ) pcss.frame.value = ( pcss.frame.value + 1 ) % 64;
 
 				renderPipeline.render();
 
