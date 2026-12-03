@@ -832,7 +832,7 @@ class PassNode extends Node {
 
 		// the render target is configured like in setup() and updateBefore(), so the pipelines match the ones of the render
 
-		this._configureRenderTarget( renderer );
+		this._setupRenderTarget( renderer );
 
 		renderer.getDrawingBufferSize( _size );
 		this.setSize( _size.width, _size.height );
@@ -854,7 +854,7 @@ class PassNode extends Node {
 
 	setup( { renderer } ) {
 
-		this._configureRenderTarget( renderer );
+		this._setupRenderTarget( renderer );
 
 		return this.scope === PassNode.COLOR ? this.getTextureNode() : this.getLinearDepthNode();
 
