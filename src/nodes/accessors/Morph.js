@@ -369,25 +369,27 @@ export const morphReference = /*@__PURE__*/ Fn( ( [ mesh ], builder ) => {
 
 	const { texture: bufferMap, stride, size } = getEntry( geometry );
 
-	let previousMorphTexture = null;
-	let previousInfluences = null;
-
 	if ( mesh.isInstancedMesh === true ) {
 
 		morphBase.assign( textureLoad( mesh.morphTexture, ivec2( 0, int( instanceIndex ) ) ).r );
-
-		if ( needsPreviousData === true ) {
-
-			previousMorphTexture = textureLoad( getPreviousMorphTexture( mesh.morphTexture ) ).onObjectUpdate( ( { object, frameId } ) => getPreviousMorphTexture( object.morphTexture, frameId ) );
-			positionPrevious.mulAssign( textureLoad( previousMorphTexture, ivec2( 0, int( instanceIndex ) ) ).r );
-
-		}
 
 	} else {
 
 		morphBase.assign( uniform( 1 ).onObjectUpdate( ( { object } ) => getBaseInfluence( object.geometry, object.morphTargetInfluences ) ) );
 
-		if ( needsPreviousData === true ) {
+	}
+
+	let previousMorphTexture = null;
+	let previousInfluences = null;
+
+	if ( needsPreviousData === true ) {
+
+		if ( mesh.isInstancedMesh === true ) {
+
+			previousMorphTexture = textureLoad( getPreviousMorphTexture( mesh.morphTexture ) ).onObjectUpdate( ( { object, frameId } ) => getPreviousMorphTexture( object.morphTexture, frameId ) );
+			positionPrevious.mulAssign( textureLoad( previousMorphTexture, ivec2( 0, int( instanceIndex ) ) ).r );
+
+		} else {
 
 			previousInfluences = uniformArray( new Float32Array( morphTargetsCount ), 'float' ).onObjectUpdate( ( { object, frameId }, self ) => {
 
@@ -476,14 +478,28 @@ export const morphReference = /*@__PURE__*/ Fn( ( [ mesh ], builder ) => {
 
 		if ( needsPreviousData === true ) {
 
-			const previousInfluence = ( mesh.isInstancedMesh === true
-				? textureLoad( previousMorphTexture, ivec2( int( i ).add( 1 ), int( instanceIndex ) ) ).r
-				: previousInfluences.element( i )
-			).toVar();
+			const previousInfluence = float( 0 ).toVar();
+
+			if ( mesh.isInstancedMesh === true ) {
+
+				previousInfluence.assign( textureLoad( previousMorphTexture, ivec2( int( i ).add( 1 ), int( instanceIndex ) ) ).r );
+
+			} else {
+
+				previousInfluence.assign( previousInfluences.element( i ) );
+
+			}
 
 			If( previousInfluence.notEqual( 0 ), () => {
 
-				positionPrevious.addAssign( getMorph( { bufferMap, influence: previousInfluence, stride, width, depth: i, offset: int( 0 ) } ).xyz );
+				positionPrevious.addAssign( getMorph( {
+					bufferMap,
+					influence: previousInfluence,
+					stride,
+					width,
+					depth: i,
+					offset: int( 0 )
+				} ).xyz );
 
 			} );
 
