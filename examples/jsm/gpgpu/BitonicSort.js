@@ -98,7 +98,7 @@ export class BitonicSort {
 		 * @type {number}
 		 */
 
-		this.dispatchSize = this.count / 2;
+		 this.dispatchSize = this.count / 2;
 
 		/**
 		 * The workgroup size of the compute shaders executed during the sort.
