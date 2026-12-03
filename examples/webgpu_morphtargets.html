@@ -40,12 +40,24 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
+			import { mrt, output, pass, velocity } from 'three/tsl';
+			import { traa } from 'three/addons/tsl/display/TRAANode.js';
 
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-			let container, camera, scene, renderer, mesh;
+			let container, camera, scene, renderer, renderPipeline, controls, mesh;
+
+			const params = {
+				animate: false,
+				autoRotate: false
+			};
+
+			let morphTime = 0;
+
+			const timer = new THREE.Timer();
+			timer.connect( document );
 
 			init();
 
@@ -73,25 +85,46 @@
 				} );
 
 				mesh = new THREE.Mesh( geometry, material );
+				mesh.morphTargetInfluences[ 0 ] = 0.5;
+				mesh.morphTargetInfluences[ 1 ] = 0.5;
 				scene.add( mesh );
 
-				renderer = new THREE.WebGPURenderer( { antialias: true } );
+				renderer = new THREE.WebGPURenderer();
 				renderer.inspector = new Inspector();
-				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setPixelRatio( 1 );
 				renderer.setSize( window.innerWidth, window.innerHeight );
-				renderer.setAnimationLoop( function () {
-
-					renderer.render( scene, camera );
-
-				} );
+				renderer.setAnimationLoop( animate );
 				container.appendChild( renderer.domElement );
 
-				const controls = new OrbitControls( camera, renderer.domElement );
+				controls = new OrbitControls( camera, renderer.domElement );
 				controls.enableZoom = false;
 
 				window.addEventListener( 'resize', onWindowResize );
 
+				initRenderPipeline();
 				initGUI();
+
+			}
+
+			function initRenderPipeline() {
+
+				renderPipeline = new THREE.RenderPipeline( renderer );
+
+				const scenePass = pass( scene, camera );
+				scenePass.setMRT( mrt( {
+					output: output,
+					velocity: velocity
+				} ) );
+
+				const scenePassColor = scenePass.getTextureNode( 'output' ).toInspector( 'Color' );
+				const scenePassDepth = scenePass.getTextureNode( 'depth' ).toInspector( 'Depth', () => {
+
+					return scenePass.getLinearDepthNode();
+
+				} );
+				const scenePassVelocity = scenePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
+
+				renderPipeline.outputNode = traa( scenePassColor, scenePassDepth, scenePassVelocity, camera );
 
 			}
 
@@ -147,24 +180,36 @@
 
 			function initGUI() {
 
-				// Set up dat.GUI to control targets
-				const params = {
-					Spherify: 0,
-					Twist: 0,
-				};
+				const influences = mesh.morphTargetInfluences;
 
 				const gui = renderer.inspector.createParameters( 'Morph Targets' );
 
-				gui.add( params, 'Spherify', 0, 1, 0.01 ).onChange( function ( value ) {
+				gui.add( influences, 0, 0, 1, 0.01 ).name( 'Spherify' ).listen();
+				gui.add( influences, 1, 0, 1, 0.01 ).name( 'Twist' ).listen();
+				gui.add( params, 'animate' );
+				gui.add( params, 'autoRotate' ).name( 'auto rotate' );
 
-					mesh.morphTargetInfluences[ 0 ] = value;
+			}
 
-				} );
-				gui.add( params, 'Twist', 0, 1, 0.01 ).onChange( function ( value ) {
+			function animate() {
 
-					mesh.morphTargetInfluences[ 1 ] = value;
+				timer.update();
 
-				} );
+				const delta = timer.getDelta();
+
+				if ( params.animate ) {
+
+					morphTime += delta;
+
+					mesh.morphTargetInfluences[ 0 ] = 0.5 + 0.5 * Math.sin( morphTime * 1.3 );
+					mesh.morphTargetInfluences[ 1 ] = 0.5 + 0.5 * Math.sin( morphTime * 0.9 );
+
+				}
+
+				controls.autoRotate = params.autoRotate;
+				controls.update( delta );
+
+				renderPipeline.render();
 
 			}
 
