@@ -312,6 +312,14 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
  * results into L2 SH, runs GPU neighbor dilation over solid/sealed probes, and packs the
  * result directly into the target `LightProbeGrid`'s 3D SH atlas with zero CPU readback.
  *
+ * Current limitations (use {@link LightProbeGrid#bake} when these are needed):
+ * - Evaluates a single `DirectionalLight` / `SunLight` plus sky (`SkyMesh`, background color,
+ *   or `skyTexture`). Does not support `PointLight`, `SpotLight`, `RectAreaLight`,
+ *   `HemisphereLight`, or multiple directional lights.
+ * - No emissive material support (`emissive`, `emissiveMap`, `emissiveNode`).
+ * - `voxelizeScene()` reads static `material.color` and `material.map` only (procedural TSL
+ *   `colorNode` shaders and `metalnessMap` are not evaluated).
+ *
  * @three_import import { LightProbeGridVoxelBaker } from 'three/addons/lighting/LightProbeGridVoxelBaker.js';
  */
 class LightProbeGridVoxelBaker {
