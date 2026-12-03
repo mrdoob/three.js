@@ -766,11 +766,11 @@ class Renderer {
 		this._precompilationState = null;
 
 		/**
-		 * The compute nodes being compiled by `compileComputeAsync()`, mapped to their
-		 * compilation so later calls can wait on it.
+		 * The compute nodes being compiled by `compileComputeAsync()`, mapped to the node
+		 * version being compiled and its compilation, so later calls can wait on it.
 		 *
 		 * @private
-		 * @type {WeakMap<Node,Promise>}
+		 * @type {WeakMap<Node,{version:number,promise:Promise}>}
 		 */
 		this._compilingComputeNodes = new WeakMap();
 
@@ -1397,11 +1397,13 @@ class Renderer {
 		// nodes already compiling in another call are waited on rather than compiled again
 
 		const compiling = this._compilingComputeNodes;
-		const pending = computeList.filter( ( computeNode ) => compiling.has( computeNode ) ).map( ( computeNode ) => compiling.get( computeNode ).then( onLoaded ) );
-		const newNodes = computeList.filter( ( computeNode ) => compiling.has( computeNode ) === false );
+		const isCompiling = ( computeNode ) => compiling.get( computeNode )?.version === computeNode.version;
+
+		const pending = computeList.filter( isCompiling ).map( ( computeNode ) => compiling.get( computeNode ).promise.then( onLoaded ) );
+		const newNodes = computeList.filter( ( computeNode ) => isCompiling( computeNode ) === false );
 
 		const promise = newNodes.length > 0 ? this._compileComputeAsync( newNodes, onLoaded ) : Promise.resolve();
-		newNodes.forEach( ( computeNode ) => compiling.set( computeNode, promise ) );
+		newNodes.forEach( ( computeNode ) => compiling.set( computeNode, { version: computeNode.version, promise } ) );
 
 		try {
 
@@ -1409,7 +1411,13 @@ class Renderer {
 
 		} finally {
 
-			newNodes.forEach( ( computeNode ) => compiling.delete( computeNode ) );
+			// a later call may have replaced the entry with a newer version of the node
+
+			newNodes.forEach( ( computeNode ) => {
+
+				if ( compiling.get( computeNode )?.promise === promise ) compiling.delete( computeNode );
+
+			} );
 
 		}
 
