@@ -3,13 +3,14 @@ import { float, Fn, ivec2, int, If, uniform, vec4 } from '../tsl/TSLBase.js';
 import { Loop } from '../utils/LoopNode.js';
 import { OnObjectUpdate } from '../utils/EventNode.js';
 import { textureLoad } from './TextureNode.js';
-import { positionLocal } from './Position.js';
+import { positionLocal, positionPrevious } from './Position.js';
 import { normalLocal } from './Normal.js';
 import { property } from '../core/PropertyNode.js';
 import { varying } from '../core/VaryingNode.js';
 import { instanceIndex, vertexIndex } from '../core/IndexNode.js';
 
 import { DataArrayTexture } from '../../textures/DataArrayTexture.js';
+import { DataTexture } from '../../textures/DataTexture.js';
 import { Vector2 } from '../../math/Vector2.js';
 import { Vector4 } from '../../math/Vector4.js';
 import { FloatType } from '../../constants.js';
@@ -18,6 +19,162 @@ import { uniformArray } from './UniformArrayNode.js';
 const _morphTextures = /*@__PURE__*/ new WeakMap();
 const _morphVec4 = /*@__PURE__*/ new Vector4();
 const _morphInfluencesData = /*@__PURE__*/ new WeakMap();
+const _previousMorphInfluences = /*@__PURE__*/ new WeakMap();
+const _previousMorphTextures = /*@__PURE__*/ new WeakMap();
+
+/**
+ * Computes the base morph influence for the given geometry and influence array.
+ *
+ * @param {BufferGeometry} geometry - The geometry.
+ * @param {Array<number>|Float32Array} influences - The morph target influences.
+ * @return {number} The base morph influence.
+ */
+function getBaseInfluence( geometry, influences ) {
+
+	if ( geometry.morphTargetsRelative ) return 1;
+
+	let sum = 0;
+
+	for ( let i = 0; i < influences.length; i ++ ) {
+
+		sum += influences[ i ];
+
+	}
+
+	return 1 - sum;
+
+}
+
+/**
+ * Updates and returns the previous-frame morph influences for the given mesh.
+ *
+ * @param {Mesh} object - The mesh.
+ * @param {number} count - The number of morph targets.
+ * @param {number} frameId - The current frame id.
+ * @return {Float32Array} The morph target influences of the previous frame.
+ */
+function getPreviousMorphInfluences( object, count, frameId ) {
+
+	let data = _previousMorphInfluences.get( object );
+
+	if ( data === undefined || data.previous.length !== count ) {
+
+		data = {
+			frameId: - 1,
+			previous: new Float32Array( count ),
+			current: new Float32Array( count )
+		};
+
+		_previousMorphInfluences.set( object, data );
+
+	}
+
+	if ( data.frameId !== frameId ) {
+
+		const isFirstFrame = data.frameId === - 1;
+
+		data.frameId = frameId;
+
+		if ( isFirstFrame === false ) data.previous.set( data.current );
+
+		const current = data.current;
+		const influences = object.morphTargetInfluences;
+
+		for ( let i = 0; i < count; i ++ ) {
+
+			current[ i ] = influences[ i ] || 0;
+
+		}
+
+		if ( isFirstFrame === true ) data.previous.set( current );
+
+	}
+
+	return data.previous;
+
+}
+
+/**
+ * Returns the previous-frame morph texture data for an instanced mesh's morph texture.
+ *
+ * @param {DataTexture} morphTexture - The instanced mesh's morph texture.
+ * @return {Object} The previous-frame morph texture tracking record.
+ */
+function getPreviousMorphTextureData( morphTexture ) {
+
+	let data = _previousMorphTextures.get( morphTexture );
+
+	if ( data === undefined ) {
+
+		const { image, format, type, version } = morphTexture;
+
+		const previousData = new Float32Array( image.data );
+		const currentData = new Float32Array( image.data );
+
+		const texture = new DataTexture( previousData, image.width, image.height, format, type );
+		texture.needsUpdate = true;
+
+		data = {
+			frameId: - 1,
+			texture,
+			previousData,
+			currentData,
+			previousVersion: version,
+			currentVersion: version
+		};
+
+		_previousMorphTextures.set( morphTexture, data );
+
+		function onDispose() {
+
+			texture.dispose();
+
+			_previousMorphTextures.delete( morphTexture );
+
+			morphTexture.removeEventListener( 'dispose', onDispose );
+
+		}
+
+		morphTexture.addEventListener( 'dispose', onDispose );
+
+	}
+
+	return data;
+
+}
+
+/**
+ * Advances the previous-frame morph texture of an instanced mesh once per frame.
+ *
+ * @param {DataTexture} morphTexture - The instanced mesh's morph texture.
+ * @param {number} frameId - The current frame id.
+ */
+function updatePreviousMorphTexture( morphTexture, frameId ) {
+
+	const data = getPreviousMorphTextureData( morphTexture );
+
+	if ( data.frameId !== frameId ) {
+
+		data.frameId = frameId;
+
+		if ( data.previousVersion !== data.currentVersion ) {
+
+			data.previousData.set( data.currentData );
+			data.previousVersion = data.currentVersion;
+			data.texture.needsUpdate = true;
+
+		}
+
+		if ( data.currentVersion !== morphTexture.version ) {
+
+			data.currentData.set( morphTexture.image.data );
+			data.currentVersion = morphTexture.version;
+
+		}
+
+	}
+
+}
 
 /**
  * TSL function that retrieves and scales the morphed attribute (position, normal or color) texel value.
@@ -228,6 +385,7 @@ export const morphReference = /*@__PURE__*/ Fn( ( [ mesh ], builder ) => {
 	const hasMorphNormals = geometry.hasAttribute( 'normal' ) && geometry.morphAttributes.normal !== undefined;
 	const hasMorphColors = builder.material.vertexColors === true && geometry.morphAttributes.color !== undefined;
 	const hasColorAlpha = hasMorphColors === true && geometry.morphAttributes.color[ 0 ].itemSize === 4;
+	const needsPreviousData = hasMorphPosition === true && builder.needsPreviousData();
 
 	const morphAttribute = geometry.morphAttributes.position || geometry.morphAttributes.normal || geometry.morphAttributes.color;
 	const morphTargetsCount = ( morphAttribute !== undefined ) ? morphAttribute.length : 0;
@@ -257,21 +415,40 @@ export const morphReference = /*@__PURE__*/ Fn( ( [ mesh ], builder ) => {
 
 	const { texture: bufferMap, stride, size } = getEntry( geometry );
 
+	let previousMorphBase = null;
+	let previousInfluences = null;
+	let previousMorphTexture = null;
+
 	if ( mesh.isInstancedMesh === true ) {
 
 		morphBase.assign( textureLoad( mesh.morphTexture, ivec2( 0, int( instanceIndex ) ) ).r );
+
+		if ( needsPreviousData === true ) {
+
+			previousMorphTexture = getPreviousMorphTextureData( mesh.morphTexture ).texture;
+			previousMorphBase = textureLoad( previousMorphTexture, ivec2( 0, int( instanceIndex ) ) ).r;
+
+		}
 
 	} else {
 
 		morphBase.assign( uniform( 1 ).onObjectUpdate( ( { object } ) => {
 
-			return object.geometry.morphTargetsRelative ? 1 : 1 - object.morphTargetInfluences.reduce( ( a, b ) => a + b, 0 );
+			return getBaseInfluence( object.geometry, object.morphTargetInfluences );
 
 		} ) );
+
+		if ( needsPreviousData === true ) {
+
+			previousMorphBase = uniform( 1 );
+			previousInfluences = uniformArray( new Float32Array( morphTargetsCount ), 'float' );
+
+		}
 
 	}
 
 	if ( hasMorphPosition === true ) positionLocal.mulAssign( morphBase );
+	if ( needsPreviousData === true ) positionPrevious.mulAssign( previousMorphBase );
 	if ( hasMorphNormals === true ) normalLocal.mulAssign( morphBase );
 	if ( hasMorphColors === true ) morphColorSum.assign( 0 );
 
@@ -344,11 +521,33 @@ export const morphReference = /*@__PURE__*/ Fn( ( [ mesh ], builder ) => {
 
 		} );
 
+		if ( needsPreviousData === true ) {
+
+			const previousInfluence = ( mesh.isInstancedMesh === true
+				? textureLoad( previousMorphTexture, ivec2( int( i ).add( 1 ), int( instanceIndex ) ) ).r
+				: previousInfluences.element( i )
+			).toVar();
+
+			If( previousInfluence.notEqual( 0 ), () => {
+
+				positionPrevious.addAssign( getMorph( {
+					bufferMap,
+					influence: previousInfluence,
+					stride,
+					width,
+					depth: i,
+					offset: int( 0 )
+				} ).xyz );
+
+			} );
+
+		}
+
 	} );
 
 	// Update
 
-	OnObjectUpdate( ( { object } ) => {
+	OnObjectUpdate( ( { object, frameId } ) => {
 
 		const { influences } = morphInfluenceData;
 
@@ -356,6 +555,24 @@ export const morphReference = /*@__PURE__*/ Fn( ( [ mesh ], builder ) => {
 
 			influences.array = object.morphTargetInfluences;
 			influences.update();
+
+		}
+
+		if ( needsPreviousData === true ) {
+
+			if ( object.isInstancedMesh === true ) {
+
+				updatePreviousMorphTexture( object.morphTexture, frameId );
+
+			} else {
+
+				const previous = getPreviousMorphInfluences( object, morphTargetsCount, frameId );
+
+				previousMorphBase.value = getBaseInfluence( object.geometry, previous );
+				previousInfluences.array = previous;
+				previousInfluences.update();
+
+			}
 
 		}
 
