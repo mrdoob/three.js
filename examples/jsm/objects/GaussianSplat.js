@@ -100,8 +100,9 @@ class GaussianSplat extends Mesh {
 	 * @param {BufferGeometry} splatGeometry - The splat geometry to render. Higher-order spherical harmonics attributes must use packed `Uint32Array` words from {@link createGaussianSplatGeometry} (`SH_BAND_WORDS[ degree ]` words per splat, four clamped-byte coefficients per word).
 	 * @param {Object} [options] - Options.
 	 * @param {boolean} [options.autoSort=true] - Whether to sort automatically in `onBeforeRender`.
+	 * @param {boolean} [options.blurCompensation=true] - Whether to scale each splat's opacity to compensate for the 2D blur kernel added to its projected covariance.
 	 */
-	constructor( splatGeometry, { autoSort = true } = {} ) {
+	constructor( splatGeometry, { autoSort = true, blurCompensation = true } = {} ) {
 
 		const positionAttribute = splatGeometry.getAttribute( 'position' );
 		const covarianceAttribute = splatGeometry.getAttribute( 'covariance' );
@@ -122,7 +123,8 @@ class GaussianSplat extends Mesh {
 		const localCameraPosition = uniform( new Vector3() );
 		const sphericalHarmonicsComputeNode = createSphericalHarmonicsComputeNode( buffers, localCameraPosition );
 		const sort = new CountingSort( count, { binCount: BIN_COUNT, workgroupSize: WORKGROUP_SIZE } );
-		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition );
+		const blurCompensationUniform = uniform( blurCompensation, 'bool' );
+		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition, blurCompensationUniform );
 		const material = createMaterial( materialNodes.vertexNode, materialNodes.fragmentNode );
 
 		super( geometry, material );
@@ -168,6 +170,7 @@ class GaussianSplat extends Mesh {
 		 */
 		this.autoSort = autoSort;
 
+		this._blurCompensation = blurCompensationUniform;
 		this._buffers = buffers;
 		this._sort = sort;
 		this._sortMatrix = uniform( new Matrix4() );
@@ -222,6 +225,25 @@ class GaussianSplat extends Mesh {
 			}
 
 		};
+
+	}
+
+	/**
+	 * Whether to scale each splat's opacity to compensate for the blur kernel
+	 * added to its projected covariance.
+	 *
+	 * @type {boolean}
+	 * @default true
+	 */
+	get blurCompensation() {
+
+		return this._blurCompensation.value;
+
+	}
+
+	set blurCompensation( value ) {
+
+		this._blurCompensation.value = value;
 
 	}
 
@@ -916,7 +938,7 @@ function createSphericalHarmonicsComputeNode( buffers, localCameraPosition ) {
 
 }
 
-function createMaterialNodes( buffers, sort, localCameraPosition ) {
+function createMaterialNodes( buffers, sort, localCameraPosition, blurCompensation ) {
 
 	const splatUv = varyingProperty( 'vec2', 'vSplatUv' );
 	const splatColor = varyingProperty( 'vec4', 'vSplatColor' );
@@ -995,11 +1017,20 @@ function createMaterialNodes( buffers, sort, localCameraPosition ) {
 			.toVar( 'cov2dCBase' );
 		const a = aBase.add( KERNEL_2D_SIZE ).toVar( 'cov2dA' );
 		const c = cBase.add( KERNEL_2D_SIZE ).toVar( 'cov2dC' );
-		const detBase = aBase.mul( cBase ).sub( b.mul( b ) ).toVar( 'detBase' );
-		const det = a.mul( c ).sub( b.mul( b ) ).toVar( 'det' );
-		const alphaScale = sqrt( max( detBase.div( max( det, EPSILON ) ), 0 ) ).toVar( 'alphaScale' );
 
-		splatColor.assign( vec4( rgb.clamp( 0, 1 ), color.a.mul( alphaScale ) ) );
+		If( blurCompensation, () => {
+
+			const detBase = aBase.mul( cBase ).sub( b.mul( b ) ).toVar( 'detBase' );
+			const det = a.mul( c ).sub( b.mul( b ) ).toVar( 'det' );
+			const alphaScale = sqrt( max( detBase.div( max( det, EPSILON ) ), 0 ) ).toVar( 'alphaScale' );
+
+			splatColor.assign( vec4( rgb.clamp( 0, 1 ), color.a.mul( alphaScale ) ) );
+
+		} ).Else( () => {
+
+			splatColor.assign( vec4( rgb.clamp( 0, 1 ), color.a ) );
+
+		} );
 
 		const halfTrace = a.add( c ).mul( 0.5 ).toVar( 'halfTrace' );
 		const radius = sqrt( max( a.sub( c ).mul( 0.5 ).pow2().add( b.mul( b ) ), EPSILON ) ).toVar( 'radius' );
