@@ -894,11 +894,10 @@ class LightProbeGridVoxelBaker {
 
 		this._pass = 0;
 		this._layer = 0;
-		this._began = 0;
 
 		/**
-		 * Counts and timings of the last voxelization and bake: `voxels`,
-		 * `probes`, `validProbes`, `triangles`, `voxelMs` and `bakeMs`.
+		 * Counts from the last voxelization: `voxels`, `probes`, `validProbes`
+		 * and `triangles`.
 		 *
 		 * @type {Object}
 		 * @readonly
@@ -907,9 +906,7 @@ class LightProbeGridVoxelBaker {
 			voxels: voxelCount,
 			probes: totalProbes,
 			validProbes: 0,
-			triangles: 0,
-			voxelMs: 0,
-			bakeMs: 0
+			triangles: 0
 		};
 
 		this.updateBounds();
@@ -947,7 +944,6 @@ class LightProbeGridVoxelBaker {
 	 */
 	voxelizeScene( root, options = {} ) {
 
-		const t0 = performance.now();
 		this.updateBounds();
 		root.updateMatrixWorld( true );
 
@@ -1169,7 +1165,6 @@ class LightProbeGridVoxelBaker {
 		this._updateProbeValidity();
 		this.voxelTexture.needsUpdate = true;
 		this.stats.triangles = triangleCount;
-		this.stats.voxelMs = Number( ( performance.now() - t0 ).toFixed( 2 ) );
 
 	}
 
@@ -1180,7 +1175,6 @@ class LightProbeGridVoxelBaker {
 	 */
 	voxelizeBoxes( boxes ) {
 
-		const t0 = performance.now();
 		this.updateBounds();
 
 		const { x: vx, y: vy, z: vz } = this._uniforms.vDims.value;
@@ -1231,7 +1225,6 @@ class LightProbeGridVoxelBaker {
 		this._updateProbeValidity();
 		this.voxelTexture.needsUpdate = true;
 		this.stats.triangles = 0;
-		this.stats.voxelMs = Number( ( performance.now() - t0 ).toFixed( 2 ) );
 
 	}
 
@@ -1397,7 +1390,6 @@ class LightProbeGridVoxelBaker {
 		this._pass = 0;
 		this._layer = 0;
 		this.state = 'baking';
-		this._began = performance.now();
 
 	}
 
@@ -1525,7 +1517,6 @@ class LightProbeGridVoxelBaker {
 				if ( this._pass > totalBounces ) {
 
 					this.state = 'done';
-					this.stats.bakeMs = Math.round( performance.now() - this._began );
 
 				}
 
