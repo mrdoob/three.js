@@ -315,7 +315,7 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
  * result directly into the target `LightProbeGrid`'s 3D SH atlas with zero CPU readback.
  *
  * Currently supports a single `DirectionalLight` or `SunLight`, sky illumination from a
- * `SkyMesh`, `scene.background` color, or an explicit `skyTexture` cubemap, optional
+ * `SkyMesh`, the scene's background, or an explicit `skyTexture` cubemap, optional
  * analytical ground bounce, and diffuse surfaces using `material.color`, `material.map`,
  * `alphaTest`, `opacity`, and scalar `metalness`.
  *
@@ -1347,7 +1347,7 @@ class LightProbeGridVoxelBaker {
 
 	/**
 	 * Starts (or restarts) an incremental multi-bounce GPU bake by inspecting `scene`
-	 * for the active directional/sun light and sky (or background color).
+	 * for the active directional/sun light and sky (or background).
 	 *
 	 * @param {WebGPURenderer} renderer - The active renderer (used to capture the sky cubemap).
 	 * @param {Scene} scene - The scene containing the directional light and optional sky.
@@ -1404,7 +1404,7 @@ class LightProbeGridVoxelBaker {
 
 		if ( this._ownSkyTarget !== null ) {
 
-			if ( skyMesh !== null || ( scene.background && scene.background.isColor ) ) {
+			if ( skyMesh !== null || scene.background !== null || scene.backgroundNode ) {
 
 				const prevRT = renderer.getRenderTarget();
 				const prevCubeFace = renderer.getActiveCubeFace();
@@ -1434,8 +1434,12 @@ class LightProbeGridVoxelBaker {
 
 				} else {
 
-					this._skyScene.background = scene.background;
-					this._skyCubeCamera.update( renderer, this._skyScene );
+					const skyScene = this._skyScene;
+					skyScene.background = scene.background;
+					skyScene.backgroundNode = scene.backgroundNode;
+					skyScene.backgroundIntensity = scene.backgroundIntensity;
+					skyScene.backgroundRotation.copy( scene.backgroundRotation );
+					this._skyCubeCamera.update( renderer, skyScene );
 
 				}
 
