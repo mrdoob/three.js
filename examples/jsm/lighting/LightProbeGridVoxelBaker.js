@@ -1417,21 +1417,18 @@ class LightProbeGridVoxelBaker {
 
 				if ( skyMesh !== null ) {
 
-					const origParent = skyMesh.parent;
 					const hasSunDisc = skyMesh.showSunDisc !== undefined;
 					const origSunDisc = hasSunDisc ? skyMesh.showSunDisc.value : false;
 
 					try {
 
+						// Render the sky on its own, in place, so the scene graph is left untouched
 						if ( hasSunDisc ) skyMesh.showSunDisc.value = false;
-						this._skyScene.background = null;
-						this._skyScene.add( skyMesh );
-						this._skyCubeCamera.update( renderer, this._skyScene );
+						this._skyCubeCamera.update( renderer, skyMesh );
 
 					} finally {
 
 						if ( hasSunDisc ) skyMesh.showSunDisc.value = origSunDisc;
-						if ( origParent !== null ) origParent.add( skyMesh );
 
 					}
 
