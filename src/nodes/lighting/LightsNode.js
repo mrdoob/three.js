@@ -1,6 +1,6 @@
 import Node from '../core/Node.js';
 import { property, vec3 } from '../tsl/TSLBase.js';
-import { hashArray } from '../core/NodeUtils.js';
+import { hash, hashArray, hashString } from '../core/NodeUtils.js';
 import { warn } from '../../utils.js';
 
 /**
@@ -129,6 +129,14 @@ class LightsNode extends Node {
 		this._lights = [];
 
 		/**
+		 * Cached hash of child nodes so forced cache key checks only re-evaluate `customCacheKey()`.
+		 *
+		 * @private
+		 * @type {?number}
+		 */
+		this._childrenCacheKey = null;
+
+		/**
 		 * `LightsNode` sets this property to `true` by default.
 		 *
 		 * @type {boolean}
@@ -141,6 +149,45 @@ class LightsNode extends Node {
 	isCacheable( /*builder*/ ) {
 
 		return false;
+
+	}
+
+	/**
+	 * Returns the cache key for this lights node. Reuses the cached child-node
+	 * hash across forced checks so per-render calls only re-evaluate `customCacheKey()`.
+	 *
+	 * @param {boolean} [force=false] - When set to `true`, a recomputation of the cache key is forced.
+	 * @param {Set<Node>} [ignores=null] - A set of nodes to ignore during the computation of the cache key.
+	 * @return {number} The cache key of the node.
+	 */
+	getCacheKey( force = false, ignores = null ) {
+
+		const versionChanged = this.version !== this._cacheKeyVersion;
+
+		if ( force === true || versionChanged || this._cacheKey === null ) {
+
+			if ( this._childrenCacheKey === null || versionChanged ) {
+
+				if ( ignores === null ) ignores = new Set();
+
+				const values = [];
+
+				for ( const { property, childNode } of this._getChildren( ignores ) ) {
+
+					values.push( hashString( property.slice( 0, - 4 ) ), childNode.getCacheKey( false, ignores ) );
+
+				}
+
+				this._childrenCacheKey = hashArray( values );
+
+			}
+
+			this._cacheKey = hash( this._childrenCacheKey, this.customCacheKey() );
+			this._cacheKeyVersion = this.version;
+
+		}
+
+		return this._cacheKey;
 
 	}
 

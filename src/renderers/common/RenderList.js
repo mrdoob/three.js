@@ -23,7 +23,7 @@ function painterSortStable( a, b ) {
 
 	} else if ( a.z !== b.z ) {
 
-		return a.z - b.z;
+		return a.z < b.z ? - 1 : 1;
 
 	} else {
 
@@ -54,7 +54,7 @@ function reversePainterSortStable( a, b ) {
 
 	} else if ( a.z !== b.z ) {
 
-		return b.z - a.z;
+		return b.z < a.z ? - 1 : 1;
 
 	} else {
 
