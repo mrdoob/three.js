@@ -1479,41 +1479,39 @@ class LightProbeGridVoxelBaker {
 				const prevMipLevel = renderer.getActiveMipmapLevel();
 				const prevXrEnabled = renderer.xr.enabled;
 				const prevInspector = renderer.inspector ? renderer.inspector.enabled : false;
+				const hasSunDisc = skyMesh !== null && skyMesh.showSunDisc !== undefined;
+				const prevSunDisc = hasSunDisc ? skyMesh.showSunDisc.value : false;
 
-				if ( renderer.inspector ) renderer.inspector.enabled = false;
-				renderer.xr.enabled = false;
+				try {
 
-				if ( skyMesh !== null ) {
+					if ( renderer.inspector ) renderer.inspector.enabled = false;
+					renderer.xr.enabled = false;
 
-					const hasSunDisc = skyMesh.showSunDisc !== undefined;
-					const origSunDisc = hasSunDisc ? skyMesh.showSunDisc.value : false;
-
-					try {
+					if ( skyMesh !== null ) {
 
 						// Render the sky on its own, in place, so the scene graph is left untouched
 						if ( hasSunDisc ) skyMesh.showSunDisc.value = false;
 						this._skyCubeCamera.update( renderer, skyMesh );
 
-					} finally {
+					} else {
 
-						if ( hasSunDisc ) skyMesh.showSunDisc.value = origSunDisc;
+						const skyScene = this._skyScene;
+						skyScene.background = scene.background;
+						skyScene.backgroundNode = scene.backgroundNode;
+						skyScene.backgroundIntensity = scene.backgroundIntensity;
+						skyScene.backgroundRotation.copy( scene.backgroundRotation );
+						this._skyCubeCamera.update( renderer, skyScene );
 
 					}
 
-				} else {
+				} finally {
 
-					const skyScene = this._skyScene;
-					skyScene.background = scene.background;
-					skyScene.backgroundNode = scene.backgroundNode;
-					skyScene.backgroundIntensity = scene.backgroundIntensity;
-					skyScene.backgroundRotation.copy( scene.backgroundRotation );
-					this._skyCubeCamera.update( renderer, skyScene );
+					if ( hasSunDisc ) skyMesh.showSunDisc.value = prevSunDisc;
+					renderer.xr.enabled = prevXrEnabled;
+					renderer.setRenderTarget( prevRT, prevCubeFace, prevMipLevel );
+					if ( renderer.inspector ) renderer.inspector.enabled = prevInspector;
 
 				}
-
-				renderer.xr.enabled = prevXrEnabled;
-				renderer.setRenderTarget( prevRT, prevCubeFace, prevMipLevel );
-				if ( renderer.inspector ) renderer.inspector.enabled = prevInspector;
 
 			} else {
 
