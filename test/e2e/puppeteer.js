@@ -24,6 +24,7 @@ const exceptionList = [
 	'webgpu_loader_jpegxl',
 
 	// Black screen
+	'webgpu_adaptive_quality', // Temporal SSGI/TRAA history
 	'webgpu_postprocessing_ao',
 	'webgpu_postprocessing_dof',
 	'webgpu_postprocessing_ssgi',

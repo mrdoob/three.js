@@ -303,6 +303,7 @@
 		"webgl_tsl_instancing"
 	],
 	"webgpu": [
+		"webgpu_adaptive_quality",
 		"webgpu_animation_retargeting",
 		"webgpu_animation_retargeting_readyplayer",
 		"webgpu_backdrop",
