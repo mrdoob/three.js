@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta name="theme-color" content="#0b1511">
+		<meta property="og:title" content="three.js webgpu - adaptive quality">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_adaptive_quality.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_adaptive_quality.jpg">
+		<link rel="icon" href="data:,">
+		<link rel="stylesheet" href="./jsm/scenes/chameleon/chameleon.css">
+		<title>three.js webgpu - adaptive quality</title>
+	</head>
+	<body>
+		<main class="app">
+			<section class="stage" aria-label="Interactive chameleon scene">
+				<div id="viewport"></div>
+				<div id="focus-marker" class="focus-marker" aria-hidden="true" hidden></div>
+				<div class="vignette" aria-hidden="true"></div>
+				<header class="masthead">
+					<a class="wordmark" href="https://threejs.org/">CHROMA<span class="wordmark-dot"></span></a>
+					<span class="eyebrow">THREE.JS / RENDER STUDY</span>
+				</header>
+				<div id="loading" class="loading" role="status">
+					<span class="loading-dot"></span>
+					<span id="loading-text">Preparing the canopy...</span>
+				</div>
+				<div id="error" class="error" role="alert" hidden></div>
+				<div class="scene-caption">
+					<span class="live-dot"></span><span id="backend">Initializing renderer</span>
+					<span class="caption-divider">/</span><span>Drag to orbit. Scroll to zoom. Right-drag to pan.</span>
+				</div>
+			</section>
+
+			<aside class="lab" aria-label="Rendering controls">
+				<div class="lab-topline"><span class="eyebrow">RENDER LAB</span></div>
+				<h2>Small details.<br>Visible choices.</h2>
+				<p class="intro">Compare rendering workloads from the habitat down to a millimetre-scale world.</p>
+				<fieldset id="controls" disabled>
+					<div class="section-heading"><label for="quality">Quality budget</label><output id="quality-name" for="quality">High</output></div>
+					<input id="quality" type="range" min="0" max="3" value="2" step="1" aria-describedby="quality-description">
+					<div class="range-labels"><span>Light</span><span>Rich</span></div>
+					<p id="quality-description" class="hint">Presets set resolution, light samples and shadows. Override resolution below.</p>
+
+					<dl class="settings">
+						<div><dt>Render resolution</dt><dd id="resolution">--</dd></div>
+						<div><dt>GI samples / pixel</dt><dd id="samples">--</dd></div>
+						<div><dt>Shadow map</dt><dd id="shadow-size">--</dd></div>
+					</dl>
+
+					<div class="resolution-control">
+						<div class="section-heading"><label for="render-scale">Resolution scale</label><output id="render-scale-label" for="render-scale">100%</output></div>
+						<input id="render-scale" type="range" min="25" max="200" value="100" step="5" aria-describedby="scale-description">
+						<div class="range-labels"><span>25%</span><span>200%</span></div>
+						<p id="scale-description" class="hint">100% = one render pixel per CSS pixel. A new quality preset resets this override.</p>
+					</div>
+
+					<div class="section-heading light-heading"><span>Light study</span><span class="micro">LIVE</span></div>
+					<div class="segmented" role="group" aria-label="Light study">
+						<button type="button" id="canopy" aria-pressed="true">Canopy</button>
+						<button type="button" id="blue-hour" aria-pressed="false">Blue hour</button>
+					</div>
+					<label class="toggle"><span>Indirect light <small>SSGI + occlusion</small></span><input id="gi" type="checkbox" checked></label>
+					<label class="toggle"><span>Camera drift <small>Slow orbit around the habitat</small></span><input id="orbit" type="checkbox"></label>
+					<button class="focus-button" type="button" id="laser-focus" aria-pressed="false">Laser focus <span aria-hidden="true">+</span></button>
+					<p class="hint focus-hint" id="focus-status" aria-live="polite">Enable, then click the creature, branch or coin for a close-up.</p>
+					<button class="reset" type="button" id="tiny-show">Find the tiny show <span aria-hidden="true">&#8599;</span></button>
+					<button class="reset" type="button" id="reset-view">Reset view <span aria-hidden="true">&#8599;</span></button>
+				</fieldset>
+
+				<div class="telemetry">
+					<div><span class="eyebrow">FRAME PACE</span><strong id="frame-pace">--<small> ms</small></strong></div>
+					<div><span class="eyebrow">CPU SUBMIT</span><strong id="cpu-time">--<small> ms</small></strong></div>
+					<p>Wall-clock cadence and CPU submission are separate measurements.</p>
+				</div>
+
+				<footer class="credits">
+					<p><span class="license">CC0</span> Innerscene chameleon + Cleveland Museum of Art coin.</p>
+					<p id="model-stats">Loading assets...</p>
+					<div><a href="https://www.innerscene.com/tools/library/3d-parts/chameleon-on-a-branch-f4b6a09f" target="_blank" rel="noreferrer">Chameleon</a><a href="https://www.clevelandart.org/art/1917.980" target="_blank" rel="noreferrer">Coin</a><a href="./models/gltf/Chameleon/source.json" target="_blank" rel="noreferrer">Provenance</a></div>
+				</footer>
+			</aside>
+		</main>
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+		<script type="module" src="./jsm/scenes/chameleon/Study.js"></script>
+	</body>
+</html>
