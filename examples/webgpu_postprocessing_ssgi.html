@@ -88,13 +88,13 @@
 					velocity: vec3( velocity, velocityViewZ )
 				} ) );
 
-				const passNormal = prePass.getTextureNode( 'normal' ).toInspector( 'Normal' );
 				const passDepth = prePass.getTextureNode( 'depth' ).toInspector( 'Depth', () => {
 
 					return prePass.getLinearDepthNode();
 
 				} );
 
+				const passNormal = prePass.getTextureNode( 'normal' ).toInspector( 'Normal' );
 				const passVelocity = prePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
 				// bandwidth optimization
