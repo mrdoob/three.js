@@ -418,8 +418,8 @@ class LightProbeGridVoxelBaker {
 		const groundHalfD = hasGround ? options.ground.halfD : 0;
 		const groundColor = hasGround ? new Color( options.ground.color ) : new Color( 0x30333a );
 
-		const maxSteps = Math.min( 384, Math.ceil( Math.hypot( vx, vy, vz ) ) + 8 );
-		const maxShadowSteps = Math.min( 256, Math.ceil( Math.hypot( vx, vy, vz ) ) );
+		// A DDA ray advances one cell per step, so it leaves the grid within this many steps
+		const maxSteps = vx + vy + vz;
 
 		this._uniforms = {
 			vMin: uniform( new Vector3() ),
@@ -524,7 +524,7 @@ class LightProbeGridVoxelBaker {
 				const tDelta = abs( float( 1 ).div( sd ) ).toConst();
 				const tMax = cell.add( max( stepSign, 0 ) ).sub( p ).div( sd ).toVar();
 
-				Loop( maxShadowSteps, () => {
+				Loop( maxSteps, () => {
 
 					If(
 						cell.x.lessThan( 0 ).or( cell.y.lessThan( 0 ) ).or( cell.z.lessThan( 0 ) )
