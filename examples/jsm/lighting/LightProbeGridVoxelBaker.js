@@ -202,10 +202,23 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
 
 	const [ vx, vy, vz ] = dims;
 	const total = vx * vy * vz;
+	const strideZ = vx * vy;
 	const mask = new Uint8Array( total );
 	const queue = new Int32Array( total );
 	let head = 0;
 	let tail = 0;
+
+	// Marks an air voxel as reachable and queues it, once
+	const visit = ( idx ) => {
+
+		if ( mask[ idx ] === 0 && voxels[ idx * 4 + 3 ] === 0 ) {
+
+			mask[ idx ] = 1;
+			queue[ tail ++ ] = idx;
+
+		}
+
+	};
 
 	for ( let s = 0; s < seeds.length; s ++ ) {
 
@@ -213,18 +226,10 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
 		const ix = Math.max( 0, Math.min( vx - 1, Math.floor( ( seed[ 0 ] - lo[ 0 ] ) / voxelSize ) ) );
 		const iy = Math.max( 0, Math.min( vy - 1, Math.floor( ( seed[ 1 ] - lo[ 1 ] ) / voxelSize ) ) );
 		const iz = Math.max( 0, Math.min( vz - 1, Math.floor( ( seed[ 2 ] - lo[ 2 ] ) / voxelSize ) ) );
-		const idx = ix + vx * ( iy + vy * iz );
 
-		if ( voxels[ idx * 4 + 3 ] === 0 && mask[ idx ] === 0 ) {
-
-			mask[ idx ] = 1;
-			queue[ tail ++ ] = idx;
-
-		}
+		visit( ix + vx * ( iy + vy * iz ) );
 
 	}
-
-	const strideZ = vx * vy;
 
 	while ( head < tail ) {
 
@@ -233,71 +238,12 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
 		const iy = Math.floor( idx / vx ) % vy;
 		const iz = Math.floor( idx / strideZ );
 
-		if ( ix > 0 ) {
-
-			const n = idx - 1;
-			if ( mask[ n ] === 0 && voxels[ n * 4 + 3 ] === 0 ) {
-
-				mask[ n ] = 1; queue[ tail ++ ] = n;
-
-			}
-
-		}
-
-		if ( ix < vx - 1 ) {
-
-			const n = idx + 1;
-			if ( mask[ n ] === 0 && voxels[ n * 4 + 3 ] === 0 ) {
-
-				mask[ n ] = 1; queue[ tail ++ ] = n;
-
-			}
-
-		}
-
-		if ( iy > 0 ) {
-
-			const n = idx - vx;
-			if ( mask[ n ] === 0 && voxels[ n * 4 + 3 ] === 0 ) {
-
-				mask[ n ] = 1; queue[ tail ++ ] = n;
-
-			}
-
-		}
-
-		if ( iy < vy - 1 ) {
-
-			const n = idx + vx;
-			if ( mask[ n ] === 0 && voxels[ n * 4 + 3 ] === 0 ) {
-
-				mask[ n ] = 1; queue[ tail ++ ] = n;
-
-			}
-
-		}
-
-		if ( iz > 0 ) {
-
-			const n = idx - strideZ;
-			if ( mask[ n ] === 0 && voxels[ n * 4 + 3 ] === 0 ) {
-
-				mask[ n ] = 1; queue[ tail ++ ] = n;
-
-			}
-
-		}
-
-		if ( iz < vz - 1 ) {
-
-			const n = idx + strideZ;
-			if ( mask[ n ] === 0 && voxels[ n * 4 + 3 ] === 0 ) {
-
-				mask[ n ] = 1; queue[ tail ++ ] = n;
-
-			}
-
-		}
+		if ( ix > 0 ) visit( idx - 1 );
+		if ( ix < vx - 1 ) visit( idx + 1 );
+		if ( iy > 0 ) visit( idx - vx );
+		if ( iy < vy - 1 ) visit( idx + vx );
+		if ( iz > 0 ) visit( idx - strideZ );
+		if ( iz < vz - 1 ) visit( idx + strideZ );
 
 	}
 
