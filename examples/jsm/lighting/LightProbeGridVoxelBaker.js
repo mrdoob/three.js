@@ -267,9 +267,8 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
  * result directly into the target `LightProbeGrid`'s 3D SH atlas with zero CPU readback.
  *
  * Currently supports a single `DirectionalLight` or `SunLight`, sky illumination from a
- * `SkyMesh`, the scene's background, or an explicit `skyTexture` cubemap, and diffuse
- * surfaces using `material.color`, `material.map`, `alphaTest`, `opacity`, and scalar
- * `metalness`.
+ * `SkyMesh` or the scene's background, and diffuse surfaces using `material.color`,
+ * `material.map`, `alphaTest`, `opacity`, and scalar `metalness`.
  *
  * Current limitations (use {@link LightProbeGrid#bake} when these are needed):
  * - No support for `PointLight`, `SpotLight`, `RectAreaLight`, `HemisphereLight`, or multiple directional lights.
@@ -291,7 +290,6 @@ class LightProbeGridVoxelBaker {
 	 * @param {number} [options.rays=128] - Fibonacci-sphere rays traced per probe per pass.
 	 * @param {number} [options.bounces=2] - Number of indirect bounce passes after direct light.
 	 * @param {number} [options.layersPerFrame=8] - Number of Y probe layers traced per `step()` call.
-	 * @param {?Texture} [options.skyTexture=null] - Cube texture sampled when rays escape to the sky.
 	 * @param {?Array<Array<number>>} [options.seeds=null] - Optional world-space open-air seed points for flood-fill probe validity.
 	 */
 	constructor( grid, options = {} ) {
@@ -354,16 +352,6 @@ class LightProbeGridVoxelBaker {
 		 * @default 8
 		 */
 		this.layersPerFrame = layersPerFrame;
-
-		/**
-		 * Whether the voxels shadow the sun. The light must cast shadows and the
-		 * renderer's shadow map must be enabled as well. Read by
-		 * {@link LightProbeGridVoxelBaker#startBake}.
-		 *
-		 * @type {boolean}
-		 * @default true
-		 */
-		this.castShadows = true;
 
 		/**
 		 * World-space points in open air, as `[ x, y, z ]`. When set, only the
@@ -488,11 +476,11 @@ class LightProbeGridVoxelBaker {
 		const gridAtlas = texture3D( grid.texture );
 		const validTexNode = texture( this._validTexture );
 
-		// Internal 64x64 sky cubemap used when no explicit skyTexture is supplied
-		this._ownSkyTarget = options.skyTexture ? null : new CubeRenderTarget( 64, { type: HalfFloatType } );
-		this._skyCubeCamera = this._ownSkyTarget ? new CubeCamera( 1, 1000000, this._ownSkyTarget ) : null;
-		this._skyScene = this._ownSkyTarget ? new Scene() : null;
-		const skyCubeTexture = options.skyTexture || this._ownSkyTarget.texture;
+		// 64x64 cubemap the sky or the background is captured into
+		this._skyTarget = new CubeRenderTarget( 64, { type: HalfFloatType } );
+		this._skyCubeCamera = new CubeCamera( 1, 1000000, this._skyTarget );
+		this._skyScene = new Scene();
+		const skyCubeTexture = this._skyTarget.texture;
 
 		// Evaluate L2 SH irradiance directly from LightProbeGrid's 3D atlas (matching LightProbeGridNode)
 		const evaluateBounceIrradiance = Fn( ( [ pos, normal ] ) => {
@@ -1372,9 +1360,8 @@ class LightProbeGridVoxelBaker {
 	 *
 	 * @param {WebGPURenderer} renderer - The active renderer (used to capture the sky cubemap).
 	 * @param {Scene} scene - The scene containing the directional light and optional sky.
-	 * @param {number} [skyIntensity=1] - Multiplier on the sampled sky cubemap.
 	 */
-	startBake( renderer, scene, skyIntensity = 1 ) {
+	startBake( renderer, scene ) {
 
 		this.updateBounds();
 
@@ -1410,7 +1397,7 @@ class LightProbeGridVoxelBaker {
 
 			this._uniforms.toSun.value.copy( _lightDir );
 			this._uniforms.sun.value.copy( dirLight.color ).multiplyScalar( dirLight.intensity );
-			this._uniforms.castShadows.value = ( this.castShadows && dirLight.castShadow && renderer.shadowMap.enabled ) ? 1 : 0;
+			this._uniforms.castShadows.value = ( dirLight.castShadow && renderer.shadowMap.enabled ) ? 1 : 0;
 
 		} else {
 
@@ -1420,61 +1407,53 @@ class LightProbeGridVoxelBaker {
 
 		}
 
-		// Capture sky cubemap automatically when no external skyTexture was provided
-		let activeSkyIntensity = skyIntensity;
+		// Capture the sky, or the background, into the cubemap that escaping rays sample
+		const hasSky = skyMesh !== null || scene.background !== null || Boolean( scene.backgroundNode );
 
-		if ( this._ownSkyTarget !== null ) {
+		if ( hasSky ) {
 
-			if ( skyMesh !== null || scene.background !== null || scene.backgroundNode ) {
+			const prevRT = renderer.getRenderTarget();
+			const prevCubeFace = renderer.getActiveCubeFace();
+			const prevMipLevel = renderer.getActiveMipmapLevel();
+			const prevXrEnabled = renderer.xr.enabled;
+			const prevInspector = renderer.inspector ? renderer.inspector.enabled : false;
+			const hasSunDisc = skyMesh !== null && skyMesh.showSunDisc !== undefined;
+			const prevSunDisc = hasSunDisc ? skyMesh.showSunDisc.value : false;
 
-				const prevRT = renderer.getRenderTarget();
-				const prevCubeFace = renderer.getActiveCubeFace();
-				const prevMipLevel = renderer.getActiveMipmapLevel();
-				const prevXrEnabled = renderer.xr.enabled;
-				const prevInspector = renderer.inspector ? renderer.inspector.enabled : false;
-				const hasSunDisc = skyMesh !== null && skyMesh.showSunDisc !== undefined;
-				const prevSunDisc = hasSunDisc ? skyMesh.showSunDisc.value : false;
+			try {
 
-				try {
+				if ( renderer.inspector ) renderer.inspector.enabled = false;
+				renderer.xr.enabled = false;
 
-					if ( renderer.inspector ) renderer.inspector.enabled = false;
-					renderer.xr.enabled = false;
+				if ( skyMesh !== null ) {
 
-					if ( skyMesh !== null ) {
+					// Render the sky on its own, in place, so the scene graph is left untouched
+					if ( hasSunDisc ) skyMesh.showSunDisc.value = false;
+					this._skyCubeCamera.update( renderer, skyMesh );
 
-						// Render the sky on its own, in place, so the scene graph is left untouched
-						if ( hasSunDisc ) skyMesh.showSunDisc.value = false;
-						this._skyCubeCamera.update( renderer, skyMesh );
+				} else {
 
-					} else {
-
-						const skyScene = this._skyScene;
-						skyScene.background = scene.background;
-						skyScene.backgroundNode = scene.backgroundNode;
-						skyScene.backgroundIntensity = scene.backgroundIntensity;
-						skyScene.backgroundRotation.copy( scene.backgroundRotation );
-						this._skyCubeCamera.update( renderer, skyScene );
-
-					}
-
-				} finally {
-
-					if ( hasSunDisc ) skyMesh.showSunDisc.value = prevSunDisc;
-					renderer.xr.enabled = prevXrEnabled;
-					renderer.setRenderTarget( prevRT, prevCubeFace, prevMipLevel );
-					if ( renderer.inspector ) renderer.inspector.enabled = prevInspector;
+					const skyScene = this._skyScene;
+					skyScene.background = scene.background;
+					skyScene.backgroundNode = scene.backgroundNode;
+					skyScene.backgroundIntensity = scene.backgroundIntensity;
+					skyScene.backgroundRotation.copy( scene.backgroundRotation );
+					this._skyCubeCamera.update( renderer, skyScene );
 
 				}
 
-			} else {
+			} finally {
 
-				activeSkyIntensity = 0;
+				if ( hasSunDisc ) skyMesh.showSunDisc.value = prevSunDisc;
+				renderer.xr.enabled = prevXrEnabled;
+				renderer.setRenderTarget( prevRT, prevCubeFace, prevMipLevel );
+				if ( renderer.inspector ) renderer.inspector.enabled = prevInspector;
 
 			}
 
 		}
 
-		this._uniforms.skyIntensity.value = activeSkyIntensity;
+		this._uniforms.skyIntensity.value = hasSky ? 1 : 0;
 		this._pass = 0;
 		this._layer = 0;
 		this.state = 'baking';
@@ -1633,7 +1612,7 @@ class LightProbeGridVoxelBaker {
 		this._traceRT.dispose();
 		this._shA.dispose();
 		this._shB.dispose();
-		if ( this._ownSkyTarget !== null ) this._ownSkyTarget.dispose();
+		this._skyTarget.dispose();
 		this._traceMaterial.dispose();
 		this._projectMaterial.dispose();
 		this._dilateMaterial.dispose();
