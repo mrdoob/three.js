@@ -7,6 +7,9 @@ const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
 const _jitterMatrix = /*@__PURE__*/ new Matrix4();
 
+// The largest finite value of the half float render targets the history is stored in.
+const _maxHalfFloat = 65504;
+
 let _rendererState;
 
 
@@ -430,8 +433,8 @@ class TRAANode extends Node {
 
 			for ( const [ x, y ] of offsets ) {
 
-				// Use max() to prevent NaN values from propagating.
-				const neighbor = this.beautyNode.offset( ivec2( x, y ) ).load( positionTexel ).max( 0 );
+				// Use clamp() to prevent NaN and infinite values from propagating.
+				const neighbor = this.beautyNode.offset( ivec2( x, y ) ).load( positionTexel ).clamp( 0, _maxHalfFloat );
 				moment1.addAssign( neighbor );
 				moment2.addAssign( neighbor.pow2() );
 
@@ -484,10 +487,10 @@ class TRAANode extends Node {
 			const isDisocclusion = closestDepth.sub( previousDepth ).greaterThan( this.depthThreshold );
 			const hasValidHistory = isValidUV.and( isEdge.or( isDisocclusion.not() ) );
 
-			// sample the current and previous colors
+			// sample the current and previous colors, clamped since a NaN or infinite value would never leave the history
 
-			const currentColor = this.beautyNode.sample( uvNode );
-			const historyColor = historyNode.sample( historyUV );
+			const currentColor = this.beautyNode.sample( uvNode ).clamp( 0, _maxHalfFloat );
+			const historyColor = historyNode.sample( historyUV ).clamp( 0, _maxHalfFloat );
 
 			// increase the weight towards the current frame under motion
 
