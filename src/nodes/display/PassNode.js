@@ -859,13 +859,17 @@ class PassNode extends Node {
 
 		if ( this.contextNode !== null ) {
 
+			const contextData = this.contextNode.getFlowContextData();
+
 			builder.addStack();
 
-			this.contextNode.traverse( ( node ) => {
+			for ( const name in contextData ) {
 
-				if ( node !== this && node.updateBeforeType !== NodeUpdateType.NONE ) node.build( builder );
+				const value = contextData[ name ];
 
-			} );
+				if ( value && value.isNode === true ) value.build( builder );
+
+			}
 
 			builder.removeStack();
 
