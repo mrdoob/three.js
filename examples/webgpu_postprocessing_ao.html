@@ -126,12 +126,6 @@
 					velocity: velocity
 				} ) );
 
-				const prePassNormal = sample( ( uv ) => {
-
-					return unpackRGBToNormal( prePass.getTextureNode().sample( uv ) );
-
-				} );
-
 				const prePassDepth = prePass.getTextureNode( 'depth' ).toInspector( 'Depth', () => prePass.getLinearDepthNode() );
 				const prePassVelocity = prePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
@@ -143,8 +137,8 @@
 				// downsample: at a ratio above 1, the AO is computed from downsampled inputs and upsampled afterwards
 
 				const downsample = depthAwareDownsample( prePassDepth, { normal: prePass.getTextureNode() } );
-				const downsampleDepth = downsample.getTextureNode( 'depth' );
-				const downsampleNormal = sample( ( uv ) => {
+				const aoDepth = downsample.getTextureNode( 'depth' );
+				const aoNormal = sample( ( uv ) => {
 
 					return unpackRGBToNormal( downsample.getTextureNode( 'normal' ).sample( uv ) );
 
@@ -189,16 +183,11 @@
 
 					if ( aoPass ) aoPass.dispose();
 
-					const reduced = params.downsample > 0;
-
-					if ( reduced ) downsample.level = params.downsample;
-
-					const depth = reduced ? downsampleDepth : prePassDepth;
-					const normal = reduced ? downsampleNormal : prePassNormal;
+					downsample.level = params.downsample;
 
 					aoPass = ( params.aoType === 'SSAO' )
-						? ssao( depth, normal, camera ).toInspector( 'SSAO', ( inspectNode ) => inspectNode.r )
-						: ao( depth, normal, camera ).toInspector( 'GTAO', ( inspectNode ) => inspectNode.r );
+						? ssao( aoDepth, aoNormal, camera ).toInspector( 'SSAO', ( inspectNode ) => inspectNode.r )
+						: ao( aoDepth, aoNormal, camera ).toInspector( 'GTAO', ( inspectNode ) => inspectNode.r );
 
 					aoNode = aoPass.getTextureNode().sample( screenUV ).r;
 

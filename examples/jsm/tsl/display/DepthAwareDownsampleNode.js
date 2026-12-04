@@ -16,6 +16,8 @@ let _rendererState;
  * The resolution is halved per level by rounding down, so the last texel of an odd sized
  * level also covers the remaining row or column.
  *
+ * At level `0` nothing is rendered and the returned texture nodes refer to the inputs themselves.
+ *
  * ```js
  * const downsample = depthAwareDownsample( scenePassDepth, { normal: scenePassNormal } );
  *
@@ -59,14 +61,6 @@ class DepthAwareDownsampleNode extends Node {
 		this.textureNodes = textureNodes;
 
 		/**
-		 * The level to downsample to. `1` is half and `2` is quarter resolution.
-		 *
-		 * @type {number}
-		 * @default 1
-		 */
-		this.level = 1;
-
-		/**
 		 * The `updateBeforeType` is set to `NodeUpdateType.FRAME` since the node renders
 		 * its effect once per frame in `updateBefore()`.
 		 *
@@ -82,6 +76,14 @@ class DepthAwareDownsampleNode extends Node {
 		 * @type {UniformNode<uint>}
 		 */
 		this._level = uniform( 1, 'uint' );
+
+		/**
+		 * The inputs, the scene's depth first.
+		 *
+		 * @private
+		 * @type {Array<TextureNode>}
+		 */
+		this._sources = [ depthNode, ...Object.values( textureNodes ) ];
 
 		/**
 		 * The size of the scene's depth as a uniform.
@@ -138,6 +140,44 @@ class DepthAwareDownsampleNode extends Node {
 	}
 
 	/**
+	 * The level to downsample to. `0` passes the inputs through, `1` is half and `2` is quarter resolution.
+	 * Switching between `0` and another level requires a rebuild, e.g. via `renderPipeline.needsUpdate`.
+	 *
+	 * @type {number}
+	 * @default 1
+	 */
+	get level() {
+
+		return this._level.value;
+
+	}
+
+	set level( value ) {
+
+		this._level.value = value;
+
+		this._updateTextures();
+
+	}
+
+	/**
+	 * Points the returned texture nodes at the downsampled textures, or at the inputs at level `0`.
+	 *
+	 * @private
+	 */
+	_updateTextures() {
+
+		const nodes = Object.values( this._textureNodes );
+
+		for ( let i = 0; i < nodes.length; i ++ ) {
+
+			nodes[ i ].value = this.level === 0 ? this._sources[ i ].value : this._renderTarget.textures[ i ];
+
+		}
+
+	}
+
+	/**
 	 * Returns a downsampled input as a texture node.
 	 *
 	 * @param {string} [name='depth'] - The name of the input. `depth` is the nearest depth and can be
@@ -157,6 +197,10 @@ class DepthAwareDownsampleNode extends Node {
 	 */
 	updateBefore( frame ) {
 
+		this._updateTextures();
+
+		if ( this.level === 0 ) return;
+
 		const { renderer } = frame;
 
 		_rendererState = RendererUtils.resetRendererState( renderer, _rendererState );
@@ -165,7 +209,6 @@ class DepthAwareDownsampleNode extends Node {
 
 		const { width, height } = this.depthNode.value.image;
 
-		this._level.value = this.level;
 		this._size.value.set( width, height );
 		this._renderTarget.setSize( Math.max( 1, width >> this.level ), Math.max( 1, height >> this.level ) );
 
@@ -192,6 +235,8 @@ class DepthAwareDownsampleNode extends Node {
 		// the scene's depth must be updated before this node
 
 		builder.getNodeProperties( this ).depthNode = this.depthNode;
+
+		this._updateTextures();
 
 		// the downsampled inputs have the format of their sources
 

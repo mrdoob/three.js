@@ -154,33 +154,18 @@
 
 				const scenePass = pass( scene, camera ).toInspector( 'Color' );
 
+				// downsample: at a ratio above 1, the shadows are computed from downsampled inputs and upsampled afterwards
+
+				const downsample = depthAwareDownsample( prePassDepth );
+				downsample.level = 0;
+
 				// sss
 
-				const sssPass = sss( prePassDepth, camera, dirLight );
+				const sssPass = sss( downsample.getTextureNode( 'depth' ), camera, dirLight );
 				sssPass.maxDistance.value = 0.2;
 				sssPass.useTemporalFiltering = true;
 
 				// scene context
-
-				// downsample: at a ratio above 1, the shadows are computed from downsampled inputs and upsampled afterwards
-
-				const downsampleParams = { level: 0 };
-
-				const downsample = depthAwareDownsample( prePassDepth );
-				const downsampleDepth = downsample.getTextureNode( 'depth' );
-
-				function updateDownsample() {
-
-					const reduced = downsampleParams.level > 0;
-
-					if ( reduced ) downsample.level = downsampleParams.level;
-
-					sssPass.depthNode = reduced ? downsampleDepth : prePassDepth;
-
-					scenePass.needsUpdate = true;
-					renderPipeline.needsUpdate = true;
-
-				}
 
 				const sssSample = sssPass.getTextureNode().sample( screenUV ).r;
 				const sssContext = builtinShadowContext( sssSample, dirLight );
@@ -213,10 +198,11 @@
 				displayGui.add( params, 'output', types ).onChange( updatePostprocessing );
 
 				const downsampleGui = renderer.inspector.createParameters( 'Downsample' );
-				downsampleGui.add( downsampleParams, 'level', { '1': 0, '2': 1, '4': 2 } ).name( 'ratio' ).onChange( ( value ) => {
+				downsampleGui.add( downsample, 'level', { '1': 0, '2': 1, '4': 2 } ).name( 'ratio' ).onChange( ( value ) => {
 
-					downsampleParams.level = Number( value );
-					updateDownsample();
+					downsample.level = Number( value );
+					scenePass.needsUpdate = true;
+					renderPipeline.needsUpdate = true;
 
 				} );
 

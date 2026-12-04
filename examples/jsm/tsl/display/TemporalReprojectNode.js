@@ -562,6 +562,10 @@ class TemporalReprojectNode extends Node {
 
 		if ( this.depthNode.isPassTextureNode === true ) frame.updateBeforeNode( this.depthNode.passNode );
 
+		// a depth that changed its type needs the materials rebuilt, which setup() does later this frame
+
+		if ( ( this.depthNode.value.isDepthTexture === true ) !== ( this._reprojection.previousDepthNode.value.isDepthTexture === true ) ) return;
+
 		const { width, height } = this.depthNode.value.image;
 
 		if ( this._needsPostProcessingSync === true ) {

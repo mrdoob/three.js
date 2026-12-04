@@ -105,42 +105,22 @@
 				const normalTexture = scenePass.getTexture( 'normal' );
 				normalTexture.type = THREE.UnsignedByteType;
 
-				const sceneNormal = sample( ( uv ) => {
-
-					return unpackRGBToNormal( scenePassNormal.sample( uv ) );
-
-				} );
-
-				// gi
-
-				const giPass = ssgi( scenePassColor, scenePassDepth, sceneNormal, camera );
-				giPass.sliceCount.value = 2;
-				giPass.stepCount.value = 8;
-
 				// downsample: at a ratio above 1, the GI is computed from downsampled inputs and upsampled afterwards
 
-				const downsampleParams = { level: 0 };
-
 				const downsample = depthAwareDownsample( scenePassDepth, { normal: scenePassNormal } );
-				const downsampleDepth = downsample.getTextureNode( 'depth' );
-				const downsampleNormal = sample( ( uv ) => {
+				downsample.level = 0;
+
+				const sceneNormal = sample( ( uv ) => {
 
 					return unpackRGBToNormal( downsample.getTextureNode( 'normal' ).sample( uv ) );
 
 				} );
 
-				function updateDownsample() {
+				// gi
 
-					const reduced = downsampleParams.level > 0;
-
-					if ( reduced ) downsample.level = downsampleParams.level;
-
-					giPass.depthNode = reduced ? downsampleDepth : scenePassDepth;
-					giPass.normalNode = reduced ? downsampleNormal : sceneNormal;
-
-					renderPipeline.needsUpdate = true;
-
-				}
+				const giPass = ssgi( scenePassColor, downsample.getTextureNode( 'depth' ), sceneNormal, camera );
+				giPass.sliceCount.value = 2;
+				giPass.stepCount.value = 8;
 
 				// composite
 
@@ -255,10 +235,10 @@
 				displayGui.add( params, 'output', types ).onChange( updatePostprocessing );
 
 				const downsampleGui = renderer.inspector.createParameters( 'Downsample' );
-				downsampleGui.add( downsampleParams, 'level', { '1': 0, '2': 1, '4': 2 } ).name( 'ratio' ).onChange( ( value ) => {
+				downsampleGui.add( downsample, 'level', { '1': 0, '2': 1, '4': 2 } ).name( 'ratio' ).onChange( ( value ) => {
 
-					downsampleParams.level = Number( value );
-					updateDownsample();
+					downsample.level = Number( value );
+					renderPipeline.needsUpdate = true;
 
 				} );
 
