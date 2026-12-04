@@ -275,6 +275,14 @@ class Renderer {
 		this.toneMappingExposure = 1.0;
 
 		/**
+		 * Whether to apply dithering to the output to remove the appearance of banding.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.dithering = false;
+
+		/**
 		 * Whether the renderer should sort its render lists or not.
 		 *
 		 * Note: Sorting is used to attempt to properly render objects that have some degree of transparency.
@@ -764,6 +772,15 @@ class Renderer {
 		 * @default null
 		 */
 		this._precompilationState = null;
+
+		/**
+		 * The compute nodes being compiled by `compileComputeAsync()`, mapped to the node
+		 * version being compiled and its compilation, so later calls can wait on it.
+		 *
+		 * @private
+		 * @type {WeakMap<Node,{version:number,promise:Promise}>}
+		 */
+		this._compilingComputeNodes = new WeakMap();
 
 		/**
 		 * When an override material is in use, this property points to the current
@@ -1382,9 +1399,6 @@ class Renderer {
 		const total = computeList.length;
 		let loaded = 0;
 
-		const scheduler = new CompileScheduler();
-		const compilingPipelines = new Set();
-
 		const onLoaded = () => {
 
 			loaded ++;
@@ -1396,6 +1410,49 @@ class Renderer {
 			}
 
 		};
+
+		// nodes already compiling in another call are waited on rather than compiled again
+
+		const compiling = this._compilingComputeNodes;
+		const isCompiling = ( computeNode ) => compiling.get( computeNode )?.version === computeNode.version;
+
+		const pending = computeList.filter( isCompiling ).map( ( computeNode ) => compiling.get( computeNode ).promise.then( onLoaded ) );
+		const newNodes = computeList.filter( ( computeNode ) => isCompiling( computeNode ) === false );
+
+		const promise = newNodes.length > 0 ? this._compileComputeAsync( newNodes, onLoaded ) : Promise.resolve();
+		newNodes.forEach( ( computeNode ) => compiling.set( computeNode, { version: computeNode.version, promise } ) );
+
+		try {
+
+			await Promise.all( [ promise, ...pending ] );
+
+		} finally {
+
+			// a later call may have replaced the entry with a newer version of the node
+
+			newNodes.forEach( ( computeNode ) => {
+
+				if ( compiling.get( computeNode )?.promise === promise ) compiling.delete( computeNode );
+
+			} );
+
+		}
+
+	}
+
+	/**
+	 * Compiles the given compute nodes, see `compileComputeAsync()`.
+	 *
+	 * @private
+	 * @async
+	 * @param {Array<Node>} computeList - The compute nodes.
+	 * @param {Function} onLoaded - Executed each time a compute node has been compiled.
+	 * @return {Promise} A Promise that resolves when the compile has been finished.
+	 */
+	async _compileComputeAsync( computeList, onLoaded ) {
+
+		const scheduler = new CompileScheduler();
+		const compilingPipelines = new Set();
 
 		const pipelines = this._pipelines;
 		const bindings = this._bindings;
@@ -2080,6 +2137,7 @@ class Renderer {
 		this.info.calls ++;
 		this.info.render.calls ++;
 		this.info.render.frameCalls ++;
+		this.info.beginRender( scene, camera, renderTarget, this.getActiveCubeFace(), this.getActiveMipmapLevel() );
 
 		nodeFrame.renderId = this.info.calls;
 
@@ -2265,6 +2323,7 @@ class Renderer {
 		//
 
 		this.inspector.finishRender( this.backend.getTimestampUID( renderContext ) );
+		this.info.finishRender();
 
 		//
 
@@ -2936,7 +2995,7 @@ class Renderer {
 	}
 
 	/**
-	 * Returns `true` if a framebuffer target is needed to perform tone mapping or color space conversion.
+	 * Returns `true` if a framebuffer target is needed to perform tone mapping, color space conversion or dithering.
 	 * If this is the case, the renderer allocates an internal render target for that purpose.
 	 *
 	 * @type {boolean}
@@ -2945,8 +3004,9 @@ class Renderer {
 
 		const useToneMapping = this.currentToneMapping !== NoToneMapping;
 		const useColorSpace = this.currentColorSpace !== ColorManagement.workingColorSpace;
+		const useDithering = this.currentDithering === true;
 
-		return useToneMapping || useColorSpace;
+		return useToneMapping || useColorSpace || useDithering;
 
 	}
 
@@ -3010,6 +3070,18 @@ class Renderer {
 	get currentColorSpace() {
 
 		return this.isOutputTarget ? this.outputColorSpace : ColorManagement.workingColorSpace;
+
+	}
+
+	/**
+	 * The current dithering setting of the renderer. When not producing screen output,
+	 * dithering is always disabled.
+	 *
+	 * @type {boolean}
+	 */
+	get currentDithering() {
+
+		return this.isOutputTarget ? this.dithering : false;
 
 	}
 
@@ -3277,6 +3349,7 @@ class Renderer {
 		this.info.calls ++;
 		this.info.compute.calls ++;
 		this.info.compute.frameCalls ++;
+		this.info.beginCompute( computeNodes );
 
 		nodeFrame.renderId = this.info.calls;
 
@@ -3349,6 +3422,7 @@ class Renderer {
 		//
 
 		this.inspector.finishCompute( this.backend.getTimestampUID( computeNodes ) );
+		this.info.finishCompute();
 
 	}
 
@@ -3723,8 +3797,10 @@ class Renderer {
 
 		if ( cache === undefined || cache.version !== version ) {
 
-			const hasMap = material.map && material.map.isTexture;
-			const hasColorNode = material.colorNode && material.colorNode.isNode;
+			// the color's alpha only shapes the shadow of materials that use alpha (alpha test, alpha hash, transparency)
+			const usesAlpha = material.transparent === true || material.alphaTest > 0 || material.alphaHash === true;
+			const hasMap = usesAlpha && material.map && material.map.isTexture;
+			const hasColorNode = usesAlpha && material.colorNode && material.colorNode.isNode;
 			const hasCastShadowNode = material.castShadowNode && material.castShadowNode.isNode;
 			const hasMaskNode = ( material.maskShadowNode && material.maskShadowNode.isNode ) || ( material.maskNode && material.maskNode.isNode );
 

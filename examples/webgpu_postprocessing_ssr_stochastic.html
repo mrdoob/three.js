@@ -319,11 +319,13 @@
 			}
 
 			ssrTexture = ssrNode.getTextureNode();
+			const ssrHitDistance = ssrNode.getHitDistanceNode();
 
 			temporalReprojectNode = temporalReproject( ssrTexture, scenePassDepth, scenePassNormal, scenePassVelocity, camera, {
 				mode: 'specular',
 				accumulate: false,
-				normalDecode: normalDecode
+				normalDecode: normalDecode,
+				hitDistance: ssrHitDistance
 			} );
 			temporalReprojectNode.toInspector( 'Temporal Reproject' );
 
@@ -331,11 +333,11 @@
 				depth: scenePassDepth,
 				normal: sceneNormal,
 				raw: ssrTexture,
+				hitDistance: ssrHitDistance,
 				metalRoughness: scenePassMetalRough,
 				mode: 'specular',
 				accumulate: true,
 			} );
-			denoiseNode.alphaSource = 'raylength'; // SSR alpha channel contains ray length
 			denoiseNode.toInspector( 'Denoise' );
 			// feed the denoised result + velocity back into SSR for multi-bounce reflections
 			ssrNode.setHistory( denoiseNode, scenePassVelocity );
@@ -387,6 +389,7 @@
 				'Compare (Denoise)': OUTPUT_COMPARE_DENOISE,
 				'Compare (Reflections)': OUTPUT_COMPARE_SSR,
 				'Ray Length': 7,
+				Coverage: 5,
 				'Accumulation Speed (Alpha)': 6
 			};
 
@@ -553,7 +556,8 @@
 				case 1: node = applyGrading( vec4( ssrTexture.rgb, 1 ) ); break; // SSR
 				case 4: node = applyGrading( vec4( denoiseTexture.rgb, 1 ) ); break; // SSR DN
 				case 6: node = vec4( denoiseTexture.aaa, 1 ); break; // Accumulation Speed (Alpha)
-				case 7: node = vec4( ssrTexture.aaa, 1 ); break; // Ray Length
+				case 7: node = vec4( ssrNode.getHitDistanceNode().rrr, 1 ); break; // Ray Length
+				case 5: node = vec4( ssrTexture.aaa, 1 ); break; // Coverage
 				case OUTPUT_COMPARE_DENOISE:
 					node = buildCompareNode(
 						applyGrading( vec4( denoiseTexture.rgb, 1 ) ),

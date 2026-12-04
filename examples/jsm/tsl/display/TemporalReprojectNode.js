@@ -97,13 +97,12 @@ const neighborhoodStruct = struct( {
 } );
 
 /**
- * Single 3×3 neighbourhood pass over the beauty buffer. One textureLoad per tap feeds both the
- * YCoCg variance-clipping box (colour) and the SSR ray-length statistics (alpha), which previously
- * required two separate 3×3 fetches of the same texture.
+ * Single 3×3 neighbourhood pass: the beauty buffer feeds the YCoCg variance-clipping box (colour),
+ * the hit distance texture the SSR ray-length statistics.
  *
  * @tsl
  */
-const collectNeighborhood = Fn( ( [ beautyTexture, beautyTexel, inputColor, flickerSuppression ] ) => {
+const collectNeighborhood = Fn( ( [ beautyTexture, beautyTexel, inputColor, flickerSuppression, hitDistanceTexture ] ) => {
 
 	const offsets = [
 		[ - 1, - 1 ],
@@ -127,22 +126,26 @@ const collectNeighborhood = Fn( ( [ beautyTexture, beautyTexel, inputColor, flic
 	const meanRayLength = float( 0 ).toVar();
 	const m2RayLength = float( 0 ).toVar();
 
-	const accumulateRayLength = ( alpha ) => {
+	const accumulateRayLength = ( x, y ) => {
 
-		If( alpha.lessThan( ENV_RAY_LENGTH_THRESHOLD ), () => {
+		if ( hitDistanceTexture === null ) return;
 
-			rayLengthSum.addAssign( alpha );
+		const rayLength = textureLoad( hitDistanceTexture, beautyTexel.add( ivec2( x, y ) ) ).r.max( 0 ).toConst();
+
+		If( rayLength.lessThan( ENV_RAY_LENGTH_THRESHOLD ), () => {
+
+			rayLengthSum.addAssign( rayLength );
 			rayLengthCount.addAssign( 1 );
 
-			const delta = alpha.sub( meanRayLength ).toVar();
+			const delta = rayLength.sub( meanRayLength ).toVar();
 			meanRayLength.addAssign( delta.div( rayLengthCount ) );
-			m2RayLength.addAssign( delta.mul( alpha.sub( meanRayLength ) ) );
+			m2RayLength.addAssign( delta.mul( rayLength.sub( meanRayLength ) ) );
 
 		} );
 
 	};
 
-	accumulateRayLength( inputColor.a );
+	accumulateRayLength( 0, 0 );
 
 	for ( const [ x, y ] of offsets ) {
 
@@ -152,7 +155,7 @@ const collectNeighborhood = Fn( ( [ beautyTexture, beautyTexel, inputColor, flic
 		moment1.addAssign( c );
 		moment2.addAssign( c.pow2() );
 
-		accumulateRayLength( neighbor.a );
+		accumulateRayLength( x, y );
 
 	}
 
@@ -403,6 +406,7 @@ const VARIANCE_GAMMA_MAX = 1;
  * @property {boolean} [accumulate=false] - When `true`, history is stored in this pass (classic temporal resolve). When `false`,
  * use {@link TemporalReprojectNode#setHistoryTexture} to read history from another pass (e.g. denoise output).
  * @property {Function} [normalDecode] - Decodes a sample of the normal texture into a unit view-space normal. Defaults to {@link unpackRGBToNormal}.
+ * @property {?TextureNode} [hitDistance=null] - Hit distance of the input at its resolution for the hit-point reprojection (specular mode only), e.g. {@link SSRNode#getHitDistanceNode}.
  */
 
 /**
@@ -447,7 +451,8 @@ class TemporalReprojectNode extends Node {
 			mode = 'diffuse',
 			hitPointReprojection = mode === 'specular',
 			accumulate = false,
-			normalDecode = ( value ) => unpackRGBToNormal( value.rgb )
+			normalDecode = ( value ) => unpackRGBToNormal( value.rgb ),
+			hitDistance = null
 		} = options;
 
 		if ( mode !== 'specular' && mode !== 'diffuse' ) {
@@ -464,6 +469,7 @@ class TemporalReprojectNode extends Node {
 		this.normalNode = normalNode;
 		this.normalDecode = normalDecode;
 		this.velocityNode = velocityNode;
+		this.hitDistanceNode = hitDistance;
 		this.camera = camera;
 
 		/**
@@ -484,7 +490,7 @@ class TemporalReprojectNode extends Node {
 		this._resolution = uniform( new Vector2() );
 
 		this._reprojection = new Reprojection( depthNode, velocityNode, camera );
-		this._reprojection.previousDepthNode.value.name = 'TemporalReprojectNode.previousDepth';
+		this._reprojection.previousDepthNode.value.name = 'Temporal Reproject / Previous Depth';
 
 		this.maxFrames = uniform( 32 );
 		this.hitPointReprojection = uniform( hitPointReprojection, 'bool' );
@@ -492,11 +498,11 @@ class TemporalReprojectNode extends Node {
 		this.flickerSuppression = uniform( 1 );
 
 		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._historyRenderTarget.texture.name = 'TemporalReprojectNode.history';
+		this._historyRenderTarget.texture.name = 'Temporal Reproject / History';
 		this._historyTextureNode = texture( this._historyRenderTarget.texture );
 
 		this._resolveRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._resolveRenderTarget.texture.name = 'TemporalReprojectNode.resolve';
+		this._resolveRenderTarget.texture.name = 'Temporal Reproject / Resolve';
 
 		this._resolveMaterial = new NodeMaterial();
 		this._resolveMaterial.name = 'TemporalReproject.resolve';
@@ -590,7 +596,7 @@ class TemporalReprojectNode extends Node {
 
 			renderer.setRenderTarget( this._historyRenderTarget );
 			_quadMesh.material = this._seedMaterial;
-			_quadMesh.name = 'TemporalReproject.seed';
+			_quadMesh.name = 'Temporal Reproject / Seed';
 			_quadMesh.render( renderer );
 			renderer.setRenderTarget( null );
 
@@ -599,7 +605,7 @@ class TemporalReprojectNode extends Node {
 		renderer.setRenderTarget( this._resolveRenderTarget );
 
 		_quadMesh.material = this._resolveMaterial;
-		_quadMesh.name = 'TemporalReproject';
+		_quadMesh.name = 'Temporal Reproject';
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
 
@@ -695,8 +701,8 @@ class TemporalReprojectNode extends Node {
 			const inputColor = textureLoad( this.beautyNode, screenTexel ).max( 0 ).toVar();
 			const viewNormal = this.normalDecode( textureLoad( this.normalNode, screenTexel ) ).toVar();
 
-			// Shared 3×3 beauty fetch: feeds both the variance-clip box and the SSR ray-length stats.
-			const neighborhood = collectNeighborhood( this.beautyNode, screenTexel, inputColor, this.flickerSuppression );
+			// 3×3 neighbourhood: the variance-clip box and the SSR ray-length stats.
+			const neighborhood = collectNeighborhood( this.beautyNode, screenTexel, inputColor, this.flickerSuppression, this.hitDistanceNode );
 			const worldNormal = viewNormal.transformNormalByInverseViewMatrix( reprojection.cameraViewMatrix ).toVar();
 
 			const viewPosition = getViewPosition( uvNode, depth, reprojection.cameraProjectionMatrixInverse ).toVar();

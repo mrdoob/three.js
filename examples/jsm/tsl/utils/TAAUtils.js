@@ -1,6 +1,22 @@
 import { add, float, Fn, If, luminance, max, struct, vec2, vec4, projectionDepth } from 'three/tsl';
 
 /**
+ * Clamps the given color to the finite range of the half float history
+ * so NaN, negative and infinite values can't enter it.
+ *
+ * @tsl
+ * @private
+ * @function
+ * @param {Node<vec4>} color - The color to clamp.
+ * @return {Node<vec4>} The clamped color.
+ */
+export const safeClamp = Fn( ( [ color ] ) => {
+
+	return color.clamp( 0, 65504 );
+
+} );
+
+/**
  * Optimized version of AABB clipping.
  *
  * Reference: {@link https://github.com/playdeadgames/temporal}

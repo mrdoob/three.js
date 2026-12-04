@@ -152,7 +152,7 @@ class Sphere {
 	 */
 	containsPoint( point ) {
 
-		return ( point.distanceToSquared( this.center ) <= ( this.radius * this.radius ) );
+		return ( this.radius >= 0 ) && ( point.distanceToSquared( this.center ) <= ( this.radius * this.radius ) );
 
 	}
 
@@ -177,6 +177,8 @@ class Sphere {
 	 * @return {boolean} Whether this sphere intersects with the given one or not.
 	 */
 	intersectsSphere( sphere ) {
+
+		if ( this.isEmpty() || sphere.isEmpty() ) return false;
 
 		const radiusSum = this.radius + sphere.radius;
 

@@ -219,12 +219,12 @@ class VXGINode extends Node {
 		this._renderTarget = new RenderTarget( 1, 1, { depthBuffer: false, count: 2 } );
 
 		const aoTexture = this._renderTarget.textures[ 0 ];
-		aoTexture.name = 'VXGI.AO';
+		aoTexture.name = 'VXGI / AO';
 		aoTexture.type = UnsignedByteType;
 		aoTexture.format = RedFormat;
 
 		const giTexture = this._renderTarget.textures[ 1 ];
-		giTexture.name = 'VXGI.GI';
+		giTexture.name = 'VXGI / GI';
 		giTexture.type = HalfFloatType;
 		giTexture.format = RGBAFormat;
 
@@ -325,7 +325,7 @@ class VXGINode extends Node {
 
 	/**
 	 * Returns the GI result of the effect as a texture node. The texture holds the indirect
-	 * diffuse irradiance, ready to be added to the lighting via `builtinGIContext()`.
+	 * diffuse irradiance, ready to be applied to the lighting via `builtinIndirectDiffuseContext()`.
 	 *
 	 * @return {PassTextureNode} A texture node that represents the GI result of the effect.
 	 */
