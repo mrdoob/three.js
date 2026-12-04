@@ -94,6 +94,7 @@
 					return prePass.getLinearDepthNode();
 
 				} );
+
 				const prePassVelocity = prePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
 				// bandwidth optimization
@@ -233,7 +234,7 @@
 					output: 0
 				};
 
-				const types = { Combined: 0, Direct: 3, GI: 2, Coverage: 4 };
+				const types = { Combined: 0, Direct: 3, Coverage: 1, GI: 2 };
 
 				const gui = renderer.inspector.createParameters( 'SSGI settings' );
 				gui.add( params, 'output', types ).onChange( updatePostprocessing );
@@ -241,7 +242,7 @@
 				gui.add( giPass.stepCount, 'value', 1, 32, 1 ).name( 'step count' );
 				gui.add( giPass.radius, 'value', 1, 25 ).name( 'radius' );
 				gui.add( giPass.expFactor, 'value', 1, 3 ).name( 'exp factor' );
-				gui.add( giPass.thickness, 'value', 0, 4 ).name( 'thickness' );
+				gui.add( giPass.thickness, 'value', 0.01, 4 ).name( 'thickness' );
 				gui.add( giPass.backfaceLighting, 'value', 0, 1 ).name( 'backface lighting' );
 				gui.add( giPass.giIntensity, 'value', 0, 20 ).name( 'GI intensity' );
 				gui.add( giPass.useLinearThickness, 'value' ).name( 'use linear thickness' );
@@ -255,7 +256,7 @@
 					beautyPass.contextNode = ( value === 3 ) ? null : giContext;
 					beautyPass.needsUpdate = true;
 
-					if ( value === 4 ) {
+					if ( value === 1 ) {
 
 						renderPipeline.outputNode = vec4( vec3( ao.r.oneMinus() ), 1 ).bypass( updateBeauty );
 
@@ -271,7 +272,9 @@
 
 					renderPipeline.needsUpdate = true;
 
+
 				}
+
 
 			}
 
