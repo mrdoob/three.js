@@ -513,7 +513,8 @@ class LightProbeGridVoxelBaker {
 		const groundY = hasGround ? ( options.ground.y || 0 ) : 0;
 		const groundHalfW = hasGround ? options.ground.halfW : 0;
 		const groundHalfD = hasGround ? options.ground.halfD : 0;
-		const groundColor = hasGround ? new Color( options.ground.color ) : new Color( 0x30333a );
+		const groundColor = new Color();
+		if ( hasGround && options.ground.color !== undefined ) groundColor.set( options.ground.color );
 
 		// A DDA ray advances one cell per step, so it leaves the grid within this many steps
 		const maxSteps = vx + vy + vz;
