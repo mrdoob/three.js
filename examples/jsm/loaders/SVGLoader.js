@@ -229,6 +229,10 @@ class SVGLoader extends Loader {
 
 			if ( path ) {
 
+				// currentColor resolves to the element's own (inherited) color property
+				if ( CURRENT_COLOR_RE.test( style.fill ) ) style.fill = style.color;
+				if ( CURRENT_COLOR_RE.test( style.stroke ) ) style.stroke = style.color;
+
 				if ( style.fill !== undefined && style.fill !== 'none' && ! style.fill.startsWith( 'url' ) ) {
 
 					path.color.setStyle( style.fill, COLOR_SPACE_SVG );
@@ -1212,6 +1216,7 @@ class SVGLoader extends Loader {
 
 			}
 
+			addStyle( 'color', 'color' );
 			addStyle( 'fill', 'fill' );
 			addStyle( 'fill-opacity', 'fillOpacity', clamp );
 			addStyle( 'fill-rule', 'fillRule' );
@@ -2109,6 +2114,7 @@ class SVGLoader extends Loader {
 		xml.querySelectorAll( 'style' ).forEach( parseCSSStylesheet );
 
 		parseNode( xml.documentElement, {
+			color: '#000',
 			fill: '#000',
 			fillOpacity: 1,
 			strokeOpacity: 1,
@@ -2420,7 +2426,7 @@ class SVGLoader extends Loader {
 					const segmentLengthNext = tempV2_6.length();
 					tempV2_6.divideScalar( segmentLengthNext );
 					// Check that previous and next segments doesn't overlap with the innerPoint of intersection
-					if ( tempV2_4.dot( innerPoint ) < segmentLengthPrev && tempV2_6.dot( innerPoint ) < segmentLengthNext ) {
+					if ( - tempV2_4.dot( innerPoint ) < segmentLengthPrev && tempV2_6.dot( innerPoint ) < segmentLengthNext ) {
 
 						innerSideModified = true;
 
@@ -2543,16 +2549,16 @@ class SVGLoader extends Loader {
 										tempV2_7.subVectors( outerPoint, nextPointR ).multiplyScalar( miterFraction ).add( nextPointR );
 
 										addVertex( currentPointR, u1, 1 );
-										addVertex( tempV2_6, u1, 1 );
-										addVertex( currentPoint, u1, 0.5 );
-
 										addVertex( currentPoint, u1, 0.5 );
 										addVertex( tempV2_6, u1, 1 );
-										addVertex( tempV2_7, u1, 1 );
 
 										addVertex( currentPoint, u1, 0.5 );
 										addVertex( tempV2_7, u1, 1 );
+										addVertex( tempV2_6, u1, 1 );
+
+										addVertex( currentPoint, u1, 0.5 );
 										addVertex( nextPointR, u1, 1 );
+										addVertex( tempV2_7, u1, 1 );
 
 									}
 
@@ -2617,12 +2623,12 @@ class SVGLoader extends Loader {
 									} else {
 
 										addVertex( currentPointR, u1, 1 );
-										addVertex( outerPoint, u1, 1 );
 										addVertex( currentPoint, u1, 0.5 );
+										addVertex( outerPoint, u1, 1 );
 
 										addVertex( currentPoint, u1, 0.5 );
-										addVertex( outerPoint, u1, 1 );
 										addVertex( nextPointR, u1, 1 );
+										addVertex( outerPoint, u1, 1 );
 
 									}
 
@@ -2898,8 +2904,8 @@ class SVGLoader extends Loader {
 				} else {
 
 					addVertex( currentPointR, u, 1 );
-					addVertex( nextPointR, u, 0 );
 					addVertex( currentPoint, u, 0.5 );
+					addVertex( nextPointR, u, 1 );
 
 				}
 
@@ -3081,6 +3087,7 @@ class SVGLoader extends Loader {
 
 }
 
+const CURRENT_COLOR_RE = /^\s*currentcolor\s*$/i;
 const GRADIENT_URL_RE = /^\s*url\(\s*(?:["']\s*)?#([^)'"\s]+)(?:\s*["'])?\s*\)\s*$/;
 
 // Bakes a gradient into a CanvasTexture in its own local frame and configures

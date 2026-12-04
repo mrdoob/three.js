@@ -99,6 +99,8 @@ function parseScript( code ) {
 
 				}
 
+				declaredSymbols.add( spec.local.name );
+
 			} );
 
 			importDeclarations.push( {

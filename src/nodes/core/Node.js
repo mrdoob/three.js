@@ -625,14 +625,20 @@ class Node extends EventDispatcher {
 	 * Can be used to traverse through the node's hierarchy.
 	 *
 	 * @param {traverseCallback} callback - A callback that is executed per node.
+	 * @param {Set<Node>} [visited=new Set()] - The nodes already visited, to avoid circular references.
 	 */
-	traverse( callback ) {
+	traverse( callback, visited = new Set() ) {
+
+		// avoid circular references
+		if ( visited.has( this ) ) return;
+
+		visited.add( this );
 
 		callback( this );
 
 		for ( const childNode of this.getChildren() ) {
 
-			childNode.traverse( callback );
+			childNode.traverse( callback, visited );
 
 		}
 

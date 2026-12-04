@@ -71,6 +71,18 @@ export default QUnit.module( 'Materials', () => {
 
 		} );
 
+		QUnit.test( 'fromJSON restores an infinite attenuationDistance', ( assert ) => {
+
+			const source = new MeshPhysicalMaterial( { transmission: 1 } );
+			const json = JSON.parse( JSON.stringify( source.toJSON() ) );
+			const object = new MeshPhysicalMaterial( { attenuationDistance: 1 } );
+
+			object.fromJSON( json );
+
+			assert.strictEqual( object.attenuationDistance, Infinity, 'fromJSON() restores an attenuationDistance of Infinity.' );
+
+		} );
+
 		// PUBLIC
 		QUnit.test( 'isMeshPhysicalMaterial', ( assert ) => {
 
