@@ -275,6 +275,8 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
  * - No support for `PointLight`, `SpotLight`, `RectAreaLight`, `HemisphereLight`, or multiple directional lights.
  * - No emissive material support (`emissive`, `emissiveMap`, `emissiveNode`).
  * - Procedural TSL `colorNode` shaders and `metalnessMap` are not evaluated by `voxelizeScene()`.
+ * - `voxelizeScene()` ignores vertex colors, instance colors and `geometry.drawRange`, voxelizes
+ * skinned and morphed meshes in their rest pose, and does not support `BatchedMesh`.
  *
  * @three_import import { LightProbeGridVoxelBaker } from 'three/addons/lighting/LightProbeGridVoxelBaker.js';
  */
@@ -1060,10 +1062,13 @@ class LightProbeGridVoxelBaker {
 	 * Voxelizes all visible meshes under `root` on the CPU via triangle rasterization,
 	 * sampling per-triangle material colors and diffuse maps into the RGBA8 3D voxel texture.
 	 *
+	 * Every visible mesh under `root` becomes solid, helpers included, so pass the
+	 * geometry's own subtree or list the others in `exclude`.
+	 *
 	 * @param {Object3D} root - Scene or object hierarchy to voxelize.
 	 * @param {Object} [options] - Voxelizer options.
 	 * @param {number} [options.minOpacity=0.2] - Materials/texels below this opacity are skipped.
-	 * @param {?Set<Object3D>} [options.exclude=null] - Objects to skip.
+	 * @param {?Set<Object3D>} [options.exclude=null] - Meshes to skip.
 	 */
 	voxelizeScene( root, options = {} ) {
 
