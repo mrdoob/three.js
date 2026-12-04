@@ -1229,6 +1229,8 @@ class LightProbeGridVoxelBaker {
 				if ( info.opacity < minOpacity ) continue;
 
 				const uvAttr = info.map !== null ? geometry.getAttribute( info.map.channel > 0 ? 'uv' + info.map.channel : 'uv' ) : null;
+				// Metals have no diffuse albedo, but only diffuse bounces are traced:
+				// keep part of it to stand in for the light they reflect specularly
 				const diffuseScale = 1 - info.metalness * 0.7;
 				const start = group.start;
 				const end = Math.min( vertexCount, group.start + group.count );

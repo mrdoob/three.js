@@ -493,6 +493,7 @@ function pcgHash( seed ) {
 
 }
 
+// the masonry tints, dimmed to stand in for the average albedo of a part-glazed facade
 const _towerPalette = /*@__PURE__*/ buildingPalette.map( ( hex ) => new Color( hex ).multiplyScalar( 0.65 ) );
 
 function pickTowerColor( cellX, cellZ, seed ) {
