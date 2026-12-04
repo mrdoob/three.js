@@ -2445,7 +2445,31 @@ class Renderer {
 	 */
 	async setAnimationLoop( callback ) {
 
-		if ( this._initialized === false ) await this.init();
+		if ( this._initialized === false ) {
+
+			if ( callback === null ) {
+
+				if ( this._initPromise === null ) return;
+
+				try {
+
+					await this.init();
+
+				} catch ( _ ) {
+
+					// init() failure was already reported to its caller
+
+				}
+
+				if ( this._initialized === false ) return;
+
+			} else {
+
+				await this.init();
+
+			}
+
+		}
 
 		// started before assigning the callback, so it first runs on the next frame
 
@@ -2461,7 +2485,7 @@ class Renderer {
 	 */
 	getAnimationLoop() {
 
-		return this._animation.getAnimationLoop();
+		return this._animation !== null ? this._animation.getAnimationLoop() : null;
 
 	}
 
@@ -3109,7 +3133,15 @@ class Renderer {
 
 		if ( this._initPromise !== null ) {
 
-			await this.init();
+			try {
+
+				await this.init();
+
+			} catch ( _ ) {
+
+				// init() failure was already reported to its caller
+
+			}
 
 		}
 
