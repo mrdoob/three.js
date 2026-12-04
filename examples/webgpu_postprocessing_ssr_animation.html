@@ -53,7 +53,7 @@
 
 			const params = {
 				output: 'Beauty', traa: true,
-				quality: 0.5, binaryRefine: false, maxDistance: 20, thickness: 0.12,
+				downsample: 0, quality: 0.5, binaryRefine: false, maxDistance: 20, thickness: 0.12,
 				denoise: true, lumaPhi: 0.75,
 				roughness: 0.18, animate: true, orbit: false
 			};
@@ -208,7 +208,7 @@
 				// downsample: at a ratio above 1, the reflections are computed and denoised from downsampled inputs and upsampled afterwards
 
 				const downsample = depthAwareDownsample( scenePassDepth, { normal: scenePassNormal, diffuseColor: scenePassDiffuseColor, velocity: scenePassVelocity } );
-				downsample.level = 0;
+				downsample.level = params.downsample;
 
 				const gbufferDepth = downsample.getTextureNode( 'depth' );
 				const gbufferNormal = downsample.getTextureNode( 'normal' );
@@ -318,15 +318,13 @@
 				displayGui.add( params, 'output', [ 'Beauty', 'SSR', 'SSR DN', 'Coverage' ] ).name( 'Output' ).onChange( updateOutput );
 				displayGui.add( params, 'traa' ).name( 'TRAA' ).onChange( updateOutput );
 
-				const downsampleGui = renderer.inspector.createParameters( 'Downsample' );
-				downsampleGui.add( downsample, 'level', { '1': 0, '2': 1, '4': 2 } ).name( 'ratio' ).onChange( ( value ) => {
+				const ssrGui = renderer.inspector.createParameters( 'SSR' );
+				ssrGui.add( params, 'downsample', { '1': 0, '2': 1, '4': 2 } ).name( 'Downsample' ).onChange( ( value ) => {
 
 					downsample.level = Number( value );
 					renderPipeline.needsUpdate = true;
 
 				} );
-
-				const ssrGui = renderer.inspector.createParameters( 'SSR' );
 				ssrGui.add( params, 'quality', 0, 1, 0.01 ).name( 'Quality' ).onChange( updateParameters );
 				ssrGui.add( params, 'binaryRefine' ).name( 'Binary refine' ).onChange( updateParameters );
 				ssrGui.add( params, 'maxDistance', 0.01, 50, 0.01 ).name( 'Max distance' ).onChange( updateParameters );

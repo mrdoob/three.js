@@ -1,9 +1,9 @@
 import { DepthTexture, RenderTarget } from 'three/webgpu';
+import { getViewPosition, projectionDepth, texture, uniform, vec2, vec4, viewZToOrthographicDepth, viewZToPerspectiveDepth } from 'three/tsl';
 
 const _createPreviousDepthRenderTarget = ( isDepthTexture ) => isDepthTexture
 	? new RenderTarget( 1, 1, { depthBuffer: false, depthTexture: new DepthTexture(), count: 0 } )
 	: new RenderTarget( 1, 1, { depthBuffer: false } );
-import { getViewPosition, projectionDepth, texture, uniform, vec2, vec4, viewZToOrthographicDepth, viewZToPerspectiveDepth } from 'three/tsl';
 
 /**
  * Maps the current frame to the previous one, for effects that reuse data of the
@@ -53,7 +53,7 @@ class Reprojection {
 		 * @private
 		 * @type {RenderTarget}
 		 */
-		this._previousDepthRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, depthTexture: new DepthTexture(), count: 0 } );
+		this._previousDepthRenderTarget = _createPreviousDepthRenderTarget( true );
 		this._previousDepthRenderTarget.depthTexture.name = 'Reprojection / Previous Depth';
 
 		/**

@@ -189,29 +189,26 @@
 				//
 
 				const params = {
-					output: 0
+					output: 0,
+					downsample: 0
 				};
 
 				const types = { 'Scene with Shadow Maps + SSS': 0, 'Scene with Shadow Maps': 1, 'SSS': 2, };
 
-				const displayGui = renderer.inspector.createParameters( 'Display' );
-				displayGui.add( params, 'output', types ).onChange( updatePostprocessing );
-
-				const downsampleGui = renderer.inspector.createParameters( 'Downsample' );
-				downsampleGui.add( downsample, 'level', { '1': 0, '2': 1, '4': 2 } ).name( 'ratio' ).onChange( ( value ) => {
+				const gui = renderer.inspector.createParameters( 'SSS settings' );
+				gui.add( params, 'output', types ).onChange( updatePostprocessing );
+				gui.add( params, 'downsample', { '1': 0, '2': 1, '4': 2 } ).onChange( ( value ) => {
 
 					downsample.level = Number( value );
 					scenePass.needsUpdate = true;
 					renderPipeline.needsUpdate = true;
 
 				} );
-
-				const sssGui = renderer.inspector.createParameters( 'SSS' );
-				sssGui.add( sssPass.shadowIntensity, 'value', 0, 1 ).name( 'shadow intensity' );
-				sssGui.add( sssPass.maxDistance, 'value', 0.01, 1 ).name( 'max ray distance' );
-				sssGui.add( sssPass.quality, 'value', 0, 1 ).name( 'quality' );
-				sssGui.add( sssPass.thickness, 'value', 0.01, 0.1 ).name( 'thickness' );
-				sssGui.add( sssPass, 'useTemporalFiltering' ).name( 'temporal filtering' ).onChange( updatePostprocessing );
+				gui.add( sssPass.shadowIntensity, 'value', 0, 1 ).name( 'shadow intensity' );
+				gui.add( sssPass.maxDistance, 'value', 0.01, 1 ).name( 'max ray distance' );
+				gui.add( sssPass.quality, 'value', 0, 1 ).name( 'quality' );
+				gui.add( sssPass.thickness, 'value', 0.01, 0.1 ).name( 'thickness' );
+				gui.add( sssPass, 'useTemporalFiltering' ).name( 'temporal filtering' ).onChange( updatePostprocessing );
 
 				function updatePostprocessing() {
 

@@ -78,14 +78,6 @@ class DepthAwareDownsampleNode extends Node {
 		this._level = uniform( 1, 'uint' );
 
 		/**
-		 * The inputs, the scene's depth first.
-		 *
-		 * @private
-		 * @type {Array<TextureNode>}
-		 */
-		this._sources = [ depthNode, ...Object.values( textureNodes ) ];
-
-		/**
 		 * The size of the scene's depth as a uniform.
 		 *
 		 * @private
@@ -167,11 +159,16 @@ class DepthAwareDownsampleNode extends Node {
 	 */
 	_updateTextures() {
 
-		const nodes = Object.values( this._textureNodes );
+		const passThrough = this.level === 0;
+		const textures = this._renderTarget.textures;
 
-		for ( let i = 0; i < nodes.length; i ++ ) {
+		this._textureNodes.depth.value = passThrough ? this.depthNode.value : textures[ 0 ];
 
-			nodes[ i ].value = this.level === 0 ? this._sources[ i ].value : this._renderTarget.textures[ i ];
+		let i = 1;
+
+		for ( const name in this.textureNodes ) {
+
+			this._textureNodes[ name ].value = passThrough ? this.textureNodes[ name ].value : textures[ i ++ ];
 
 		}
 
@@ -330,6 +327,6 @@ export default DepthAwareDownsampleNode;
  * @function
  * @param {TextureNode} depthNode - The scene's depth.
  * @param {Object<string,TextureNode>} [textureNodes={}] - The texture nodes to downsample along with the depth.
- * @returns {DepthAwareDownsampleNode}
+ * @return {DepthAwareDownsampleNode}
  */
 export const depthAwareDownsample = ( depthNode, textureNodes ) => new DepthAwareDownsampleNode( nodeObject( depthNode ), textureNodes );
