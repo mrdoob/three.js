@@ -79,7 +79,6 @@
 				enable: true,
 				model: 'Steampunk Camera',
 				resolutionScale: 1,
-				targetFrameTime: 16,
 				roughness: 0.2,
 				metalness: 0.2,
 				samples: 0,
@@ -108,7 +107,6 @@
 
 				// build the BVHs in a worker so loading a model doesn't block the page
 				pathTracer.setBVHWorker( GenerateMeshBVHWorker );
-				pathTracer.targetFrameTime = params.targetFrameTime;
 				pathTracer.minSamples = 3;
 				pathTracer.maxSamples = 32;
 				pathTracer.renderScale = params.resolutionScale;
@@ -351,11 +349,6 @@
 
 					pathTracer.renderScale = v;
 					pathTracer.reset();
-
-				} );
-				gui.add( params, 'targetFrameTime', 4, 33, 1 ).name( 'target frame time (ms)' ).onChange( v => {
-
-					pathTracer.targetFrameTime = v;
 
 				} );
 				gui.add( params, 'roughness', 0, 1 ).name( 'floor roughness' ).onChange( v => {
