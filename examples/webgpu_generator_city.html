@@ -53,7 +53,7 @@
 			let camera, scene, renderer, controls, timer;
 			let cityGroup, materials, city, renderPipeline;
 			let sky, sun, sunLight, pmremGenerator, envScene, envRenderTarget, cityBounds;
-			let probes, probeBaker, probesHelper;
+			let probes, probeBaker, probesHelper, roadBox;
 
 			// the irradiance grid spans the whole footprint plus the streets, rising past
 			// the tallest tower crowns. diffuse GI is low frequency, so a coarse grid still
@@ -153,10 +153,11 @@
 				probes.position.set( 0, GRID_SIZE.y / 2, 0 );
 				scene.add( probes );
 
-				probeBaker = new LightProbeGridVoxelBaker( probes, {
-					voxelSize: 2.0,
-					ground: { y: 0, halfW: floorW / 2, halfD: floorD / 2, color: 0x30333a }
-				} );
+				probeBaker = new LightProbeGridVoxelBaker( probes, { voxelSize: 2.0 } );
+
+				// the road bounces light too: a box filling the voxel layer just below street level
+
+				roadBox = { x: 0, y: - 1, z: 0, w: floorW, h: 1, d: floorD, color: new THREE.Color( 0x30333a ) };
 
 				updateSun();
 
@@ -282,7 +283,7 @@
 				cityGroup = city.build( materials );
 				scene.add( cityGroup );
 
-				probeBaker.voxelizeBoxes( city.towers );
+				probeBaker.voxelizeBoxes( [ ...city.towers, roadBox ] );
 
 			}
 

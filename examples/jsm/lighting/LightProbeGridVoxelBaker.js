@@ -267,9 +267,9 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
  * result directly into the target `LightProbeGrid`'s 3D SH atlas with zero CPU readback.
  *
  * Currently supports a single `DirectionalLight` or `SunLight`, sky illumination from a
- * `SkyMesh`, the scene's background, or an explicit `skyTexture` cubemap, optional
- * analytical ground bounce, and diffuse surfaces using `material.color`, `material.map`,
- * `alphaTest`, `opacity`, and scalar `metalness`.
+ * `SkyMesh`, the scene's background, or an explicit `skyTexture` cubemap, and diffuse
+ * surfaces using `material.color`, `material.map`, `alphaTest`, `opacity`, and scalar
+ * `metalness`.
  *
  * Current limitations (use {@link LightProbeGrid#bake} when these are needed):
  * - No support for `PointLight`, `SpotLight`, `RectAreaLight`, `HemisphereLight`, or multiple directional lights.
@@ -292,11 +292,6 @@ class LightProbeGridVoxelBaker {
 	 * @param {number} [options.bounces=2] - Number of indirect bounce passes after direct light.
 	 * @param {number} [options.layersPerFrame=8] - Number of Y probe layers traced per `step()` call.
 	 * @param {?Texture} [options.skyTexture=null] - Cube texture sampled when rays escape to the sky.
-	 * @param {?Object} [options.ground=null] - An analytical ground plane for scenes whose ground is not voxelized: a horizontal rectangle centered on the world origin.
-	 * @param {number} [options.ground.y=0] - The height of the plane.
-	 * @param {number} options.ground.halfW - Half of its size along X.
-	 * @param {number} options.ground.halfD - Half of its size along Z.
-	 * @param {(Color|number|string)} [options.ground.color=0xffffff] - Its diffuse albedo.
 	 * @param {?Array<Array<number>>} [options.seeds=null] - Optional world-space open-air seed points for flood-fill probe validity.
 	 */
 	constructor( grid, options = {} ) {
@@ -467,13 +462,6 @@ class LightProbeGridVoxelBaker {
 		this._validTexture.generateMipmaps = false;
 		this._validTexture.unpackAlignment = 1;
 
-		const hasGround = options.ground !== undefined && options.ground !== null;
-		const groundY = hasGround ? ( options.ground.y || 0 ) : 0;
-		const groundHalfW = hasGround ? options.ground.halfW : 0;
-		const groundHalfD = hasGround ? options.ground.halfD : 0;
-		const groundColor = new Color();
-		if ( hasGround && options.ground.color !== undefined ) groundColor.set( options.ground.color );
-
 		// A DDA ray advances one cell per step, so it leaves the grid within this many steps
 		const maxSteps = vx + vy + vz;
 
@@ -491,9 +479,6 @@ class LightProbeGridVoxelBaker {
 			toSun: uniform( new Vector3( 0, 1, 0 ) ),
 			sun: uniform( new Color( 1, 1, 1 ) ),
 			skyIntensity: uniform( 1 ),
-			groundY: uniform( groundY ),
-			groundHalf: uniform( new Vector2( groundHalfW, groundHalfD ) ),
-			groundAlbedo: uniform( groundColor ),
 			packSlot: uniform( 0, 'int' ),
 			packSliceZ: uniform( 0, 'int' )
 		};
@@ -701,44 +686,7 @@ class LightProbeGridVoxelBaker {
 
 			} ).Else( () => {
 
-				const hitGround = int( 0 ).toVar();
-
-				if ( hasGround ) {
-
-					If( dir.y.lessThan( - 1e-4 ), () => {
-
-						const tg = u.groundY.sub( origin.y ).div( dir.y );
-
-						If( tg.greaterThan( 0 ), () => {
-
-							const gp = origin.add( dir.mul( tg ) );
-
-							If( abs( gp.x ).lessThanEqual( u.groundHalf.x ).and( abs( gp.z ).lessThanEqual( u.groundHalf.y ) ), () => {
-
-								hitGround.assign( 1 );
-								const ndl = u.toSun.y.max( 0 );
-								const sunVis = select( ndl.greaterThan( 0 ), traceSun( gp.add( vec3( 0, voxelSize * 0.75, 0 ) ), u.toSun ), float( 0 ) );
-								const direct = u.sun.mul( ndl ).mul( sunVis );
-								const indirect = select( u.bounce.greaterThan( 0.5 ), evaluateBounceIrradiance( gp, vec3( 0, 1, 0 ) ), vec3( 0 ) );
-								radiance.assign( u.groundAlbedo.mul( 1 / Math.PI ).mul( direct.add( indirect ) ) );
-
-							} );
-
-						} );
-
-					} );
-
-				}
-
-				if ( skyCubeTexture !== null ) {
-
-					If( hitGround.equal( 0 ), () => {
-
-						radiance.assign( cubeTexture( skyCubeTexture, dir ).level( 0 ).rgb.mul( u.skyIntensity ) );
-
-					} );
-
-				}
+				radiance.assign( cubeTexture( skyCubeTexture, dir ).level( 0 ).rgb.mul( u.skyIntensity ) );
 
 			} );
 
