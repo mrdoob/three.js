@@ -1069,9 +1069,11 @@ class NodeMaterial extends Material {
 
 		}
 
-		if ( builder.context.getAO ) {
+		const contextAONode = builder.context.ao;
 
-			aoNode = builder.context.getAO( aoNode, builder );
+		if ( contextAONode && builder.material.transparent !== true ) {
+
+			aoNode = aoNode !== null ? aoNode.mul( contextAONode ) : contextAONode;
 
 		}
 

@@ -1,6 +1,6 @@
 import LightingModel from '../core/LightingModel.js';
 import BRDF_Lambert from './BSDF/BRDF_Lambert.js';
-import { applyIndirectProviderCoverage } from './material/applyIndirectCoverage.js';
+import { applyIndirectCoverage, getIndirectDiffuseNode } from './material/applyIndirectCoverage.js';
 import { diffuseColor } from '../core/PropertyNode.js';
 import { normalView } from '../accessors/Normal.js';
 import { Fn, float, vec2, vec3 } from '../tsl/TSLBase.js';
@@ -58,9 +58,9 @@ class ToonLightingModel extends LightingModel {
 	 */
 	indirect( builder ) {
 
-		const { ambientOcclusion, irradiance, reflectedLight, getIndirectDiffuse } = builder.context;
+		const { ambientOcclusion, irradiance, reflectedLight } = builder.context;
 
-		const diffuseIrradiance = applyIndirectProviderCoverage( irradiance.mul( ambientOcclusion ), getIndirectDiffuse, builder );
+		const diffuseIrradiance = applyIndirectCoverage( irradiance.mul( ambientOcclusion ), getIndirectDiffuseNode( builder ) );
 
 		reflectedLight.indirectDiffuse.addAssign( diffuseIrradiance.mul( BRDF_Lambert( { diffuseColor } ) ) );
 

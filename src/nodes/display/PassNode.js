@@ -852,9 +852,26 @@ class PassNode extends Node {
 
 	}
 
-	setup( { renderer } ) {
+	setup( builder ) {
 
-		this._setupRenderTarget( renderer );
+		// the nodes the context provides to the materials are inputs of this pass, so the passes they depend on are updated before it.
+		// they are built in a stack of their own since only their updates are needed, not their code
+
+		if ( this.contextNode !== null ) {
+
+			builder.addStack();
+
+			this.contextNode.traverse( ( node ) => {
+
+				if ( node !== this && node.updateBeforeType !== NodeUpdateType.NONE ) node.build( builder );
+
+			} );
+
+			builder.removeStack();
+
+		}
+
+		this._setupRenderTarget( builder.renderer );
 
 		return this.scope === PassNode.COLOR ? this.getTextureNode() : this.getLinearDepthNode();
 
