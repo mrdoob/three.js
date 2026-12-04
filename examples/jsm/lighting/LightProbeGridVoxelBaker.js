@@ -192,15 +192,15 @@ function getMaterialInfo( material, cache, imageCache ) {
  *
  * @private
  * @param {Uint8Array} voxels - RGBA8 voxel buffer (alpha > 0 means solid).
- * @param {Array<number>} dims - `[ vx, vy, vz ]`.
- * @param {Array<number>} lo - Voxel grid world minimum `[ x, y, z ]`.
+ * @param {Vector3} dims - Voxel grid resolution.
+ * @param {Vector3} lo - Voxel grid world minimum.
  * @param {number} voxelSize - World size of one voxel.
  * @param {Array<Array<number>>} seeds - World-space seed points inside open air.
  * @return {Uint8Array} Reachable-air mask (`1` = reachable air, `0` = solid or sealed cavity).
  */
 function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
 
-	const [ vx, vy, vz ] = dims;
+	const { x: vx, y: vy, z: vz } = dims;
 	const total = vx * vy * vz;
 	const strideZ = vx * vy;
 	const mask = new Uint8Array( total );
@@ -223,9 +223,9 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
 	for ( let s = 0; s < seeds.length; s ++ ) {
 
 		const seed = seeds[ s ];
-		const ix = Math.max( 0, Math.min( vx - 1, Math.floor( ( seed[ 0 ] - lo[ 0 ] ) / voxelSize ) ) );
-		const iy = Math.max( 0, Math.min( vy - 1, Math.floor( ( seed[ 1 ] - lo[ 1 ] ) / voxelSize ) ) );
-		const iz = Math.max( 0, Math.min( vz - 1, Math.floor( ( seed[ 2 ] - lo[ 2 ] ) / voxelSize ) ) );
+		const ix = Math.max( 0, Math.min( vx - 1, Math.floor( ( seed[ 0 ] - lo.x ) / voxelSize ) ) );
+		const iy = Math.max( 0, Math.min( vy - 1, Math.floor( ( seed[ 1 ] - lo.y ) / voxelSize ) ) );
+		const iz = Math.max( 0, Math.min( vz - 1, Math.floor( ( seed[ 2 ] - lo.z ) / voxelSize ) ) );
 
 		visit( ix + vx * ( iy + vy * iz ) );
 
@@ -372,40 +372,6 @@ class LightProbeGridVoxelBaker {
 		const vy = Math.ceil( height / voxelSize ) + 2;
 		const vz = Math.ceil( depth / voxelSize ) + 2;
 		const voxelCount = vx * vy * vz;
-
-		/**
-		 * The voxel grid resolution, as `[ x, y, z ]`.
-		 *
-		 * @type {Array<number>}
-		 * @readonly
-		 */
-		this.voxelDims = [ vx, vy, vz ];
-
-		/**
-		 * The world-space minimum corner of the voxel grid, as `[ x, y, z ]`.
-		 * Updated by {@link LightProbeGridVoxelBaker#updateBounds}.
-		 *
-		 * @type {Array<number>}
-		 * @readonly
-		 */
-		this.voxelMin = [ 0, 0, 0 ];
-
-		/**
-		 * The world-space minimum corner of the probe volume, as `[ x, y, z ]`.
-		 * Updated by {@link LightProbeGridVoxelBaker#updateBounds}.
-		 *
-		 * @type {Array<number>}
-		 * @readonly
-		 */
-		this.probeMin = [ 0, 0, 0 ];
-
-		/**
-		 * The world-space distance between probes along each axis, as `[ x, y, z ]`.
-		 *
-		 * @type {Array<number>}
-		 * @readonly
-		 */
-		this.probeSpacing = [ spacingX, spacingY, spacingZ ];
 
 		const totalProbes = px * py * pz;
 		const probesPerLayer = px * pz;
@@ -958,20 +924,12 @@ class LightProbeGridVoxelBaker {
 		const grid = this.grid;
 		grid.updateBoundingBox();
 
-		const min = grid.boundingBox.min;
-		const maxB = grid.boundingBox.max;
+		const { min, max } = grid.boundingBox;
+		const u = this._uniforms;
 
-		this.probeMin[ 0 ] = min.x;
-		this.probeMin[ 1 ] = min.y;
-		this.probeMin[ 2 ] = min.z;
-
-		this.voxelMin[ 0 ] = min.x - this.voxelSize;
-		this.voxelMin[ 1 ] = min.y - this.voxelSize;
-		this.voxelMin[ 2 ] = min.z - this.voxelSize;
-
-		this._uniforms.pMin.value.copy( min );
-		this._uniforms.pMax.value.copy( maxB );
-		this._uniforms.vMin.value.set( this.voxelMin[ 0 ], this.voxelMin[ 1 ], this.voxelMin[ 2 ] );
+		u.pMin.value.copy( min );
+		u.pMax.value.copy( max );
+		u.vMin.value.copy( min ).subScalar( this.voxelSize );
 
 	}
 
@@ -996,8 +954,8 @@ class LightProbeGridVoxelBaker {
 		const minOpacity = options.minOpacity !== undefined ? options.minOpacity : 0.2;
 		const exclude = options.exclude || null;
 
-		const [ vx, vy, vz ] = this.voxelDims;
-		const [ loX, loY, loZ ] = this.voxelMin;
+		const { x: vx, y: vy, z: vz } = this._uniforms.vDims.value;
+		const { x: loX, y: loY, z: loZ } = this._uniforms.vMin.value;
 		const voxelSize = this.voxelSize;
 		const invVoxel = 1 / voxelSize;
 		const stepSize = voxelSize / 3;
@@ -1225,8 +1183,8 @@ class LightProbeGridVoxelBaker {
 		const t0 = performance.now();
 		this.updateBounds();
 
-		const [ vx, vy, vz ] = this.voxelDims;
-		const [ loX, loY, loZ ] = this.voxelMin;
+		const { x: vx, y: vy, z: vz } = this._uniforms.vDims.value;
+		const { x: loX, y: loY, z: loZ } = this._uniforms.vMin.value;
 		const voxelSize = this.voxelSize;
 		const voxels = this.voxels;
 
@@ -1279,10 +1237,11 @@ class LightProbeGridVoxelBaker {
 
 	_updateProbeValidity() {
 
-		const [ vx, vy, vz ] = this.voxelDims;
-		const [ loX, loY, loZ ] = this.voxelMin;
-		const [ pMinX, pMinY, pMinZ ] = this.probeMin;
-		const [ spX, spY, spZ ] = this.probeSpacing;
+		const u = this._uniforms;
+		const { x: vx, y: vy, z: vz } = u.vDims.value;
+		const { x: loX, y: loY, z: loZ } = u.vMin.value;
+		const { x: pMinX, y: pMinY, z: pMinZ } = u.pMin.value;
+		const { x: spX, y: spY, z: spZ } = u.pSpacing.value;
 		const res = this.grid.resolution;
 		const px = res.x;
 		const py = res.y;
@@ -1292,7 +1251,7 @@ class LightProbeGridVoxelBaker {
 		const validRGBA = this._validRGBA;
 
 		const airMask = ( this.seeds !== null && this.seeds.length > 0 )
-			? floodFillAir( voxels, this.voxelDims, this.voxelMin, voxelSize, this.seeds )
+			? floodFillAir( voxels, u.vDims.value, u.vMin.value, voxelSize, this.seeds )
 			: null;
 
 		let validCount = 0;
