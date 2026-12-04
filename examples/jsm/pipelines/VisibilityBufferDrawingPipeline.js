@@ -17,7 +17,7 @@ import {
 	normalLocal, normalViewGeometry, normalWorldGeometry, tangentViewFrame, bitangentViewFrame, modelWorldMatrix, modelViewMatrix, modelPosition, atomicMax, atomicAdd, atomicStore, atomicLoad, atomicExchange
 } from 'three/tsl';
 
-import { MeshletDrawingPipeline, MeshletBatch, cacheAttributes, createDebugMaterial, createDrawMaterial, createOcclusion } from './MeshletDrawingPipeline.js';
+import { MeshletDrawingPipeline, MeshletBatch, cacheAttributes, createDebugMaterial, createDrawMaterial, createOcclusion, CULLED, LOD_MASK } from './MeshletDrawingPipeline.js';
 import { MESHLET_SIZE } from '../utils/MeshletGeometryUtils.js';
 
 // visibility buffer packing — the depth occupies the bits above each payload
@@ -540,6 +540,10 @@ class VisibilityBufferBatch extends MeshletBatch {
 		const boxMin = uniform( clusters.boundingBox.min.clone() );
 		const boxSize = uniform( clusters.boundingBox.max.clone().sub( clusters.boundingBox.min ) );
 
+		// the boxes of the objects not drawn in this projection, culled or replaced by their impostor, collapse
+
+		const culled = this.culling.instanceRecordRead.element( this.rangeNodes.objectOffset.add( boxInstanceIndex ) ).y.bitAnd( LOD_MASK ).equal( CULLED );
+
 		const resolveVertex = Fn( () => {
 
 			vResolveInstance.assign( boxInstanceIndex );
@@ -554,13 +558,13 @@ class VisibilityBufferBatch extends MeshletBatch {
 				const boxPosition = positionGeometry.add( 0.5 ).mul( boxSize.add( margin.mul( 2 ) ) ).add( boxMin.sub( margin ) );
 				const clipPosition = cameraProjectionMatrix.mul( cameraViewMatrix ).mul( instanceWorld.element( boxInstanceIndex ) ).mul( vec4( boxPosition, 1.0 ) );
 
-				return select( this.unbounded.greaterThan( 0 ), vec4( 0 ), clipPosition );
+				return select( this.unbounded.greaterThan( 0 ).or( culled ), vec4( 0 ), clipPosition );
 
 			}
 
 			const boxPosition = positionGeometry.add( 0.5 ).mul( boxSize ).add( boxMin );
 
-			return cameraProjectionMatrix.mul( cameraViewMatrix ).mul( instanceWorld.element( boxInstanceIndex ) ).mul( vec4( boxPosition, 1.0 ) );
+			return select( culled, vec4( 0 ), cameraProjectionMatrix.mul( cameraViewMatrix ).mul( instanceWorld.element( boxInstanceIndex ) ).mul( vec4( boxPosition, 1.0 ) ) );
 
 		} )();
 
@@ -801,7 +805,7 @@ class VisibilityBufferBatch extends MeshletBatch {
  * into this range are used. Geometries whose most detailed level doesn't fit are drawn by the hardware
  * pipeline of {@link MeshletDrawingPipeline}. The instance is stored in 17 bits: the batches of a render list
  * beyond 131072 instances are drawn by the hardware pipeline, like alpha-tested materials ( the software rasterizer
- * doesn't evaluate the material ) and double sided materials. The resolve only writes the color, so render calls with MRT, like the
+ * doesn't evaluate the material ), double sided materials and impostors. Objects drawn as impostors don't resolve their box. The resolve only writes the color, so render calls with MRT, like the
  * velocity of TRAA, draw all clusters with the hardware pipeline. The position node of the material is evaluated
  * per corner of the triangles by the software rasterizer and by the resolve.
  *
@@ -952,7 +956,7 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 
 		// double sided materials have no back faces to cull, the resolve doesn't flip their normals
 
-		if ( this._shadowPass === true || ( entry.instanced === true && ( entry.clusters.instancedAttributes.length > 0 || entry.instanceColor === true ) ) ||
+		if ( this._shadowPass === true || entry.clusters.isImpostor === true || ( entry.instanced === true && ( entry.clusters.instancedAttributes.length > 0 || entry.instanceColor === true ) ) ||
 			entry.material.alphaTest > 0 || entry.material.side !== FrontSide || view === null || view.hardware === true ) return super.createBatch( entry, capacity, view, culling );
 
 		// the instances of the batches of the view share the instance index of the visibility buffer, the batches beyond it
@@ -978,7 +982,7 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 
 		const source = entry.source !== null ? entry.source.batch : null;
 
-		return new VisibilityBufferBatch( entry.clusters, entry.material, entry.receiveShadow, capacity, this.renderer, culling, { debug: this.debug, lodCount, view, instanced: entry.instanced, source, queueBudget: entry.queueBudget, maxChunks: entry.maxChunks, pool: this._geometryPool } );
+		return new VisibilityBufferBatch( entry.clusters, entry.material, entry.receiveShadow, capacity, this.renderer, culling, { debug: this.debug, lodCount, view, instanced: entry.instanced, source, queueBudget: entry.queueBudget, maxChunks: entry.maxChunks, pool: this._geometryPool, impostor: entry.impostor } );
 
 	}
 

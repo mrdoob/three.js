@@ -59,6 +59,7 @@ const exceptionList = [
 	'webgl_shadowmap_progressive',
 	'webgpu_materials_matcap',
 	'webgpu_meshlets_city',
+	'webgpu_meshlets_impostors',
 	'webgpu_meshlets_materials',
 	'webgpu_morphtargets_face',
 	'webgpu_shadowmap_progressive',
