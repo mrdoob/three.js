@@ -535,66 +535,10 @@ class LightProbeGridVoxelBaker {
 		const sampleVoxel = ( cell ) => voxelTexNode.sample( cell.add( 0.5 ).div( u.vDims ) ).level( 0 );
 		const voxelOcc = ( cell ) => sampleVoxel( cell ).a;
 
-		// Voxel DDA shadow ray toward the sun
-		const traceSun = Fn( ( [ origin, dir ] ) => {
-
-			const vis = float( 1 ).toVar();
-
-			If( u.castShadows.greaterThan( 0.5 ), () => {
-
-				const p = origin.sub( u.vMin ).div( voxelSize ).toVar();
-				const cell = floor( p ).toVar();
-				const sd = vec3(
-					select( abs( dir.x ).lessThan( 1e-6 ), float( 1e-6 ), dir.x ),
-					select( abs( dir.y ).lessThan( 1e-6 ), float( 1e-6 ), dir.y ),
-					select( abs( dir.z ).lessThan( 1e-6 ), float( 1e-6 ), dir.z )
-				).toConst();
-				const stepSign = sign( sd ).toConst();
-				const tDelta = abs( float( 1 ).div( sd ) ).toConst();
-				const tMax = cell.add( max( stepSign, 0 ) ).sub( p ).div( sd ).toVar();
-
-				Loop( maxSteps, () => {
-
-					If(
-						cell.x.lessThan( 0 ).or( cell.y.lessThan( 0 ) ).or( cell.z.lessThan( 0 ) )
-							.or( cell.x.greaterThanEqual( u.vDims.x ) )
-							.or( cell.y.greaterThanEqual( u.vDims.y ) )
-							.or( cell.z.greaterThanEqual( u.vDims.z ) ),
-						() => {
-
-							Break();
-
-						}
-					);
-
-					If( voxelOcc( cell ).greaterThan( 0.5 ), () => {
-
-						vis.assign( 0 );
-						Break();
-
-					} );
-
-					const mx = tMax.x.lessThan( tMax.y ).and( tMax.x.lessThan( tMax.z ) );
-					const my = mx.not().and( tMax.y.lessThan( tMax.z ) );
-					const mask = vec3(
-						select( mx, float( 1 ), float( 0 ) ),
-						select( my, float( 1 ), float( 0 ) ),
-						select( mx.or( my ), float( 0 ), float( 1 ) )
-					);
-
-					cell.addAssign( stepSign.mul( mask ) );
-					tMax.addAssign( tDelta.mul( mask ) );
-
-				} );
-
-			} );
-
-			return vis;
-
-		} );
-
-		// Primary voxel DDA trace from a probe position
-		const traceRay = Fn( ( [ origin, dir ] ) => {
+		// Steps a ray through the voxel grid, one cell at a time, until it reaches a solid voxel or
+		// leaves the grid. `onHit( vox )` runs at the solid voxel and `onStep( mask, tMax, stepSign )`
+		// before each step, with `mask` selecting the axis being crossed. Returns the last cell.
+		const marchVoxels = ( origin, dir, onHit, onStep = null ) => {
 
 			const p = origin.sub( u.vMin ).div( voxelSize ).toVar();
 			const cell = floor( p ).toVar();
@@ -606,11 +550,6 @@ class LightProbeGridVoxelBaker {
 			const stepSign = sign( sd ).toConst();
 			const tDelta = abs( float( 1 ).div( sd ) ).toConst();
 			const tMax = cell.add( max( stepSign, 0 ) ).sub( p ).div( sd ).toVar();
-
-			const tHit = float( 0 ).toVar();
-			const stepNormal = vec3( 0, 1, 0 ).toVar();
-			const hit = int( 0 ).toVar();
-			const hitAlbedo = vec3( 0 ).toVar();
 
 			Loop( maxSteps, () => {
 
@@ -630,8 +569,7 @@ class LightProbeGridVoxelBaker {
 
 				If( vox.a.greaterThan( 0.5 ), () => {
 
-					hit.assign( 1 );
-					hitAlbedo.assign( vox.rgb );
+					onHit( vox );
 					Break();
 
 				} );
@@ -642,11 +580,54 @@ class LightProbeGridVoxelBaker {
 					select( mx, float( 1 ), float( 0 ) ),
 					select( my, float( 1 ), float( 0 ) ),
 					select( mx.or( my ), float( 0 ), float( 1 ) )
-				);
+				).toConst();
 
-				tHit.assign( dot( tMax, mask ).mul( voxelSize ) );
+				if ( onStep !== null ) onStep( mask, tMax, stepSign );
+
 				cell.addAssign( stepSign.mul( mask ) );
 				tMax.addAssign( tDelta.mul( mask ) );
+
+			} );
+
+			return cell;
+
+		};
+
+		// Shadow ray toward the sun
+		const traceSun = Fn( ( [ origin, dir ] ) => {
+
+			const vis = float( 1 ).toVar();
+
+			If( u.castShadows.greaterThan( 0.5 ), () => {
+
+				marchVoxels( origin, dir, () => {
+
+					vis.assign( 0 );
+
+				} );
+
+			} );
+
+			return vis;
+
+		} );
+
+		// Primary ray from a probe position
+		const traceRay = Fn( ( [ origin, dir ] ) => {
+
+			const tHit = float( 0 ).toVar();
+			const stepNormal = vec3( 0, 1, 0 ).toVar();
+			const hit = int( 0 ).toVar();
+			const hitAlbedo = vec3( 0 ).toVar();
+
+			const cell = marchVoxels( origin, dir, ( vox ) => {
+
+				hit.assign( 1 );
+				hitAlbedo.assign( vox.rgb );
+
+			}, ( mask, tMax, stepSign ) => {
+
+				tHit.assign( dot( tMax, mask ).mul( voxelSize ) );
 				stepNormal.assign( stepSign.mul( mask ).negate() );
 
 			} );
