@@ -42,6 +42,7 @@ fieldset:disabled { opacity: .35; }
 input[type="range"] { width: 100%; accent-color: var(--lime); height: 4px; cursor: pointer; margin: 0; display: block; }
 .range-labels { display: flex; justify-content: space-between; margin-top: 11px; font-size: 10px; color: var(--muted); }
 .hint { font-size: 10px; margin-top: 15px; }
+.decision { margin: 5px 0 20px; }
 .settings { margin: 13px 0 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 10px; }
 .settings div { display: flex; justify-content: space-between; padding: 5px 0; }
 .settings dt { color: var(--muted); }
@@ -60,9 +61,9 @@ input[type="range"] { width: 100%; accent-color: var(--lime); height: 4px; curso
 .focus-hint { margin: 9px 0 15px; }
 .reset { display: flex; justify-content: space-between; width: 100%; margin: 8px 0 18px; padding: 11px 12px; background: none; border: 1px solid #334837; border-radius: 3px; color: #c3d0bf; font-size: 10px; }
 .reset:hover { background: #1b2a1d; }
-.telemetry { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 15px; border-top: 1px solid var(--line); }
+.telemetry { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 15px; border-top: 1px solid var(--line); }
 .telemetry .eyebrow { font-size: 8px; letter-spacing: 1px; }
-.telemetry strong { display: block; font: 25px "Courier New", monospace; font-weight: 400; margin-top: 8px; color: #d4e4ca; }
+.telemetry strong { display: block; font: 20px "Courier New", monospace; font-weight: 400; margin-top: 8px; color: #d4e4ca; }
 .telemetry small { font-size: 10px; color: var(--muted); }
 .telemetry p { grid-column: 1 / -1; font-size: 9px; line-height: 1.5; color: var(--muted); margin: 0 0 16px; }
 .credits { padding-top: 16px; margin-top: auto; color: var(--muted); font-size: 9px; line-height: 1.5; }

@@ -38,7 +38,9 @@
 				<h2>Small details.<br>Visible choices.</h2>
 				<p class="intro">Compare rendering workloads from the habitat down to a millimetre-scale world.</p>
 				<fieldset id="controls" disabled>
-					<div class="section-heading"><label for="quality">Quality budget</label><output id="quality-name" for="quality">High</output></div>
+					<label class="toggle"><span>Adaptive quality <small>16.7 ms GPU budget</small></span><input id="automatic" type="checkbox" aria-describedby="quality-decision"></label>
+					<p class="hint decision" id="quality-decision" aria-live="polite">Manual / moving either slider overrides automatic quality.</p>
+					<div class="section-heading"><label for="quality">Quality preset</label><output id="quality-name" for="quality">High</output></div>
 					<input id="quality" type="range" min="0" max="3" value="2" step="1" aria-describedby="quality-description">
 					<div class="range-labels"><span>Light</span><span>Rich</span></div>
 					<p id="quality-description" class="hint">Presets set resolution, light samples and shadows. Override resolution below.</p>
@@ -70,9 +72,10 @@
 				</fieldset>
 
 				<div class="telemetry">
+					<div><span class="eyebrow">GPU PIPELINE</span><strong id="gpu-time">--</strong></div>
 					<div><span class="eyebrow">FRAME PACE</span><strong id="frame-pace">--<small> ms</small></strong></div>
 					<div><span class="eyebrow">CPU SUBMIT</span><strong id="cpu-time">--<small> ms</small></strong></div>
-					<p>Wall-clock cadence and CPU submission are separate measurements.</p>
+					<p>Automatic quality uses GPU timestamps for the complete pipeline. Frame cadence and CPU submission remain separate measurements. Recovery is slower than reduction; GPU time alone does not identify CPU or memory bottlenecks.</p>
 				</div>
 
 				<footer class="credits">

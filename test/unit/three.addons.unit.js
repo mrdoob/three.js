@@ -7,6 +7,7 @@ import './addons/utils/GaussianSplatUtils.tests.js';
 import './addons/utils/unwrapUVs.tests.js';
 import './addons/utils/SeamStitchGenerator.tests.js';
 import './addons/scenes/Chameleon.tests.js';
+import './addons/scenes/GPUQuality.tests.js';
 import './addons/lighting/LightMapper.tests.js';
 import './addons/math/ColorConverter.tests.js';
 import './addons/math/ColorSpaces.tests.js';

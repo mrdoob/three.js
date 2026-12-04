@@ -9,9 +9,11 @@ import { RoomEnvironment } from '../../environments/RoomEnvironment.js';
 import { ssgi } from '../../tsl/display/SSGINode.js';
 import { traa } from '../../tsl/display/TRAANode.js';
 import { bloom } from '../../tsl/display/BloomNode.js';
+import { AdaptiveQuality } from '../../utils/AdaptiveQuality.js';
 import { addSkinDetail } from './Skin.js';
 import { createEyeTracking } from './Eyes.js';
 import { addCoinScene } from './Coin.js';
+import { GPUQuality } from './GPUQuality.js';
 
 const $ = ( id ) => document.getElementById( id );
 const presets = [
@@ -23,7 +25,7 @@ const presets = [
 const viewport = $( 'viewport' );
 const status = {
 	ready: false, backend: '', mode: 'manual', transitions: [], error: null,
-	frameCount: 0, frameMs: null, cpuSubmitMs: null, drawCalls: 0,
+	frameCount: 0, frameMs: null, cpuSubmitMs: null, gpuMs: null, gpuTimingSupported: false, drawCalls: 0,
 	quality: 'High', giEnabled: true, resolutionPercent: 100,
 	eyeTwinkleCount: 0, focusPoint: null, focusObject: null
 };
@@ -218,6 +220,16 @@ async function main() {
 	status.backend = isWebGPU ? 'WebGPU' : 'WebGL2 fallback';
 	$( 'backend' ).textContent = `${status.backend} / three.js ${THREE.REVISION}`;
 
+	const adaptiveQuality = new AdaptiveQuality( presets.length, { level: 2 } );
+	const gpuQuality = new GPUQuality( renderer, adaptiveQuality );
+	status.gpuTimingSupported = gpuQuality.supported;
+	$( 'automatic' ).disabled = ! gpuQuality.supported;
+	if ( ! gpuQuality.supported ) {
+
+		$( 'quality-decision' ).textContent = 'Manual controls available. GPU timestamp queries are unavailable on this browser/backend.';
+
+	}
+
 	const controls = new OrbitControls( camera, renderer.domElement );
 	controls.target.copy( homeTarget );
 	controls.enableDamping = true;
@@ -379,6 +391,9 @@ async function main() {
 
 		frameTotal = frameSamples = cpuTotal = cpuSamples = 0;
 		previousTime = undefined;
+		gpuQuality.reset();
+		status.gpuMs = null;
+		$( 'gpu-time' ).textContent = '--';
 
 	}
 
@@ -387,6 +402,7 @@ async function main() {
 		const width = viewport.clientWidth;
 		const height = viewport.clientHeight;
 		if ( width === 0 || height === 0 ) return;
+		resetTelemetry();
 		camera.aspect = width / height;
 		camera.fov = THREE.MathUtils.radToDeg(
 			2 * Math.atan( Math.tan( THREE.MathUtils.degToRad( 34 ) / 2 ) * Math.max( 1, 1.15 / camera.aspect ) )
@@ -401,7 +417,7 @@ async function main() {
 	function recordTransition( reason ) {
 
 		status.transitions.push( {
-			at: performance.now(), quality: status.quality, gi: status.giEnabled,
+			at: performance.now(), mode: status.mode, quality: status.quality, gi: status.giEnabled,
 			resolutionPercent: status.resolutionPercent, reason
 		} );
 		if ( status.transitions.length > 30 ) status.transitions.shift();
@@ -423,7 +439,6 @@ async function main() {
 		const preset = presets[ presetIndex ];
 		const custom = percent !== presetResolution( preset );
 		$( 'quality-name' ).textContent = `${preset.name}${custom ? ' / custom' : ''}`;
-		resetTelemetry();
 		updateResolution();
 
 	}
@@ -432,6 +447,7 @@ async function main() {
 
 		const preset = presets[ index ];
 		presetIndex = index;
+		adaptiveQuality.setLevel( index );
 		gi.sliceCount.value = preset.slices;
 		gi.stepCount.value = preset.steps;
 		if ( key.shadow.mapSize.x !== preset.shadow ) {
@@ -460,8 +476,34 @@ async function main() {
 
 	}
 
+	function setAutomatic( enabled ) {
+
+		gpuQuality.automatic = enabled;
+		status.mode = enabled ? 'automatic' : 'manual';
+		$( 'automatic' ).checked = enabled;
+		resetTelemetry();
+		if ( gpuQuality.supported ) {
+
+			$( 'quality-decision' ).textContent = enabled
+				? 'Automatic / waiting for stable GPU samples.'
+				: 'Manual / moving either slider overrides automatic quality.';
+
+		}
+
+	}
+
+	adaptiveQuality.addEventListener( 'change', ( event ) => {
+
+		if ( event.reason === 'manual' ) return;
+		const reason = `${event.duration.toFixed( 1 )} ms GPU / ${event.reason}`;
+		applyQuality( event.level, reason );
+		$( 'quality-decision' ).textContent = `Automatic / ${presets[ event.level ].name}: ${reason}.`;
+
+	} );
+
 	function setLightStudy( blueHour ) {
 
+		resetTelemetry();
 		key.color.set( blueHour ? '#bddcfb' : '#fff0cc' );
 		key.intensity = blueHour ? 2 : 4.1;
 		fill.color.set( blueHour ? '#5789ba' : '#b8dcb4' );
@@ -508,6 +550,7 @@ async function main() {
 	function startFocus( point, position ) {
 
 		stopCameraMotion();
+		resetTelemetry();
 		focusPoint = point.clone();
 		focusFlight = {
 			started: performance.now(), duration: reducedMotion ? 0 : 800,
@@ -647,9 +690,29 @@ async function main() {
 		if ( event.key === 'Escape' ) setLaserMode( false );
 
 	} );
-	$( 'quality' ).addEventListener( 'input', ( event ) => applyQuality( Number( event.target.value ), 'Manual slider' ) );
+	$( 'automatic' ).addEventListener( 'change', () => {
+
+		setAutomatic( $( 'automatic' ).checked );
+		if ( gpuQuality.automatic ) {
+
+			applyQuality( presetIndex, 'Automatic GPU budget' );
+
+		} else {
+
+			recordTransition( 'Manual mode' );
+
+		}
+
+	} );
+	$( 'quality' ).addEventListener( 'input', ( event ) => {
+
+		setAutomatic( false );
+		applyQuality( Number( event.target.value ), 'Manual slider' );
+
+	} );
 	$( 'render-scale' ).addEventListener( 'input', ( event ) => {
 
+		setAutomatic( false );
 		applyResolution( Number( event.target.value ) );
 		recordTransition( 'Manual resolution override' );
 
@@ -672,6 +735,7 @@ async function main() {
 		camera.position.copy( homePosition );
 		controls.target.copy( homeTarget );
 		controls.update();
+		resetTelemetry();
 
 	} );
 	const resizeObserver = new ResizeObserver( updateResolution );
@@ -726,10 +790,20 @@ async function main() {
 			coin.show.update( reducedMotion ? 0 : time / 1000 );
 			updateEyeTwinkle( time );
 			if ( ! reducedMotion ) motes.rotation.y = Math.sin( time * 0.00004 ) * 0.08;
+			const measuring = gpuQuality.begin( time );
 			const start = performance.now();
-			pipeline.render();
-			cpuTotal += performance.now() - start;
-			cpuSamples ++;
+			try {
+
+				pipeline.render();
+				cpuTotal += performance.now() - start;
+				cpuSamples ++;
+
+			} finally {
+
+				if ( measuring ) gpuQuality.end().catch( showError );
+
+			}
+
 			if ( laserMode && focusPoint ) {
 
 				projectedFocus.copy( focusPoint ).project( camera );
@@ -751,8 +825,18 @@ async function main() {
 
 				status.frameMs = frameTotal / frameSamples;
 				status.cpuSubmitMs = cpuTotal / cpuSamples;
+				status.gpuMs = gpuQuality.duration;
 				$( 'frame-pace' ).innerHTML = `${status.frameMs.toFixed( 1 )}<small> ms</small>`;
 				$( 'cpu-time' ).innerHTML = `${status.cpuSubmitMs.toFixed( 1 )}<small> ms</small>`;
+				$( 'gpu-time' ).innerHTML = status.gpuMs === null ? '--' : `${status.gpuMs.toFixed( 1 )}<small> ms</small>`;
+				if ( gpuQuality.automatic && adaptiveQuality.duration !== null ) {
+
+					const overBudget = adaptiveQuality.duration > adaptiveQuality.targetTime * 1.1;
+					const limit = presetIndex === 0 && overBudget ? ' Lowest preset; budget still exceeded.' : '';
+					$( 'quality-decision' ).textContent = `Automatic / ${adaptiveQuality.duration.toFixed( 1 )} ms GPU median; ${adaptiveQuality.targetTime.toFixed( 1 )} ms budget.${limit}`;
+
+				}
+
 				status.drawCalls = renderer.info.render.drawCalls;
 				lastTelemetry = time;
 				frameTotal = frameSamples = cpuTotal = cpuSamples = 0;
