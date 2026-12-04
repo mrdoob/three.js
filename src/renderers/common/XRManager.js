@@ -7,11 +7,20 @@ import { Vector2 } from '../../math/Vector2.js';
 import { Vector3 } from '../../math/Vector3.js';
 import { Vector4 } from '../../math/Vector4.js';
 import { WebXRController } from '../webxr/WebXRController.js';
-import { BackSide, DepthFormat, DepthStencilFormat, RGBAFormat, UnsignedByteType, UnsignedInt248Type, UnsignedIntType, LinearFilter } from '../../constants.js';
+import {
+	BackSide,
+	DepthFormat,
+	DepthStencilFormat,
+	RGBAFormat,
+	UnsignedByteType,
+	UnsignedInt248Type,
+	UnsignedIntType,
+	LinearFilter
+} from '../../constants.js';
 import { DepthTexture } from '../../textures/DepthTexture.js';
 import { XRRenderTarget } from './XRRenderTarget.js';
 import { CylinderGeometry } from '../../geometries/CylinderGeometry.js';
-import { warn } from '../../utils.js';
+import { warn, warnOnce } from "../../utils.js";
 import { renderOutput } from '../../nodes/display/RenderOutputNode.js';
 import { RenderTarget } from '../../core/RenderTarget.js';
 import { Group } from '../../objects/Group.js';
@@ -361,6 +370,15 @@ class XRManager extends EventDispatcher {
 		this._webgpuBinding = null;
 
 		/**
+		 * A reference to the current WebGL or WebGPU XR binding.
+		 *
+		 * @private
+		 * @type {?XRWebGLBinding | ?XRGPUBinding}
+		 * @default null
+		 */
+		this._binding = null;
+
+		/**
 		 * A reference to the current XR projection layer.
 		 *
 		 * @private
@@ -649,7 +667,8 @@ class XRManager extends EventDispatcher {
 
 		if ( this._glBinding === null && this._supportsGlBinding ) {
 
-			this._glBinding = new XRWebGLBinding( this._session, this._gl );
+			this._glBinding = new XRWebGLBinding(this._session, this._gl);
+			this._binding = this._glBinding;
 
 		}
 
@@ -725,7 +744,7 @@ class XRManager extends EventDispatcher {
 		if ( this._webgpuBinding === null && this._supportsWebGPUBinding ) {
 
 			this._webgpuBinding = new globalThis.XRGPUBinding( this._session, this._renderer.backend.device );
-
+			this._binding = this._webgpuBinding;
 		}
 
 		return this._webgpuBinding;
@@ -780,8 +799,6 @@ class XRManager extends EventDispatcher {
 
 		this._glProjLayer = glProjLayer;
 
-		session.updateRenderState( { layers: [ glProjLayer ] } );
-
 		this._referenceSpace = await session.requestReferenceSpace( this.getReferenceSpaceType() );
 
 		this._xrRenderTarget = new RenderTarget( glProjLayer.textureWidth, glProjLayer.textureHeight, {
@@ -806,6 +823,9 @@ class XRManager extends EventDispatcher {
 		}
 
 		this._useMultiview = false;
+
+		//init projection and native layers
+		this.initLayers(session, glProjLayer);
 
 	}
 
@@ -1059,6 +1079,7 @@ class XRManager extends EventDispatcher {
 				translation: translation,
 				quaternion: quaternion,
 				mediaLayerMethod: mediaLayerMethod,
+				isStatic: false,
 				params: {
 					layout: layout,
 					centralHorizontalAngle: centralHorizontalAngle,
@@ -1106,9 +1127,10 @@ class XRManager extends EventDispatcher {
 	 * the default animation loop, this method can be used to update/transform 3D object in the layer's scene.
 	 * @param {Object} [attributes={}] - Allows to configure the layer's render target.
 	 * @param {number} [attributes.samples] - The scene MSAA sample count. Defaults to the renderer's sample count.
+	 * @param {boolean} isStatic - Configure WebGPU layer is static. 
 	 * @return {Mesh} A mesh representing the quadratic XR layer. This mesh should be added to the XR scene.
 	 */
-	createQuadLayer( width, height, translation, quaternion, pixelwidth, pixelheight, rendercall, attributes = {} ) {
+	createQuadLayer( width, height, translation, quaternion, pixelwidth, pixelheight, rendercall, attributes = {}, isStatic = false ) {
 
 		const renderTarget = new XRRenderTarget(
 			pixelwidth,
@@ -1155,6 +1177,7 @@ class XRManager extends EventDispatcher {
 			plane: plane,
 			material: plane.material,
 			rendercall: rendercall,
+			isStatic,
 			renderTarget: renderTarget };
 
 		this._layers.push( layer );
@@ -1194,9 +1217,10 @@ class XRManager extends EventDispatcher {
 	 * the default animation loop, this method can be used to update/transform 3D object in the layer's scene.
 	 * @param {Object} [attributes={}] - Allows to configure the layer's render target.
 	 * @param {number} [attributes.samples] - The scene MSAA sample count. Defaults to the renderer's sample count.
+	 * @param {boolean} isStatic - Configure WebGPU layer is static. 
 	 * @return {Mesh} A mesh representing the cylindrical XR layer. This mesh should be added to the XR scene.
 	 */
-	createCylinderLayer( radius, centralAngle, aspectratio, translation, quaternion, pixelwidth, pixelheight, rendercall, attributes = {} ) {
+	createCylinderLayer( radius, centralAngle, aspectratio, translation, quaternion, pixelwidth, pixelheight, rendercall, attributes = {}, isStatic = false ) {
 
 		const geometry = new CylinderGeometry( radius, radius, radius * centralAngle / aspectratio, 64, 64, true, Math.PI - centralAngle / 2, centralAngle );
 		const renderTarget = new XRRenderTarget(
@@ -1248,6 +1272,7 @@ class XRManager extends EventDispatcher {
 			material: plane.material,
 			blendSide: BackSide,
 			rendercall: rendercall,
+			isStatic,
 			renderTarget: renderTarget };
 
 		this._layers.push( layer );
@@ -1306,7 +1331,7 @@ class XRManager extends EventDispatcher {
 
 				layer.xrlayer.transform = new XRRigidTransform( layer.plane.getWorldPosition( translationObject ), layer.plane.getWorldQuaternion( quaternionObject ) );
 
-				const glSubImage = this._glBinding.getSubImage( layer.xrlayer, this._xrFrame );
+				const glSubImage = this._binding.getSubImage( layer.xrlayer, this._xrFrame );
 				renderer.backend.setXRRenderTargetTextures(
 					layer.renderTarget,
 					glSubImage.colorTexture,
@@ -1360,6 +1385,49 @@ class XRManager extends EventDispatcher {
 
 		this.isPresenting = wasPresenting;
 
+	}
+
+	initLayers(session, projectionLayer) {
+		const layersArray = [projectionLayer];
+		
+		this._sessionUsesLayers = session.enabledFeatures.includes('layers');
+				
+		if (this._sessionUsesLayers) {
+
+			// switch layers to native
+			for ( const layer of this._layers ) {
+
+				// change material so it "punches" out a hole to show the XR Layer.
+				layer.plane.material = createBlendLayerMaterial( layer.blendSide );
+
+				layer.xrlayer = this._createXRLayer( layer );
+
+				layersArray.unshift( layer.xrlayer );
+
+			}
+
+			//Creates the equirect or quad media layers on session creation
+			if ( this.mediaLayers.length ) {
+
+				this._createdMediaLayers = this.mediaLayers.map( layer => {
+
+					layer.xrlayer = this._createXRLayer( layer );
+					return layer.xrlayer;
+
+				} );
+
+				//disable 2D media mesh layers to be replaced with native media layers
+				for ( const mediaLayer of this.mediaLayers ) {
+
+					toggleBlendLayerRender( mediaLayer, true );
+
+				}
+
+			}
+
+		}
+
+		session.updateRenderState( { layers: [ ...this._createdMediaLayers, ...layersArray ] } );
 	}
 
 
@@ -1456,8 +1524,6 @@ class XRManager extends EventDispatcher {
 
 				this._glBinding = this.getBinding();
 				const glProjLayer = this._glBinding.createProjectionLayer( projectionlayerInit );
-				const layersArray = [ glProjLayer ];
-
 				this._glProjLayer = glProjLayer;
 
 				renderer.setPixelRatio( 1 );
@@ -1487,48 +1553,10 @@ class XRManager extends EventDispatcher {
 
 				this._xrRenderTarget._hasExternalTextures = true;
 				this._xrRenderTarget.depth = this._useMultiview ? 2 : 1;
-
-				this._sessionUsesLayers = session.enabledFeatures.includes( 'layers' );
-
-				this._referenceSpace = await session.requestReferenceSpace( this.getReferenceSpaceType() );
-
-				if ( this._sessionUsesLayers ) {
-
-					// switch layers to native
-					for ( const layer of this._layers ) {
-
-						// change material so it "punches" out a hole to show the XR Layer.
-						layer.plane.material = createBlendLayerMaterial( layer.blendSide );
-
-						layer.xrlayer = this._createXRLayer( layer );
-
-						layersArray.unshift( layer.xrlayer );
-
-					}
-
-					//Creates the equirect or quad media layers on session creation
-					if ( this.mediaLayers.length ) {
-
-						this._createdMediaLayers = this.mediaLayers.map( layer => {
-
-							layer.xrlayer = this._createXRLayer( layer );
-							return layer.xrlayer;
-
-						} );
-
-						//disable 2D media mesh layers to be replaced with native media layers
-						for ( const mediaLayer of this.mediaLayers ) {
-
-							toggleBlendLayerRender( mediaLayer, true );
-
-						}
-
-					}
-
-				}
-
-				session.updateRenderState( { layers: [ ...this._createdMediaLayers, ...layersArray ] } );
-
+				this._referenceSpace = await session.requestReferenceSpace(this.getReferenceSpaceType());
+				
+				//init projection and native layers
+				this.initLayers(session, glProjLayer);
 			} else {
 
 				// fallback to XRWebGLLayer
@@ -1952,18 +1980,32 @@ function onInputSourcesChange( event ) {
 }
 
 // Creation method for native WebXR layers
-function createXRLayer( layer ) {
+function createXRLayer (layer) {
+
+	const binding = this._binding;
+
+	let layerInit = {};
+	
+	if (this._webgpuBinding) {
+		layerInit = {
+			colorFormat: this._webgpuBinding.getPreferredColorFormat(),
+			isStatic: layer.isStatic
+		};
+	}
+
+	console.log("webgpu layer init ", layerInit);
 
 	if ( layer.type === 'quad' ) {
 
-		return this._glBinding.createQuadLayer( {
+		return binding.createQuadLayer( {
 			transform: new XRRigidTransform( layer.translation, layer.quaternion ),
 			width: layer.width / 2,
 			height: layer.height / 2,
 			space: this._referenceSpace,
 			viewPixelWidth: layer.pixelwidth,
 			viewPixelHeight: layer.pixelheight,
-			clearOnAccess: false
+			clearOnAccess: false,
+			...layerInit
 		} );
 
 	} else if ( /media/.test( layer.type ) ) {
@@ -1978,12 +2020,13 @@ function createXRLayer( layer ) {
 					layer.translation,
 					layer.quaternion
 				),
-				...layer.params
+				...layer.params,
+				...layerInit
 			} );
 
 	} else {
 
-		return this._glBinding.createCylinderLayer( {
+		return binding.createCylinderLayer( {
 			transform: new XRRigidTransform( layer.translation, layer.quaternion ),
 			radius: layer.radius,
 			centralAngle: layer.centralAngle,
@@ -1991,7 +2034,8 @@ function createXRLayer( layer ) {
 			space: this._referenceSpace,
 			viewPixelWidth: layer.pixelwidth,
 			viewPixelHeight: layer.pixelheight,
-			clearOnAccess: false
+			clearOnAccess: false,
+			...layerInit
 		} );
 
 	}
