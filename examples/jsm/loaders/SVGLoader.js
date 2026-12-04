@@ -229,6 +229,10 @@ class SVGLoader extends Loader {
 
 			if ( path ) {
 
+				// currentColor resolves to the element's own (inherited) color property
+				if ( CURRENT_COLOR_RE.test( style.fill ) ) style.fill = style.color;
+				if ( CURRENT_COLOR_RE.test( style.stroke ) ) style.stroke = style.color;
+
 				if ( style.fill !== undefined && style.fill !== 'none' && ! style.fill.startsWith( 'url' ) ) {
 
 					path.color.setStyle( style.fill, COLOR_SPACE_SVG );
@@ -1212,6 +1216,7 @@ class SVGLoader extends Loader {
 
 			}
 
+			addStyle( 'color', 'color' );
 			addStyle( 'fill', 'fill' );
 			addStyle( 'fill-opacity', 'fillOpacity', clamp );
 			addStyle( 'fill-rule', 'fillRule' );
@@ -2109,6 +2114,7 @@ class SVGLoader extends Loader {
 		xml.querySelectorAll( 'style' ).forEach( parseCSSStylesheet );
 
 		parseNode( xml.documentElement, {
+			color: '#000',
 			fill: '#000',
 			fillOpacity: 1,
 			strokeOpacity: 1,
@@ -3081,6 +3087,7 @@ class SVGLoader extends Loader {
 
 }
 
+const CURRENT_COLOR_RE = /^\s*currentcolor\s*$/i;
 const GRADIENT_URL_RE = /^\s*url\(\s*(?:["']\s*)?#([^)'"\s]+)(?:\s*["'])?\s*\)\s*$/;
 
 // Bakes a gradient into a CanvasTexture in its own local frame and configures
