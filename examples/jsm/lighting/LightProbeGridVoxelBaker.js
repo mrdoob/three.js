@@ -338,7 +338,11 @@ class LightProbeGridVoxelBaker {
 	 * @param {number} [options.bounces=2] - Number of indirect bounce passes after direct light.
 	 * @param {number} [options.layersPerFrame=8] - Number of Y probe layers traced per `step()` call.
 	 * @param {?Texture} [options.skyTexture=null] - Cube texture sampled when rays escape to the sky.
-	 * @param {?Object} [options.ground=null] - Optional analytical ground plane `{ y, halfW, halfD, color }`.
+	 * @param {?Object} [options.ground=null] - An analytical ground plane for scenes whose ground is not voxelized: a horizontal rectangle centered on the world origin.
+	 * @param {number} [options.ground.y=0] - The height of the plane.
+	 * @param {number} options.ground.halfW - Half of its size along X.
+	 * @param {number} options.ground.halfD - Half of its size along Z.
+	 * @param {(Color|number|string)} [options.ground.color=0xffffff] - Its diffuse albedo.
 	 * @param {?Array<Array<number>>} [options.seeds=null] - Optional world-space open-air seed points for flood-fill probe validity.
 	 */
 	constructor( grid, options = {} ) {
