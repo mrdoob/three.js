@@ -346,6 +346,12 @@ class LightProbeGridVoxelBaker {
 		grid.updateBoundingBox();
 		grid._ensureTextures();
 
+		/**
+		 * The probe grid that receives the bake.
+		 *
+		 * @type {LightProbeGrid}
+		 * @readonly
+		 */
 		this.grid = grid;
 
 		const width = grid.width;
@@ -361,11 +367,59 @@ class LightProbeGridVoxelBaker {
 		const bounces = options.bounces !== undefined ? options.bounces : 2;
 		const layersPerFrame = options.layersPerFrame !== undefined ? options.layersPerFrame : 8;
 
+		/**
+		 * World size of one voxel. Compiled into the bake shaders, so a
+		 * different size needs a new baker.
+		 *
+		 * @type {number}
+		 * @readonly
+		 */
 		this.voxelSize = voxelSize;
+
+		/**
+		 * Fibonacci-sphere rays traced per probe per pass. Compiled into the
+		 * bake shaders, so a different count needs a new baker.
+		 *
+		 * @type {number}
+		 * @readonly
+		 * @default 128
+		 */
 		this.rays = numRays;
+
+		/**
+		 * Number of indirect bounce passes after the direct light pass.
+		 *
+		 * @type {number}
+		 * @default 2
+		 */
 		this.bounces = bounces;
+
+		/**
+		 * Number of Y probe layers traced per {@link LightProbeGridVoxelBaker#step} call.
+		 *
+		 * @type {number}
+		 * @default 8
+		 */
 		this.layersPerFrame = layersPerFrame;
+
+		/**
+		 * Whether the voxels shadow the sun. The light must cast shadows and the
+		 * renderer's shadow map must be enabled as well. Read by
+		 * {@link LightProbeGridVoxelBaker#startBake}.
+		 *
+		 * @type {boolean}
+		 * @default true
+		 */
 		this.castShadows = true;
+
+		/**
+		 * World-space points in open air, as `[ x, y, z ]`. When set, only the
+		 * probes in air that can be reached from a seed are traced; the others are
+		 * filled in from their neighbors. Read when voxelizing.
+		 *
+		 * @type {?Array<Array<number>>}
+		 * @default null
+		 */
 		this.seeds = options.seeds || null;
 
 		const spacingX = width / px;
@@ -378,9 +432,38 @@ class LightProbeGridVoxelBaker {
 		const vz = Math.ceil( depth / voxelSize ) + 2;
 		const voxelCount = vx * vy * vz;
 
+		/**
+		 * The voxel grid resolution, as `[ x, y, z ]`.
+		 *
+		 * @type {Array<number>}
+		 * @readonly
+		 */
 		this.voxelDims = [ vx, vy, vz ];
+
+		/**
+		 * The world-space minimum corner of the voxel grid, as `[ x, y, z ]`.
+		 * Updated by {@link LightProbeGridVoxelBaker#updateBounds}.
+		 *
+		 * @type {Array<number>}
+		 * @readonly
+		 */
 		this.voxelMin = [ 0, 0, 0 ];
+
+		/**
+		 * The world-space minimum corner of the probe volume, as `[ x, y, z ]`.
+		 * Updated by {@link LightProbeGridVoxelBaker#updateBounds}.
+		 *
+		 * @type {Array<number>}
+		 * @readonly
+		 */
 		this.probeMin = [ 0, 0, 0 ];
+
+		/**
+		 * The world-space distance between probes along each axis, as `[ x, y, z ]`.
+		 *
+		 * @type {Array<number>}
+		 * @readonly
+		 */
 		this.probeSpacing = [ spacingX, spacingY, spacingZ ];
 
 		const totalProbes = px * py * pz;
@@ -391,8 +474,21 @@ class LightProbeGridVoxelBaker {
 		this._shAtlasW = shAtlasW;
 		this._shAtlasH = shAtlasH;
 
-		// RGBA8 3D voxel texture: RGB = sqrt-encoded linear albedo, A = occupancy (0 or 255)
+		/**
+		 * The RGBA8 voxel data: `sqrt`-encoded linear albedo in RGB and
+		 * occupancy (0 or 255) in A.
+		 *
+		 * @type {Uint8Array}
+		 * @readonly
+		 */
 		this.voxels = new Uint8Array( voxelCount * 4 );
+
+		/**
+		 * The 3D texture holding the voxel data.
+		 *
+		 * @type {Data3DTexture}
+		 * @readonly
+		 */
 		this.voxelTexture = new Data3DTexture( this.voxels, vx, vy, vz );
 		this.voxelTexture.format = RGBAFormat;
 		this.voxelTexture.type = UnsignedByteType;
@@ -403,8 +499,7 @@ class LightProbeGridVoxelBaker {
 		this.voxelTexture.wrapR = ClampToEdgeWrapping;
 		this.voxelTexture.unpackAlignment = 1;
 
-		// Valid open-air probe mask (CPU + tiny GPU DataTexture for GPU dilation)
-		this.probeValid = new Uint8Array( totalProbes );
+		// Valid open-air probe mask, read by the trace, project and dilation passes
 		this._validRGBA = new Uint8Array( totalProbes * 4 );
 		this._validTexture = new DataTexture( this._validRGBA, px, shAtlasH, RGBAFormat, UnsignedByteType );
 		this._validTexture.minFilter = NearestFilter;
@@ -944,11 +1039,28 @@ class LightProbeGridVoxelBaker {
 		this._packMaterial = packMaterial;
 		this._quad = new QuadMesh();
 
-		// Bake state
+		/**
+		 * The bake state: `'idle'` before the first bake, `'baking'` while
+		 * {@link LightProbeGridVoxelBaker#step} has work left and `'done'` once
+		 * the last bounce is in the grid.
+		 *
+		 * @type {('idle'|'baking'|'done')}
+		 * @readonly
+		 * @default 'idle'
+		 */
 		this.state = 'idle';
+
 		this._pass = 0;
 		this._layer = 0;
 		this._began = 0;
+
+		/**
+		 * Counts and timings of the last voxelization and bake: `voxels`,
+		 * `probes`, `validProbes`, `triangles`, `voxelMs` and `bakeMs`.
+		 *
+		 * @type {Object}
+		 * @readonly
+		 */
 		this.stats = {
 			voxels: voxelCount,
 			probes: totalProbes,
@@ -1296,7 +1408,6 @@ class LightProbeGridVoxelBaker {
 		const pz = res.z;
 		const voxelSize = this.voxelSize;
 		const voxels = this.voxels;
-		const valid = this.probeValid;
 		const validRGBA = this._validRGBA;
 
 		const airMask = ( this.seeds !== null && this.seeds.length > 0 )
@@ -1323,7 +1434,6 @@ class LightProbeGridVoxelBaker {
 					const vIdx = baseV + vix;
 					const pIdx = ( iy * pz + iz ) * px + ix;
 					const isValid = airMask !== null ? airMask[ vIdx ] : ( voxels[ vIdx * 4 + 3 ] === 0 ? 1 : 0 );
-					valid[ pIdx ] = isValid;
 					validCount += isValid;
 
 					const off = pIdx * 4;
