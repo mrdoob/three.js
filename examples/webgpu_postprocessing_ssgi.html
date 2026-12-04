@@ -88,8 +88,8 @@
 					velocity: vec3( velocity, velocityViewZ )
 				} ) );
 
-				const prePassNormal = prePass.getTextureNode( 'normal' ).toInspector( 'Normal' );
-				const prePassDepth = prePass.getTextureNode( 'depth' ).toInspector( 'Depth', () => {
+				const packedNormal = prePass.getTextureNode( 'normal' ).toInspector( 'Normal' );
+				const depth = prePass.getTextureNode( 'depth' ).toInspector( 'Depth', () => {
 
 					return prePass.getLinearDepthNode();
 
@@ -104,7 +104,7 @@
 
 				const sceneNormal = sample( ( uv ) => {
 
-					return unpackRGBToNormal( prePassNormal.sample( uv ) );
+					return unpackRGBToNormal( packedNormal.sample( uv ) );
 
 				} );
 
@@ -115,7 +115,7 @@
 
 				// gi
 
-				const giPass = ssgi( rtt( reprojectedBeauty( beautyPass, prePass ) ), prePassDepth, sceneNormal, camera ); // cache the reprojection since SSGI samples it many times per pixel
+				const giPass = ssgi( rtt( reprojectedBeauty( beautyPass, prePass ) ), depth, sceneNormal, camera ); // cache the reprojection since SSGI samples it many times per pixel
 				giPass.sliceCount.value = 2;
 				giPass.stepCount.value = 8;
 
@@ -137,7 +137,7 @@
 
 				// traa
 
-				const traaPass = traa( beautyPassColor, prePassDepth, prePassVelocity, camera );
+				const traaPass = traa( beautyPassColor, depth, prePassVelocity, camera );
 				renderPipeline.outputNode = traaPass;
 
 				// Cornell Box inspired scene
