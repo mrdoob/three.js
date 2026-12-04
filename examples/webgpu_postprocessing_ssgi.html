@@ -84,11 +84,11 @@
 
 				const prePass = pass( scene, camera );
 				prePass.setMRT( mrt( {
-					output: packNormalToRGB( normalView ),
+					normal: packNormalToRGB( normalView ),
 					velocity: vec3( velocity, velocityViewZ )
 				} ) );
 
-				const prePassNormal = prePass.getTextureNode( 'output' ).toInspector( 'Normal' );
+				const prePassNormal = prePass.getTextureNode( 'normal' ).toInspector( 'Normal' );
 				const prePassDepth = prePass.getTextureNode( 'depth' ).toInspector( 'Depth', () => {
 
 					return prePass.getLinearDepthNode();
@@ -99,7 +99,7 @@
 
 				// bandwidth optimization
 
-				const normalTexture = prePass.getTexture( 'output' );
+				const normalTexture = prePass.getTexture( 'normal' );
 				normalTexture.type = THREE.UnsignedByteType;
 
 				const sceneNormal = sample( ( uv ) => {
