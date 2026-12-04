@@ -8935,6 +8935,7 @@ function builtinIndirectDiffuseContext( diffuseNode, node = null ) {
  * TSL function for defining a built-in indirect specular context for a given node. The node holds
  * radiance in RGB and coverage in alpha, e.g. screen space reflections. The materials add the radiance
  * as is and scale their own radiance by one minus the coverage, then shade the sum with their BRDF.
+ * The context skips materials with `transparent` enabled.
  *
  * @tsl
  * @function
@@ -8946,7 +8947,7 @@ function builtinIndirectSpecularContext( specularNode, node = null ) {
 
 	return context( node, {
 
-		getIndirectSpecular: () => specularNode
+		getIndirectSpecular: ( { material } ) => material.transparent === true ? null : specularNode
 
 	} );
 
