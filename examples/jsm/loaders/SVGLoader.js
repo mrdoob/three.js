@@ -2426,7 +2426,7 @@ class SVGLoader extends Loader {
 					const segmentLengthNext = tempV2_6.length();
 					tempV2_6.divideScalar( segmentLengthNext );
 					// Check that previous and next segments doesn't overlap with the innerPoint of intersection
-					if ( tempV2_4.dot( innerPoint ) < segmentLengthPrev && tempV2_6.dot( innerPoint ) < segmentLengthNext ) {
+					if ( - tempV2_4.dot( innerPoint ) < segmentLengthPrev && tempV2_6.dot( innerPoint ) < segmentLengthNext ) {
 
 						innerSideModified = true;
 
@@ -2549,16 +2549,16 @@ class SVGLoader extends Loader {
 										tempV2_7.subVectors( outerPoint, nextPointR ).multiplyScalar( miterFraction ).add( nextPointR );
 
 										addVertex( currentPointR, u1, 1 );
-										addVertex( tempV2_6, u1, 1 );
-										addVertex( currentPoint, u1, 0.5 );
-
 										addVertex( currentPoint, u1, 0.5 );
 										addVertex( tempV2_6, u1, 1 );
-										addVertex( tempV2_7, u1, 1 );
 
 										addVertex( currentPoint, u1, 0.5 );
 										addVertex( tempV2_7, u1, 1 );
+										addVertex( tempV2_6, u1, 1 );
+
+										addVertex( currentPoint, u1, 0.5 );
 										addVertex( nextPointR, u1, 1 );
+										addVertex( tempV2_7, u1, 1 );
 
 									}
 
@@ -2623,12 +2623,12 @@ class SVGLoader extends Loader {
 									} else {
 
 										addVertex( currentPointR, u1, 1 );
-										addVertex( outerPoint, u1, 1 );
 										addVertex( currentPoint, u1, 0.5 );
+										addVertex( outerPoint, u1, 1 );
 
 										addVertex( currentPoint, u1, 0.5 );
-										addVertex( outerPoint, u1, 1 );
 										addVertex( nextPointR, u1, 1 );
+										addVertex( outerPoint, u1, 1 );
 
 									}
 
@@ -2904,8 +2904,8 @@ class SVGLoader extends Loader {
 				} else {
 
 					addVertex( currentPointR, u, 1 );
-					addVertex( nextPointR, u, 0 );
 					addVertex( currentPoint, u, 0.5 );
+					addVertex( nextPointR, u, 1 );
 
 				}
 
