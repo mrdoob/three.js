@@ -56,7 +56,7 @@
 				document.body.appendChild( renderer.domElement );
 
 				camera = new THREE.PerspectiveCamera( 70, window.innerWidth / window.innerHeight, 0.1, 10 );
-				camera.position.z = 3.5;
+				camera.position.z = 2.5;
 
 				scene = new THREE.Scene();
 
@@ -64,7 +64,7 @@
 				const material1 = new THREE.MeshBasicMaterial( { color: 0xffffff, wireframe: true } );
 
 				const mesh1 = new THREE.Mesh( geometry, material1 );
-				mesh1.position.set( - 1, - 0.8, 0 );
+				mesh1.position.x = - 1;
 				scene.add( mesh1 );
 
 				const texture = new THREE.TextureLoader().load( 'textures/brick_diffuse.jpg' );
@@ -76,31 +76,8 @@
 				const material2 = new THREE.MeshBasicMaterial( { map: texture } );
 
 				const mesh2 = new THREE.Mesh( geometry, material2 );
-				mesh2.position.set( 1, - 0.8, 0 );
+				mesh2.position.x = 1;
 				scene.add( mesh2 );
-
-				// morph targets
-
-				const morphGeometry = new THREE.BoxGeometry( 1, 1, 1, 4, 4, 4, 4 );
-				const positionAttribute = morphGeometry.attributes.position;
-				const spherePositions = new Float32Array( positionAttribute.count * 3 );
-				const vertex = new THREE.Vector3();
-
-				for ( let i = 0; i < positionAttribute.count; i ++ ) {
-
-					vertex.fromBufferAttribute( positionAttribute, i ).setLength( 0.6 ).toArray( spherePositions, i * 3 );
-
-				}
-
-				morphGeometry.morphAttributes.position = [ new THREE.Float32BufferAttribute( spherePositions, 3 ) ];
-
-				const mesh3 = new THREE.Mesh( morphGeometry, material1 );
-				mesh3.position.set( - 1, 0.8, 0 );
-				scene.add( mesh3 );
-
-				const mesh4 = new THREE.Mesh( morphGeometry, material2 );
-				mesh4.position.set( 1, 0.8, 0 );
-				scene.add( mesh4 );
 
 				// postprocessing
 
@@ -147,20 +124,12 @@
 
 				if ( Math.round( index / 200 ) % 2 === 0 ) {
 
-					const influence = 0.5 + 0.5 * Math.sin( index * Math.PI / 100 );
-
 					for ( let i = 0; i < scene.children.length; i ++ ) {
 
 						const child = scene.children[ i ];
 
 						child.rotation.x += 0.005;
 						child.rotation.y += 0.01;
-
-						if ( child.morphTargetInfluences !== undefined ) {
-
-							child.morphTargetInfluences[ 0 ] = influence;
-
-						}
 
 					}
 
