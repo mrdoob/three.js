@@ -231,6 +231,12 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
 
 	}
 
+	if ( tail === 0 ) {
+
+		console.warn( 'THREE.LightProbeGridVoxelBaker: No seed is in open air, so no probe will be lit.' );
+
+	}
+
 	while ( head < tail ) {
 
 		const idx = queue[ head ++ ];
