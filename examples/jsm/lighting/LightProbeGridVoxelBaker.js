@@ -163,6 +163,8 @@ function getMaterialInfo( material, cache, imageCache ) {
 	const info = {
 		opacity: material.transparent === true ? material.opacity : 1,
 		alphaTest: material.alphaTest || 0,
+		// The renderer ignores the map's alpha on opaque materials
+		mapAlpha: material.transparent === true || material.alphaTest > 0,
 		color: material.color ? material.color : null,
 		// glTF sets metalness = 1 as a multiplier whenever a metalnessMap is attached;
 		// only attenuate diffuse reflectance by scalar metalness when no metalnessMap is used.
@@ -1144,7 +1146,8 @@ class LightProbeGridVoxelBaker {
 						_uvc.fromBufferAttribute( uvAttr, ic );
 						_uva.add( _uvb ).add( _uvc ).multiplyScalar( 1 / 3 );
 
-						alpha *= sampleTexture( info.map, info.mapSampler, _uva, _texColor );
+						const texAlpha = sampleTexture( info.map, info.mapSampler, _uva, _texColor );
+						if ( info.mapAlpha === true ) alpha *= texAlpha;
 						_albedo.multiply( _texColor );
 
 					}
