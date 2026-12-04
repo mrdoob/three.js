@@ -46,6 +46,7 @@
 		import * as THREE from 'three/webgpu';
 		import { pass, mrt, normalView, metalness, roughness, specularColorBlended, velocity, velocityViewZ, screenUV, color, sample, packNormalToRGB, packNormalToOctahedral, unpackOctahedralToNormal, vec2, vec3, vec4, uniform, mix, passTexture, colorSpaceToWorking } from 'three/tsl';
 		import { ssr } from 'three/addons/tsl/display/SSRNode.js';
+		import { depthAwareDownsample } from 'three/addons/tsl/display/DepthAwareDownsampleNode.js';
 		import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 		import { reprojectedBeauty } from 'three/addons/tsl/display/ReprojectedBeautyNode.js';
 
@@ -56,7 +57,7 @@
 		import { Inspector } from 'three/addons/inspector/Inspector.js';
 
 		const params = {
-			output: 'Beauty', enabled: true, quality: 0.5, intensity: 1,
+			output: 'Beauty', enabled: true, downsample: 0, quality: 0.5, intensity: 1,
 			maxDistance: 1, thickness: 0.03, binaryRefine: false,
 			roughness: 1, blur: true, blurQuality: 1
 		};
@@ -175,9 +176,16 @@
 
 			prePass.getTexture( 'specular' ).type = THREE.UnsignedByteType;
 
+			// downsample: at a ratio above 1, the reflections are computed from downsampled inputs and upsampled afterwards
+
+			const downsample = depthAwareDownsample( prePassDepth, { normal: prePassNormal, metalrough: prePassMetalRough, specular: prePassSpecular } );
+			downsample.level = params.downsample;
+
+			const sceneDepth = downsample.getTextureNode( 'depth' );
+			const sceneMetalRough = downsample.getTextureNode( 'metalrough' );
 			const sceneNormal = sample( ( uv ) => {
 
-				return unpackOctahedralToNormal( prePassNormal.sample( uv ).rg );
+				return unpackOctahedralToNormal( downsample.getTextureNode( 'normal' ).sample( uv ).rg );
 
 			} );
 
@@ -188,11 +196,11 @@
 
 			// SSR
 
-			const reflection = ssr( reprojectedBeauty( beautyPass, prePass ), prePassDepth, sceneNormal, {
+			const reflection = ssr( reprojectedBeauty( beautyPass, prePass ), sceneDepth, sceneNormal, {
 				camera,
-				metalnessNode: prePassMetalRough.r,
-				roughnessNode: prePassMetalRough.g,
-				specularNode: prePassSpecular,
+				metalnessNode: sceneMetalRough.r,
+				roughnessNode: sceneMetalRough.g,
+				specularNode: downsample.getTextureNode( 'specular' ),
 				binaryRefine: params.binaryRefine
 			} ).toInspector( 'SSR' );
 
@@ -239,6 +247,12 @@
 			displayGui.add( params, 'output', [ 'Beauty', 'SSR', 'SSR DN', 'Coverage' ] ).name( 'Output' ).info( 'DN means denoise; this mirror example uses spatial blur rather than stochastic denoising.' ).onChange( updateOutput );
 
 			const ssrGui = renderer.inspector.createParameters( 'SSR' );
+			ssrGui.add( params, 'downsample', { '1': 0, '2': 1, '4': 2 } ).name( 'Downsample' ).onChange( ( value ) => {
+
+				downsample.level = Number( value );
+				renderPipeline.needsUpdate = true;
+
+			} );
 			ssrGui.add( params, 'enabled' ).name( 'Enabled' ).onChange( updateOutput );
 			ssrGui.add( params, 'intensity', 0, 1 ).name( 'Intensity' ).onChange( updateParameters );
 			ssrGui.add( params, 'quality', 0, 1, 0.01 ).name( 'Quality' ).onChange( updateParameters );

@@ -42,6 +42,7 @@
 			import { sample, pass, mrt, screenUV, normalView, velocity, vec3, vec4, packNormalToRGB, unpackRGBToNormal, colorSpaceToWorking, builtinAOContext } from 'three/tsl';
 			import { ao } from 'three/addons/tsl/display/GTAONode.js';
 			import { ssao } from 'three/addons/tsl/display/SSAONode.js';
+			import { depthAwareDownsample } from 'three/addons/tsl/display/DepthAwareDownsampleNode.js';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -60,7 +61,7 @@
 				aoType: 'GTAO',
 				samples: 16,
 				radius: 0.4,
-				resolutionScale: 0.5,
+				downsample: 1,
 				scale: 1.5, // GTAO
 				thickness: 1, // GTAO
 				temporalFiltering: true, // GTAO
@@ -125,12 +126,6 @@
 					velocity: velocity
 				} ) );
 
-				const prePassNormal = sample( ( uv ) => {
-
-					return unpackRGBToNormal( prePass.getTextureNode().sample( uv ) );
-
-				} );
-
 				const prePassDepth = prePass.getTextureNode( 'depth' ).toInspector( 'Depth', () => prePass.getLinearDepthNode() );
 				const prePassVelocity = prePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
@@ -138,6 +133,16 @@
 
 				const normalTexture = prePass.getTexture( 'output' );
 				normalTexture.type = THREE.UnsignedByteType;
+
+				// downsample: at a ratio above 1, the AO is computed from downsampled inputs and upsampled afterwards
+
+				const downsample = depthAwareDownsample( prePassDepth, { normal: prePass.getTextureNode() } );
+				const aoDepth = downsample.getTextureNode( 'depth' );
+				const aoNormal = sample( ( uv ) => {
+
+					return unpackRGBToNormal( downsample.getTextureNode( 'normal' ).sample( uv ) );
+
+				} );
 
 				// scene pass
 
@@ -170,9 +175,11 @@
 
 					if ( aoPass ) aoPass.dispose();
 
+					downsample.level = params.downsample;
+
 					aoPass = ( params.aoType === 'SSAO' )
-						? ssao( prePassDepth, prePassNormal, camera ).toInspector( 'SSAO', ( inspectNode ) => inspectNode.r )
-						: ao( prePassDepth, prePassNormal, camera ).toInspector( 'GTAO', ( inspectNode ) => inspectNode.r );
+						? ssao( aoDepth, aoNormal, camera ).toInspector( 'SSAO', ( inspectNode ) => inspectNode.r )
+						: ao( aoDepth, aoNormal, camera ).toInspector( 'GTAO', ( inspectNode ) => inspectNode.r );
 
 					updateParameters();
 
@@ -531,13 +538,20 @@
 
 					// half resolution suffices for GTAO since TRAA smooths it, SSAO looks best at full resolution
 
-					resolutionScaleControl.setValue( params.aoType === 'SSAO' ? 1 : 0.5 );
+					downsampleControl.setValue( params.aoType === 'SSAO' ? 0 : 1 );
+					params.downsample = ( params.aoType === 'SSAO' ) ? 0 : 1;
 
 					createAO();
 					updateControls();
 
 				} );
-				const resolutionScaleControl = gui.add( params, 'resolutionScale', 0, 1 ).name( 'resolution' ).onChange( updateParameters );
+				const downsampleControl = gui.add( params, 'downsample', { '1': 0, '2': 1, '4': 2 } ).onChange( ( value ) => {
+
+					params.downsample = Number( value );
+
+					createAO();
+
+				} );
 				gui.add( params, 'samples', 4, 32, 1 ).onChange( updateParameters ).debounce( 250 );
 				gui.add( params, 'radius', 0.1, 1 ).onChange( updateParameters );
 
@@ -588,7 +602,6 @@
 
 				aoPass.samples.value = params.samples;
 				aoPass.radius.value = params.radius;
-				aoPass.resolutionScale = params.resolutionScale;
 
 				if ( params.aoType === 'SSAO' ) {
 
