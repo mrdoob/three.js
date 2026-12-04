@@ -46,6 +46,7 @@
 
 			import * as THREE from 'three/webgpu';
 
+			import WebGPU from 'three/addons/capabilities/WebGPU.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
 
@@ -83,6 +84,13 @@
 				metalness: 0.2,
 				samples: 0,
 			};
+
+			if ( WebGPU.isAvailable() === false ) {
+
+				document.body.appendChild( WebGPU.getErrorMessage() );
+				throw new Error( 'No WebGPU support' );
+
+			}
 
 			init();
 
