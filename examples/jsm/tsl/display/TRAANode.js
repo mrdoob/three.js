@@ -1,14 +1,11 @@
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
 import { float, Fn, max, texture, uniform, uv, vec4, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline } from 'three/tsl';
-import { clipAABB, computeHaltonOffsets, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
+import { clipAABB, computeHaltonOffsets, flickerReduction, safeClamp, sampleCurrentDepth } from '../utils/TAAUtils.js';
 import { Reprojection } from '../../utils/Reprojection.js';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
 const _jitterMatrix = /*@__PURE__*/ new Matrix4();
-
-// The largest finite value of the half float render targets the history is stored in.
-const _maxHalfFloat = 65504;
 
 let _rendererState;
 
@@ -433,8 +430,8 @@ class TRAANode extends Node {
 
 			for ( const [ x, y ] of offsets ) {
 
-				// Use clamp() to prevent NaN and infinite values from propagating.
-				const neighbor = this.beautyNode.offset( ivec2( x, y ) ).load( positionTexel ).clamp( 0, _maxHalfFloat );
+				// Use safeClamp() to prevent NaN, negative and infinite values from propagating.
+				const neighbor = safeClamp( this.beautyNode.offset( ivec2( x, y ) ).load( positionTexel ) );
 				moment1.addAssign( neighbor );
 				moment2.addAssign( neighbor.pow2() );
 
@@ -489,8 +486,8 @@ class TRAANode extends Node {
 
 			// sample the current and previous colors, clamped since a NaN or infinite value would never leave the history
 
-			const currentColor = this.beautyNode.sample( uvNode ).clamp( 0, _maxHalfFloat );
-			const historyColor = historyNode.sample( historyUV ).clamp( 0, _maxHalfFloat );
+			const currentColor = safeClamp( this.beautyNode.sample( uvNode ) );
+			const historyColor = safeClamp( historyNode.sample( historyUV ) );
 
 			// increase the weight towards the current frame under motion
 
