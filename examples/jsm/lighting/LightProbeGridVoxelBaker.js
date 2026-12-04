@@ -709,23 +709,22 @@ class LightProbeGridVoxelBaker {
 		traceMaterial.depthWrite = false;
 		traceMaterial.outputNode = Fn( () => {
 
-			const idx = floor( screenCoordinate.y ).mul( traceWidth ).add( floor( screenCoordinate.x ) ).toConst();
-			const localProbe = floor( idx.div( numRays ) ).toConst();
+			const idx = int( screenCoordinate.y ).mul( traceWidth ).add( int( screenCoordinate.x ) ).toConst();
+			const localProbe = idx.div( numRays ).toConst();
 			const rayIdx = idx.sub( localProbe.mul( numRays ) ).toConst();
-			const ix = localProbe.mod( px ).toConst();
-			const iz = floor( localProbe.div( px ) ).toConst();
-			const layerF = float( u.layer );
-			const globalProbe = layerF.mul( probesPerLayer ).add( localProbe );
-			const origin = u.pMin.add( vec3( ix, layerF, iz ).add( 0.5 ).mul( u.pSpacing ) );
+			const iz = localProbe.div( px ).toConst();
+			const ix = localProbe.sub( iz.mul( px ) ).toConst();
+			const globalProbe = u.layer.mul( probesPerLayer ).add( localProbe );
+			const origin = u.pMin.add( vec3( float( ix ), float( u.layer ), float( iz ) ).add( 0.5 ).mul( u.pSpacing ) );
 			const rad = vec3( 0 ).toVar();
 
 			If( localProbe.lessThan( probesPerLayer ), () => {
 
-				const valid = validTexNode.load( ivec2( int( ix ), u.layer.mul( pz ).add( int( iz ) ) ) ).r;
+				const valid = validTexNode.load( ivec2( ix, u.layer.mul( pz ).add( iz ) ) ).r;
 
 				If( valid.greaterThan( 0.5 ), () => {
 
-					rad.assign( traceRay( origin, rayDir( globalProbe, rayIdx ) ) );
+					rad.assign( traceRay( origin, rayDir( float( globalProbe ), float( rayIdx ) ) ) );
 
 				} );
 
