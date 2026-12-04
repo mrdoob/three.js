@@ -289,8 +289,16 @@
 				// the mean density along the ray, exp( - height / mistHeight ) integrated from the camera to the point
 
 				const toSky = normalize( positionWorld.sub( cameraPosition ) );
-				const horizonDirection = normalize( vec3( toSky.x, max( toSky.y, 0.03 ), toSky.z ) );
-				const air = saturation( pmremTexture( environmentTarget.texture, horizonDirection, float( 0.08 ) ).mul( skyDimming( horizonDirection ) ), skySaturation );
+
+				// below the horizon the sky on the horizon in the same azimuth ( the elevation stays 0.03, it does not climb to
+				// the zenith as the ray goes down ). Straight down has no azimuth: the steep rays take the whole sky, blurred
+
+				const horizontalLength = max( length( vec2( toSky.x, toSky.z ) ), 0.001 );
+				const horizonDirection = normalize( vec3( toSky.x, max( toSky.y, horizontalLength.mul( 0.03 ) ), toSky.z ) );
+				const horizonSky = pmremTexture( environmentTarget.texture, horizonDirection, float( 0.08 ) );
+				const wholeSky = pmremTexture( environmentTarget.texture, vec3( 0, 1, 0 ), float( 1 ) );
+				const airSky = mix( horizonSky, wholeSky, smoothstep( - 0.4, - 0.9, toSky.y ) );
+				const air = saturation( airSky.mul( skyDimming( vec3( 0, max( toSky.y, 0.03 ), 0 ) ) ), skySaturation );
 
 				const toward = max( dot( toSky, sunDirection ), 0 );
 				const glow = sunGlow.mul( toward.pow( 8 ).mul( 0.6 ).add( toward.pow( 3 ).mul( 0.15 ) ) ).mul( glowStrength );
@@ -359,6 +367,7 @@
 
 				// the controls of games_fps: a click locks the pointer, the mouse looks, WASD or the arrows move, shift is
 				// faster. Floating by default, space and C go up and down; ?walk=1 or the Walk option: walking, space jumps.
+				// On touch screens a finger on the left half moves, on the right half it looks.
 				// The camera starts 70 m above the meadow, looking down over the groves toward the hills, the sun ahead and to
 				// the right ( the shadows come toward the camera )
 
@@ -1642,6 +1651,8 @@
 
 				const meshletPipelines = [ pipelines[ 'Meshlet' ], pipelines[ 'Visibility Buffer' ] ];
 				const gui = renderer.inspector.createParameters( 'Settings' );
+
+				if ( phone ) gui.close();
 
 				gui.add( parameters, 'pipeline', Object.keys( pipelines ) ).name( 'Pipeline' ).onChange( prepare );
 
