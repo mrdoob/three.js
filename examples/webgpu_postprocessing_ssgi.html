@@ -119,7 +119,7 @@
 				giPass.sliceCount.value = 2;
 				giPass.stepCount.value = 8;
 
-				const ao = giPass.getAONode();
+				const ao = giPass.getAONode().toInspector( 'SSGI.AO' );
 				const gi = giPass.getGINode().toInspector( 'SSGI.GI' );
 
 				// Keep beauty history current when displaying an SSGI output.
@@ -234,7 +234,7 @@
 					output: 0
 				};
 
-				const types = { Combined: 0, Direct: 3, Coverage: 1, GI: 2 };
+				const types = { Combined: 0, Direct: 3, AO: 1, Coverage: 4, GI: 2 };
 
 				const gui = renderer.inspector.createParameters( 'SSGI settings' );
 				gui.add( params, 'output', types ).onChange( updatePostprocessing );
@@ -258,11 +258,15 @@
 
 					if ( value === 1 ) {
 
-						renderPipeline.outputNode = vec4( vec3( ao.r.oneMinus() ), 1 ).bypass( updateBeauty );
+						renderPipeline.outputNode = vec4( vec3( ao ), 1 ).bypass( updateBeauty );
 
 					} else if ( value === 2 ) {
 
 						renderPipeline.outputNode = vec4( gi, 1 ).bypass( updateBeauty );
+
+					} else if ( value === 4 ) {
+
+						renderPipeline.outputNode = vec4( vec3( ao.r.oneMinus() ), 1 ).bypass( updateBeauty );
 
 					} else {
 
