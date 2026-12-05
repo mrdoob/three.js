@@ -321,6 +321,7 @@ class GPUComputationRenderer {
 		this.dispose = function () {
 
 			quad.dispose();
+			passThruShader.dispose();
 
 			const variables = this.variables;
 
