@@ -174,11 +174,19 @@ class RenderPipeline {
 	}
 
 	/**
-	 * Frees internal resources.
+	 * Frees internal resources. This includes the render targets of the RTT nodes in the output node:
+	 * `convertToTexture()` creates them for the effects and the application has no reference to them.
+	 * They are allocated and drawn again when the output node is rendered in a later frame.
 	 */
 	dispose() {
 
 		this._quadMesh.material.dispose();
+
+		this.outputNode.traverse( ( node ) => {
+
+			if ( node.isRTTNode === true ) node.dispose();
+
+		} );
 
 	}
 

@@ -332,6 +332,8 @@ class RTTNode extends TextureNode {
 		if ( this.renderTarget !== null ) this.renderTarget.dispose();
 		if ( this._quadMesh !== null ) this._quadMesh.material.dispose();
 
+		this.textureNeedsUpdate = true; // the content is gone, draw it again when the node is rendered again
+
 		super.dispose();
 
 	}
