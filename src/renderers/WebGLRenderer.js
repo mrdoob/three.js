@@ -146,6 +146,11 @@ class WebGLRenderer {
 
 		let output = null;
 
+		// the materials the renderer listens to for their disposal
+
+		const _materials = {};
+		const _registry = new FinalizationRegistry( ( id ) => delete _materials[ id ] );
+
 		// public properties
 
 		/**
@@ -1106,6 +1111,21 @@ class WebGLRenderer {
 			uniformsGroups.dispose();
 			programCache.dispose();
 
+			for ( const id in _materials ) {
+
+				const material = _materials[ id ].deref();
+
+				if ( material !== undefined ) {
+
+					material.removeEventListener( 'dispose', onMaterialDispose );
+					_registry.unregister( material );
+
+				}
+
+				delete _materials[ id ];
+
+			}
+
 			xr.dispose();
 
 			xr.removeEventListener( 'sessionstart', onXRSessionStart );
@@ -1160,6 +1180,9 @@ class WebGLRenderer {
 			const material = event.target;
 
 			material.removeEventListener( 'dispose', onMaterialDispose );
+
+			delete _materials[ material.id ];
+			_registry.unregister( material );
 
 			deallocateMaterial( material );
 
@@ -2240,6 +2263,9 @@ class WebGLRenderer {
 				// new material
 
 				material.addEventListener( 'dispose', onMaterialDispose );
+
+				_materials[ material.id ] = new WeakRef( material );
+				_registry.register( material, material.id, material );
 
 				programs = new Map();
 				materialProperties.programs = programs;
