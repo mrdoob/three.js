@@ -65,9 +65,15 @@ function _getPMREMFromTexture( texture, renderer, generator ) {
 
 		if ( cache.has( texture ) === false ) {
 
+			// the render target of a render target texture is disposed instead of the texture
+
+			const sourceTarget = texture.renderTarget;
+
 			const onDispose = () => {
 
 				texture.removeEventListener( 'dispose', onDispose );
+
+				if ( sourceTarget !== null ) sourceTarget.removeEventListener( 'dispose', onDispose );
 
 				const pmrem = cache.get( texture );
 
@@ -86,6 +92,8 @@ function _getPMREMFromTexture( texture, renderer, generator ) {
 			};
 
 			texture.addEventListener( 'dispose', onDispose );
+
+			if ( sourceTarget !== null ) sourceTarget.addEventListener( 'dispose', onDispose );
 
 		}
 
