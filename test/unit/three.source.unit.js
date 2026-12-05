@@ -232,6 +232,7 @@ import './src/objects/Sprite.tests.js';
 import './src/renderers/WebGL3DRenderTarget.tests.js';
 import './src/renderers/WebGLArrayRenderTarget.tests.js';
 import './src/renderers/WebGLCubeRenderTarget.tests.js';
+import './src/renderers/WebGLRenderer.tests.js';
 import './src/renderers/WebGLRenderTarget.tests.js';
 
 //src/renderers/common
@@ -247,6 +248,9 @@ import './src/renderers/shaders/UniformsUtils.tests.js';
 
 //src/renderers/webgl
 import './src/renderers/webgl/WebGLExtensions.tests.js';
+import './src/renderers/webgl/WebGLMorphtargets.tests.js';
+import './src/renderers/webgl/WebGLProgram.tests.js';
+import './src/renderers/webgl/WebGLPrograms.tests.js';
 import './src/renderers/webgl/WebGLRenderLists.tests.js';
 import './src/renderers/webgl/WebGLTextures.tests.js';
 

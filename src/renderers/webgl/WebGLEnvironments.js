@@ -7,6 +7,9 @@ function WebGLEnvironments( renderer ) {
 	let cubeMaps = new WeakMap();
 	let pmremMaps = new WeakMap();
 
+	const textures = {};
+	const registry = new FinalizationRegistry( ( id ) => delete textures[ id ] );
+
 	let pmremGenerator = null;
 
 	function get( texture, usePMREM = false ) {
@@ -47,6 +50,7 @@ function WebGLEnvironments( renderer ) {
 						cubeMaps.set( texture, renderTarget );
 
 						texture.addEventListener( 'dispose', onCubemapDispose );
+						track( texture );
 
 						return mapTextureMapping( renderTarget.texture, texture.mapping );
 
@@ -116,6 +120,7 @@ function WebGLEnvironments( renderer ) {
 							pmremMaps.set( texture, renderTarget );
 
 							texture.addEventListener( 'dispose', onPMREMDispose );
+							track( texture );
 
 							return renderTarget.texture;
 
@@ -170,11 +175,28 @@ function WebGLEnvironments( renderer ) {
 
 	}
 
+	function track( texture ) {
+
+		if ( textures[ texture.id ] !== undefined ) return;
+
+		textures[ texture.id ] = new WeakRef( texture );
+		registry.register( texture, texture.id, texture );
+
+	}
+
+	function untrack( texture ) {
+
+		delete textures[ texture.id ];
+		registry.unregister( texture );
+
+	}
+
 	function onCubemapDispose( event ) {
 
 		const texture = event.target;
 
 		texture.removeEventListener( 'dispose', onCubemapDispose );
+		untrack( texture );
 
 		const cubemap = cubeMaps.get( texture );
 
@@ -192,6 +214,7 @@ function WebGLEnvironments( renderer ) {
 		const texture = event.target;
 
 		texture.removeEventListener( 'dispose', onPMREMDispose );
+		untrack( texture );
 
 		const pmrem = pmremMaps.get( texture );
 
@@ -205,6 +228,23 @@ function WebGLEnvironments( renderer ) {
 	}
 
 	function dispose() {
+
+		for ( const id in textures ) {
+
+			const texture = textures[ id ].deref();
+
+			if ( texture !== undefined ) {
+
+				texture.removeEventListener( 'dispose', onCubemapDispose );
+				texture.removeEventListener( 'dispose', onPMREMDispose );
+
+				registry.unregister( texture );
+
+			}
+
+			delete textures[ id ];
+
+		}
 
 		cubeMaps = new WeakMap();
 		pmremMaps = new WeakMap();
