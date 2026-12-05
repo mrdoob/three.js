@@ -1128,6 +1128,7 @@ class WebGLRenderer {
 			environments.dispose();
 			objects.dispose();
 			geometries.dispose();
+			attributes.dispose();
 			bindingStates.dispose();
 			uniformsGroups.dispose();
 			programCache.dispose();
@@ -2228,13 +2229,11 @@ class WebGLRenderer {
 
 						const currentSide = material.side;
 
-						material.side = BackSide;
-						material.needsUpdate = true;
+						setSide( material, BackSide );
 
 						renderObject( object, scene, camera, geometry, material, group );
 
-						material.side = currentSide;
-						material.needsUpdate = true;
+						setSide( material, currentSide );
 
 						renderTargetNeedsUpdate = true;
 
@@ -2300,15 +2299,13 @@ class WebGLRenderer {
 
 			if ( material.transparent === true && material.side === DoubleSide && material.forceSinglePass === false ) {
 
-				material.side = BackSide;
-				material.needsUpdate = true;
+				setSide( material, BackSide );
 				_this.renderBufferDirect( camera, scene, geometry, material, object, group );
 
-				material.side = FrontSide;
-				material.needsUpdate = true;
+				setSide( material, FrontSide );
 				_this.renderBufferDirect( camera, scene, geometry, material, object, group );
 
-				material.side = DoubleSide;
+				setSide( material, DoubleSide );
 
 			} else {
 
@@ -2317,6 +2314,17 @@ class WebGLRenderer {
 			}
 
 			object.onAfterRender( _this, scene, camera, geometry, material, group );
+
+		}
+
+		// The program of a material depends on its side. A material that the renderer draws with different
+		// sides gets the program of each side from setProgram() instead of a new program lookup every time.
+
+		function setSide( material, side ) {
+
+			material.side = side;
+
+			properties.get( material ).sideToggled = true;
 
 		}
 
@@ -2335,6 +2343,10 @@ class WebGLRenderer {
 			if ( scene.isScene !== true ) scene = _emptyScene; // scene could be a Mesh, Line, Points, ...
 
 			const materialProperties = properties.get( material );
+
+			// the programs of the other sides were resolved for the previous state, see getProgramSide()
+
+			materialProperties.sidePrograms = null;
 
 			const lights = currentRenderState.state.lights;
 			const shadowsArray = currentRenderState.state.shadowsArray;
@@ -2483,6 +2495,54 @@ class WebGLRenderer {
 
 		}
 
+		function getProgramSide( material, scene, object, colorSpace, toneMapping ) {
+
+			const materialProperties = properties.get( material );
+
+			// the programs that were resolved for the sides and output settings since the last change
+
+			let sidePrograms = materialProperties.sidePrograms;
+
+			if ( sidePrograms === null ) {
+
+				sidePrograms = materialProperties.sidePrograms = [ {
+					side: materialProperties.programSide,
+					colorSpace: materialProperties.outputColorSpace,
+					toneMapping: materialProperties.toneMapping,
+					program: materialProperties.currentProgram
+				} ];
+
+			}
+
+			for ( let i = 0, l = sidePrograms.length; i < l; i ++ ) {
+
+				const entry = sidePrograms[ i ];
+
+				if ( entry.side === material.side && entry.colorSpace === colorSpace && entry.toneMapping === toneMapping ) {
+
+					materialProperties.currentProgram = entry.program;
+					materialProperties.programSide = entry.side;
+					materialProperties.outputColorSpace = colorSpace;
+					materialProperties.toneMapping = toneMapping;
+					materialProperties.uniformsList = null;
+
+					return entry.program;
+
+				}
+
+			}
+
+			const program = getProgram( material, scene, object );
+
+			// getProgram() starts over, but nothing but the side and output settings changed
+
+			materialProperties.sidePrograms = sidePrograms;
+			sidePrograms.push( { side: material.side, colorSpace: colorSpace, toneMapping: toneMapping, program: program } );
+
+			return program;
+
+		}
+
 		function getUniformList( materialProperties ) {
 
 			if ( materialProperties.uniformsList === null ) {
@@ -2500,6 +2560,7 @@ class WebGLRenderer {
 
 			const materialProperties = properties.get( material );
 
+			materialProperties.programSide = material.side;
 			materialProperties.outputColorSpace = parameters.outputColorSpace;
 			materialProperties.batching = parameters.batching;
 			materialProperties.batchingColor = parameters.batchingColor;
@@ -2575,6 +2636,7 @@ class WebGLRenderer {
 
 			let needsProgramChange = false;
 			let needsProgramVariant = false;
+			let needsProgramSide = false;
 
 			if ( material.version === materialProperties.__version ) {
 
@@ -2685,13 +2747,36 @@ class WebGLRenderer {
 
 			}
 
+			if ( materialProperties.sideToggled === true && needsProgramChange === false ) {
+
+				// the material is drawn with different sides, see setSide(). Its programs are kept for each side
+				// and output settings instead of looking them up again, because the program variants are
+				// found by the program that is current, which might belong to another side.
+
+				if ( needsProgramVariant === true || materialProperties.programSide !== material.side ) {
+
+					needsProgramVariant = false;
+					needsProgramSide = true;
+
+				}
+
+			}
+
 			//
 
 			let program = materialProperties.currentProgram;
 
-			if ( needsProgramChange === true || needsProgramVariant === true ) {
+			if ( needsProgramChange === true || needsProgramVariant === true || needsProgramSide === true ) {
 
-				program = ( needsProgramVariant === true ) ? getProgramVariant( material, scene, object, colorSpace, toneMapping ) : getProgram( material, scene, object );
+				if ( needsProgramSide === true ) {
+
+					program = getProgramSide( material, scene, object, colorSpace, toneMapping );
+
+				} else {
+
+					program = ( needsProgramVariant === true ) ? getProgramVariant( material, scene, object, colorSpace, toneMapping ) : getProgram( material, scene, object );
+
+				}
 
 				// notify the node builder that the program has changed so uniforms and update nodes can
 				// be cached and triggered.
