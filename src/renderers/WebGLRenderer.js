@@ -151,6 +151,10 @@ class WebGLRenderer {
 		const _materials = {};
 		const _registry = new FinalizationRegistry( ( id ) => delete _materials[ id ] );
 
+		// releases the transmission render targets together with the scene or camera they belong to
+
+		const _transmissionRegistry = new FinalizationRegistry( releaseTransmissionRenderTarget );
+
 		// public properties
 
 		/**
@@ -2040,6 +2044,14 @@ class WebGLRenderer {
 
 		}
 
+		function releaseTransmissionRenderTarget( transmissionRenderTarget ) {
+
+			transmissionRenderTarget.dispose();
+
+			_transmissionRegistry.unregister( transmissionRenderTarget );
+
+		}
+
 		function renderTransmissionPass( opaqueObjects, transmissiveObjects, scene, camera ) {
 
 			const overrideMaterial = scene.isScene === true ? scene.overrideMaterial : null;
@@ -2050,11 +2062,11 @@ class WebGLRenderer {
 
 			}
 
-			if ( currentRenderState.state.transmissionRenderTarget[ camera.id ] === undefined ) {
+			if ( currentRenderState.state.transmissionRenderTarget.get( camera ) === undefined ) {
 
 				const hasHalfFloatSupport = extensions.has( 'EXT_color_buffer_half_float' ) || extensions.has( 'EXT_color_buffer_float' );
 
-				currentRenderState.state.transmissionRenderTarget[ camera.id ] = new WebGLRenderTarget( 1, 1, {
+				const renderTarget = new WebGLRenderTarget( 1, 1, {
 					generateMipmaps: true,
 					type: hasHalfFloatSupport ? HalfFloatType : UnsignedByteType,
 					minFilter: LinearMipmapLinearFilter,
@@ -2066,6 +2078,11 @@ class WebGLRenderer {
 					storeMultisampledStencilBuffer: false,
 					colorSpace: ColorManagement.workingColorSpace,
 				} );
+
+				currentRenderState.state.transmissionRenderTarget.set( camera, renderTarget );
+
+				_transmissionRegistry.register( scene, renderTarget, renderTarget );
+				_transmissionRegistry.register( camera, renderTarget, renderTarget );
 
 				// debug
 
@@ -2079,7 +2096,7 @@ class WebGLRenderer {
 
 			}
 
-			const transmissionRenderTarget = currentRenderState.state.transmissionRenderTarget[ camera.id ];
+			const transmissionRenderTarget = currentRenderState.state.transmissionRenderTarget.get( camera );
 
 			const activeViewport = camera.viewport || _currentViewport;
 			transmissionRenderTarget.setSize( activeViewport.z * _this.transmissionResolutionScale, activeViewport.w * _this.transmissionResolutionScale );
@@ -2814,7 +2831,7 @@ class WebGLRenderer {
 
 				}
 
-				materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget[ camera.id ] );
+				materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget.get( camera ) );
 
 				// light probe volume
 
