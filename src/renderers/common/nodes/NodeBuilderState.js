@@ -143,6 +143,10 @@ class NodeBuilderState {
 
 					bindingsGroup.bindings.push( instanceBinding.clone() );
 
+					// the state is cached and shared, it must not keep the texture that it was built with
+
+					if ( instanceBinding.isSampler === true ) instanceBinding.release();
+
 				}
 
 			} else {
