@@ -376,6 +376,10 @@ class PMREMGenerator {
 
 		this._renderCube( this._getSourceTarget(), 0, material );
 
+		// the generator lives as long as the renderer, it must not keep the last source texture
+
+		material.uniforms.envMap.value = null;
+
 	}
 
 	/**
