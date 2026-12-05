@@ -8,6 +8,10 @@ import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
 import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
 import { MeshStandardMaterial } from '../../../../src/materials/MeshStandardMaterial.js';
 import { DirectionalLight } from '../../../../src/lights/DirectionalLight.js';
+import { ShaderMaterial } from '../../../../src/materials/ShaderMaterial.js';
+import { Uniform } from '../../../../src/core/Uniform.js';
+import { UniformsGroup } from '../../../../src/core/UniformsGroup.js';
+import { Vector4 } from '../../../../src/math/Vector4.js';
 import { DataTexture } from '../../../../src/textures/DataTexture.js';
 import { RGBAFormat, RedFormat, UnsignedShortType, EquirectangularReflectionMapping } from '../../../../src/constants.js';
 
@@ -254,6 +258,42 @@ export default QUnit.module( 'Renderers', () => {
 
 			assert.strictEqual( countDisposeListeners( mesh ), 0, 'The renderer does not listen to the disposal of the instanced mesh anymore.' );
 			assert.strictEqual( buffers, 0, 'No buffer is left, including the one of the instance matrices.' );
+
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'dispose() removes the listener from the uniforms groups', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const group = new UniformsGroup();
+			group.setName( 'Shared' );
+			group.add( new Uniform( new Vector4( 1, 0, 0, 1 ) ) );
+
+			const material = new ShaderMaterial( {
+				uniformsGroups: [ group ],
+				vertexShader: 'void main() { gl_Position = vec4( position, 1.0 ); }',
+				fragmentShader: 'layout( std140 ) uniform Shared { vec4 color; }; void main() { gl_FragColor = color; }'
+			} );
+
+			const scene = new Scene();
+			scene.add( new Mesh( new BoxGeometry(), material ) );
+
+			renderer.render( scene, new PerspectiveCamera() );
+
+			assert.ok( countDisposeListeners( group ) > 0, 'The renderer listens to the disposal of the uniforms group.' );
+
+			renderer.dispose();
+
+			assert.strictEqual( countDisposeListeners( group ), 0, 'The renderer does not listen to the disposal of the uniforms group anymore.' );
 
 			renderer.forceContextLoss();
 
