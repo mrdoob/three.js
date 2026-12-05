@@ -180,7 +180,11 @@ class Textures extends DataMap {
 
 		}
 
-		if ( renderTargetData.width !== size.width || size.height !== renderTargetData.height ) {
+		// the first use of a render target by a renderer creates its textures, they and their version are shared with the other renderers that use the render target
+
+		const isInitialized = renderTargetData.initialized === true;
+
+		if ( isInitialized === true && ( renderTargetData.width !== size.width || size.height !== renderTargetData.height ) ) {
 
 			textureNeedsUpdate = true;
 
@@ -189,12 +193,14 @@ class Textures extends DataMap {
 		if ( depthTexture && depthTexture.renderTarget === renderTarget ) {
 
 			const image = depthTexture.images ? depthTexture.images[ 0 ] : depthTexture.image;
+			// a depth texture that is created above gets the depth of the render target (six faces for a cube), as an attachment it has one layer unless it is an array
+			const imageDepth = useArrayDepth ? size.depth : 1;
 
-			if ( textureNeedsUpdate === true || image.width !== mipWidth || image.height !== mipHeight ) {
+			if ( textureNeedsUpdate === true || image.width !== mipWidth || image.height !== mipHeight || image.depth !== imageDepth ) {
 
 				image.width = mipWidth;
 				image.height = mipHeight;
-				image.depth = useArrayDepth ? size.depth : 1;
+				image.depth = imageDepth;
 
 				depthTexture.needsUpdate = true;
 
@@ -212,11 +218,15 @@ class Textures extends DataMap {
 
 		if ( renderTargetData.sampleCount !== sampleCount ) {
 
-			textureNeedsUpdate = true;
+			if ( isInitialized === true ) {
 
-			if ( depthTexture && depthTexture.renderTarget === renderTarget ) {
+				textureNeedsUpdate = true;
 
-				depthTexture.needsUpdate = true;
+				if ( depthTexture && depthTexture.renderTarget === renderTarget ) {
+
+					depthTexture.needsUpdate = true;
+
+				}
 
 			}
 
