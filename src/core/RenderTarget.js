@@ -329,6 +329,8 @@ class RenderTarget extends EventDispatcher {
 
 		this.textures[ 0 ] = value;
 
+		if ( value.renderTarget === null ) value.renderTarget = this;
+
 	}
 
 	set depthTexture( current ) {
