@@ -472,6 +472,165 @@ export default QUnit.module( 'Core', () => {
 
 		} );
 
+		QUnit.test( 'clear() behaves like remove( ...children )', ( assert ) => {
+
+			// Creates a parent with the given number of children (every other child has a child of its own)
+			// and listeners that log what they see. The listener of the child with the index `throwAt` throws,
+			// `addEach` adds a child for each removed child and `refill` adds one when no children are left.
+
+			function run( count, method, { throwAt = - 1, addEach = false, refill = false } = {} ) {
+
+				const log = [];
+				const parent = new Object3D();
+				const objects = [];
+
+				parent.name = 'parent';
+
+				for ( let i = 0; i < count; i ++ ) {
+
+					const child = new Object3D();
+					child.name = 'child' + i;
+					child.userData.index = i;
+
+					if ( i % 2 === 0 ) child.add( new Object3D() );
+
+					child.addEventListener( 'removed', function () {
+
+						const attached = objects.filter( ( object ) => object.parent === parent ).length;
+
+						log.push( `removed ${ this.name } parentIsNull=${ this.parent === null } children=${ parent.children.length } index=${ parent.children.indexOf( this ) } attached=${ attached }` );
+
+						if ( this.userData.index === throwAt ) throw new Error( 'listener ' + this.name );
+
+					} );
+
+					parent.add( child );
+					objects.push( child );
+
+				}
+
+				parent.addEventListener( 'childremoved', ( event ) => {
+
+					log.push( `childremoved ${ event.child.name } parentIsNull=${ event.child.parent === null } children=${ parent.children.length }` );
+
+					if ( addEach === true ) parent.add( new Object3D() );
+					if ( refill === true && parent.children.length === 0 ) parent.add( new Object3D() );
+
+				} );
+
+				let result = null;
+				let error = null;
+
+				try {
+
+					result = method( parent );
+
+				} catch ( e ) {
+
+					error = e.message;
+
+				}
+
+				return JSON.stringify( {
+					log,
+					error,
+					returnsParent: result === parent,
+					children: parent.children.map( ( object ) => object.name + '/' + ( object.parent === null ? null : object.parent.name ) ),
+					parents: objects.map( ( object ) => object.parent === null ? null : object.parent.name ),
+					grandchildren: objects.map( ( object ) => object.children.length )
+				} );
+
+			}
+
+			const clear = ( parent ) => parent.clear();
+			const remove = ( parent ) => parent.remove( ... parent.children );
+
+			const differences = [];
+			let scenarios = 0;
+
+			for ( const count of [ 0, 1, 2, 3, 4, 7, 16, 33 ] ) {
+
+				const options = [ {}, { addEach: true }, { refill: true } ];
+
+				for ( let i = 0; i < count; i ++ ) options.push( { throwAt: i } );
+
+				for ( const option of options ) {
+
+					const expected = run( count, remove, option );
+					const actual = run( count, clear, option );
+
+					scenarios ++;
+
+					if ( actual !== expected ) differences.push( `${ count } children, ${ JSON.stringify( option ) }:\n${ actual }\n${ expected }` );
+
+				}
+
+			}
+
+			assert.strictEqual( scenarios, 90, 'All scenarios were compared.' );
+			assert.deepEqual( differences, [], 'clear() logs the same events and leaves the same state as remove( ...children ).' );
+
+		} );
+
+		QUnit.test( 'clear() does not move the remaining children for each removed child', ( assert ) => {
+
+			const count = 2000;
+			const parent = new Object3D();
+
+			for ( let i = 0; i < count; i ++ ) parent.add( new Object3D() );
+
+			// the number of children that splice() has to move, which is quadratic when
+			// the children are removed one by one from the start of the array
+
+			let moved = 0;
+			const splice = parent.children.splice;
+
+			parent.children.splice = function ( start, deleteCount ) {
+
+				moved += this.length - start - deleteCount;
+
+				return splice.apply( this, arguments );
+
+			};
+
+			parent.clear();
+
+			assert.strictEqual( parent.children.length, 0, 'All children were removed.' );
+			assert.ok( moved < count, 'The children are not moved once per removed child (moved: ' + moved + ').' );
+
+		} );
+
+		QUnit.test( 'clear() removes more children than a function call accepts as arguments', ( assert ) => {
+
+			const count = 150000;
+			const parent = new Object3D();
+
+			let removed = 0;
+
+			class Child {
+
+				constructor() {
+
+					this.parent = parent;
+
+				}
+
+				dispatchEvent() {
+
+					removed ++;
+
+				}
+
+			}
+
+			for ( let i = 0; i < count; i ++ ) parent.children.push( new Child() );
+
+			assert.strictEqual( parent.clear(), parent, 'clear() returns the object.' );
+			assert.strictEqual( parent.children.length, 0, 'All children were removed.' );
+			assert.strictEqual( removed, count, 'Every child dispatched the removed event.' );
+
+		} );
+
 		QUnit.test( 'attach', ( assert ) => {
 
 			const object = new Object3D();

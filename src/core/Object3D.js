@@ -883,7 +883,47 @@ class Object3D extends EventDispatcher {
 	 */
 	clear() {
 
-		return this.remove( ... this.children );
+		const children = this.children;
+		const objects = children.slice();
+
+		// The children are removed in order. Reversing them lets each child be
+		// removed from the end of the array, which is much faster than from its start.
+
+		children.reverse();
+
+		try {
+
+			for ( let i = 0; i < objects.length; i ++ ) {
+
+				const object = objects[ i ];
+				const index = children.lastIndexOf( object );
+
+				if ( index !== - 1 ) {
+
+					object.parent = null;
+					children.splice( index, 1 );
+
+					object.dispatchEvent( _removedEvent );
+
+					_childremovedEvent.child = object;
+					this.dispatchEvent( _childremovedEvent );
+					_childremovedEvent.child = null;
+
+				}
+
+			}
+
+		} catch ( error ) {
+
+			// keep the order of the children that were not removed
+
+			children.reverse();
+
+			throw error;
+
+		}
+
+		return this;
 
 	}
 
