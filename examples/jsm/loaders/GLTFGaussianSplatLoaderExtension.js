@@ -3,7 +3,7 @@ import {
 } from 'three';
 
 import { GaussianSplat } from '../objects/GaussianSplat.js';
-import { SH_BAND_WORDS, createGaussianSplatGeometry, createPackedSphericalHarmonicsBand, writeColorBytesFromSH0, writeCovariance } from '../utils/GaussianSplatUtils.js';
+import { SH_BAND_WORDS, createGaussianSplatGeometry, createPackedSphericalHarmonicsBand, sh0ToLinear, writeColorBytesFromSH0, writeCovariance } from '../utils/GaussianSplatUtils.js';
 
 const EXTENSION_NAME = 'KHR_gaussian_splatting';
 const POINTS = 0;
@@ -163,6 +163,11 @@ function createGaussianSplat( geometry, primitiveDef ) {
 	const colors = new Uint8ClampedArray( count * 4 );
 	const sphericalHarmonics = createGLTFSphericalHarmonicsAttributes( geometry, primitiveDef, count );
 
+	// The bands are added to the base color, so it must not be clamped first.
+	if ( sphericalHarmonics.sh1 !== undefined ) sphericalHarmonics.baseColors = new Float32Array( count * 3 );
+
+	const baseColors = sphericalHarmonics.baseColors;
+
 	for ( let i = 0; i < count; i ++ ) {
 
 		const i3 = i * 3;
@@ -191,6 +196,14 @@ function createGaussianSplat( geometry, primitiveDef ) {
 			sh0.getZ( i ),
 			opacity.getX( i )
 		);
+
+		if ( baseColors !== undefined ) {
+
+			baseColors[ i3 ] = sh0ToLinear( sh0.getX( i ) );
+			baseColors[ i3 + 1 ] = sh0ToLinear( sh0.getY( i ) );
+			baseColors[ i3 + 2 ] = sh0ToLinear( sh0.getZ( i ) );
+
+		}
 
 	}
 

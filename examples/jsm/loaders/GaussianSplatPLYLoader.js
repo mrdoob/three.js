@@ -9,6 +9,7 @@ import {
 	SH_BAND_WORDS,
 	createGaussianSplatGeometry,
 	createPackedSphericalHarmonicsBand,
+	sh0ToLinear,
 	sigmoid,
 	writeColorBytesFromSH0,
 	writeCovariance
@@ -294,6 +295,11 @@ function convertPLYGeometry( geometry ) {
 	const sphericalHarmonics = {};
 	const sphericalHarmonicsBytes = {};
 
+	// The bands are added to the base color, so it must not be clamped first.
+	if ( sphericalHarmonicsDegree > 0 ) sphericalHarmonics.baseColors = new Float32Array( count * 3 );
+
+	const baseColors = sphericalHarmonics.baseColors;
+
 	for ( let degree = 1; degree <= sphericalHarmonicsDegree; degree ++ ) {
 
 		const band = createPackedSphericalHarmonicsBand( count, degree );
@@ -330,6 +336,10 @@ function convertPLYGeometry( geometry ) {
 		);
 
 		if ( sphericalHarmonicsDegree > 0 ) {
+
+			baseColors[ i3 ] = sh0ToLinear( sh0.getX( i ) );
+			baseColors[ i3 + 1 ] = sh0ToLinear( sh0.getY( i ) );
+			baseColors[ i3 + 2 ] = sh0ToLinear( sh0.getZ( i ) );
 
 			writeSphericalHarmonicsFromRest( sphericalHarmonicsBytes, i, shRest );
 
