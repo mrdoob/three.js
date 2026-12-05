@@ -4,6 +4,7 @@ import { PerspectiveCamera } from '../../../../src/cameras/PerspectiveCamera.js'
 import { Scene } from '../../../../src/scenes/Scene.js';
 import { Mesh } from '../../../../src/objects/Mesh.js';
 import { InstancedMesh } from '../../../../src/objects/InstancedMesh.js';
+import { BufferAttribute } from '../../../../src/core/BufferAttribute.js';
 import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
 import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
 import { MeshStandardMaterial } from '../../../../src/materials/MeshStandardMaterial.js';
@@ -294,6 +295,40 @@ export default QUnit.module( 'Renderers', () => {
 			renderer.dispose();
 
 			assert.strictEqual( countDisposeListeners( group ), 0, 'The renderer does not listen to the disposal of the uniforms group anymore.' );
+
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'dispose() removes the listener from the geometries with morph targets', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const geometry = new BoxGeometry();
+			geometry.morphAttributes.position = [ new BufferAttribute( new Float32Array( geometry.attributes.position.array.length ), 3 ) ];
+
+			const mesh = new Mesh( geometry, new MeshBasicMaterial() );
+			mesh.updateMorphTargets();
+
+			const scene = new Scene();
+			scene.add( mesh );
+
+			renderer.render( scene, new PerspectiveCamera() );
+
+			const listeners = countDisposeListeners( geometry );
+
+			assert.ok( listeners > 1, 'The renderer listens to the disposal of the geometry for its buffers and for its morph targets.' );
+
+			renderer.dispose();
+
+			assert.strictEqual( countDisposeListeners( geometry ), 0, 'The renderer does not listen to the disposal of the geometry anymore.' );
 
 			renderer.forceContextLoss();
 
