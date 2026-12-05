@@ -621,6 +621,8 @@ function DRACOWorker() {
 
 		if ( ! decodingStatus.ok() || dracoGeometry.ptr === 0 ) {
 
+			draco.destroy( dracoGeometry );
+
 			throw new Error( 'THREE.DRACOLoader: Decoding failed: ' + decodingStatus.error_msg() );
 
 		}
