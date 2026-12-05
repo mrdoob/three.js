@@ -148,7 +148,7 @@ class TextureNode extends UniformNode {
 		 * The texture value is stored in a private property.
 		 *
 		 * @private
-		 * @type {Texture}
+		 * @type {?Texture}
 		 */
 		this._value = value;
 
@@ -431,6 +431,10 @@ class TextureNode extends UniformNode {
 			throw new NodeError( 'THREE.TSL: `texture( value )` function expects a valid instance of THREE.Texture().', this.stackTrace );
 
 		}
+
+		// a node with a reference node reads its texture from there, it must not keep the one it was cloned with
+
+		if ( this.referenceNode !== null ) this._value = null;
 
 		//
 
