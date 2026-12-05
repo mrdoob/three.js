@@ -75,6 +75,15 @@ class VideoTexture extends Texture {
 
 		}
 
+		/**
+		 * The video frame request callback. It is kept to request it again
+		 * when a disposed texture is used.
+		 *
+		 * @private
+		 * @type {Function}
+		 */
+		this._updateVideo = updateVideo;
+
 		if ( 'requestVideoFrameCallback' in video ) {
 
 			this._requestVideoFrameCallbackId = video.requestVideoFrameCallback( updateVideo );
@@ -93,7 +102,9 @@ class VideoTexture extends Texture {
 	 * This method is called automatically by the renderer and sets {@link Texture#needsUpdate}
 	 * to `true` every time a new frame is available.
 	 *
-	 * Only relevant if `requestVideoFrameCallback` is not supported in the browser.
+	 * Only relevant if `requestVideoFrameCallback` is not supported in the browser. Otherwise
+	 * the method only requests the video frame callback again when the texture is used after
+	 * {@link VideoTexture#dispose} has cancelled it.
 	 */
 	update() {
 
@@ -103,6 +114,10 @@ class VideoTexture extends Texture {
 		if ( hasVideoFrameCallback === false && video.readyState >= video.HAVE_CURRENT_DATA ) {
 
 			this.needsUpdate = true;
+
+		} else if ( hasVideoFrameCallback === true && this._requestVideoFrameCallbackId === 0 ) {
+
+			this._requestVideoFrameCallbackId = video.requestVideoFrameCallback( this._updateVideo );
 
 		}
 
