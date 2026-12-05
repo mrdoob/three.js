@@ -690,7 +690,8 @@ class BufferAttribute extends EventDispatcher {
 	}
 
 	/**
-	 * Frees the GPU-related resources allocated by this instance. Available only in {@link WebGPURenderer}.
+	 * Frees the GPU-related resources allocated by this instance. Call this method whenever this
+	 * instance is no longer used in your app.
 	 */
 	dispose() {
 
