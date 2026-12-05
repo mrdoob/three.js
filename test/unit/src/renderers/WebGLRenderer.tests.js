@@ -5,7 +5,9 @@ import { Scene } from '../../../../src/scenes/Scene.js';
 import { Mesh } from '../../../../src/objects/Mesh.js';
 import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
 import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
-import { RGBAFormat, RedFormat, UnsignedShortType } from '../../../../src/constants.js';
+import { MeshStandardMaterial } from '../../../../src/materials/MeshStandardMaterial.js';
+import { DataTexture } from '../../../../src/textures/DataTexture.js';
+import { RGBAFormat, RedFormat, UnsignedShortType, EquirectangularReflectionMapping } from '../../../../src/constants.js';
 
 // Creates a renderer, or returns null if WebGL2 is not available.
 
@@ -115,6 +117,49 @@ export default QUnit.module( 'Renderers', () => {
 			renderer.dispose();
 
 			assert.strictEqual( countDisposeListeners( material ), 0, 'The renderer does not listen to the disposal of the material anymore.' );
+
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'dispose() removes the listeners from the environment and background textures', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const createEquirectangularTexture = () => {
+
+				const texture = new DataTexture( new Uint8Array( 4 * 2 * 4 ).fill( 255 ), 4, 2 );
+				texture.mapping = EquirectangularReflectionMapping;
+				texture.needsUpdate = true;
+
+				return texture;
+
+			};
+
+			const environment = createEquirectangularTexture();
+			const background = createEquirectangularTexture();
+
+			const scene = new Scene();
+			scene.environment = environment;
+			scene.background = background;
+			scene.add( new Mesh( new BoxGeometry(), new MeshStandardMaterial() ) );
+
+			renderer.render( scene, new PerspectiveCamera() );
+
+			assert.ok( countDisposeListeners( environment ) > 0, 'The renderer listens to the disposal of the environment.' );
+			assert.ok( countDisposeListeners( background ) > 0, 'The renderer listens to the disposal of the background.' );
+
+			renderer.dispose();
+
+			assert.strictEqual( countDisposeListeners( environment ), 0, 'The renderer does not listen to the disposal of the environment anymore.' );
+			assert.strictEqual( countDisposeListeners( background ), 0, 'The renderer does not listen to the disposal of the background anymore.' );
 
 			renderer.forceContextLoss();
 
