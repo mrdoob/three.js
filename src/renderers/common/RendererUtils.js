@@ -68,7 +68,9 @@ export function resetRendererState( renderer, state ) {
 }
 
 /**
- * Restores the state of the given renderer from the given state object.
+ * Restores the state of the given renderer from the given state object. The state object
+ * does not keep the render target, the MRT and the render object function afterwards,
+ * it is typically reused for the next save and must not hold what the application drops.
  *
  * @private
  * @function
@@ -93,6 +95,10 @@ export function restoreRendererState( renderer, state ) {
 	renderer.opaque = state.opaque;
 	renderer.transparent = state.transparent;
 	renderer.setScissorTest( state.scissorTest );
+
+	state.renderTarget = null;
+	state.renderObjectFunction = null;
+	state.mrt = null;
 
 }
 
@@ -142,7 +148,9 @@ export function resetSceneState( scene, state ) {
 }
 
 /**
- * Restores the state of the given scene from the given state object.
+ * Restores the state of the given scene from the given state object. The state object
+ * does not keep the background, the background node and the override material afterwards,
+ * it is typically reused for the next save and must not hold what the application drops.
  *
  * @private
  * @function
@@ -154,6 +162,10 @@ export function restoreSceneState( scene, state ) {
 	scene.background = state.background;
 	scene.backgroundNode = state.backgroundNode;
 	scene.overrideMaterial = state.overrideMaterial;
+
+	state.background = null;
+	state.backgroundNode = null;
+	state.overrideMaterial = null;
 
 }
 
