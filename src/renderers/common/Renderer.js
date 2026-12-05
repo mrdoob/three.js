@@ -2053,7 +2053,8 @@ class Renderer {
 	}
 
 	/**
-	 * Renders the scene or 3D object with the given camera.
+	 * Renders the scene or 3D object with the given camera. When the call is left by an exception,
+	 * the state of the renderer is the one before the call, like it is when the call returns.
 	 *
 	 * @private
 	 * @param {Object3D} scene - The scene or 3D object to render.
@@ -2177,181 +2178,189 @@ class Renderer {
 
 		//
 
-		if ( scene.matrixWorldAutoUpdate === true ) scene.updateMatrixWorld();
+		// the render tree is restored when the call is left by an exception as well, e.g. of a callback or a node build
 
-		camera = this._updateCamera( camera, useXRCamera );
+		try {
 
-		//
+			try {
 
-		const canvasTarget = this._canvasTarget;
+				if ( scene.matrixWorldAutoUpdate === true ) scene.updateMatrixWorld();
 
-		let viewport = canvasTarget._viewport;
-		let scissor = canvasTarget._scissor;
-		let scissorTest = canvasTarget._scissorTest;
-		let pixelRatio = canvasTarget._pixelRatio;
+				camera = this._updateCamera( camera, useXRCamera );
 
-		if ( renderTarget !== null ) {
+				//
 
-			viewport = renderTarget.viewport;
-			scissor = renderTarget.scissor;
-			scissorTest = renderTarget.scissorTest;
-			pixelRatio = 1;
+				const canvasTarget = this._canvasTarget;
+
+				let viewport = canvasTarget._viewport;
+				let scissor = canvasTarget._scissor;
+				let scissorTest = canvasTarget._scissorTest;
+				let pixelRatio = canvasTarget._pixelRatio;
+
+				if ( renderTarget !== null ) {
+
+					viewport = renderTarget.viewport;
+					scissor = renderTarget.scissor;
+					scissorTest = renderTarget.scissorTest;
+					pixelRatio = 1;
+
+				}
+
+				const minDepth = ( viewport.minDepth === undefined ) ? 0 : viewport.minDepth;
+				const maxDepth = ( viewport.maxDepth === undefined ) ? 1 : viewport.maxDepth;
+
+				renderContext.viewportValue.copy( viewport ).multiplyScalar( pixelRatio ).floor();
+				renderContext.viewportValue.width >>= activeMipmapLevel;
+				renderContext.viewportValue.height >>= activeMipmapLevel;
+				renderContext.viewportValue.minDepth = minDepth;
+				renderContext.viewportValue.maxDepth = maxDepth;
+
+				renderContext.scissorValue.copy( scissor ).multiplyScalar( pixelRatio ).floor();
+				renderContext.scissorValue.width >>= activeMipmapLevel;
+				renderContext.scissorValue.height >>= activeMipmapLevel;
+
+				if ( ! renderContext.clippingContext ) renderContext.clippingContext = new ClippingContext();
+				renderContext.clippingContext.updateGlobal( sceneRef, camera );
+
+				//
+
+				sceneRef.onBeforeRender( this, scene, camera, renderTarget );
+
+				//
+
+				this.drawingPipeline.begin( camera, renderContext );
+
+				this._renderLists.update( nodeFrame.frameId );
+
+				const renderList = this._renderLists.get( scene, camera, this.lighting );
+				this.drawingPipeline.beginRenderList( renderList );
+
+				this.drawingPipeline.project( scene, camera, 0, renderList, renderContext.clippingContext );
+
+				this.drawingPipeline.finishRenderList( renderList );
+
+				if ( this.sortObjects === true ) {
+
+					renderList.sort( this._opaqueSort, this._transparentSort );
+
+				}
+
+				//
+
+				if ( renderTarget !== null ) {
+
+					this._textures.updateRenderTarget( renderTarget, activeMipmapLevel );
+
+					const renderTargetData = this._textures.get( renderTarget );
+
+					renderContext.textures = renderTargetData.textures;
+					renderContext.depthTexture = renderTargetData.depthTexture;
+					renderContext.width = renderTargetData.width;
+					renderContext.height = renderTargetData.height;
+					renderContext.renderTarget = renderTarget;
+					renderContext.depth = renderTarget.depthBuffer;
+					renderContext.stencil = renderTarget.stencilBuffer;
+
+				} else {
+
+					this.getDrawingBufferSize( _drawingBufferSize );
+
+					renderContext.textures = null;
+					renderContext.depthTexture = null;
+					renderContext.width = _drawingBufferSize.width;
+					renderContext.height = _drawingBufferSize.height;
+					renderContext.depth = this.depth;
+					renderContext.stencil = this.stencil;
+
+				}
+
+				renderContext.width >>= activeMipmapLevel;
+				renderContext.height >>= activeMipmapLevel;
+				renderContext.activeCubeFace = activeCubeFace;
+				renderContext.activeMipmapLevel = activeMipmapLevel;
+				renderContext.occlusionQueryCount = renderList.occlusionQueryCount;
+				renderContext.fullscreenPass = scene.isQuadMesh === true;
+
+				//
+
+				renderContext.scissorValue.max( _vector4.set( 0, 0, 0, 0 ) );
+
+				if ( renderContext.scissorValue.x + renderContext.scissorValue.width > renderContext.width ) {
+
+					renderContext.scissorValue.width = Math.max( renderContext.width - renderContext.scissorValue.x, 0 );
+
+				}
+
+				if ( renderContext.scissorValue.y + renderContext.scissorValue.height > renderContext.height ) {
+
+					renderContext.scissorValue.height = Math.max( renderContext.height - renderContext.scissorValue.y, 0 );
+
+				}
+
+				_screen.set( 0, 0, renderContext.width, renderContext.height );
+
+				renderContext.viewport = renderContext.viewportValue.equals( _screen ) === false;
+				renderContext.scissor = scissorTest && renderContext.scissorValue.equals( _screen ) === false;
+
+				//
+
+				this._background.update( sceneRef, renderList, renderContext );
+
+				//
+
+				renderContext.camera = camera;
+				this.backend.beginRender( renderContext );
+
+				// process render lists
+
+				const {
+					bundles,
+					lightsNode,
+					transparentDoublePass: transparentDoublePassObjects,
+					transparent: transparentObjects,
+					opaque: opaqueObjects
+				} = renderList;
+
+				if ( bundles.length > 0 ) this._renderBundles( bundles, sceneRef, lightsNode );
+				if ( this.opaque === true && opaqueObjects.length > 0 ) this._renderObjects( opaqueObjects, camera, sceneRef, lightsNode );
+				if ( this.transparent === true && transparentObjects.length > 0 ) this._renderTransparents( transparentObjects, transparentDoublePassObjects, camera, sceneRef, lightsNode );
+
+				// finish render pass
+
+				this.backend.finishRender( renderContext );
+
+			} finally {
+
+				// restore render tree
+
+				nodeFrame.renderId = previousRenderId;
+				this._currentRenderContext = previousRenderContext;
+				this._currentRenderObjectFunction = previousRenderObjectFunction;
+				this._handleObjectFunction = previousHandleObjectFunction;
+				this._currentRenderBundle = previousRenderBundle;
+
+				this.lighting.finishRender( scene );
+
+				//
+
+				this._callDepth --;
+
+				if ( frameBufferTarget !== null ) this.setRenderTarget( outputRenderTarget, activeCubeFace, activeMipmapLevel );
+
+			}
+
+			if ( frameBufferTarget !== null ) this._renderOutput( renderTarget );
+
+			//
+
+			sceneRef.onAfterRender( this, scene, camera, renderTarget );
+
+		} finally {
+
+			this.inspector.finishRender( this.backend.getTimestampUID( renderContext ) );
+			this.info.finishRender();
 
 		}
-
-		const minDepth = ( viewport.minDepth === undefined ) ? 0 : viewport.minDepth;
-		const maxDepth = ( viewport.maxDepth === undefined ) ? 1 : viewport.maxDepth;
-
-		renderContext.viewportValue.copy( viewport ).multiplyScalar( pixelRatio ).floor();
-		renderContext.viewportValue.width >>= activeMipmapLevel;
-		renderContext.viewportValue.height >>= activeMipmapLevel;
-		renderContext.viewportValue.minDepth = minDepth;
-		renderContext.viewportValue.maxDepth = maxDepth;
-
-		renderContext.scissorValue.copy( scissor ).multiplyScalar( pixelRatio ).floor();
-		renderContext.scissorValue.width >>= activeMipmapLevel;
-		renderContext.scissorValue.height >>= activeMipmapLevel;
-
-		if ( ! renderContext.clippingContext ) renderContext.clippingContext = new ClippingContext();
-		renderContext.clippingContext.updateGlobal( sceneRef, camera );
-
-		//
-
-		sceneRef.onBeforeRender( this, scene, camera, renderTarget );
-
-		//
-
-		this.drawingPipeline.begin( camera, renderContext );
-
-		this._renderLists.update( nodeFrame.frameId );
-
-		const renderList = this._renderLists.get( scene, camera, this.lighting );
-		this.drawingPipeline.beginRenderList( renderList );
-
-		this.drawingPipeline.project( scene, camera, 0, renderList, renderContext.clippingContext );
-
-		this.drawingPipeline.finishRenderList( renderList );
-
-		if ( this.sortObjects === true ) {
-
-			renderList.sort( this._opaqueSort, this._transparentSort );
-
-		}
-
-		//
-
-		if ( renderTarget !== null ) {
-
-			this._textures.updateRenderTarget( renderTarget, activeMipmapLevel );
-
-			const renderTargetData = this._textures.get( renderTarget );
-
-			renderContext.textures = renderTargetData.textures;
-			renderContext.depthTexture = renderTargetData.depthTexture;
-			renderContext.width = renderTargetData.width;
-			renderContext.height = renderTargetData.height;
-			renderContext.renderTarget = renderTarget;
-			renderContext.depth = renderTarget.depthBuffer;
-			renderContext.stencil = renderTarget.stencilBuffer;
-
-		} else {
-
-			this.getDrawingBufferSize( _drawingBufferSize );
-
-			renderContext.textures = null;
-			renderContext.depthTexture = null;
-			renderContext.width = _drawingBufferSize.width;
-			renderContext.height = _drawingBufferSize.height;
-			renderContext.depth = this.depth;
-			renderContext.stencil = this.stencil;
-
-		}
-
-		renderContext.width >>= activeMipmapLevel;
-		renderContext.height >>= activeMipmapLevel;
-		renderContext.activeCubeFace = activeCubeFace;
-		renderContext.activeMipmapLevel = activeMipmapLevel;
-		renderContext.occlusionQueryCount = renderList.occlusionQueryCount;
-		renderContext.fullscreenPass = scene.isQuadMesh === true;
-
-		//
-
-		renderContext.scissorValue.max( _vector4.set( 0, 0, 0, 0 ) );
-
-		if ( renderContext.scissorValue.x + renderContext.scissorValue.width > renderContext.width ) {
-
-			renderContext.scissorValue.width = Math.max( renderContext.width - renderContext.scissorValue.x, 0 );
-
-		}
-
-		if ( renderContext.scissorValue.y + renderContext.scissorValue.height > renderContext.height ) {
-
-			renderContext.scissorValue.height = Math.max( renderContext.height - renderContext.scissorValue.y, 0 );
-
-		}
-
-		_screen.set( 0, 0, renderContext.width, renderContext.height );
-
-		renderContext.viewport = renderContext.viewportValue.equals( _screen ) === false;
-		renderContext.scissor = scissorTest && renderContext.scissorValue.equals( _screen ) === false;
-
-		//
-
-		this._background.update( sceneRef, renderList, renderContext );
-
-		//
-
-		renderContext.camera = camera;
-		this.backend.beginRender( renderContext );
-
-		// process render lists
-
-		const {
-			bundles,
-			lightsNode,
-			transparentDoublePass: transparentDoublePassObjects,
-			transparent: transparentObjects,
-			opaque: opaqueObjects
-		} = renderList;
-
-		if ( bundles.length > 0 ) this._renderBundles( bundles, sceneRef, lightsNode );
-		if ( this.opaque === true && opaqueObjects.length > 0 ) this._renderObjects( opaqueObjects, camera, sceneRef, lightsNode );
-		if ( this.transparent === true && transparentObjects.length > 0 ) this._renderTransparents( transparentObjects, transparentDoublePassObjects, camera, sceneRef, lightsNode );
-
-		// finish render pass
-
-		this.backend.finishRender( renderContext );
-
-		// restore render tree
-
-		nodeFrame.renderId = previousRenderId;
-		this._currentRenderContext = previousRenderContext;
-		this._currentRenderObjectFunction = previousRenderObjectFunction;
-		this._handleObjectFunction = previousHandleObjectFunction;
-		this._currentRenderBundle = previousRenderBundle;
-
-		this.lighting.finishRender( scene );
-
-		//
-
-		this._callDepth --;
-
-		if ( frameBufferTarget !== null ) {
-
-			this.setRenderTarget( outputRenderTarget, activeCubeFace, activeMipmapLevel );
-
-			this._renderOutput( renderTarget );
-
-		}
-
-		//
-
-		sceneRef.onAfterRender( this, scene, camera, renderTarget );
-
-		//
-
-		this.inspector.finishRender( this.backend.getTimestampUID( renderContext ) );
-		this.info.finishRender();
 
 		//
 
