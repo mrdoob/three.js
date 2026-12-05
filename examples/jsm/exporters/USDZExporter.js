@@ -1,5 +1,6 @@
 import {
-	NoColorSpace,
+	ColorManagement,
+	SRGBTransfer,
 	DoubleSide,
 	Color,
 	PropertyBinding,
@@ -1087,7 +1088,7 @@ function buildMaterial( material, textures, quickLookCompatible = false ) {
 
 		textureNode.addProperty(
 			`token inputs:sourceColorSpace = "${
-				texture.colorSpace === NoColorSpace ? 'raw' : 'sRGB'
+				ColorManagement.getTransfer( texture.colorSpace ) === SRGBTransfer ? 'sRGB' : 'raw'
 			}"`
 		);
 		textureNode.addProperty(
