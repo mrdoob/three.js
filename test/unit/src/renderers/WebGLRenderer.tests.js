@@ -6,6 +6,7 @@ import { Mesh } from '../../../../src/objects/Mesh.js';
 import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
 import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
 import { MeshStandardMaterial } from '../../../../src/materials/MeshStandardMaterial.js';
+import { DirectionalLight } from '../../../../src/lights/DirectionalLight.js';
 import { DataTexture } from '../../../../src/textures/DataTexture.js';
 import { RGBAFormat, RedFormat, UnsignedShortType, EquirectangularReflectionMapping } from '../../../../src/constants.js';
 
@@ -160,6 +161,45 @@ export default QUnit.module( 'Renderers', () => {
 
 			assert.strictEqual( countDisposeListeners( environment ), 0, 'The renderer does not listen to the disposal of the environment anymore.' );
 			assert.strictEqual( countDisposeListeners( background ), 0, 'The renderer does not listen to the disposal of the background anymore.' );
+
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'dispose() removes the listener from the materials of the shadow casters', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			renderer.shadowMap.enabled = true;
+
+			// a material with alpha to coverage needs a depth material of its own
+
+			const material = new MeshBasicMaterial( { alphaToCoverage: true } );
+
+			const light = new DirectionalLight();
+			light.castShadow = true;
+			light.shadow.mapSize.set( 4, 4 );
+
+			const mesh = new Mesh( new BoxGeometry(), material );
+			mesh.castShadow = true;
+
+			const scene = new Scene();
+			scene.add( light, mesh );
+
+			renderer.render( scene, new PerspectiveCamera() );
+
+			assert.ok( countDisposeListeners( material ) > 1, 'The renderer and the shadow map listen to the disposal of the material.' );
+
+			renderer.dispose();
+
+			assert.strictEqual( countDisposeListeners( material ), 0, 'Nothing listens to the disposal of the material anymore.' );
 
 			renderer.forceContextLoss();
 
