@@ -742,6 +742,10 @@ class ShadowNode extends ShadowBaseNode {
 		_quadMesh.material = this.vsmMaterialHorizontal;
 		_quadMesh.render( renderer );
 
+		// the quad is shared by all shadow nodes, it must not keep the material of this pass
+
+		_quadMesh.material = null;
+
 	}
 
 	/**
