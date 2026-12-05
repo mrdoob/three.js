@@ -237,6 +237,7 @@ import './src/renderers/WebGLRenderer.tests.js';
 import './src/renderers/WebGLRenderTarget.tests.js';
 
 //src/renderers/common
+import './src/renderers/common/Background.tests.js';
 import './src/renderers/common/Textures.tests.js';
 import './src/renderers/common/nodes/NodeManager.tests.js';
 import './src/renderers/common/ClippingContext.tests.js';
