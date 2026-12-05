@@ -314,6 +314,9 @@ import './src/nodes/lighting/EnvironmentNode.tests.js';
 import './src/nodes/lighting/ShadowBaseNode.tests.js';
 import './src/nodes/lighting/ShadowNode.tests.js';
 
+//src/nodes/pmrem
+import './src/nodes/pmrem/PMREMNode.tests.js';
+
 //src/nodes/tsl
 import './src/nodes/tsl/TSLCore.tests.js';
 import './src/nodes/tsl/TSLFnLayout.tests.js';
