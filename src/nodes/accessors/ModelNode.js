@@ -49,6 +49,10 @@ class ModelNode extends Object3DNode {
 
 		super.update( frame );
 
+		// the shared nodes below live as long as the module, they must not keep the object of the last update
+
+		this.object3d = null;
+
 	}
 
 }
