@@ -3,6 +3,7 @@ import { WebGLRenderTarget } from '../../../../src/renderers/WebGLRenderTarget.j
 import { PerspectiveCamera } from '../../../../src/cameras/PerspectiveCamera.js';
 import { Scene } from '../../../../src/scenes/Scene.js';
 import { Mesh } from '../../../../src/objects/Mesh.js';
+import { InstancedMesh } from '../../../../src/objects/InstancedMesh.js';
 import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
 import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
 import { MeshStandardMaterial } from '../../../../src/materials/MeshStandardMaterial.js';
@@ -200,6 +201,59 @@ export default QUnit.module( 'Renderers', () => {
 			renderer.dispose();
 
 			assert.strictEqual( countDisposeListeners( material ), 0, 'Nothing listens to the disposal of the material anymore.' );
+
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'dispose() removes the listener from the instanced meshes and deletes their buffers', ( assert ) => {
+
+			const canvas = document.createElement( 'canvas' );
+			const context = canvas.getContext( 'webgl2' );
+
+			if ( context === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			// count the buffers that are alive
+
+			let buffers = 0;
+
+			const createBuffer = context.createBuffer;
+			const deleteBuffer = context.deleteBuffer;
+
+			context.createBuffer = function () {
+
+				buffers ++;
+				return createBuffer.call( this );
+
+			};
+
+			context.deleteBuffer = function ( buffer ) {
+
+				if ( buffer ) buffers --;
+				deleteBuffer.call( this, buffer );
+
+			};
+
+			const renderer = new WebGLRenderer( { canvas, context } );
+			renderer.setSize( 4, 4, false );
+
+			const mesh = new InstancedMesh( new BoxGeometry(), new MeshBasicMaterial(), 2 );
+			const scene = new Scene();
+			scene.add( mesh );
+
+			renderer.render( scene, new PerspectiveCamera() );
+
+			assert.ok( countDisposeListeners( mesh ) > 0, 'The renderer listens to the disposal of the instanced mesh.' );
+
+			renderer.dispose();
+
+			assert.strictEqual( countDisposeListeners( mesh ), 0, 'The renderer does not listen to the disposal of the instanced mesh anymore.' );
+			assert.strictEqual( buffers, 0, 'No buffer is left, including the one of the instance matrices.' );
 
 			renderer.forceContextLoss();
 
