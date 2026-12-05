@@ -153,22 +153,23 @@ class ShadowBaseNode extends Node {
 		this.shadow = shadow;
 
 		/**
-		 * A Weak Map holding the current frame ID per camera. Used
-		 * to control the update of shadow maps.
+		 * A Weak Map holding the ID of the outermost render call per camera
+		 * that has updated the shadow map. Used to control the update of
+		 * shadow maps.
 		 *
 		 * @type {WeakMap<Camera,number>}
 		 * @private
 		 */
-		this._cameraFrameId = new WeakMap();
+		this._cameraRenderId = new WeakMap();
 
 		/**
 		 * Describes the render call that last updated the shadow map. Used
 		 * to share the shadow map with render calls nested in that one.
 		 *
-		 * @type {{frameId: number, callDepth: number, sceneId: number, layersMask: number}}
+		 * @type {{renderId: number, callDepth: number, sceneId: number, layersMask: number}}
 		 * @private
 		 */
-		this._lastUpdate = { frameId: - 1, callDepth: 0, sceneId: - 1, layersMask: 0 };
+		this._lastUpdate = { renderId: - 1, callDepth: 0, sceneId: - 1, layersMask: 0 };
 
 		/**
 		 * Overwritten since shadows are updated by default per render.
@@ -254,22 +255,26 @@ class ShadowBaseNode extends Node {
 
 	/**
 	 * Returns `true` if the shadow map must be rendered for the given frame. The shadow
-	 * map is rendered once per camera and frame. Renders nested in the one that has
-	 * updated the shadow map in the current frame share it.
+	 * map is rendered once per camera and render call. Renders nested in the one that has
+	 * updated the shadow map share it. A render call that is not nested in another one,
+	 * renders the shadow map again, even if an earlier render call has updated it in the
+	 * same animation frame, since the scene might have changed in between.
 	 *
 	 * @param {NodeFrame} frame - A reference to the current node frame.
 	 * @return {boolean} Whether the shadow map must be rendered.
 	 */
 	needsRefresh( frame ) {
 
-		const { frameId, camera, scene } = frame;
+		const { camera, scene } = frame;
 
-		if ( this._cameraFrameId.get( camera ) === frameId ) return false;
+		const renderId = frame.renderer._outermostRenderId;
+
+		if ( this._cameraRenderId.get( camera ) === renderId ) return false;
 
 		const lastUpdate = this._lastUpdate;
 
 		const hasMatchingShadows =
-			lastUpdate.frameId === frameId &&
+			lastUpdate.renderId === renderId &&
 			lastUpdate.sceneId === scene.id &&
 			lastUpdate.layersMask === camera.layers.mask;
 
@@ -298,7 +303,7 @@ class ShadowBaseNode extends Node {
 
 			needsUpdate = this.needsRefresh( frame );
 
-			this._cameraFrameId.set( frame.camera, frame.frameId );
+			this._cameraRenderId.set( frame.camera, frame.renderer._outermostRenderId );
 
 		}
 
@@ -306,7 +311,7 @@ class ShadowBaseNode extends Node {
 
 			const lastUpdate = this._lastUpdate;
 
-			lastUpdate.frameId = frame.frameId;
+			lastUpdate.renderId = frame.renderer._outermostRenderId;
 			lastUpdate.callDepth = frame.renderer._callDepth;
 			lastUpdate.sceneId = frame.scene.id;
 			lastUpdate.layersMask = frame.camera.layers.mask;

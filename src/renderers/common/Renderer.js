@@ -746,6 +746,25 @@ class Renderer {
 		this._callDepth = - 1;
 
 		/**
+		 * The render ID of the outermost render call in progress. The
+		 * render calls nested in it share this ID.
+		 *
+		 * @private
+		 * @type {number}
+		 * @default 0
+		 */
+		this._outermostRenderId = 0;
+
+		/**
+		 * The frame ID of the outermost render call in progress.
+		 *
+		 * @private
+		 * @type {number}
+		 * @default 0
+		 */
+		this._outermostFrameId = 0;
+
+		/**
 		 * A reference to the promise which initializes the renderer.
 		 *
 		 * @private
@@ -2140,6 +2159,15 @@ class Renderer {
 		this.info.beginRender( scene, camera, renderTarget, this.getActiveCubeFace(), this.getActiveMipmapLevel() );
 
 		nodeFrame.renderId = this.info.calls;
+
+		// a render call that has thrown leaves the call depth raised, the first render call of a frame is an outermost one in any case
+
+		if ( this._callDepth === 0 || nodeFrame.frameId !== this._outermostFrameId ) {
+
+			this._outermostRenderId = nodeFrame.renderId;
+			this._outermostFrameId = nodeFrame.frameId;
+
+		}
 
 		//
 
