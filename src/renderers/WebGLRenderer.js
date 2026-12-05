@@ -740,6 +740,12 @@ class WebGLRenderer {
 			canvas.width = Math.floor( width * pixelRatio );
 			canvas.height = Math.floor( height * pixelRatio );
 
+			if ( output !== null ) {
+
+				output.setSize( canvas.width, canvas.height );
+
+			}
+
 			this.setViewport( 0, 0, width, height );
 
 		};
@@ -1105,6 +1111,8 @@ class WebGLRenderer {
 			bindingStates.dispose();
 			uniformsGroups.dispose();
 			programCache.dispose();
+
+			if ( output !== null ) output.dispose();
 
 			xr.dispose();
 
