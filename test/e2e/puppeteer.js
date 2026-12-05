@@ -18,9 +18,9 @@ const exceptionList = [
 	'webgpu_materials_texture_html',
 
 	// Black screen
-	'webgpu_gi_ssgi',
-	'webgpu_gi_ssgi_ballpool',
 	'webgpu_postprocessing_ao',
+	'webgpu_postprocessing_ssgi',
+	'webgpu_postprocessing_ssgi_ballpool',
 	'webgpu_postprocessing_traa',
 	'webgpu_tsl_vfx_linkedparticles',
 	'webgpu_volume_lighting_traa',
