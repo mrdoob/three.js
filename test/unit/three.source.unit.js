@@ -235,6 +235,7 @@ import './src/renderers/WebGLCubeRenderTarget.tests.js';
 import './src/renderers/WebGLRenderTarget.tests.js';
 
 //src/renderers/common
+import './src/renderers/common/Textures.tests.js';
 import './src/renderers/common/ClippingContext.tests.js';
 
 //src/renderers/shaders
