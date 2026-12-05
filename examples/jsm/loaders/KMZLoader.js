@@ -101,7 +101,18 @@ class KMZLoader extends Loader {
 
 		}
 
+		const objectURLs = [];
+
 		const manager = new LoadingManager();
+		manager.onLoad = function () {
+
+			// the files are loaded, the object URLs are no longer needed
+
+			objectURLs.forEach( ( url ) => URL.revokeObjectURL( url ) );
+			objectURLs.length = 0;
+
+		};
+
 		manager.setURLModifier( function ( url ) {
 
 			const image = findFile( url );
@@ -111,7 +122,11 @@ class KMZLoader extends Loader {
 				console.log( 'Loading', url );
 
 				const blob = new Blob( [ image.buffer ], { type: 'application/octet-stream' } );
-				return URL.createObjectURL( blob );
+				const objectURL = URL.createObjectURL( blob );
+
+				objectURLs.push( objectURL );
+
+				return objectURL;
 
 			}
 
