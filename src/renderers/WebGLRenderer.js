@@ -151,6 +151,11 @@ class WebGLRenderer {
 		const _materials = {};
 		const _registry = new FinalizationRegistry( ( id ) => delete _materials[ id ] );
 
+		// the render targets of the transmission passes, see acquireTransmissionRenderTarget()
+
+		const _transmissionRenderTargets = [];
+		const _transmissionIdleLimit = 256;
+
 		// public properties
 
 		/**
@@ -1115,6 +1120,7 @@ class WebGLRenderer {
 			background.dispose();
 			renderLists.dispose();
 			renderStates.dispose();
+			_transmissionRenderTargets.length = 0;
 			shadowMap.dispose();
 			morphtargets.dispose();
 			textures.dispose();
@@ -1877,6 +1883,8 @@ class WebGLRenderer {
 			_currentMaterialId = - 1;
 			_currentCamera = null;
 
+			releaseTransmissionRenderTargets();
+
 			renderStateStack.pop();
 
 			if ( renderStateStack.length > 0 ) {
@@ -2055,21 +2063,34 @@ class WebGLRenderer {
 
 		}
 
-		function renderTransmissionPass( opaqueObjects, transmissiveObjects, scene, camera ) {
+		function acquireTransmissionRenderTarget( camera, width, height ) {
 
-			const overrideMaterial = scene.isScene === true ? scene.overrideMaterial : null;
+			// Every transmission pass renders its render target again and only the render call that did so uses
+			// the content, so the cameras and scenes that are rendered one after another can share a render target.
+			// It is not shared with the render calls that are nested in this one, nor between the cameras of an
+			// array camera, because these render calls still have to use the content when the others start.
 
-			if ( overrideMaterial !== null ) {
+			const renderTargets = currentRenderState.state.transmissionRenderTarget;
+			const previousRenderTarget = renderTargets.get( camera );
 
-				return;
+			let previous = null;
+			let entry = null;
+
+			for ( let i = 0, l = _transmissionRenderTargets.length; i < l; i ++ ) {
+
+				const candidate = _transmissionRenderTargets[ i ];
+
+				if ( candidate.renderTarget === previousRenderTarget ) previous = candidate;
+
+				if ( entry === null && candidate.owner === null && candidate.renderTarget.width === width && candidate.renderTarget.height === height ) entry = candidate;
 
 			}
 
-			if ( currentRenderState.state.transmissionRenderTarget[ camera.id ] === undefined ) {
+			if ( entry === null ) {
 
 				const hasHalfFloatSupport = extensions.has( 'EXT_color_buffer_half_float' ) || extensions.has( 'EXT_color_buffer_float' );
 
-				currentRenderState.state.transmissionRenderTarget[ camera.id ] = new WebGLRenderTarget( 1, 1, {
+				const renderTarget = new WebGLRenderTarget( width, height, {
 					generateMipmaps: true,
 					type: hasHalfFloatSupport ? HalfFloatType : UnsignedByteType,
 					minFilter: LinearMipmapLinearFilter,
@@ -2081,6 +2102,10 @@ class WebGLRenderer {
 					storeMultisampledStencilBuffer: false,
 					colorSpace: ColorManagement.workingColorSpace,
 				} );
+
+				entry = { renderTarget: renderTarget, users: 0, owner: null, idle: 0 };
+
+				_transmissionRenderTargets.push( entry );
 
 				// debug
 
@@ -2094,10 +2119,65 @@ class WebGLRenderer {
 
 			}
 
-			const transmissionRenderTarget = currentRenderState.state.transmissionRenderTarget[ camera.id ];
+			if ( entry !== previous ) {
+
+				// a render target that no camera and scene uses anymore is freed right away
+
+				if ( previous !== null && -- previous.users === 0 && previous.owner === null ) {
+
+					previous.renderTarget.dispose();
+					_transmissionRenderTargets.splice( _transmissionRenderTargets.indexOf( previous ), 1 );
+
+				}
+
+				entry.users ++;
+
+				renderTargets.set( camera, entry.renderTarget );
+
+			}
+
+			entry.owner = currentRenderState;
+			entry.idle = 0;
+
+			return entry.renderTarget;
+
+		}
+
+		function releaseTransmissionRenderTargets() {
+
+			// the render call is done with its render targets, those that no render call used for a while are freed
+
+			for ( let i = _transmissionRenderTargets.length - 1; i >= 0; i -- ) {
+
+				const entry = _transmissionRenderTargets[ i ];
+
+				if ( entry.owner === currentRenderState ) {
+
+					entry.owner = null;
+
+				} else if ( entry.owner === null && ++ entry.idle > _transmissionIdleLimit ) {
+
+					entry.renderTarget.dispose();
+					_transmissionRenderTargets.splice( i, 1 );
+
+				}
+
+			}
+
+		}
+
+		function renderTransmissionPass( opaqueObjects, transmissiveObjects, scene, camera ) {
+
+			const overrideMaterial = scene.isScene === true ? scene.overrideMaterial : null;
+
+			if ( overrideMaterial !== null ) {
+
+				return;
+
+			}
 
 			const activeViewport = camera.viewport || _currentViewport;
-			transmissionRenderTarget.setSize( activeViewport.z * _this.transmissionResolutionScale, activeViewport.w * _this.transmissionResolutionScale );
+			const transmissionRenderTarget = acquireTransmissionRenderTarget( camera, activeViewport.z * _this.transmissionResolutionScale, activeViewport.w * _this.transmissionResolutionScale );
 
 			//
 
@@ -2829,7 +2909,7 @@ class WebGLRenderer {
 
 				}
 
-				materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget[ camera.id ] );
+				materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget.get( camera ) );
 
 				// light probe volume
 
