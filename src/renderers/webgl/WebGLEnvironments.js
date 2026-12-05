@@ -93,6 +93,8 @@ function WebGLEnvironments( renderer ) {
 
 					if ( pmremGenerator === null ) pmremGenerator = new PMREMGenerator( renderer );
 
+					if ( renderTarget === undefined ) addPMREMDisposeListener( texture );
+
 					renderTarget = isEquirectMap ? pmremGenerator.fromEquirectangular( texture, renderTarget ) : pmremGenerator.fromCubemap( texture, renderTarget );
 					renderTarget.texture.pmremVersion = texture.pmremVersion;
 
@@ -119,8 +121,7 @@ function WebGLEnvironments( renderer ) {
 
 							pmremMaps.set( texture, renderTarget );
 
-							texture.addEventListener( 'dispose', onPMREMDispose );
-							track( texture );
+							addPMREMDisposeListener( texture );
 
 							return renderTarget.texture;
 
@@ -209,19 +210,40 @@ function WebGLEnvironments( renderer ) {
 
 	}
 
+	function addPMREMDisposeListener( texture ) {
+
+		texture.addEventListener( 'dispose', onPMREMDispose );
+		track( texture );
+
+		// the render target of a render target texture is disposed instead of the texture
+
+		if ( texture.renderTarget !== null ) texture.renderTarget.addEventListener( 'dispose', onPMREMDispose );
+
+	}
+
 	function onPMREMDispose( event ) {
 
-		const texture = event.target;
+		const target = event.target;
 
-		texture.removeEventListener( 'dispose', onPMREMDispose );
-		untrack( texture );
+		target.removeEventListener( 'dispose', onPMREMDispose );
 
-		const pmrem = pmremMaps.get( texture );
+		// the event comes from a texture, or from the render target of render target textures
 
-		if ( pmrem !== undefined ) {
+		const textures = target.isTexture === true ? [ target ] : target.textures;
 
-			pmremMaps.delete( texture );
-			pmrem.dispose();
+		for ( const texture of textures ) {
+
+			const pmrem = pmremMaps.get( texture );
+
+			if ( pmrem !== undefined ) {
+
+				texture.removeEventListener( 'dispose', onPMREMDispose );
+				untrack( texture );
+
+				pmremMaps.delete( texture );
+				pmrem.dispose();
+
+			}
 
 		}
 
@@ -237,6 +259,8 @@ function WebGLEnvironments( renderer ) {
 
 				texture.removeEventListener( 'dispose', onCubemapDispose );
 				texture.removeEventListener( 'dispose', onPMREMDispose );
+
+				if ( texture.renderTarget !== null ) texture.renderTarget.removeEventListener( 'dispose', onPMREMDispose );
 
 				registry.unregister( texture );
 
