@@ -2,10 +2,17 @@ import { WebGLRenderer } from '../../../../src/renderers/WebGLRenderer.js';
 import { WebGLRenderTarget } from '../../../../src/renderers/WebGLRenderTarget.js';
 import { WebGLCubeRenderTarget } from '../../../../src/renderers/WebGLCubeRenderTarget.js';
 import { PerspectiveCamera } from '../../../../src/cameras/PerspectiveCamera.js';
+import { OrthographicCamera } from '../../../../src/cameras/OrthographicCamera.js';
 import { Scene } from '../../../../src/scenes/Scene.js';
 import { Mesh } from '../../../../src/objects/Mesh.js';
 import { InstancedMesh } from '../../../../src/objects/InstancedMesh.js';
-import { BufferAttribute } from '../../../../src/core/BufferAttribute.js';
+import { BufferAttribute, Float32BufferAttribute } from '../../../../src/core/BufferAttribute.js';
+import { BufferGeometry } from '../../../../src/core/BufferGeometry.js';
+import { GLBufferAttribute } from '../../../../src/core/GLBufferAttribute.js';
+import { InterleavedBuffer } from '../../../../src/core/InterleavedBuffer.js';
+import { InterleavedBufferAttribute } from '../../../../src/core/InterleavedBufferAttribute.js';
+import { Points } from '../../../../src/objects/Points.js';
+import { PointsMaterial } from '../../../../src/materials/PointsMaterial.js';
 import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
 import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
 import { MeshStandardMaterial } from '../../../../src/materials/MeshStandardMaterial.js';
@@ -100,7 +107,7 @@ async function checkContextLoss( assert, setUpWhileLost ) {
 	const target = new WebGLRenderTarget( 4, 4, { depthTexture: new DepthTexture( 4, 4 ) } );
 	const cubeTarget = new WebGLCubeRenderTarget( 4 );
 
-	const objects = [ texture, geometry, material, target, target.depthTexture, cubeTarget ];
+	const objects = [ texture, geometry, geometry.attributes.position, geometry.index, material, target, target.depthTexture, cubeTarget ];
 
 	const scene = new Scene();
 	scene.add( new Mesh( geometry, material ) );
@@ -791,6 +798,254 @@ export default QUnit.module( 'Renderers', () => {
 
 			assert.strictEqual( lookups, 0, 'The programs are not looked up again in the next frame.' );
 			assert.strictEqual( material.version, version, 'Rendering does not update the material.' );
+
+			renderer.dispose();
+			renderer.forceContextLoss();
+
+		} );
+
+
+		QUnit.test( 'dispose() of a buffer attribute releases the storage of its buffer', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const context = renderer.getContext();
+
+			// the buffers that are created
+
+			const buffers = [];
+			const createBuffer = context.createBuffer;
+
+			context.createBuffer = function () {
+
+				const buffer = createBuffer.call( this );
+				buffers.push( buffer );
+				return buffer;
+
+			};
+
+			// the size of the storage of a buffer, a deleted buffer has none
+
+			const getSizes = () => buffers.map( ( buffer ) => {
+
+				if ( context.isBuffer( buffer ) === false ) return 0;
+
+				context.bindBuffer( context.COPY_READ_BUFFER, buffer );
+
+				const size = context.getBufferParameter( context.COPY_READ_BUFFER, context.BUFFER_SIZE );
+
+				context.bindBuffer( context.COPY_READ_BUFFER, null );
+
+				return size;
+
+			} ).sort( ( a, b ) => a - b );
+
+			const geometry = new BufferGeometry();
+			geometry.setAttribute( 'position', new Float32BufferAttribute( new Float32Array( 9 ), 3 ) );
+			geometry.setIndex( [ 0, 1, 2 ] );
+
+			const scene = new Scene();
+			scene.add( new Points( geometry, new PointsMaterial() ) );
+
+			const camera = new OrthographicCamera( - 1, 1, 1, - 1, - 1, 1 );
+
+			renderer.render( scene, camera );
+
+			// the application replaces the attributes and disposes of the previous ones
+
+			const position = geometry.attributes.position;
+			const index = geometry.index;
+
+			geometry.setAttribute( 'position', new Float32BufferAttribute( new Float32Array( 9 ), 3 ) );
+			geometry.setIndex( [ 0, 1, 2 ] );
+
+			renderer.render( scene, camera );
+
+			assert.deepEqual( getSizes(), [ 6, 6, 36, 36 ], 'Every attribute is uploaded to a buffer of its own.' );
+
+			position.dispose();
+			index.dispose();
+
+			assert.deepEqual( getSizes(), [ 0, 0, 6, 36 ], 'The storage of the buffers of the replaced attributes is released.' );
+
+			renderer.render( scene, camera );
+
+			assert.deepEqual( getSizes(), [ 0, 0, 6, 36 ], 'The attributes that are used are not uploaded again.' );
+
+			renderer.dispose();
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'renders a buffer attribute that is used after it was disposed of', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const size = 16;
+
+			renderer.setSize( size, size, false );
+			renderer.setClearColor( 0x000000, 1 );
+
+			const context = renderer.getContext();
+
+			const read = ( x ) => {
+
+				const pixel = new Uint8Array( 4 );
+				context.readPixels( x, size / 2, 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel );
+
+				return pixel[ 0 ];
+
+			};
+
+			// a red point at the left
+
+			const geometry = new BufferGeometry();
+			geometry.setAttribute( 'position', new Float32BufferAttribute( new Float32Array( [ - 0.5, 0, 0 ] ), 3 ) );
+			geometry.setIndex( [ 0 ] );
+
+			const scene = new Scene();
+			scene.add( new Points( geometry, new PointsMaterial( { color: 0xff0000, size: 8, sizeAttenuation: false } ) ) );
+
+			const camera = new OrthographicCamera( - 1, 1, 1, - 1, - 1, 1 );
+
+			renderer.render( scene, camera );
+
+			assert.strictEqual( read( 4 ), 255, 'The point is drawn at the left.' );
+
+			geometry.attributes.position.dispose();
+			geometry.index.dispose();
+
+			renderer.render( scene, camera );
+
+			assert.strictEqual( read( 4 ), 255, 'The point is still drawn at the left.' );
+
+			geometry.attributes.position.setXYZ( 0, 0.5, 0, 0 );
+			geometry.attributes.position.needsUpdate = true;
+
+			renderer.render( scene, camera );
+
+			assert.strictEqual( read( 4 ), 0, 'The point is not drawn at the left anymore.' );
+			assert.strictEqual( read( 12 ), 255, 'The point is drawn at the right.' );
+
+			renderer.dispose();
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'dispose() removes the listener from the buffer attributes and deletes their buffers', ( assert ) => {
+
+			const canvas = document.createElement( 'canvas' );
+			const context = canvas.getContext( 'webgl2' );
+
+			if ( context === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			// count the buffers that are alive
+
+			let buffers = 0;
+
+			const createBuffer = context.createBuffer;
+			const deleteBuffer = context.deleteBuffer;
+
+			context.createBuffer = function () {
+
+				buffers ++;
+				return createBuffer.call( this );
+
+			};
+
+			context.deleteBuffer = function ( buffer ) {
+
+				if ( buffer ) buffers --;
+				deleteBuffer.call( this, buffer );
+
+			};
+
+			const renderer = new WebGLRenderer( { canvas, context } );
+			renderer.setSize( 4, 4, false );
+
+			const geometry = new BoxGeometry();
+			const scene = new Scene();
+			scene.add( new Mesh( geometry, new MeshBasicMaterial() ) );
+
+			const camera = new PerspectiveCamera();
+
+			renderer.render( scene, camera );
+
+			// the application replaces an attribute and keeps it
+
+			const replaced = geometry.attributes.uv;
+			geometry.setAttribute( 'uv', new BufferAttribute( replaced.array.slice(), 2 ) );
+
+			renderer.render( scene, camera );
+
+			const attributes = [ replaced, ...Object.values( geometry.attributes ), geometry.index ];
+
+			assert.ok( attributes.every( ( attribute ) => countDisposeListeners( attribute ) > 0 ), 'The renderer listens to the disposal of the attributes.' );
+
+			renderer.dispose();
+
+			assert.ok( attributes.every( ( attribute ) => countDisposeListeners( attribute ) === 0 ), 'The renderer does not listen to the disposal of the attributes anymore.' );
+			assert.strictEqual( buffers, 0, 'No buffer is left, including the one of the replaced attribute.' );
+
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'dispose() of a geometry and of the renderer works with interleaved attributes and GLBufferAttributes', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const context = renderer.getContext();
+
+			const buffer = context.createBuffer();
+			context.bindBuffer( context.ARRAY_BUFFER, buffer );
+			context.bufferData( context.ARRAY_BUFFER, new Float32Array( 9 ), context.STATIC_DRAW );
+
+			const interleaved = new BufferGeometry();
+			interleaved.setAttribute( 'position', new InterleavedBufferAttribute( new InterleavedBuffer( new Float32Array( 12 ), 4 ), 3, 0 ) );
+
+			const external = new BufferGeometry();
+			external.setAttribute( 'position', new GLBufferAttribute( buffer, context.FLOAT, 3, 4, 3 ) );
+
+			const scene = new Scene();
+			scene.add( new Points( interleaved, new PointsMaterial() ), new Points( external, new PointsMaterial() ) );
+
+			const camera = new OrthographicCamera( - 1, 1, 1, - 1, - 1, 1 );
+
+			renderer.render( scene, camera );
+
+			assert.strictEqual( context.getError(), context.NO_ERROR, 'The geometries are rendered.' );
+
+			interleaved.dispose();
+			external.dispose();
+
+			assert.strictEqual( context.getError(), context.NO_ERROR, 'The geometries are disposed of.' );
 
 			renderer.dispose();
 			renderer.forceContextLoss();
