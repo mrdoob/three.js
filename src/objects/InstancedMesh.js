@@ -270,10 +270,7 @@ class InstancedMesh extends Mesh {
 		const matrixWorld = this.matrixWorld;
 		const raycastTimes = this.count;
 
-		_mesh.geometry = this.geometry;
-		_mesh.material = this.material;
-
-		if ( _mesh.material === undefined ) return;
+		if ( this.material === undefined ) return;
 
 		// test with bounding sphere first
 
@@ -283,6 +280,9 @@ class InstancedMesh extends Mesh {
 		_sphere.applyMatrix4( matrixWorld );
 
 		if ( raycaster.ray.intersectsSphere( _sphere ) === false ) return;
+
+		_mesh.geometry = this.geometry;
+		_mesh.material = this.material;
 
 		// now test each instance
 
@@ -314,6 +314,11 @@ class InstancedMesh extends Mesh {
 			_instanceIntersects.length = 0;
 
 		}
+
+		// do not keep the geometry and material alive through the shared mesh
+
+		_mesh.geometry = null;
+		_mesh.material = null;
 
 	}
 
