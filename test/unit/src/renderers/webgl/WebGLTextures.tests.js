@@ -5,6 +5,7 @@ import { Mesh } from '../../../../../src/objects/Mesh.js';
 import { PlaneGeometry } from '../../../../../src/geometries/PlaneGeometry.js';
 import { MeshBasicMaterial } from '../../../../../src/materials/MeshBasicMaterial.js';
 import { DataTexture } from '../../../../../src/textures/DataTexture.js';
+import { RepeatWrapping } from '../../../../../src/constants.js';
 
 // Creates a renderer with a plane that covers the whole canvas. The returned render()
 // function draws the plane with the given map and returns the color of the center pixel.
@@ -96,6 +97,49 @@ export default QUnit.module( 'Renderers', () => {
 
 				assert.strictEqual( error, null, 'Disposing the texture does not throw.' );
 				assert.strictEqual( renderer.info.memory.textures, 0, 'No WebGLTexture is left after the texture is disposed.' );
+
+				renderer.dispose();
+				renderer.forceContextLoss();
+
+			} );
+
+			QUnit.test( 'textures that share a source but not their WebGLTexture are all uploaded', ( assert ) => {
+
+				const data = new Uint8Array( [ 255, 255, 255, 255 ] );
+
+				const texture1 = new DataTexture( data, 1, 1 );
+				texture1.needsUpdate = true;
+
+				// the clone shares the source but has a different wrap mode and thus its own WebGLTexture
+
+				const texture2 = texture1.clone();
+				texture2.wrapS = RepeatWrapping;
+
+				const fixture = createFixture( texture1 );
+
+				if ( fixture === null ) {
+
+					assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+					return;
+
+				}
+
+				const { renderer, render } = fixture;
+
+				assert.strictEqual( texture1.source, texture2.source, 'The textures share their source.' );
+				assert.deepEqual( render( texture1 ), [ 255, 255, 255, 255 ], 'The first texture shows the data.' );
+				assert.deepEqual( render( texture2 ), [ 255, 255, 255, 255 ], 'The second texture shows the data.' );
+				assert.strictEqual( renderer.info.memory.textures, 2, 'Each texture has its own WebGLTexture.' );
+
+				// change the shared data and flag both textures before they are rendered again
+
+				data.set( [ 0, 0, 0, 255 ] );
+
+				texture1.needsUpdate = true;
+				texture2.needsUpdate = true;
+
+				assert.deepEqual( render( texture1 ), [ 0, 0, 0, 255 ], 'The first texture shows the changed data.' );
+				assert.deepEqual( render( texture2 ), [ 0, 0, 0, 255 ], 'The second texture shows the changed data.' );
 
 				renderer.dispose();
 				renderer.forceContextLoss();
