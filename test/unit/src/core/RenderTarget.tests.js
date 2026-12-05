@@ -1,5 +1,6 @@
 import { NearestFilter } from '../../../../src/constants.js';
 import { RenderTarget } from '../../../../src/core/RenderTarget.js';
+import { Texture } from '../../../../src/textures/Texture.js';
 
 export default QUnit.module( 'Core', () => {
 
@@ -19,6 +20,19 @@ export default QUnit.module( 'Core', () => {
 
 			const options = new RenderTarget( 1, 1, { magFilter: NearestFilter } );
 			assert.ok( options.width === 1 && options.height === 1 && options.texture.magFilter === NearestFilter, 'Can instantiate a RenderTarget with texture options.' );
+
+		} );
+
+		QUnit.test( 'texture', ( assert ) => {
+
+			const renderTarget = new RenderTarget();
+			assert.strictEqual( renderTarget.texture.renderTarget, renderTarget, 'The default texture refers to its render target.' );
+
+			const texture = new Texture();
+			renderTarget.texture = texture;
+
+			assert.strictEqual( renderTarget.texture, texture, 'The setter replaces the default color attachment.' );
+			assert.strictEqual( texture.renderTarget, renderTarget, 'A texture that is set refers to its render target, too.' );
 
 		} );
 

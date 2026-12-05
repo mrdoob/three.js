@@ -21,6 +21,13 @@ export default QUnit.module( 'Renderers', () => {
 
 		} );
 
+		QUnit.test( 'The texture refers to the render target', ( assert ) => {
+
+			const object = new WebGLCubeRenderTarget( 1 );
+			assert.strictEqual( object.texture.renderTarget, object, 'The cube texture knows the render target it belongs to.' );
+
+		} );
+
 		// INSTANCING
 		QUnit.test( 'Instancing', ( assert ) => {
 
