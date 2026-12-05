@@ -8,6 +8,7 @@ import { BufferAttribute } from '../../../../src/core/BufferAttribute.js';
 import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
 import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
 import { MeshStandardMaterial } from '../../../../src/materials/MeshStandardMaterial.js';
+import { MeshPhysicalMaterial } from '../../../../src/materials/MeshPhysicalMaterial.js';
 import { DirectionalLight } from '../../../../src/lights/DirectionalLight.js';
 import { ShaderMaterial } from '../../../../src/materials/ShaderMaterial.js';
 import { Uniform } from '../../../../src/core/Uniform.js';
@@ -44,7 +45,15 @@ function countDisposeListeners( object ) {
 
 export default QUnit.module( 'Renderers', () => {
 
-	QUnit.module( 'WebGLRenderer', () => {
+	QUnit.module( 'WebGLRenderer', ( hooks ) => {
+
+		const FinalizationRegistry = globalThis.FinalizationRegistry;
+
+		hooks.afterEach( () => {
+
+			globalThis.FinalizationRegistry = FinalizationRegistry;
+
+		} );
 
 		QUnit.test( 'readRenderTargetPixelsAsync() restores the read framebuffer when it rejects', async ( assert ) => {
 
@@ -330,6 +339,121 @@ export default QUnit.module( 'Renderers', () => {
 
 			assert.strictEqual( countDisposeListeners( geometry ), 0, 'The renderer does not listen to the disposal of the geometry anymore.' );
 
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'releases the transmission render targets of a camera and a scene that are collected', ( assert ) => {
+
+			const canvas = document.createElement( 'canvas' );
+			const context = canvas.getContext( 'webgl2' );
+
+			if ( context === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			// count the framebuffers that are alive
+
+			let framebuffers = 0;
+
+			const createFramebuffer = context.createFramebuffer;
+			const deleteFramebuffer = context.deleteFramebuffer;
+
+			context.createFramebuffer = function () {
+
+				framebuffers ++;
+				return createFramebuffer.call( this );
+
+			};
+
+			context.deleteFramebuffer = function ( framebuffer ) {
+
+				if ( framebuffer ) framebuffers --;
+				deleteFramebuffer.call( this, framebuffer );
+
+			};
+
+			// let the test decide when the garbage collector finds an object
+
+			const registrations = [];
+
+			globalThis.FinalizationRegistry = class {
+
+				constructor( callback ) {
+
+					this.callback = callback;
+
+				}
+
+				register( target, heldValue, unregisterToken ) {
+
+					registrations.push( { registry: this, target, heldValue, unregisterToken } );
+
+				}
+
+				unregister( unregisterToken ) {
+
+					for ( let i = registrations.length - 1; i >= 0; i -- ) {
+
+						if ( registrations[ i ].unregisterToken === unregisterToken ) registrations.splice( i, 1 );
+
+					}
+
+				}
+
+			};
+
+			const collect = ( object ) => {
+
+				for ( const { registry, heldValue } of registrations.filter( ( registration ) => registration.target === object ) ) {
+
+					registry.callback( heldValue );
+
+				}
+
+			};
+
+			const renderer = new WebGLRenderer( { canvas, context } );
+			renderer.setSize( 4, 4, false );
+
+			const initial = framebuffers;
+
+			const scene = new Scene();
+			scene.add( new Mesh( new BoxGeometry(), new MeshPhysicalMaterial( { transmission: 1 } ) ) );
+
+			const camera1 = new PerspectiveCamera();
+			const camera2 = new PerspectiveCamera();
+			const camera3 = new PerspectiveCamera();
+
+			renderer.render( scene, camera1 );
+
+			const withOneCamera = framebuffers;
+
+			renderer.render( scene, camera2 );
+
+			assert.ok( withOneCamera > initial, 'The camera has a transmission render target.' );
+			assert.ok( framebuffers > withOneCamera, 'Another camera has a transmission render target of its own.' );
+
+			collect( camera2 );
+
+			assert.strictEqual( framebuffers, withOneCamera, 'The transmission render target of the collected camera is released.' );
+
+			renderer.render( scene, camera1 );
+
+			assert.strictEqual( framebuffers, withOneCamera, 'The transmission render target of the other camera is kept.' );
+
+			renderer.render( scene, camera3 );
+
+			assert.ok( framebuffers > withOneCamera, 'A new camera has a transmission render target of its own.' );
+
+			collect( scene );
+
+			assert.strictEqual( framebuffers, initial, 'The transmission render targets of the collected scene are released.' );
+
+			renderer.dispose();
 			renderer.forceContextLoss();
 
 		} );
