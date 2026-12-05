@@ -24,7 +24,7 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 	let planeMesh;
 	let boxMesh;
 
-	let currentBackground = null;
+	let currentBackgroundId = - 1;
 	let currentBackgroundVersion = 0;
 	let currentTonemapping = null;
 
@@ -89,6 +89,21 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 
 		const background = getBackground( scene );
 
+		// a mesh that is not drawn does not keep the last background alive
+
+		if ( boxMesh !== undefined && ! ( background && background.isCubeTexture ) ) {
+
+			boxMesh.material.uniforms.envMap.value = null;
+			renderer.properties.get( boxMesh.material ).envMap = null;
+
+		}
+
+		if ( planeMesh !== undefined && ! ( background && background.isTexture && ! background.isCubeTexture ) ) {
+
+			planeMesh.material.uniforms.t2D.value = null;
+
+		}
+
 		if ( background && background.isCubeTexture ) {
 
 			if ( boxMesh === undefined ) {
@@ -134,6 +149,7 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 
 
 			boxMesh.material.uniforms.envMap.value = background;
+			renderer.properties.get( boxMesh.material ).envMap = background; // what getProgram() stores, so that the release above does not make it look for a program again
 			boxMesh.material.uniforms.backgroundBlurriness.value = scene.backgroundBlurriness;
 			boxMesh.material.uniforms.backgroundIntensity.value = scene.backgroundIntensity;
 
@@ -150,13 +166,13 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 
 			boxMesh.material.toneMapped = ColorManagement.getTransfer( background.colorSpace ) !== SRGBTransfer;
 
-			if ( currentBackground !== background ||
+			if ( currentBackgroundId !== background.id ||
 				currentBackgroundVersion !== background.version ||
 				currentTonemapping !== renderer.toneMapping ) {
 
 				boxMesh.material.needsUpdate = true;
 
-				currentBackground = background;
+				currentBackgroundId = background.id;
 				currentBackgroundVersion = background.version;
 				currentTonemapping = renderer.toneMapping;
 
@@ -215,13 +231,13 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 
 			planeMesh.material.uniforms.uvTransform.value.copy( background.matrix );
 
-			if ( currentBackground !== background ||
+			if ( currentBackgroundId !== background.id ||
 				currentBackgroundVersion !== background.version ||
 				currentTonemapping !== renderer.toneMapping ) {
 
 				planeMesh.material.needsUpdate = true;
 
-				currentBackground = background;
+				currentBackgroundId = background.id;
 				currentBackgroundVersion = background.version;
 				currentTonemapping = renderer.toneMapping;
 
