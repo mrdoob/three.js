@@ -10,6 +10,7 @@ import './addons/lighting/LightMapper.tests.js';
 import './addons/math/ColorConverter.tests.js';
 import './addons/math/ColorSpaces.tests.js';
 import './addons/math/Octree.tests.js';
+import './addons/misc/TileCreasedNormalsPlugin.tests.js';
 import './addons/curves/NURBSCurve.tests.js';
 import './addons/loaders/3DMLoader.tests.js';
 import './addons/loaders/3MFLoader.tests.js';
