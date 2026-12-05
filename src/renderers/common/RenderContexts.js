@@ -86,6 +86,24 @@ class RenderContexts {
 
 			this._renderContexts[ contextKey ] = renderContext;
 
+			if ( mrt !== null ) {
+
+				// the context and its render objects are specific to the MRT, release them when the MRT is disposed
+
+				const onDispose = () => {
+
+					mrt.removeEventListener( 'dispose', onDispose );
+
+					if ( this._renderContexts[ contextKey ] === renderContext ) delete this._renderContexts[ contextKey ];
+
+					this.renderer._objects.disposeContext( renderContext );
+
+				};
+
+				mrt.addEventListener( 'dispose', onDispose );
+
+			}
+
 		}
 
 		if ( renderTarget !== null ) renderContext.sampleCount = renderTarget.samples === 0 ? 1 : renderTarget.samples;

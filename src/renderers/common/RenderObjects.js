@@ -200,6 +200,21 @@ class RenderObjects {
 	}
 
 	/**
+	 * Disposes the render objects of the given render context.
+	 *
+	 * @param {RenderContext} renderContext - The render context.
+	 */
+	disposeContext( renderContext ) {
+
+		for ( const renderObject of this._renderObjects ) {
+
+			if ( renderObject.context === renderContext ) renderObject.dispose();
+
+		}
+
+	}
+
+	/**
 	 * Frees internal resources.
 	 */
 	dispose() {
