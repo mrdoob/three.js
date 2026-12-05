@@ -3,7 +3,7 @@ import ChainMap from '../ChainMap.js';
 import NodeBuilderState from './NodeBuilderState.js';
 import NodeMaterial from '../../../materials/nodes/NodeMaterial.js';
 import { cubeMapNode } from '../../../nodes/utils/CubeMapNode.js';
-import { NodeFrame, NodeUpdateType, StackTrace } from '../../../nodes/Nodes.js';
+import { NodeFrame, NodeUpdateType, StackTrace, MaterialNode } from '../../../nodes/Nodes.js';
 import { renderGroup, cubeTexture, texture, textureMatrix, fog, rangeFogFactor, densityFogFactor, reference, pmremTexture, screenUV, uniform, vec3 } from '../../../nodes/TSL.js';
 import { builtin } from '../../../nodes/accessors/BuiltinNode.js';
 
@@ -258,6 +258,8 @@ class NodeManager extends DataMap {
 				}
 
 			}
+
+			MaterialNode.release( object.material );
 
 		}
 

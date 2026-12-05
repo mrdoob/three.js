@@ -52,6 +52,18 @@ class MaterialNode extends Node {
 	}
 
 	/**
+	 * Makes the cached reference nodes forget the given material. They are shared by all
+	 * materials and renderers, so they must not keep a material alive that is no longer rendered.
+	 *
+	 * @param {Material} material - The material that is no longer rendered.
+	 */
+	static release( material ) {
+
+		for ( const node of _propertyCache.values() ) node.release( material );
+
+	}
+
+	/**
 	 * Returns a cached reference node for the given property and type.
 	 *
 	 * @param {string} property - The name of the material property.

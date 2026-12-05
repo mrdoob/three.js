@@ -66,6 +66,44 @@ class MaterialReferenceNode extends ReferenceNode {
 
 	}
 
+	/**
+	 * Makes the node forget the given material if it was the last one that updated the node.
+	 * The material nodes that are used by the built-in material accessors (e.g. `materialColor`)
+	 * are cached per property and shared by all materials and renderers. Without this, the node
+	 * keeps the material of the last rendered object and its texture alive after they are disposed.
+	 *
+	 * @param {Material} material - The material that is no longer rendered.
+	 */
+	release( material ) {
+
+		if ( this.reference !== material ) return;
+
+		this.reference = null;
+
+		if ( this.node !== null && this.node.isTextureNode === true ) this.node.value = null;
+
+	}
+
+	/**
+	 * This method is overwritten since the node type of a texture depends on the texture, and a
+	 * released node has none until it is updated again.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {string} The node type.
+	 */
+	generateNodeType( builder ) {
+
+		if ( this.reference === null ) {
+
+			this.updateReference( builder );
+			this.updateValue();
+
+		}
+
+		return super.generateNodeType( builder );
+
+	}
+
 }
 
 export default MaterialReferenceNode;
