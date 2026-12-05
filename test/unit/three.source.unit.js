@@ -241,6 +241,7 @@ import './src/renderers/common/Textures.tests.js';
 import './src/renderers/common/ClippingContext.tests.js';
 import './src/renderers/common/Info.tests.js';
 import './src/renderers/common/RenderContexts.tests.js';
+import './src/renderers/common/nodes/NodeBuilderState.tests.js';
 
 //src/renderers/shaders
 import './src/renderers/shaders/ShaderChunk.tests.js';
