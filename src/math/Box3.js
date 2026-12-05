@@ -550,31 +550,37 @@ class Box3 {
 		// test against axes that are given by cross product combinations of the edges of the triangle and the edges of the aabb
 		// make an axis testing of each of the 3 sides of the aabb against each of the 3 sides of the triangle = 9 axis of separation
 		// axis_ij = u_i x f_j (u0, u1, u2 = face normals of aabb = x,y,z axes vectors since aabb is axis aligned)
-		let axes = [
-			0, - _f0.z, _f0.y, 0, - _f1.z, _f1.y, 0, - _f2.z, _f2.y,
-			_f0.z, 0, - _f0.x, _f1.z, 0, - _f1.x, _f2.z, 0, - _f2.x,
-			- _f0.y, _f0.x, 0, - _f1.y, _f1.x, 0, - _f2.y, _f2.x, 0
-		];
-		if ( ! satForAxes( axes, _v0, _v1, _v2, _extents ) ) {
-
-			return false;
-
-		}
+		// the components are assigned one by one, set() would box them as heap numbers if it is not inlined
+		_testAxis.x = 0; _testAxis.y = - _f0.z; _testAxis.z = _f0.y;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
+		_testAxis.x = 0; _testAxis.y = - _f1.z; _testAxis.z = _f1.y;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
+		_testAxis.x = 0; _testAxis.y = - _f2.z; _testAxis.z = _f2.y;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
+		_testAxis.x = _f0.z; _testAxis.y = 0; _testAxis.z = - _f0.x;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
+		_testAxis.x = _f1.z; _testAxis.y = 0; _testAxis.z = - _f1.x;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
+		_testAxis.x = _f2.z; _testAxis.y = 0; _testAxis.z = - _f2.x;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
+		_testAxis.x = - _f0.y; _testAxis.y = _f0.x; _testAxis.z = 0;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
+		_testAxis.x = - _f1.y; _testAxis.y = _f1.x; _testAxis.z = 0;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
+		_testAxis.x = - _f2.y; _testAxis.y = _f2.x; _testAxis.z = 0;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
 
 		// test 3 face normals from the aabb
-		axes = [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ];
-		if ( ! satForAxes( axes, _v0, _v1, _v2, _extents ) ) {
-
-			return false;
-
-		}
+		_testAxis.x = 1; _testAxis.y = 0; _testAxis.z = 0;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
+		_testAxis.x = 0; _testAxis.y = 1; _testAxis.z = 0;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
+		_testAxis.x = 0; _testAxis.y = 0; _testAxis.z = 1;
+		if ( ! satForAxis( _testAxis, _v0, _v1, _v2, _extents ) ) return false;
 
 		// finally testing the face normal of the triangle
 		// use already existing triangle edge vectors here
-		_triangleNormal.crossVectors( _f0, _f1 );
-		axes = [ _triangleNormal.x, _triangleNormal.y, _triangleNormal.z ];
-
-		return satForAxes( axes, _v0, _v1, _v2, _extents );
+		return satForAxis( _triangleNormal.crossVectors( _f0, _f1 ), _v0, _v1, _v2, _extents );
 
 	}
 
@@ -783,29 +789,20 @@ const _extents = /*@__PURE__*/ new Vector3();
 const _triangleNormal = /*@__PURE__*/ new Vector3();
 const _testAxis = /*@__PURE__*/ new Vector3();
 
-function satForAxes( axes, v0, v1, v2, extents ) {
+function satForAxis( axis, v0, v1, v2, extents ) {
 
-	for ( let i = 0, j = axes.length - 3; i <= j; i += 3 ) {
+	const x = axis.x, y = axis.y, z = axis.z;
 
-		_testAxis.fromArray( axes, i );
-		// project the aabb onto the separating axis
-		const r = extents.x * Math.abs( _testAxis.x ) + extents.y * Math.abs( _testAxis.y ) + extents.z * Math.abs( _testAxis.z );
-		// project all 3 vertices of the triangle onto the separating axis
-		const p0 = v0.dot( _testAxis );
-		const p1 = v1.dot( _testAxis );
-		const p2 = v2.dot( _testAxis );
-		// actual test, basically see if either of the most extreme of the triangle points intersects r
-		if ( Math.max( - Math.max( p0, p1, p2 ), Math.min( p0, p1, p2 ) ) > r ) {
-
-			// points of the projected triangle are outside the projected half-length of the aabb
-			// the axis is separating and we can exit
-			return false;
-
-		}
-
-	}
-
-	return true;
+	// project the aabb onto the separating axis
+	const r = extents.x * Math.abs( x ) + extents.y * Math.abs( y ) + extents.z * Math.abs( z );
+	// project all 3 vertices of the triangle onto the separating axis
+	const p0 = v0.x * x + v0.y * y + v0.z * z;
+	const p1 = v1.x * x + v1.y * y + v1.z * z;
+	const p2 = v2.x * x + v2.y * y + v2.z * z;
+	// actual test, basically see if either of the most extreme of the triangle points intersects r
+	// if the points of the projected triangle are outside the projected half-length of the aabb
+	// the axis is separating and the test fails
+	return ! ( Math.max( - Math.max( p0, p1, p2 ), Math.min( p0, p1, p2 ) ) > r );
 
 }
 
