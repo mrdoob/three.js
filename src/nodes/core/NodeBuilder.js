@@ -1192,6 +1192,7 @@ class NodeBuilder {
 		delete context.ao;
 		delete context.indirectDiffuse;
 		delete context.shadow;
+		delete context.shadowLight;
 		delete context.nodeLoop;
 		delete context.nodeBlock;
 
