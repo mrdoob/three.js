@@ -3405,61 +3405,70 @@ class Renderer {
 
 		backend.beginCompute( computeNodes );
 
-		for ( const computeNode of computeList ) {
+		try {
 
-			// onInit
+			for ( const computeNode of computeList ) {
 
-			if ( pipelines.has( computeNode ) === false ) {
+				// onInit
 
-				const dispose = () => {
+				if ( pipelines.has( computeNode ) === false ) {
 
-					computeNode.removeEventListener( 'dispose', dispose );
+					const dispose = () => {
 
-					pipelines.delete( computeNode );
-					bindings.deleteForCompute( computeNode );
-					nodes.delete( computeNode );
+						computeNode.removeEventListener( 'dispose', dispose );
 
-				};
+						pipelines.delete( computeNode );
+						bindings.deleteForCompute( computeNode );
+						nodes.delete( computeNode );
 
-				computeNode.addEventListener( 'dispose', dispose );
+					};
 
-				//
+					computeNode.addEventListener( 'dispose', dispose );
 
-				const onInitFn = computeNode.onInitFunction;
+					//
 
-				if ( onInitFn !== null ) {
+					const onInitFn = computeNode.onInitFunction;
 
-					onInitFn.call( computeNode, { renderer: this } );
+					if ( onInitFn !== null ) {
+
+						onInitFn.call( computeNode, { renderer: this } );
+
+					}
 
 				}
 
+				nodes.updateBeforeForCompute( computeNode );
+				nodes.updateForCompute( computeNode );
+				bindings.updateForCompute( computeNode );
+
+				const computeBindings = bindings.getForCompute( computeNode );
+				const computePipeline = pipelines.getForCompute( computeNode, computeBindings );
+
+				this._updateDispatchSize( computeNode, dispatchSize );
+
+				backend.compute( computeNodes, computeNode, computeBindings, computePipeline, dispatchSize );
+
+				nodes.updateAfterForCompute( computeNode );
+
 			}
 
-			nodes.updateBeforeForCompute( computeNode );
-			nodes.updateForCompute( computeNode );
-			bindings.updateForCompute( computeNode );
+		} finally {
 
-			const computeBindings = bindings.getForCompute( computeNode );
-			const computePipeline = pipelines.getForCompute( computeNode, computeBindings );
+			// an exception must not leave the compute call unfinished: the WebGL backend discards
+			// all draw calls until it is finished and info keeps the call on its stack
 
-			this._updateDispatchSize( computeNode, dispatchSize );
+			backend.finishCompute( computeNodes );
 
-			backend.compute( computeNodes, computeNode, computeBindings, computePipeline, dispatchSize );
+			//
 
-			nodes.updateAfterForCompute( computeNode );
+			nodeFrame.renderId = previousRenderId;
+
+			//
+
+			this.inspector.finishCompute( this.backend.getTimestampUID( computeNodes ) );
+			this.info.finishCompute();
 
 		}
-
-		backend.finishCompute( computeNodes );
-
-		//
-
-		nodeFrame.renderId = previousRenderId;
-
-		//
-
-		this.inspector.finishCompute( this.backend.getTimestampUID( computeNodes ) );
-		this.info.finishCompute();
 
 	}
 
