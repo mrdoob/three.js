@@ -785,6 +785,18 @@ class WebGLTextureUtils {
 
 			}
 
+			if ( renderContextData.cubeFramebuffers ) {
+
+				for ( const cacheKey in renderContextData.cubeFramebuffers ) {
+
+					gl.deleteFramebuffer( renderContextData.cubeFramebuffers[ cacheKey ] );
+
+				}
+
+				delete renderContextData.cubeFramebuffers;
+
+			}
+
 			if ( renderContextData.depthRenderbuffer ) {
 
 				gl.deleteRenderbuffer( renderContextData.depthRenderbuffer );

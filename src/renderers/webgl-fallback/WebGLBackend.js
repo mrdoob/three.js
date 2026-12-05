@@ -2325,7 +2325,10 @@ class WebGLBackend extends Backend {
 
 					renderTargetContextData.cubeFramebuffers[ cacheKey ] = fb;
 
-					const { textureGPU } = this.get( textures[ 0 ] );
+					const textureData = this.get( textures[ 0 ] );
+					textureData.renderTarget = descriptor.renderTarget; // required for destroyTexture()
+
+					const { textureGPU } = textureData;
 
 					const cubeFace = descriptor.activeCubeFace;
 					const mipLevel = descriptor.activeMipmapLevel;
