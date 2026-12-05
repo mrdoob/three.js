@@ -250,6 +250,7 @@ import './src/renderers/webgl/WebGLMorphtargets.tests.js';
 import './src/renderers/webgl/WebGLProgram.tests.js';
 import './src/renderers/webgl/WebGLPrograms.tests.js';
 import './src/renderers/webgl/WebGLRenderLists.tests.js';
+import './src/renderers/webgl/WebGLTextures.tests.js';
 
 //src/renderers/webgpu
 import './src/renderers/webgpu/WebGPUBackend.tests.js';
