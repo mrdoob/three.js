@@ -176,6 +176,66 @@ export default QUnit.module( 'Nodes', () => {
 
 				} );
 
+				QUnit.test( `Disposing an environment texture releases the memory of its PMREM (${ backend })`, async ( assert ) => {
+
+					const renderer = await getSharedRenderer( backend );
+
+					if ( renderer === null ) {
+
+						assert.ok( true, `SKIPPED: "${ backend }" backend is not available in this environment.` );
+						return;
+
+					}
+
+					const geometry = new SphereGeometry( 0.8, 16, 8 );
+					const material = new MeshStandardNodeMaterial( { metalness: 1, roughness: 0.15 } );
+
+					const scene = new Scene();
+					scene.add( new Mesh( geometry, material ) );
+
+					const camera = new OrthographicCamera( - 1, 1, 1, - 1, 0.1, 10 );
+					camera.position.z = 5;
+
+					const target = new RenderTarget( 32, 32 );
+					const previousTarget = renderer.getRenderTarget();
+
+					// renders the scene with a new environment and disposes the environment again
+
+					function useEnvironment() {
+
+						const environment = createEnvironment( 255, 0, 32 );
+
+						scene.environment = environment;
+
+						renderer.setRenderTarget( target );
+						renderer.render( scene, camera );
+
+						scene.environment = null;
+						environment.dispose();
+
+					}
+
+					try {
+
+						useEnvironment(); // creates the resources that are kept for the following environments
+
+						const textures = renderer.info.memory.textures;
+
+						for ( let i = 0; i < 3; i ++ ) useEnvironment();
+
+						assert.strictEqual( renderer.info.memory.textures, textures, 'The replaced environments leave no textures behind.' );
+
+					} finally {
+
+						renderer.setRenderTarget( previousTarget );
+						material.dispose();
+						geometry.dispose();
+						target.dispose();
+
+					}
+
+				} );
+
 			}
 
 		} );
