@@ -2324,6 +2324,16 @@ class SVGLoader extends Loader {
 		// First ensure there are no duplicated points
 		points = removeDuplicatedPoints( points );
 
+		// A zero-length subpath is drawn as a dot with round or square caps, aligned with the x-axis
+
+		const isZeroLength = points.length === 1 || ( points.length === 2 && points[ 0 ].distanceTo( points[ 1 ] ) < minDistance );
+
+		if ( isZeroLength && ( style.strokeLineCap === 'round' || style.strokeLineCap === 'square' ) ) {
+
+			points = [ points[ 0 ], new Vector2( points[ 0 ].x + minDistance, points[ 0 ].y ) ];
+
+		}
+
 		const numPoints = points.length;
 
 		if ( numPoints < 2 ) return 0;
