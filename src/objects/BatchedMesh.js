@@ -21,13 +21,13 @@ function ascIdSort( a, b ) {
 
 function sortOpaque( a, b ) {
 
-	return a.z - b.z;
+	return a.z < b.z ? - 1 : a.z > b.z ? 1 : 0;
 
 }
 
 function sortTransparent( a, b ) {
 
-	return b.z - a.z;
+	return b.z < a.z ? - 1 : b.z > a.z ? 1 : 0;
 
 }
 
