@@ -2,6 +2,7 @@ import { WebGLRenderer } from '../../../../src/renderers/WebGLRenderer.js';
 import { WebGLRenderTarget } from '../../../../src/renderers/WebGLRenderTarget.js';
 import { WebGLCubeRenderTarget } from '../../../../src/renderers/WebGLCubeRenderTarget.js';
 import { PerspectiveCamera } from '../../../../src/cameras/PerspectiveCamera.js';
+import { ArrayCamera } from '../../../../src/cameras/ArrayCamera.js';
 import { OrthographicCamera } from '../../../../src/cameras/OrthographicCamera.js';
 import { Scene } from '../../../../src/scenes/Scene.js';
 import { Mesh } from '../../../../src/objects/Mesh.js';
@@ -49,6 +50,93 @@ function countDisposeListeners( object ) {
 	const listeners = object._listeners;
 
 	return ( listeners !== undefined && listeners.dispose !== undefined ) ? listeners.dispose.length : 0;
+
+}
+
+// Counts the framebuffers that the renderer creates and deletes.
+
+function countFramebuffers( renderer ) {
+
+	const context = renderer.getContext();
+	const counter = { alive: 0, created: 0 };
+
+	const createFramebuffer = context.createFramebuffer;
+	const deleteFramebuffer = context.deleteFramebuffer;
+
+	context.createFramebuffer = function () {
+
+		counter.alive ++;
+		counter.created ++;
+
+		return createFramebuffer.call( this );
+
+	};
+
+	context.deleteFramebuffer = function ( framebuffer ) {
+
+		if ( framebuffer ) counter.alive --;
+
+		deleteFramebuffer.call( this, framebuffer );
+
+	};
+
+	return counter;
+
+}
+
+// Creates a camera that looks at the origin from the side that x selects.
+
+function createCamera( x = 0 ) {
+
+	const camera = new PerspectiveCamera( 50, 1, 0.1, 100 );
+	camera.position.set( x, 0, 4 );
+	camera.lookAt( 0, 0, 0 );
+
+	return camera;
+
+}
+
+// Creates a scene with a glass cube in front of a backdrop and a bar, so that each camera sees something else through the glass.
+
+function createTransmissiveScene( color ) {
+
+	const scene = new Scene();
+
+	const backdrop = new Mesh( new BoxGeometry( 8, 8, 0.1 ), new MeshBasicMaterial( { color } ) );
+	backdrop.position.z = - 2;
+	scene.add( backdrop );
+
+	const bar = new Mesh( new BoxGeometry( 0.5, 8, 0.1 ), new MeshBasicMaterial( { color: 0xffffff } ) );
+	bar.position.set( 1, 0, - 1 );
+	scene.add( bar );
+
+	const glass = new Mesh( new BoxGeometry( 2, 2, 2 ), new MeshPhysicalMaterial( { transmission: 1, thickness: 1, roughness: 0 } ) );
+	scene.add( glass );
+
+	scene.userData.glass = glass;
+
+	return scene;
+
+}
+
+// Renders the scene into the target and returns the pixels of the target.
+
+function renderPixels( renderer, target, scene, camera ) {
+
+	renderer.setRenderTarget( target );
+	renderer.render( scene, camera );
+	renderer.setRenderTarget( null );
+
+	const pixels = new Uint8Array( target.width * target.height * 4 );
+	renderer.readRenderTargetPixels( target, 0, 0, target.width, target.height, pixels );
+
+	return pixels;
+
+}
+
+function equalPixels( a, b ) {
+
+	return a.length === b.length && a.every( ( value, i ) => value === b[ i ] );
 
 }
 
@@ -167,15 +255,7 @@ async function checkContextLoss( assert, setUpWhileLost ) {
 
 export default QUnit.module( 'Renderers', () => {
 
-	QUnit.module( 'WebGLRenderer', ( hooks ) => {
-
-		const FinalizationRegistry = globalThis.FinalizationRegistry;
-
-		hooks.afterEach( () => {
-
-			globalThis.FinalizationRegistry = FinalizationRegistry;
-
-		} );
+	QUnit.module( 'WebGLRenderer', () => {
 
 		QUnit.test( 'readRenderTargetPixelsAsync() restores the read framebuffer when it rejects', async ( assert ) => {
 
@@ -465,115 +545,365 @@ export default QUnit.module( 'Renderers', () => {
 
 		} );
 
-		QUnit.test( 'releases the transmission render targets of a camera and a scene that are collected', ( assert ) => {
+		QUnit.test( 'shares a transmission render target between the cameras and scenes that are rendered one after another', ( assert ) => {
 
-			const canvas = document.createElement( 'canvas' );
-			const context = canvas.getContext( 'webgl2' );
+			const renderer = createRenderer();
 
-			if ( context === null ) {
+			if ( renderer === null ) {
 
 				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
 				return;
 
 			}
 
-			// count the framebuffers that are alive
+			const framebuffers = countFramebuffers( renderer );
 
-			let framebuffers = 0;
+			const scene = createTransmissiveScene( 0xff0000 );
 
-			const createFramebuffer = context.createFramebuffer;
-			const deleteFramebuffer = context.deleteFramebuffer;
+			renderer.render( scene, createCamera() );
 
-			context.createFramebuffer = function () {
+			const withOneCamera = framebuffers.alive;
 
-				framebuffers ++;
-				return createFramebuffer.call( this );
+			assert.ok( withOneCamera > 0, 'The camera has a transmission render target.' );
+
+			for ( let i = 1; i <= 5; i ++ ) renderer.render( scene, createCamera( i ) );
+
+			assert.strictEqual( framebuffers.alive, withOneCamera, 'The other cameras use the transmission render target of the first one.' );
+
+			for ( let i = 0; i < 5; i ++ ) renderer.render( createTransmissiveScene( 0x00ff00 ), createCamera() );
+
+			assert.strictEqual( framebuffers.alive, withOneCamera, 'The other scenes use it as well.' );
+
+			renderer.dispose();
+
+			assert.strictEqual( framebuffers.alive, 0, 'The renderer frees it.' );
+
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'renders with a shared transmission render target like with one of its own', ( assert ) => {
+
+			const renderer = createRenderer();
+			const other = createRenderer();
+
+			if ( renderer === null || other === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const sceneA = createTransmissiveScene( 0xff0000 );
+			const sceneB = createTransmissiveScene( 0x0000ff );
+
+			// the render target of the second render call has a different height
+
+			const first = renderPixels( renderer, new WebGLRenderTarget( 16, 16 ), sceneA, createCamera() );
+			const second = renderPixels( renderer, new WebGLRenderTarget( 16, 8 ), sceneA, createCamera( 3 ) );
+			const third = renderPixels( renderer, new WebGLRenderTarget( 16, 8 ), sceneB, createCamera( 3 ) );
+
+			// the render calls that are the first of a renderer
+
+			const alone = renderPixels( other, new WebGLRenderTarget( 16, 8 ), sceneA, createCamera( 3 ) );
+			const aloneB = renderPixels( other, new WebGLRenderTarget( 16, 8 ), sceneB, createCamera( 3 ) );
+
+			assert.notOk( equalPixels( second, third ), 'The scenes look different.' );
+			assert.notOk( equalPixels( first, renderPixels( other, new WebGLRenderTarget( 16, 16 ), sceneA, createCamera( 3 ) ) ), 'The cameras look different.' );
+
+			assert.ok( equalPixels( second, alone ), 'The glass shows what the camera sees behind it, not what another camera saw.' );
+			assert.ok( equalPixels( third, aloneB ), 'The glass shows what the scene has behind it, not what another scene had.' );
+
+			renderer.dispose();
+			renderer.forceContextLoss();
+			other.dispose();
+			other.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'does not share a transmission render target with the render calls that are nested in a render call', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const sceneA = createTransmissiveScene( 0xff0000 );
+			const sceneB = createTransmissiveScene( 0x0000ff );
+			const camera = createCamera( 1 );
+
+			const target = new WebGLRenderTarget( 16, 16 );
+			const nested = new WebGLRenderTarget( 16, 16 );
+
+			const alone = renderPixels( renderer, target, sceneA, camera );
+
+			// the glass of the scene renders the other scene with the same camera and a render target of the same size
+
+			sceneA.userData.glass.onBeforeRender = () => {
+
+				const current = renderer.getRenderTarget();
+
+				renderer.setRenderTarget( nested );
+				renderer.render( sceneB, camera );
+				renderer.render( sceneB, camera );
+				renderer.setRenderTarget( current );
 
 			};
 
-			context.deleteFramebuffer = function ( framebuffer ) {
+			const withNested = renderPixels( renderer, target, sceneA, camera );
 
-				if ( framebuffer ) framebuffers --;
-				deleteFramebuffer.call( this, framebuffer );
+			assert.ok( equalPixels( alone, withNested ), 'The nested render calls do not change what the glass shows.' );
 
-			};
+			renderer.dispose();
+			renderer.forceContextLoss();
 
-			// let the test decide when the garbage collector finds an object
+		} );
 
-			const registrations = [];
+		QUnit.test( 'does not free the transmission render target of a render call that is still running', ( assert ) => {
 
-			globalThis.FinalizationRegistry = class {
+			const renderer = createRenderer();
 
-				constructor( callback ) {
+			if ( renderer === null ) {
 
-					this.callback = callback;
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
 
-				}
+			}
 
-				register( target, heldValue, unregisterToken ) {
+			const scene = createTransmissiveScene( 0xff0000 );
+			const plain = new Scene();
+			plain.add( new Mesh( new BoxGeometry(), new MeshBasicMaterial() ) );
 
-					registrations.push( { registry: this, target, heldValue, unregisterToken } );
+			const camera = createCamera( 1 );
 
-				}
+			const target = new WebGLRenderTarget( 16, 16 );
+			const nested = new WebGLRenderTarget( 4, 4 );
 
-				unregister( unregisterToken ) {
+			const alone = renderPixels( renderer, target, scene, camera );
 
-					for ( let i = registrations.length - 1; i >= 0; i -- ) {
+			// many render calls are made while the glass is rendered
 
-						if ( registrations[ i ].unregisterToken === unregisterToken ) registrations.splice( i, 1 );
+			scene.userData.glass.onBeforeRender = () => {
 
-					}
+				const current = renderer.getRenderTarget();
 
-				}
-
-			};
-
-			const collect = ( object ) => {
-
-				for ( const { registry, heldValue } of registrations.filter( ( registration ) => registration.target === object ) ) {
-
-					registry.callback( heldValue );
-
-				}
+				renderer.setRenderTarget( nested );
+				for ( let i = 0; i < 300; i ++ ) renderer.render( plain, camera );
+				renderer.setRenderTarget( current );
 
 			};
 
-			const renderer = new WebGLRenderer( { canvas, context } );
-			renderer.setSize( 4, 4, false );
+			const withMany = renderPixels( renderer, target, scene, camera );
 
-			const initial = framebuffers;
+			assert.ok( equalPixels( alone, withMany ), 'The glass still shows what is behind it.' );
 
-			const scene = new Scene();
-			scene.add( new Mesh( new BoxGeometry(), new MeshPhysicalMaterial( { transmission: 1 } ) ) );
+			renderer.dispose();
+			renderer.forceContextLoss();
 
-			const camera1 = new PerspectiveCamera();
-			const camera2 = new PerspectiveCamera();
-			const camera3 = new PerspectiveCamera();
+		} );
 
-			renderer.render( scene, camera1 );
+		QUnit.test( 'uses a transmission render target for each camera of an array camera', ( assert ) => {
 
-			const withOneCamera = framebuffers;
+			const renderer = createRenderer();
+			const single = createRenderer();
 
-			renderer.render( scene, camera2 );
+			if ( renderer === null || single === null ) {
 
-			assert.ok( withOneCamera > initial, 'The camera has a transmission render target.' );
-			assert.ok( framebuffers > withOneCamera, 'Another camera has a transmission render target of its own.' );
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
 
-			collect( camera2 );
+			}
 
-			assert.strictEqual( framebuffers, withOneCamera, 'The transmission render target of the collected camera is released.' );
+			const framebuffers = countFramebuffers( renderer );
+			const singleFramebuffers = countFramebuffers( single );
 
-			renderer.render( scene, camera1 );
+			const scene = createTransmissiveScene( 0xff0000 );
 
-			assert.strictEqual( framebuffers, withOneCamera, 'The transmission render target of the other camera is kept.' );
+			single.render( scene, createCamera() );
 
-			renderer.render( scene, camera3 );
+			// the cameras have the same size
 
-			assert.ok( framebuffers > withOneCamera, 'A new camera has a transmission render target of its own.' );
+			const left = createCamera( - 0.5 );
+			const right = createCamera( 0.5 );
 
-			collect( scene );
+			left.viewport = new Vector4( 0, 0, 2, 4 );
+			right.viewport = new Vector4( 2, 0, 2, 4 );
 
-			assert.strictEqual( framebuffers, initial, 'The transmission render targets of the collected scene are released.' );
+			const camera = new ArrayCamera( [ left, right ] );
+			camera.position.z = 4;
+
+			renderer.render( scene, camera );
+
+			const withArray = framebuffers.alive;
+
+			assert.strictEqual( withArray, 2 * singleFramebuffers.alive, 'Each camera has a transmission render target.' );
+
+			renderer.render( scene, camera );
+
+			assert.strictEqual( framebuffers.alive, withArray, 'The next render call uses them again.' );
+
+			renderer.dispose();
+			renderer.forceContextLoss();
+			single.dispose();
+			single.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'does not create transmission render targets again when the render calls alternate between sizes', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const framebuffers = countFramebuffers( renderer );
+
+			const scene = createTransmissiveScene( 0xff0000 );
+
+			const targets = [ new WebGLRenderTarget( 8, 8 ), new WebGLRenderTarget( 8, 4 ) ];
+			const cameras = [ 0, 1, 2, 3, 4, 5 ].map( createCamera );
+
+			// the cameras render one after another into render targets of two sizes
+
+			const render = () => {
+
+				for ( let i = 0; i < cameras.length; i ++ ) renderPixels( renderer, targets[ i % 2 ], scene, cameras[ i ] );
+
+			};
+
+			render();
+
+			const created = framebuffers.created;
+
+			render();
+			render();
+
+			assert.strictEqual( framebuffers.created, created, 'The render targets of both sizes are kept.' );
+
+			renderer.dispose();
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'follows the size of a camera with its transmission render target', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const framebuffers = countFramebuffers( renderer );
+
+			const scene = createTransmissiveScene( 0xff0000 );
+			const camera = createCamera();
+
+			renderer.render( scene, camera );
+
+			const alive = framebuffers.alive;
+
+			for ( const size of [ 8, 6, 5, 7, 4 ] ) {
+
+				renderer.setSize( size, size, false );
+				renderer.render( scene, camera );
+
+			}
+
+			assert.strictEqual( framebuffers.alive, alive, 'The transmission render targets of the old sizes are freed.' );
+
+			renderer.dispose();
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'frees a transmission render target that no camera uses anymore', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const framebuffers = countFramebuffers( renderer );
+
+			const scene = createTransmissiveScene( 0xff0000 );
+			const cameraA = createCamera();
+			const cameraB = createCamera( 1 );
+
+			renderer.render( scene, cameraA );
+			renderer.render( scene, cameraB );
+
+			const alive = framebuffers.alive;
+
+			// both cameras move to another size and leave the render target of the old size behind
+
+			for ( const size of [ 8, 6 ] ) {
+
+				renderer.setSize( size, size, false );
+				renderer.render( scene, cameraA );
+				renderer.render( scene, cameraB );
+
+				assert.strictEqual( framebuffers.alive, alive, 'The render target of the old size is freed.' );
+
+			}
+
+			renderer.dispose();
+			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'frees the transmission render targets that no render call uses for a long time', ( assert ) => {
+
+			const renderer = createRenderer();
+
+			if ( renderer === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const framebuffers = countFramebuffers( renderer );
+
+			const scene = createTransmissiveScene( 0xff0000 );
+			const plain = new Scene();
+			plain.add( new Mesh( new BoxGeometry(), new MeshBasicMaterial() ) );
+
+			const camera = createCamera( 1 );
+			const target = new WebGLRenderTarget( 16, 16 );
+
+			const before = renderPixels( renderer, target, scene, camera );
+
+			const withTarget = framebuffers.alive;
+
+			// the render calls without transmissive objects keep the render target for a while
+
+			for ( let i = 0; i < 20; i ++ ) renderer.render( plain, camera );
+
+			assert.strictEqual( framebuffers.alive, withTarget, 'The transmission render target is kept.' );
+
+			for ( let i = 0; i < 300; i ++ ) renderer.render( plain, camera );
+
+			assert.strictEqual( framebuffers.alive, withTarget - 2, 'The transmission render target is freed.' );
+
+			const after = renderPixels( renderer, target, scene, camera );
+
+			assert.strictEqual( framebuffers.alive, withTarget, 'The next render call that has a transmissive object creates it again.' );
+			assert.ok( equalPixels( before, after ), 'It looks the same as before.' );
 
 			renderer.dispose();
 			renderer.forceContextLoss();
