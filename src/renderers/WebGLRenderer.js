@@ -1099,6 +1099,19 @@ class WebGLRenderer {
 			canvas.removeEventListener( 'webglcontextrestored', onContextRestore, false );
 			canvas.removeEventListener( 'webglcontextcreationerror', onContextCreationError, false );
 
+			disposeResources();
+
+			xr.dispose();
+
+			xr.removeEventListener( 'sessionstart', onXRSessionStart );
+			xr.removeEventListener( 'sessionend', onXRSessionEnd );
+
+			animation.stop();
+
+		};
+
+		function disposeResources() {
+
 			background.dispose();
 			renderLists.dispose();
 			renderStates.dispose();
@@ -1128,14 +1141,7 @@ class WebGLRenderer {
 
 			}
 
-			xr.dispose();
-
-			xr.removeEventListener( 'sessionstart', onXRSessionStart );
-			xr.removeEventListener( 'sessionend', onXRSessionEnd );
-
-			animation.stop();
-
-		};
+		}
 
 		// Events
 
@@ -1146,6 +1152,11 @@ class WebGLRenderer {
 			log( 'WebGLRenderer: Context Lost.' );
 
 			_isContextLost = true;
+
+			// the modules are replaced when the context is restored, release their listeners of the app objects now,
+			// while the calls to the lost context are ignored
+
+			disposeResources();
 
 		}
 
@@ -1160,6 +1171,10 @@ class WebGLRenderer {
 			const shadowMapAutoUpdate = shadowMap.autoUpdate;
 			const shadowMapNeedsUpdate = shadowMap.needsUpdate;
 			const shadowMapType = shadowMap.type;
+
+			// release the listeners of the objects that were set up while the context was lost (e.g. by setRenderTarget())
+
+			disposeResources();
 
 			initGLContext();
 
