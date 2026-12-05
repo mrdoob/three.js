@@ -966,6 +966,15 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 
 		bindingStates.releaseStatesOfProgram( this );
 
+		// the shaders are deleted when the program is used for the first time
+
+		if ( cachedUniforms === undefined ) {
+
+			gl.deleteShader( glVertexShader );
+			gl.deleteShader( glFragmentShader );
+
+		}
+
 		gl.deleteProgram( program );
 		this.program = undefined;
 
