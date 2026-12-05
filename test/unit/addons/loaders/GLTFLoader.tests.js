@@ -2,6 +2,7 @@ import { GLTFLoader } from '../../../../examples/jsm/loaders/GLTFLoader.js';
 import { GLTFGaussianSplatLoaderExtension } from '../../../../examples/jsm/loaders/GLTFGaussianSplatLoaderExtension.js';
 import { makeClipAdditive } from '../../../../src/animation/AnimationUtils.js';
 import { unpackSphericalHarmonicsBand } from '../utils/GaussianSplatTestUtils.js';
+import { CONSOLE_LEVEL } from '../../utils/console-wrapper.js';
 
 const EPS = 1e-6;
 const FLOAT = 5126;
@@ -224,6 +225,77 @@ export default QUnit.module( 'Addons', () => {
 					130, 131, 132,
 					131, 132, 133
 				], 'loads SH1 coefficients' );
+
+			} );
+
+			QUnit.test( 'revokes the object URL of an embedded image that fails to load', async ( assert ) => {
+
+				// a triangle with a texture whose image data is not an image
+
+				const positions = new Float32Array( [ 0, 0, 0, 1, 0, 0, 0, 1, 0 ] );
+				const bytes = new Uint8Array( positions.byteLength + 8 );
+				bytes.set( new Uint8Array( positions.buffer ) );
+				bytes.fill( 1, positions.byteLength );
+
+				const json = {
+					asset: { version: '2.0' },
+					scene: 0,
+					scenes: [ { nodes: [ 0 ] } ],
+					nodes: [ { mesh: 0 } ],
+					meshes: [ { primitives: [ { attributes: { POSITION: 0 }, material: 0 } ] } ],
+					materials: [ { pbrMetallicRoughness: { baseColorTexture: { index: 0 } } } ],
+					textures: [ { source: 0 } ],
+					images: [ { bufferView: 1, mimeType: 'image/png' } ],
+					accessors: [ { bufferView: 0, componentType: FLOAT, count: 3, type: 'VEC3', min: [ 0, 0, 0 ], max: [ 1, 1, 0 ] } ],
+					bufferViews: [
+						{ buffer: 0, byteOffset: 0, byteLength: positions.byteLength },
+						{ buffer: 0, byteOffset: positions.byteLength, byteLength: 8 }
+					],
+					buffers: [ { byteLength: bytes.byteLength, uri: 'data:application/octet-stream;base64,' + arrayBufferToBase64( bytes.buffer ) } ]
+				};
+
+				const created = new Set();
+				const revoked = new Set();
+
+				const createObjectURL = URL.createObjectURL;
+				const revokeObjectURL = URL.revokeObjectURL;
+
+				URL.createObjectURL = function ( object ) {
+
+					const url = createObjectURL.call( this, object );
+					created.add( url );
+
+					return url;
+
+				};
+
+				URL.revokeObjectURL = function ( url ) {
+
+					revoked.add( url );
+					revokeObjectURL.call( this, url );
+
+				};
+
+				console.level = CONSOLE_LEVEL.OFF; // the loader logs the texture that failed to load
+
+				let gltf = null;
+
+				try {
+
+					gltf = await new GLTFLoader().parseAsync( JSON.stringify( json ), '' );
+
+				} finally {
+
+					console.level = CONSOLE_LEVEL.DEFAULT;
+
+					URL.createObjectURL = createObjectURL;
+					URL.revokeObjectURL = revokeObjectURL;
+
+				}
+
+				assert.strictEqual( gltf.scene.children[ 0 ].material.map, null, 'The model is loaded without the image that fails to load.' );
+				assert.ok( created.size > 0, 'The image is loaded from an object URL.' );
+				assert.ok( [ ...created ].every( ( url ) => revoked.has( url ) ), 'Every object URL is revoked.' );
 
 			} );
 
