@@ -50,6 +50,26 @@ function getComputeName( computeNode ) {
 
 }
 
+// the objects of a call are referenced weakly, see Info.beginRender()
+
+function getCallName( call ) {
+
+	if ( call.computeNode !== undefined ) {
+
+		const computeNode = call.computeNode.deref();
+
+		return computeNode !== undefined ? getComputeName( computeNode ) : 'Compute';
+
+	}
+
+	const scene = call.scene.deref();
+	const camera = call.camera.deref();
+	const renderTarget = call.renderTarget !== null ? call.renderTarget.deref() : null;
+
+	return scene !== undefined && camera !== undefined ? getRenderName( scene, camera, renderTarget, call.activeCubeFace, call.activeMipmapLevel ) : 'Render';
+
+}
+
 class RenderStats extends ObjectStats {
 
 	constructor( uid, name, scene, camera, renderTarget ) {
@@ -585,7 +605,7 @@ export class RendererInspector extends InspectorBase {
 
 				// calls without a stored name began before the inspector was set
 
-				const name = names || ( call.computeNode ? getComputeName( call.computeNode ) : getRenderName( call.scene, call.camera, call.renderTarget, call.activeCubeFace, call.activeMipmapLevel ) );
+				const name = names || getCallName( call );
 
 				names = name.trim().split( /\s*\/\s*/ );
 
