@@ -836,6 +836,8 @@ class SVGLoader extends Loader {
 			const w = parseFloatWithUnits( node.getAttribute( 'width' ) );
 			const h = parseFloatWithUnits( node.getAttribute( 'height' ) );
 
+			if ( w === 0 || h === 0 ) return null;
+
 			// Ellipse arc to Bezier approximation Coefficient (Inversed). See:
 			// https://spencermortensen.com/articles/bezier-circle/
 			const bci = 1 - 0.551915024494;
@@ -978,6 +980,8 @@ class SVGLoader extends Loader {
 			const y = parseFloatWithUnits( node.getAttribute( 'cy' ) || 0 );
 			const r = parseFloatWithUnits( node.getAttribute( 'r' ) || 0 );
 
+			if ( r === 0 ) return null;
+
 			const subpath = new Path();
 			subpath.absarc( x, y, r, 0, Math.PI * 2 );
 
@@ -994,6 +998,8 @@ class SVGLoader extends Loader {
 			const y = parseFloatWithUnits( node.getAttribute( 'cy' ) || 0 );
 			const rx = parseFloatWithUnits( node.getAttribute( 'rx' ) || 0 );
 			const ry = parseFloatWithUnits( node.getAttribute( 'ry' ) || 0 );
+
+			if ( rx === 0 || ry === 0 ) return null;
 
 			const subpath = new Path();
 			subpath.absellipse( x, y, rx, ry, 0, Math.PI * 2 );
@@ -2323,6 +2329,16 @@ class SVGLoader extends Loader {
 
 		// First ensure there are no duplicated points
 		points = removeDuplicatedPoints( points );
+
+		// A zero-length subpath is drawn as a dot with round or square caps, aligned with the x-axis
+
+		const isZeroLength = points.length === 1 || ( points.length === 2 && points[ 0 ].distanceTo( points[ 1 ] ) < minDistance );
+
+		if ( isZeroLength && ( style.strokeLineCap === 'round' || style.strokeLineCap === 'square' ) ) {
+
+			points = [ points[ 0 ], new Vector2( points[ 0 ].x + minDistance, points[ 0 ].y ) ];
+
+		}
 
 		const numPoints = points.length;
 
