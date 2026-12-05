@@ -11,6 +11,7 @@ import './addons/math/ColorConverter.tests.js';
 import './addons/math/ColorSpaces.tests.js';
 import './addons/math/Octree.tests.js';
 import './addons/curves/NURBSCurve.tests.js';
+import './addons/loaders/3DMLoader.tests.js';
 import './addons/loaders/3MFLoader.tests.js';
 import './addons/loaders/DRACOLoader.tests.js';
 import './addons/loaders/FBXLoader.tests.js';
