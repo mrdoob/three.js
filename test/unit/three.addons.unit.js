@@ -14,6 +14,7 @@ import './addons/curves/NURBSCurve.tests.js';
 import './addons/loaders/DRACOLoader.tests.js';
 import './addons/loaders/FBXLoader.tests.js';
 import './addons/loaders/GLTFLoader.tests.js';
+import './addons/loaders/3MFLoader.tests.js';
 import './addons/loaders/HDRLoader.tests.js';
 import './addons/loaders/KMZLoader.tests.js';
 import './addons/loaders/KSPLATLoader.tests.js';
