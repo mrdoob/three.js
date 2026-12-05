@@ -79,6 +79,10 @@ function _getPMREMFromTexture( texture, renderer, generator ) {
 
 				}
 
+				// the generator keeps a source render target (and materials) that are only needed for the conversion
+
+				generator.dispose();
+
 			};
 
 			texture.addEventListener( 'dispose', onDispose );
