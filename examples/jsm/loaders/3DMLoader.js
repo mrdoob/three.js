@@ -1105,6 +1105,17 @@ class Rhino3dmLoader extends Loader {
 
 		this.workerPool.length = 0;
 
+		if ( this.workerSourceURL !== '' ) {
+
+			URL.revokeObjectURL( this.workerSourceURL );
+
+			// the worker source is created again when the loader is used again
+
+			this.workerSourceURL = '';
+			this.libraryPending = null;
+
+		}
+
 	}
 
 }
