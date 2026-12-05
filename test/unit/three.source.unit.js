@@ -250,6 +250,7 @@ import './src/renderers/webgl/WebGLTextures.tests.js';
 
 //src/renderers/webgpu
 import './src/renderers/webgpu/WebGPUBackend.tests.js';
+import './src/renderers/webgpu/utils/WebGPUAttributeUtils.tests.js';
 
 
 //src/scenes
