@@ -263,6 +263,7 @@ import './src/renderers/shaders/UniformsUtils.tests.js';
 import './src/renderers/webgl/WebGLBackground.tests.js';
 import './src/renderers/webgl/WebGLBindingStates.tests.js';
 import './src/renderers/webgl/WebGLExtensions.tests.js';
+import './src/renderers/webgl/WebGLEnvironments.tests.js';
 import './src/renderers/webgl/WebGLMorphtargets.tests.js';
 import './src/renderers/webgl/WebGLProgram.tests.js';
 import './src/renderers/webgl/WebGLPrograms.tests.js';
