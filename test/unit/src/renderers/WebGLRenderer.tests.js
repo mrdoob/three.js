@@ -1,5 +1,6 @@
 import { WebGLRenderer } from '../../../../src/renderers/WebGLRenderer.js';
 import { WebGLRenderTarget } from '../../../../src/renderers/WebGLRenderTarget.js';
+import { WebGLCubeRenderTarget } from '../../../../src/renderers/WebGLCubeRenderTarget.js';
 import { PerspectiveCamera } from '../../../../src/cameras/PerspectiveCamera.js';
 import { Scene } from '../../../../src/scenes/Scene.js';
 import { Mesh } from '../../../../src/objects/Mesh.js';
@@ -15,6 +16,7 @@ import { Uniform } from '../../../../src/core/Uniform.js';
 import { UniformsGroup } from '../../../../src/core/UniformsGroup.js';
 import { Vector4 } from '../../../../src/math/Vector4.js';
 import { DataTexture } from '../../../../src/textures/DataTexture.js';
+import { DepthTexture } from '../../../../src/textures/DepthTexture.js';
 import { RGBAFormat, RedFormat, UnsignedShortType, EquirectangularReflectionMapping } from '../../../../src/constants.js';
 
 // Creates a renderer, or returns null if WebGL2 is not available.
@@ -40,6 +42,119 @@ function countDisposeListeners( object ) {
 	const listeners = object._listeners;
 
 	return ( listeners !== undefined && listeners.dispose !== undefined ) ? listeners.dispose.length : 0;
+
+}
+
+// Loses the context, calls the function while the context is lost and restores the context afterwards.
+
+async function loseAndRestoreContext( renderer, extension, whileLost ) {
+
+	const context = renderer.getContext();
+	const canvas = renderer.domElement;
+
+	const once = ( type ) => new Promise( ( resolve ) => canvas.addEventListener( type, resolve, { once: true } ) );
+
+	const lost = once( 'webglcontextlost' );
+
+	extension.loseContext();
+	await lost;
+
+	// the browser accepts restoreContext() once the event is handled
+	await new Promise( ( resolve ) => setTimeout( resolve ) );
+
+	context.getError(); // CONTEXT_LOST_WEBGL
+
+	whileLost();
+
+	const restored = once( 'webglcontextrestored' );
+
+	extension.restoreContext();
+	await restored;
+
+}
+
+// Loses and restores the context three times. The renderer must not accumulate listeners at the
+// objects of the application, no matter whether the objects are set up while the context is lost.
+
+async function checkContextLoss( assert, setUpWhileLost ) {
+
+	assert.timeout( 10000 );
+
+	const renderer = createRenderer();
+	const extension = renderer !== null ? renderer.getContext().getExtension( 'WEBGL_lose_context' ) : null;
+
+	if ( extension === null ) {
+
+		assert.ok( true, 'SKIPPED: WEBGL_lose_context is not available in this environment.' );
+		return;
+
+	}
+
+	const context = renderer.getContext();
+
+	const texture = new DataTexture( new Uint8Array( [ 255, 255, 255, 255 ] ), 1, 1 );
+	texture.needsUpdate = true;
+
+	const geometry = new BoxGeometry();
+	const material = new MeshBasicMaterial( { map: texture } );
+	const target = new WebGLRenderTarget( 4, 4, { depthTexture: new DepthTexture( 4, 4 ) } );
+	const cubeTarget = new WebGLCubeRenderTarget( 4 );
+
+	const objects = [ texture, geometry, material, target, target.depthTexture, cubeTarget ];
+
+	const scene = new Scene();
+	scene.add( new Mesh( geometry, material ) );
+
+	const camera = new PerspectiveCamera();
+
+	const render = () => {
+
+		renderer.setRenderTarget( target );
+		renderer.render( scene, camera );
+		renderer.setRenderTarget( cubeTarget );
+		renderer.render( scene, camera );
+		renderer.setRenderTarget( null );
+		renderer.render( scene, camera );
+
+	};
+
+	render();
+
+	const initial = objects.map( countDisposeListeners );
+	const errors = [];
+
+	for ( let i = 0; i < 3; i ++ ) {
+
+		await loseAndRestoreContext( renderer, extension, setUpWhileLost ? render : () => {} );
+
+		// the objects that were set up while the context was lost are released with invalid handles
+
+		if ( setUpWhileLost ) context.getError();
+
+		render();
+
+		errors.push( context.getError() );
+
+	}
+
+	assert.deepEqual( objects.map( countDisposeListeners ), initial, 'The listeners of the renderer do not accumulate.' );
+
+	if ( ! setUpWhileLost ) {
+
+		assert.deepEqual( errors, [ context.NO_ERROR, context.NO_ERROR, context.NO_ERROR ], 'Restoring the context does not delete the objects of the lost context.' );
+
+	}
+
+	texture.dispose();
+	geometry.dispose();
+	material.dispose();
+	target.dispose();
+	cubeTarget.dispose();
+
+	assert.strictEqual( context.getError(), context.NO_ERROR, 'Disposing the objects does not delete the objects of the lost context.' );
+
+	renderer.dispose();
+	renderer.forceContextLoss();
 
 }
 
@@ -455,6 +570,18 @@ export default QUnit.module( 'Renderers', () => {
 
 			renderer.dispose();
 			renderer.forceContextLoss();
+
+		} );
+
+		QUnit.test( 'does not accumulate listeners when the context is lost and restored', async ( assert ) => {
+
+			await checkContextLoss( assert, false );
+
+		} );
+
+		QUnit.test( 'does not accumulate listeners of the objects that are set up while the context is lost', async ( assert ) => {
+
+			await checkContextLoss( assert, true );
 
 		} );
 
