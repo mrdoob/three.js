@@ -46,6 +46,9 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 		_materialCache = {},
 
+		_materials = {},
+		_registry = new FinalizationRegistry( ( id ) => delete _materials[ id ] ),
+
 		_maxTextureSize = capabilities.maxTextureSize;
 
 	const shadowSide = { [ FrontSide ]: BackSide, [ BackSide ]: FrontSide, [ DoubleSide ]: DoubleSide };
@@ -470,6 +473,13 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 					materialsForVariant[ keyB ] = cachedMaterial;
 					material.addEventListener( 'dispose', onMaterialDispose );
 
+					if ( _materials[ material.id ] === undefined ) {
+
+						_materials[ material.id ] = new WeakRef( material );
+						_registry.register( material, material.id, material );
+
+					}
+
 				}
 
 				result = cachedMaterial;
@@ -581,11 +591,33 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 	}
 
+	this.dispose = function () {
+
+		for ( const id in _materials ) {
+
+			const material = _materials[ id ].deref();
+
+			if ( material !== undefined ) {
+
+				material.removeEventListener( 'dispose', onMaterialDispose );
+				_registry.unregister( material );
+
+			}
+
+			delete _materials[ id ];
+
+		}
+
+	};
+
 	function onMaterialDispose( event ) {
 
 		const material = event.target;
 
 		material.removeEventListener( 'dispose', onMaterialDispose );
+
+		delete _materials[ material.id ];
+		_registry.unregister( material );
 
 		// make sure to remove the unique distance/depth materials used for shadow map rendering
 
