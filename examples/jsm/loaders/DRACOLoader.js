@@ -446,7 +446,9 @@ class DRACOLoader extends Loader {
 
 			if ( this.decoderPending !== decoderPending ) throw new Error( 'THREE.DRACOLoader: Loader disposed.' );
 
-			if ( this.workerPool.length < this.workerLimit ) {
+			// a new worker is only needed when all the workers of the pool are busy
+
+			if ( this.workerPool.length < this.workerLimit && this.workerPool.every( ( worker ) => worker._taskLoad > 0 ) ) {
 
 				const worker = new Worker( this.workerSourceURL );
 

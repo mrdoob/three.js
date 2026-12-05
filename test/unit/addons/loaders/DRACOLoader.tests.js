@@ -295,6 +295,40 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
+			QUnit.test( 'reuses an idle worker for the decodings that do not overlap', async ( assert ) => {
+
+				assert.timeout( 10000 );
+
+				const { loader, urls } = createLoader( STUB_LIBRARY );
+
+				try {
+
+					await decode( loader, MESH );
+					await decode( loader, MESH );
+					await decode( loader, MESH );
+
+					assert.strictEqual( loader.workerPool.length, 1, 'One worker decodes the decodings that follow each other.' );
+
+					// the decodings that overlap use a worker each, up to the limit of the loader
+
+					await Promise.all( [ decode( loader, MESH ), decode( loader, MESH ) ] );
+
+					assert.strictEqual( loader.workerPool.length, 2, 'Two decodings that overlap use two workers.' );
+
+					await Promise.all( Array.from( { length: 6 }, () => decode( loader, MESH ) ) );
+
+					assert.strictEqual( loader.workerPool.length, 4, 'The workers are limited to the default limit of 4.' );
+
+				} finally {
+
+					loader.dispose();
+
+					urls.forEach( ( url ) => URL.revokeObjectURL( url ) );
+
+				}
+
+			} );
+
 		} );
 
 	} );
