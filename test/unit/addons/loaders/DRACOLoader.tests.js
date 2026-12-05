@@ -64,9 +64,68 @@ function DracoDecoderModule( config ) {
 }
 `;
 
+// This stub never finishes loading the decoder, so the decodings that are posted to a worker stay pending.
+
+const HOLD_LIBRARY = 'function DracoDecoderModule() {}';
+
 const MESH = 1;
 const POINT_CLOUD = 2;
 const REPORT = 0;
+
+const DISPOSED = 'THREE.DRACOLoader: Loader disposed.';
+
+// Returns a loader that uses the stub as the decoder library, and the object URLs of the stub.
+
+function createLoader( library ) {
+
+	const urls = [
+		URL.createObjectURL( new Blob( [ library ] ) ),
+		URL.createObjectURL( new Blob( [ new Uint8Array( 8 ) ] ) )
+	];
+
+	return { loader: new DRACOLoader().setDecoderPath( { js: urls[ 0 ], wasm: urls[ 1 ] } ), urls };
+
+}
+
+// Collects the object URLs that are created and not revoked.
+
+function trackObjectURLs() {
+
+	const live = new Set();
+
+	const createObjectURL = URL.createObjectURL;
+	const revokeObjectURL = URL.revokeObjectURL;
+
+	URL.createObjectURL = function ( object ) {
+
+		const url = createObjectURL.call( this, object );
+		live.add( url );
+
+		return url;
+
+	};
+
+	URL.revokeObjectURL = function ( url ) {
+
+		live.delete( url );
+		revokeObjectURL.call( this, url );
+
+	};
+
+	return {
+
+		live: live,
+
+		restore: function () {
+
+			URL.createObjectURL = createObjectURL;
+			URL.revokeObjectURL = revokeObjectURL;
+
+		}
+
+	};
+
+}
 
 // Returns the message of the error that the decoding of the data ends with.
 
@@ -112,6 +171,121 @@ export default QUnit.module( 'Addons', () => {
 					assert.strictEqual( await decode( loader, REPORT ), 'alive:0', 'The point cloud of the failed decoding is destroyed.' );
 
 				} finally {
+
+					loader.dispose();
+
+					urls.forEach( ( url ) => URL.revokeObjectURL( url ) );
+
+				}
+
+			} );
+
+			QUnit.test( 'rejects the decodings that are pending when it is disposed', async ( assert ) => {
+
+				assert.timeout( 10000 );
+
+				const { loader, urls } = createLoader( HOLD_LIBRARY );
+
+				try {
+
+					// the worker never finishes loading the decoder, so it holds both decodings
+
+					loader.setWorkerLimit( 1 );
+
+					const pending = Promise.all( [ decode( loader, MESH ), decode( loader, MESH ) ] );
+
+					await loader.decoderPending;
+					await new Promise( ( resolve ) => setTimeout( resolve ) );
+
+					loader.dispose();
+
+					assert.deepEqual( await pending, [ DISPOSED, DISPOSED ], 'Both decodings are rejected.' );
+
+				} finally {
+
+					loader.dispose();
+
+					urls.forEach( ( url ) => URL.revokeObjectURL( url ) );
+
+				}
+
+			} );
+
+			QUnit.test( 'decodes again after it is disposed', async ( assert ) => {
+
+				assert.timeout( 10000 );
+
+				const { loader, urls } = createLoader( STUB_LIBRARY );
+
+				try {
+
+					assert.strictEqual( await decode( loader, REPORT ), 'alive:0', 'The loader decodes.' );
+
+					loader.dispose();
+
+					assert.strictEqual( await decode( loader, REPORT ), 'alive:0', 'The loader decodes again after dispose().' );
+
+				} finally {
+
+					loader.dispose();
+
+					urls.forEach( ( url ) => URL.revokeObjectURL( url ) );
+
+				}
+
+			} );
+
+			QUnit.test( 'does not create an object URL when it is disposed while the decoder is loading', async ( assert ) => {
+
+				assert.timeout( 10000 );
+
+				const { loader, urls } = createLoader( STUB_LIBRARY );
+				const tracker = trackObjectURLs();
+
+				try {
+
+					loader.preload();
+
+					const preloading = loader.decoderPending;
+
+					loader.dispose();
+
+					await preloading;
+
+					assert.strictEqual( tracker.live.size, 0, 'No object URL is left once the libraries are loaded.' );
+
+				} finally {
+
+					tracker.restore();
+
+					loader.dispose();
+
+					urls.forEach( ( url ) => URL.revokeObjectURL( url ) );
+
+				}
+
+			} );
+
+			QUnit.test( 'rejects the decodings that wait for the decoder when it is disposed', async ( assert ) => {
+
+				assert.timeout( 10000 );
+
+				const { loader, urls } = createLoader( STUB_LIBRARY );
+				const tracker = trackObjectURLs();
+
+				try {
+
+					const pending = decode( loader, MESH );
+
+					loader.dispose();
+
+					assert.strictEqual( await pending, DISPOSED, 'The decoding is rejected.' );
+					assert.strictEqual( loader.workerPool.length, 0, 'No worker is created.' );
+					assert.strictEqual( tracker.live.size, 0, 'No object URL is left.' );
+
+				} finally {
+
+					tracker.restore();
 
 					loader.dispose();
 
