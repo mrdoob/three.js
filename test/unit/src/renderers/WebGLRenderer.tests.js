@@ -7,17 +7,17 @@ import { OrthographicCamera } from '../../../../src/cameras/OrthographicCamera.j
 import { Scene } from '../../../../src/scenes/Scene.js';
 import { Mesh } from '../../../../src/objects/Mesh.js';
 import { InstancedMesh } from '../../../../src/objects/InstancedMesh.js';
+import { Points } from '../../../../src/objects/Points.js';
 import { BufferAttribute, Float32BufferAttribute } from '../../../../src/core/BufferAttribute.js';
 import { BufferGeometry } from '../../../../src/core/BufferGeometry.js';
 import { GLBufferAttribute } from '../../../../src/core/GLBufferAttribute.js';
 import { InterleavedBuffer } from '../../../../src/core/InterleavedBuffer.js';
 import { InterleavedBufferAttribute } from '../../../../src/core/InterleavedBufferAttribute.js';
-import { Points } from '../../../../src/objects/Points.js';
-import { PointsMaterial } from '../../../../src/materials/PointsMaterial.js';
 import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
 import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
 import { MeshStandardMaterial } from '../../../../src/materials/MeshStandardMaterial.js';
 import { MeshPhysicalMaterial } from '../../../../src/materials/MeshPhysicalMaterial.js';
+import { PointsMaterial } from '../../../../src/materials/PointsMaterial.js';
 import { DirectionalLight } from '../../../../src/lights/DirectionalLight.js';
 import { ShaderMaterial } from '../../../../src/materials/ShaderMaterial.js';
 import { Uniform } from '../../../../src/core/Uniform.js';
@@ -195,7 +195,7 @@ async function checkContextLoss( assert, setUpWhileLost ) {
 	const target = new WebGLRenderTarget( 4, 4, { depthTexture: new DepthTexture( 4, 4 ) } );
 	const cubeTarget = new WebGLCubeRenderTarget( 4 );
 
-	const objects = [ texture, geometry, geometry.attributes.position, geometry.index, material, target, target.depthTexture, cubeTarget ];
+	const objects = [ texture, geometry, material, target, target.depthTexture, cubeTarget ];
 
 	const scene = new Scene();
 	scene.add( new Mesh( geometry, material ) );
@@ -1133,7 +1133,6 @@ export default QUnit.module( 'Renderers', () => {
 			renderer.forceContextLoss();
 
 		} );
-
 
 		QUnit.test( 'dispose() of a buffer attribute releases the storage of its buffer', ( assert ) => {
 

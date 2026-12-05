@@ -1,4 +1,10 @@
 import { VideoTexture } from '../../../../src/textures/VideoTexture.js';
+import { WebGLRenderer } from '../../../../src/renderers/WebGLRenderer.js';
+import { PerspectiveCamera } from '../../../../src/cameras/PerspectiveCamera.js';
+import { Scene } from '../../../../src/scenes/Scene.js';
+import { Mesh } from '../../../../src/objects/Mesh.js';
+import { PlaneGeometry } from '../../../../src/geometries/PlaneGeometry.js';
+import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
 
 import { Texture } from '../../../../src/textures/Texture.js';
 
@@ -162,6 +168,49 @@ export default QUnit.module( 'Textures', () => {
 			texture.dispose();
 			texture.update();
 			assert.strictEqual( texture.version, 2, 'A disposed texture is updated when it is used again.' );
+
+		} );
+
+
+		QUnit.test( 'a disposed texture that WebGLRenderer uses again requests video frames again', ( assert ) => {
+
+			const canvas = document.createElement( 'canvas' );
+			const context = canvas.getContext( 'webgl2' );
+
+			if ( context === null ) {
+
+				assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+				return;
+
+			}
+
+			const renderer = new WebGLRenderer( { canvas, context } );
+			renderer.setSize( 4, 4, false );
+
+			const video = createVideo();
+
+			const texture = new VideoTexture( video );
+
+			const scene = new Scene();
+			scene.add( new Mesh( new PlaneGeometry( 8, 8 ), new MeshBasicMaterial( { map: texture } ) ) );
+
+			const camera = new PerspectiveCamera();
+			camera.position.z = 3;
+
+			renderer.render( scene, camera );
+			assert.strictEqual( video.callbacks.size, 1, 'The texture requests video frames.' );
+
+			texture.dispose();
+			assert.strictEqual( video.callbacks.size, 0, 'Disposing the texture cancels the request.' );
+
+			renderer.render( scene, camera );
+			assert.strictEqual( video.callbacks.size, 1, 'Rendering the texture again requests video frames again.' );
+
+			texture.dispose();
+			assert.strictEqual( video.callbacks.size, 0, 'Disposing the texture cancels the request again.' );
+
+			renderer.dispose();
+			renderer.forceContextLoss();
 
 		} );
 

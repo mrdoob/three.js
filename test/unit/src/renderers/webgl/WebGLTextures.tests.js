@@ -5,7 +5,6 @@ import { Mesh } from '../../../../../src/objects/Mesh.js';
 import { PlaneGeometry } from '../../../../../src/geometries/PlaneGeometry.js';
 import { MeshBasicMaterial } from '../../../../../src/materials/MeshBasicMaterial.js';
 import { DataTexture } from '../../../../../src/textures/DataTexture.js';
-import { VideoTexture } from '../../../../../src/textures/VideoTexture.js';
 import { RepeatWrapping } from '../../../../../src/constants.js';
 
 // Creates a renderer with a plane that covers the whole canvas. The returned render()
@@ -141,61 +140,6 @@ export default QUnit.module( 'Renderers', () => {
 
 				assert.deepEqual( render( texture1 ), [ 0, 0, 0, 255 ], 'The first texture shows the changed data.' );
 				assert.deepEqual( render( texture2 ), [ 0, 0, 0, 255 ], 'The second texture shows the changed data.' );
-
-				renderer.dispose();
-				renderer.forceContextLoss();
-
-			} );
-
-			QUnit.test( 'a disposed video texture requests video frames again when it is used', ( assert ) => {
-
-				const fixture = createFixture( null );
-
-				if ( fixture === null ) {
-
-					assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
-					return;
-
-				}
-
-				const { renderer, render } = fixture;
-
-				// a video that keeps track of the video frame callbacks that are requested
-
-				const requested = new Set();
-				let id = 0;
-
-				const video = {
-
-					requestVideoFrameCallback() {
-
-						requested.add( ++ id );
-
-						return id;
-
-					},
-
-					cancelVideoFrameCallback( id ) {
-
-						requested.delete( id );
-
-					}
-
-				};
-
-				const texture = new VideoTexture( video );
-
-				render( texture );
-				assert.strictEqual( requested.size, 1, 'The texture requests video frames.' );
-
-				texture.dispose();
-				assert.strictEqual( requested.size, 0, 'Disposing the texture cancels the request.' );
-
-				render( texture );
-				assert.strictEqual( requested.size, 1, 'Rendering the texture again requests video frames again.' );
-
-				texture.dispose();
-				assert.strictEqual( requested.size, 0, 'Disposing the texture cancels the request again.' );
 
 				renderer.dispose();
 				renderer.forceContextLoss();
