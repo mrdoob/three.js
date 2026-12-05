@@ -1100,6 +1100,8 @@ class WebGLRenderer {
 			canvas.removeEventListener( 'webglcontextrestored', onContextRestore, false );
 			canvas.removeEventListener( 'webglcontextcreationerror', onContextCreationError, false );
 
+			if ( output !== null ) output.dispose();
+
 			background.dispose();
 			renderLists.dispose();
 			renderStates.dispose();
@@ -1111,8 +1113,6 @@ class WebGLRenderer {
 			bindingStates.dispose();
 			uniformsGroups.dispose();
 			programCache.dispose();
-
-			if ( output !== null ) output.dispose();
 
 			xr.dispose();
 
