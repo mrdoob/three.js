@@ -2340,6 +2340,7 @@ class WebGLBackend extends Backend {
 
 						const texture = textures[ i ];
 						const textureData = this.get( texture );
+						textureData.renderTarget = descriptor.renderTarget; // required for destroyTexture()
 
 						const attachment = gl.COLOR_ATTACHMENT0 + i;
 
@@ -2394,6 +2395,7 @@ class WebGLBackend extends Backend {
 						depthInvalidationArray.push( stencilBuffer ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT );
 
 						const textureData = this.get( descriptor.depthTexture );
+						textureData.renderTarget = descriptor.renderTarget; // required for destroyTexture()
 
 						if ( renderTarget.multiview ) {
 
