@@ -423,7 +423,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		// check if it's necessary to remove the WebGLTexture object
 
-		const source = texture.source;
+		const source = textureProperties.__source;
 		const webglTextures = _sources.get( source );
 
 		if ( webglTextures ) {
@@ -458,7 +458,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 		const textureProperties = properties.get( texture );
 		_gl.deleteTexture( textureProperties.__webglTexture );
 
-		const source = texture.source;
+		const source = textureProperties.__source;
 		const webglTextures = _sources.get( source );
 		delete webglTextures[ textureProperties.__cacheKey ];
 
@@ -798,7 +798,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		const textureCacheKey = getTextureCacheKey( texture );
 
-		if ( textureCacheKey !== textureProperties.__cacheKey ) {
+		if ( textureCacheKey !== textureProperties.__cacheKey || source !== textureProperties.__source ) {
 
 			// if not, create a new instance of WebGLTexture
 
@@ -808,7 +808,8 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 				webglTextures[ textureCacheKey ] = {
 					texture: _gl.createTexture(),
-					usedTimes: 0
+					usedTimes: 0,
+					sourceVersion: undefined
 				};
 
 				info.memory.textures ++;
@@ -822,14 +823,15 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			webglTextures[ textureCacheKey ].usedTimes ++;
 
-			// every time the texture cache key changes, it's necessary to check if an instance of
-			// WebGLTexture can be deleted in order to avoid a memory leak.
+			// every time the texture cache key or the source changes, it's necessary to check if an instance
+			// of WebGLTexture can be deleted in order to avoid a memory leak.
 
-			const webglTexture = webglTextures[ textureProperties.__cacheKey ];
+			const previousWebglTextures = _sources.get( textureProperties.__source );
+			const webglTexture = previousWebglTextures !== undefined ? previousWebglTextures[ textureProperties.__cacheKey ] : undefined;
 
 			if ( webglTexture !== undefined ) {
 
-				webglTextures[ textureProperties.__cacheKey ].usedTimes --;
+				webglTexture.usedTimes --;
 
 				if ( webglTexture.usedTimes === 0 ) {
 
@@ -839,8 +841,9 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			}
 
-			// store references to cache key and WebGLTexture object
+			// store references to source, cache key and WebGLTexture object
 
+			textureProperties.__source = source;
 			textureProperties.__cacheKey = textureCacheKey;
 			textureProperties.__webglTexture = webglTextures[ textureCacheKey ].texture;
 
@@ -971,9 +974,9 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		state.bindTexture( textureType, textureProperties.__webglTexture, _gl.TEXTURE0 + slot );
 
-		const sourceProperties = properties.get( source );
+		const webglTexture = _sources.get( source )[ textureProperties.__cacheKey ];
 
-		if ( source.version !== sourceProperties.__version || forceUpload === true ) {
+		if ( source.version !== webglTexture.sourceVersion || forceUpload === true ) {
 
 			state.activeTexture( _gl.TEXTURE0 + slot );
 
@@ -1007,7 +1010,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 			const mipmaps = texture.mipmaps;
 
 			const useTexStorage = ( texture.isVideoTexture !== true );
-			const allocateMemory = ( sourceProperties.__version === undefined ) || ( forceUpload === true );
+			const allocateMemory = ( webglTexture.sourceVersion === undefined ) || ( forceUpload === true );
 			const dataReady = source.dataReady;
 			const levels = getMipLevels( texture, image );
 
@@ -1456,7 +1459,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			}
 
-			sourceProperties.__version = source.version;
+			webglTexture.sourceVersion = source.version;
 
 			if ( texture.onUpdate ) texture.onUpdate( texture );
 
@@ -1475,9 +1478,9 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		state.bindTexture( _gl.TEXTURE_CUBE_MAP, textureProperties.__webglTexture, _gl.TEXTURE0 + slot );
 
-		const sourceProperties = properties.get( source );
+		const webglTexture = _sources.get( source )[ textureProperties.__cacheKey ];
 
-		if ( source.version !== sourceProperties.__version || forceUpload === true ) {
+		if ( source.version !== webglTexture.sourceVersion || forceUpload === true ) {
 
 			state.activeTexture( _gl.TEXTURE0 + slot );
 
@@ -1518,7 +1521,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 			let glInternalFormat = getInternalFormat( texture.internalFormat, glFormat, glType, texture.normalized, texture.colorSpace );
 
 			const useTexStorage = ( texture.isVideoTexture !== true );
-			const allocateMemory = ( sourceProperties.__version === undefined ) || ( forceUpload === true );
+			const allocateMemory = ( webglTexture.sourceVersion === undefined ) || ( forceUpload === true );
 			const dataReady = source.dataReady;
 			let levels = getMipLevels( texture, image );
 
@@ -1718,7 +1721,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			}
 
-			sourceProperties.__version = source.version;
+			webglTexture.sourceVersion = source.version;
 
 			if ( texture.onUpdate ) texture.onUpdate( texture );
 
