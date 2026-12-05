@@ -308,6 +308,7 @@ function WebGLOutput( type, width, height, antialias, depth, stencil ) {
 
 		if ( targetA !== null ) targetA.dispose();
 		if ( targetB !== null ) targetB.dispose();
+		if ( depthTexture !== null ) depthTexture.dispose();
 
 		geometry.dispose();
 		material.dispose();
