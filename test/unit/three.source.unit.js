@@ -236,6 +236,8 @@ import './src/renderers/WebGLRenderTarget.tests.js';
 
 //src/renderers/common
 import './src/renderers/common/ClippingContext.tests.js';
+import './src/renderers/common/Info.tests.js';
+import './src/renderers/common/RenderContexts.tests.js';
 
 //src/renderers/shaders
 import './src/renderers/shaders/ShaderChunk.tests.js';

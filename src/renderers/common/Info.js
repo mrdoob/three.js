@@ -137,7 +137,8 @@ class Info {
 		/**
 		 * The tracked GPU resources. `creator` is the stack of the render and compute calls
 		 * the resource was created in, see {@link Info#beginRender} and {@link Info#beginCompute},
-		 * or `null` outside of them.
+		 * or `null` outside of them. The scene, camera, render target and compute node of a call
+		 * are referenced weakly with a `WeakRef`, so a resource does not keep them alive.
 		 *
 		 * @type {Set<{type: string, name: string, size: number, creator: ?Array<Object>}>}
 		 * @readonly
@@ -186,7 +187,15 @@ class Info {
 	 */
 	beginRender( scene, camera, renderTarget, activeCubeFace, activeMipmapLevel ) {
 
-		this._calls.push( { scene, camera, renderTarget, activeCubeFace, activeMipmapLevel } );
+		// the resources can outlive the call, reference its objects weakly so they can be garbage collected
+
+		this._calls.push( {
+			scene: new WeakRef( scene ),
+			camera: new WeakRef( camera ),
+			renderTarget: renderTarget ? new WeakRef( renderTarget ) : null,
+			activeCubeFace,
+			activeMipmapLevel
+		} );
 
 	}
 
@@ -206,7 +215,7 @@ class Info {
 	 */
 	beginCompute( computeNode ) {
 
-		this._calls.push( { computeNode } );
+		this._calls.push( { computeNode: new WeakRef( computeNode ) } );
 
 	}
 
