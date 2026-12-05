@@ -243,6 +243,7 @@ import './src/renderers/common/nodes/NodeManager.tests.js';
 import './src/renderers/common/ClippingContext.tests.js';
 import './src/renderers/common/Info.tests.js';
 import './src/renderers/common/RenderContexts.tests.js';
+import './src/renderers/common/RendererUtils.tests.js';
 import './src/renderers/common/nodes/NodeBuilderState.tests.js';
 
 //src/renderers/common/extras
