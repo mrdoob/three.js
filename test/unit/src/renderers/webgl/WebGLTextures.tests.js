@@ -1,0 +1,109 @@
+import { WebGLRenderer } from '../../../../../src/renderers/WebGLRenderer.js';
+import { PerspectiveCamera } from '../../../../../src/cameras/PerspectiveCamera.js';
+import { Scene } from '../../../../../src/scenes/Scene.js';
+import { Mesh } from '../../../../../src/objects/Mesh.js';
+import { PlaneGeometry } from '../../../../../src/geometries/PlaneGeometry.js';
+import { MeshBasicMaterial } from '../../../../../src/materials/MeshBasicMaterial.js';
+import { DataTexture } from '../../../../../src/textures/DataTexture.js';
+
+// Creates a renderer with a plane that covers the whole canvas. The returned render()
+// function draws the plane with the given map and returns the color of the center pixel.
+
+function createFixture( map ) {
+
+	const canvas = document.createElement( 'canvas' );
+	const context = canvas.getContext( 'webgl2' );
+
+	if ( context === null ) return null;
+
+	const renderer = new WebGLRenderer( { canvas, context } );
+	renderer.setPixelRatio( 1 );
+	renderer.setSize( 4, 4, false );
+
+	const material = new MeshBasicMaterial( { map: map } );
+
+	const scene = new Scene();
+	scene.add( new Mesh( new PlaneGeometry( 8, 8 ), material ) );
+
+	const camera = new PerspectiveCamera();
+	camera.position.z = 3;
+
+	const pixel = new Uint8Array( 4 );
+
+	function render( map ) {
+
+		material.map = map;
+		renderer.render( scene, camera );
+
+		context.readPixels( 2, 2, 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel );
+
+		return Array.from( pixel );
+
+	}
+
+	return { renderer, context, render };
+
+}
+
+export default QUnit.module( 'Renderers', () => {
+
+	QUnit.module( 'WebGL', () => {
+
+		QUnit.module( 'WebGLTextures', () => {
+
+			QUnit.test( 'a texture whose source is replaced after its first use uses a new WebGLTexture', ( assert ) => {
+
+				const texture = new DataTexture( new Uint8Array( [ 255, 255, 255, 255 ] ), 1, 1 );
+				texture.needsUpdate = true;
+
+				const fixture = createFixture( texture );
+
+				if ( fixture === null ) {
+
+					assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+					return;
+
+				}
+
+				const { renderer, context, render } = fixture;
+
+				assert.deepEqual( render( texture ), [ 255, 255, 255, 255 ], 'The texture shows its original source.' );
+				assert.strictEqual( renderer.info.memory.textures, 1, 'The renderer has created one WebGLTexture.' );
+
+				// copy() replaces the source with the one of a texture that has a different size
+
+				const replacement = new DataTexture( new Uint8Array( [ 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255 ] ), 2, 2 );
+
+				texture.copy( replacement );
+
+				context.getError();
+
+				assert.deepEqual( render( texture ), [ 0, 0, 0, 255 ], 'The texture shows the replaced source.' );
+				assert.strictEqual( context.getError(), context.NO_ERROR, 'The upload does not cause a GL error.' );
+				assert.strictEqual( renderer.info.memory.textures, 1, 'The WebGLTexture of the original source is released.' );
+
+				let error = null;
+
+				try {
+
+					texture.dispose();
+
+				} catch ( e ) {
+
+					error = e;
+
+				}
+
+				assert.strictEqual( error, null, 'Disposing the texture does not throw.' );
+				assert.strictEqual( renderer.info.memory.textures, 0, 'No WebGLTexture is left after the texture is disposed.' );
+
+				renderer.dispose();
+				renderer.forceContextLoss();
+
+			} );
+
+		} );
+
+	} );
+
+} );
