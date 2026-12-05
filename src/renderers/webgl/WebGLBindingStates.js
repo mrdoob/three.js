@@ -63,6 +63,10 @@ function WebGLBindingStates( gl, attributes ) {
 
 	function deleteVertexArrayObject( vao ) {
 
+		// the current state keeps the attributes and the index of the last drawn geometry alive
+
+		if ( currentState.object === vao ) reset();
+
 		return gl.deleteVertexArray( vao );
 
 	}
