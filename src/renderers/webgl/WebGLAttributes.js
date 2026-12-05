@@ -2,13 +2,16 @@ function WebGLAttributes( gl ) {
 
 	const buffers = new WeakMap();
 
-	function createBuffer( attribute, bufferType ) {
+	// the buffer attributes with a dispose listener, see update()
+
+	const tracked = new Set();
+	const registry = new FinalizationRegistry( ( ref ) => tracked.delete( ref ) );
+
+	function createBuffer( attribute, bufferType, buffer = gl.createBuffer() ) {
 
 		const array = attribute.array;
 		const usage = attribute.usage;
 		const size = array.byteLength;
-
-		const buffer = gl.createBuffer();
 
 		gl.bindBuffer( bufferType, buffer );
 		gl.bufferData( bufferType, array, usage );
@@ -64,7 +67,8 @@ function WebGLAttributes( gl ) {
 			type: type,
 			bytesPerElement: array.BYTES_PER_ELEMENT,
 			version: attribute.version,
-			size: size
+			size: size,
+			ref: null
 		};
 
 	}
@@ -166,7 +170,33 @@ function WebGLAttributes( gl ) {
 
 			buffers.delete( attribute );
 
+			if ( data.ref ) {
+
+				attribute.removeEventListener( 'dispose', onAttributeDispose );
+
+				tracked.delete( data.ref );
+				registry.unregister( data.ref );
+
+			}
+
 		}
+
+	}
+
+	function onAttributeDispose( event ) {
+
+		const data = buffers.get( event.target );
+
+		if ( data === undefined || data.version === - 1 ) return;
+
+		// The vertex arrays still refer to the buffer, so only its storage is released. The data is uploaded
+		// to the same buffer again if the attribute is used after it was disposed of, see update().
+
+		gl.bindBuffer( gl.COPY_WRITE_BUFFER, data.buffer );
+		gl.bufferData( gl.COPY_WRITE_BUFFER, 0, gl.STATIC_DRAW );
+		gl.bindBuffer( gl.COPY_WRITE_BUFFER, null );
+
+		data.version = - 1;
 
 	}
 
@@ -197,9 +227,38 @@ function WebGLAttributes( gl ) {
 
 		if ( data === undefined ) {
 
-			buffers.set( attribute, createBuffer( attribute, bufferType ) );
+			const created = createBuffer( attribute, bufferType );
+
+			buffers.set( attribute, created );
+
+			// interleaved buffers and GLBufferAttributes are no event dispatchers
+
+			if ( attribute.isBufferAttribute === true ) {
+
+				attribute.addEventListener( 'dispose', onAttributeDispose );
+
+				created.ref = new WeakRef( attribute );
+
+				tracked.add( created.ref );
+				registry.register( attribute, created.ref, created.ref );
+
+			}
 
 		} else if ( data.version < attribute.version ) {
+
+			if ( data.version === - 1 ) {
+
+				// the attribute was disposed of
+
+				const uploaded = createBuffer( attribute, bufferType, data.buffer );
+
+				uploaded.ref = data.ref;
+
+				buffers.set( attribute, uploaded );
+
+				return;
+
+			}
 
 			if ( data.size !== attribute.array.byteLength ) {
 
@@ -215,11 +274,24 @@ function WebGLAttributes( gl ) {
 
 	}
 
+	function dispose() {
+
+		for ( const ref of tracked ) {
+
+			const attribute = ref.deref();
+
+			if ( attribute !== undefined ) remove( attribute ); else tracked.delete( ref );
+
+		}
+
+	}
+
 	return {
 
 		get: get,
 		remove: remove,
-		update: update
+		update: update,
+		dispose: dispose
 
 	};
 

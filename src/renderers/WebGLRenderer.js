@@ -1126,6 +1126,7 @@ class WebGLRenderer {
 			environments.dispose();
 			objects.dispose();
 			geometries.dispose();
+			attributes.dispose();
 			bindingStates.dispose();
 			uniformsGroups.dispose();
 			programCache.dispose();
