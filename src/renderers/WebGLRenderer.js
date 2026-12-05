@@ -3272,36 +3272,44 @@ class WebGLRenderer {
 
 					state.bindFramebuffer( _gl.READ_FRAMEBUFFER, framebuffer );
 
-					const texture = renderTarget.textures[ textureIndex ];
-					const textureFormat = texture.format;
-					const textureType = texture.type;
+					let glBuffer;
 
-					// when using MRT, select the correct color buffer for the subsequent read command
+					try {
 
-					if ( renderTarget.textures.length > 1 ) _gl.readBuffer( _gl.COLOR_ATTACHMENT0 + textureIndex );
+						const texture = renderTarget.textures[ textureIndex ];
+						const textureFormat = texture.format;
+						const textureType = texture.type;
 
-					const readableState = getReadableState( texture );
+						// when using MRT, select the correct color buffer for the subsequent read command
 
-					if ( readableState.__formatReadable === false ) {
+						if ( renderTarget.textures.length > 1 ) _gl.readBuffer( _gl.COLOR_ATTACHMENT0 + textureIndex );
 
-						throw new Error( 'THREE.WebGLRenderer.readRenderTargetPixelsAsync: renderTarget is not in RGBA or implementation defined format.' );
+						const readableState = getReadableState( texture );
+
+						if ( readableState.__formatReadable === false ) {
+
+							throw new Error( 'THREE.WebGLRenderer.readRenderTargetPixelsAsync: renderTarget is not in RGBA or implementation defined format.' );
+
+						}
+
+						if ( readableState.__typeReadable === false ) {
+
+							throw new Error( 'THREE.WebGLRenderer.readRenderTargetPixelsAsync: renderTarget is not in UnsignedByteType or implementation defined type.' );
+
+						}
+
+						glBuffer = _gl.createBuffer();
+						_gl.bindBuffer( _gl.PIXEL_PACK_BUFFER, glBuffer );
+						_gl.bufferData( _gl.PIXEL_PACK_BUFFER, buffer.byteLength, _gl.STREAM_READ );
+
+						_gl.readPixels( x, y, width, height, utils.convert( textureFormat ), utils.convert( textureType ), 0 );
+						_gl.bindBuffer( _gl.PIXEL_PACK_BUFFER, null );
+
+					} finally {
+
+						state.bindFramebuffer( _gl.READ_FRAMEBUFFER, currentFramebuffer );
 
 					}
-
-					if ( readableState.__typeReadable === false ) {
-
-						throw new Error( 'THREE.WebGLRenderer.readRenderTargetPixelsAsync: renderTarget is not in UnsignedByteType or implementation defined type.' );
-
-					}
-
-					const glBuffer = _gl.createBuffer();
-					_gl.bindBuffer( _gl.PIXEL_PACK_BUFFER, glBuffer );
-					_gl.bufferData( _gl.PIXEL_PACK_BUFFER, buffer.byteLength, _gl.STREAM_READ );
-
-					_gl.readPixels( x, y, width, height, utils.convert( textureFormat ), utils.convert( textureType ), 0 );
-					_gl.bindBuffer( _gl.PIXEL_PACK_BUFFER, null );
-
-					state.bindFramebuffer( _gl.READ_FRAMEBUFFER, currentFramebuffer );
 
 					// check if the commands have finished every 8 ms
 					const sync = _gl.fenceSync( _gl.SYNC_GPU_COMMANDS_COMPLETE, 0 );
