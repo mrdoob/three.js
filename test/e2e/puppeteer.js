@@ -24,10 +24,10 @@ const exceptionList = [
 	'webgpu_loader_jpegxl',
 
 	// Black screen
+	'webgpu_gi_ssgi',
+	'webgpu_gi_ssgi_ballpool',
 	'webgpu_postprocessing_ao',
 	'webgpu_postprocessing_dof',
-	'webgpu_postprocessing_ssgi',
-	'webgpu_postprocessing_ssgi_ballpool',
 	'webgpu_postprocessing_sss',
 	'webgpu_postprocessing_traa',
 	'webgpu_tsl_vfx_linkedparticles',
