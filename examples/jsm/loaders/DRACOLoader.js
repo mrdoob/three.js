@@ -406,8 +406,11 @@ class DRACOLoader extends Loader {
 
 		}
 
-		this.decoderPending = Promise.all( librariesPending )
+		const decoderPending = this.decoderPending = Promise.all( librariesPending )
 			.then( ( libraries ) => {
+
+				// the loader was disposed while the libraries were loading
+				if ( this.decoderPending !== decoderPending ) return;
 
 				const jsContent = libraries[ 0 ];
 
@@ -437,7 +440,11 @@ class DRACOLoader extends Loader {
 
 	_getWorker( taskID, taskCost ) {
 
-		return this._initDecoder().then( () => {
+		const decoderPending = this._initDecoder();
+
+		return decoderPending.then( () => {
+
+			if ( this.decoderPending !== decoderPending ) throw new Error( 'THREE.DRACOLoader: Loader disposed.' );
 
 			if ( this.workerPool.length < this.workerLimit ) {
 
@@ -505,11 +512,28 @@ class DRACOLoader extends Loader {
 
 	}
 
+	/**
+	 * Frees internal resources. This method should be called when the loader is no longer
+	 * required. The decodings that are pending are rejected. The decoder is initialized
+	 * again when the loader is used again.
+	 *
+	 * @return {DRACOLoader} A reference to this loader.
+	 */
 	dispose() {
 
 		for ( let i = 0; i < this.workerPool.length; ++ i ) {
 
-			this.workerPool[ i ].terminate();
+			const worker = this.workerPool[ i ];
+
+			worker.terminate();
+
+			// a terminated worker never answers, so its pending tasks are rejected
+
+			for ( const taskID in worker._callbacks ) {
+
+				worker._callbacks[ taskID ].reject( new Error( 'THREE.DRACOLoader: Loader disposed.' ) );
+
+			}
 
 		}
 
@@ -519,7 +543,13 @@ class DRACOLoader extends Loader {
 
 			URL.revokeObjectURL( this.workerSourceURL );
 
+			this.workerSourceURL = '';
+
 		}
+
+		// the libraries that are still loading are not used, and the decoder is initialized again on demand
+
+		this.decoderPending = null;
 
 		return this;
 
