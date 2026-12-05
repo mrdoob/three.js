@@ -132,16 +132,38 @@ class Background extends DataMap {
 				backgroundMesh.frustumCulled = false;
 				backgroundMesh.name = 'Background.mesh';
 
-				function onBackgroundDispose() {
+				// the mesh lives as long as the node it draws, the node comes from the event: the closures of this
+				// method share one scope, a reference to background would keep the first node alive
 
-					background.removeEventListener( 'dispose', onBackgroundDispose );
+				function onBackgroundDispose( event ) {
+
+					event.target.removeEventListener( 'dispose', onBackgroundDispose );
 
 					backgroundMesh.material.dispose();
 					backgroundMesh.geometry.dispose();
 
+					// a later background gets a new mesh, this one must not keep its node and with it the texture
+
+					delete sceneData.backgroundMesh;
+					delete sceneData.backgroundMeshNode;
+					delete sceneData.backgroundCacheKey;
+					delete sceneData.backgroundNode;
+					delete sceneData.onBackgroundDispose;
+
 				}
 
-				background.addEventListener( 'dispose', onBackgroundDispose );
+				sceneData.onBackgroundDispose = onBackgroundDispose;
+
+			}
+
+			// the listener follows the node that the mesh draws
+
+			if ( sceneData.backgroundNode !== backgroundNode ) {
+
+				if ( sceneData.backgroundNode !== undefined ) sceneData.backgroundNode.removeEventListener( 'dispose', sceneData.onBackgroundDispose );
+
+				backgroundNode.addEventListener( 'dispose', sceneData.onBackgroundDispose );
+				sceneData.backgroundNode = backgroundNode;
 
 			}
 
