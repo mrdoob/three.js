@@ -49,7 +49,14 @@ class TileCreasedNormalsPlugin {
 
 		`;
 
-		this._worker = new Worker( URL.createObjectURL( new Blob( [ workerCode ] ) ) );
+		const workerURL = URL.createObjectURL( new Blob( [ workerCode ] ) );
+
+		this._worker = new Worker( workerURL );
+
+		// the worker is created, so the URL is no longer needed
+
+		URL.revokeObjectURL( workerURL );
+
 		this._worker.onmessage = ( { data } ) => {
 
 			this._pending.get( data.id )( data );
