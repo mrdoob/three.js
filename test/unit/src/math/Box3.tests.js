@@ -27,6 +27,96 @@ function compareBox( a, b, threshold ) {
 
 }
 
+// The separating axis test of Box3.intersectsTriangle() when it passed the axes as arrays, as a reference
+
+function satForAxesReference( axes, v0, v1, v2, extents ) {
+
+	const testAxis = new Vector3();
+
+	for ( let i = 0, j = axes.length - 3; i <= j; i += 3 ) {
+
+		testAxis.fromArray( axes, i );
+		// project the aabb onto the separating axis
+		const r = extents.x * Math.abs( testAxis.x ) + extents.y * Math.abs( testAxis.y ) + extents.z * Math.abs( testAxis.z );
+		// project all 3 vertices of the triangle onto the separating axis
+		const p0 = v0.dot( testAxis );
+		const p1 = v1.dot( testAxis );
+		const p2 = v2.dot( testAxis );
+		// actual test, basically see if either of the most extreme of the triangle points intersects r
+		if ( Math.max( - Math.max( p0, p1, p2 ), Math.min( p0, p1, p2 ) ) > r ) {
+
+			// points of the projected triangle are outside the projected half-length of the aabb
+			// the axis is separating and we can exit
+			return false;
+
+		}
+
+	}
+
+	return true;
+
+}
+
+function intersectsTriangleReference( box, triangle ) {
+
+	if ( box.isEmpty() ) {
+
+		return false;
+
+	}
+
+	const center = new Vector3();
+	const extents = new Vector3();
+	const v0 = new Vector3();
+	const v1 = new Vector3();
+	const v2 = new Vector3();
+	const f0 = new Vector3();
+	const f1 = new Vector3();
+	const f2 = new Vector3();
+	const triangleNormal = new Vector3();
+
+	// compute box center and extents
+	box.getCenter( center );
+	extents.subVectors( box.max, center );
+
+	// translate triangle to aabb origin
+	v0.subVectors( triangle.a, center );
+	v1.subVectors( triangle.b, center );
+	v2.subVectors( triangle.c, center );
+
+	// compute edge vectors for triangle
+	f0.subVectors( v1, v0 );
+	f1.subVectors( v2, v1 );
+	f2.subVectors( v0, v2 );
+
+	// test against axes that are given by cross product combinations of the edges of the triangle and the edges of the aabb
+	let axes = [
+		0, - f0.z, f0.y, 0, - f1.z, f1.y, 0, - f2.z, f2.y,
+		f0.z, 0, - f0.x, f1.z, 0, - f1.x, f2.z, 0, - f2.x,
+		- f0.y, f0.x, 0, - f1.y, f1.x, 0, - f2.y, f2.x, 0
+	];
+	if ( ! satForAxesReference( axes, v0, v1, v2, extents ) ) {
+
+		return false;
+
+	}
+
+	// test 3 face normals from the aabb
+	axes = [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ];
+	if ( ! satForAxesReference( axes, v0, v1, v2, extents ) ) {
+
+		return false;
+
+	}
+
+	// finally testing the face normal of the triangle
+	triangleNormal.crossVectors( f0, f1 );
+	axes = [ triangleNormal.x, triangleNormal.y, triangleNormal.z ];
+
+	return satForAxesReference( axes, v0, v1, v2, extents );
+
+}
+
 export default QUnit.module( 'Maths', () => {
 
 	QUnit.module( 'Box3', () => {
@@ -511,6 +601,99 @@ export default QUnit.module( 'Maths', () => {
 			assert.ok( a.intersectsTriangle( d ), 'Passed!' );
 			assert.ok( ! a.intersectsTriangle( e ), 'Passed!' );
 			assert.ok( ! a.intersectsTriangle( f ), 'Passed!' );
+
+		} );
+
+		QUnit.test( 'intersectsTriangle matches the reference implementation', ( assert ) => {
+
+			let seed = 1;
+			const random = () => ( seed = ( seed * 16807 ) % 2147483647 ) / 2147483647;
+
+			const specials = [ 0, - 0, 1, - 1, 0.5, Infinity, - Infinity, NaN, 1e-300, 1e300, - 1e300 ];
+
+			// mostly random coordinates, some on a coarse grid (touching and collinear cases), some special values
+			const coordinate = () => {
+
+				const r = random();
+
+				if ( r < 0.05 ) return specials[ Math.floor( random() * specials.length ) ];
+				if ( r < 0.35 ) return Math.round( ( random() * 2 - 1 ) * 4 ) / 2;
+
+				return ( random() * 2 - 1 ) * 3;
+
+			};
+
+			const vector = () => new Vector3( coordinate(), coordinate(), coordinate() );
+
+			let intersecting = 0;
+			let separated = 0;
+			let differences = 0;
+
+			for ( let i = 0; i < 20000; i ++ ) {
+
+				// some boxes are inverted and thus empty
+				const box = random() < 0.8 ? new Box3().setFromPoints( [ vector(), vector() ] ) : new Box3( vector(), vector() );
+				const triangle = new Triangle( vector(), vector(), vector() );
+
+				const r = random();
+
+				if ( r < 0.1 ) {
+
+					// a degenerate triangle
+					triangle.b.copy( triangle.a );
+
+				} else if ( r < 0.3 ) {
+
+					// a triangle within the box
+					triangle.a.lerpVectors( box.min, box.max, random() );
+					triangle.b.lerpVectors( box.min, box.max, random() );
+					triangle.c.lerpVectors( box.min, box.max, random() );
+
+				}
+
+				const expected = intersectsTriangleReference( box, triangle );
+
+				if ( box.intersectsTriangle( triangle ) !== expected ) differences ++;
+
+				if ( expected ) intersecting ++; else separated ++;
+
+			}
+
+			assert.ok( intersecting > 1000 && separated > 1000, 'triangles intersect and miss the boxes (' + intersecting + ' / ' + separated + ')' );
+			assert.strictEqual( differences, 0, 'the results are the same as the ones of the reference' );
+
+		} );
+
+		QUnit.test( 'intersectsTriangle does not create arrays of axes', ( assert ) => {
+
+			// the axes were read from arrays that were created for every call
+			const fromArray = Vector3.prototype.fromArray;
+			let calls = 0;
+
+			Vector3.prototype.fromArray = function ( array, offset ) {
+
+				calls ++;
+
+				return fromArray.call( this, array, offset );
+
+			};
+
+			try {
+
+				const box = new Box3( one3.clone(), two3.clone() );
+				const b = new Triangle( new Vector3( 1.5, 1.5, 2.5 ), new Vector3( 2.5, 1.5, 1.5 ), new Vector3( 1.5, 2.5, 1.5 ) );
+				const f = new Triangle( new Vector3( 1.5, 2.5, 3 ), new Vector3( 3, 2.5, 1.5 ), new Vector3( 1.5, 2.5, 1.5 ) );
+
+				assert.ok( box.intersectsTriangle( b ), 'the box intersects a triangle' );
+				assert.ok( ! box.intersectsTriangle( f ), 'the box does not intersect a triangle' );
+
+			} finally {
+
+				Vector3.prototype.fromArray = fromArray;
+
+			}
+
+			assert.strictEqual( calls, 0, 'no axis is read from an array' );
 
 		} );
 
