@@ -352,9 +352,7 @@ class SSRPass extends Pass {
 		// ssr material
 
 		this.ssrMaterial = new ShaderMaterial( {
-			defines: Object.assign( {}, SSRShader.defines, {
-				MAX_STEP: Math.sqrt( this.width * this.width + this.height * this.height )
-			} ),
+			defines: Object.assign( {}, SSRShader.defines ),
 			uniforms: UniformsUtils.clone( SSRShader.uniforms ),
 			vertexShader: SSRShader.vertexShader,
 			fragmentShader: SSRShader.fragmentShader,
@@ -363,6 +361,7 @@ class SSRPass extends Pass {
 
 		this.ssrMaterial.uniforms[ 'tDiffuse' ].value = this.beautyRenderTarget.texture;
 		this.ssrMaterial.uniforms[ 'tNormal' ].value = this.normalRenderTarget.texture;
+		this.ssrMaterial.uniforms[ 'maxStep' ].value = Math.sqrt( this.width * this.width + this.height * this.height );
 		this.ssrMaterial.defines.SELECTIVE = this.selective;
 		this.ssrMaterial.needsUpdate = true;
 		this.ssrMaterial.uniforms[ 'tMetalness' ].value = this.metalnessRenderTarget.texture;
@@ -692,8 +691,7 @@ class SSRPass extends Pass {
 		const effectiveWidth = Math.round( this.resolutionScale * width );
 		const effectiveHeight = Math.round( this.resolutionScale * height );
 
-		this.ssrMaterial.defines.MAX_STEP = Math.sqrt( effectiveWidth * effectiveWidth + effectiveHeight * effectiveHeight );
-		this.ssrMaterial.needsUpdate = true;
+		this.ssrMaterial.uniforms[ 'maxStep' ].value = Math.sqrt( effectiveWidth * effectiveWidth + effectiveHeight * effectiveHeight );
 
 		this.beautyRenderTarget.setSize( width, height );
 		this.normalRenderTarget.setSize( width, height );

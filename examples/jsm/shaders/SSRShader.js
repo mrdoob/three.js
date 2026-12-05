@@ -25,7 +25,6 @@ const SSRShader = {
 	name: 'SSRShader',
 
 	defines: {
-		MAX_STEP: 0,
 		PERSPECTIVE_CAMERA: true,
 		DISTANCE_ATTENUATION: true,
 		FRESNEL: true,
@@ -46,6 +45,7 @@ const SSRShader = {
 		'cameraInverseProjectionMatrix': { value: new Matrix4() },
 		'opacity': { value: .5 },
 		'maxDistance': { value: 180 },
+		'maxStep': { value: 0 },
 		'cameraRange': { value: 0 },
 		'thickness': { value: .018 }
 
@@ -79,6 +79,10 @@ const SSRShader = {
 		uniform float cameraNear;
 		uniform float cameraFar;
 		uniform float maxDistance;
+		#ifndef MAX_STEP
+			uniform float maxStep;
+			#define MAX_STEP maxStep
+		#endif
 		uniform float thickness;
 		uniform mat4 cameraProjectionMatrix;
 		uniform mat4 cameraInverseProjectionMatrix;
