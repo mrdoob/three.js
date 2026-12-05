@@ -164,6 +164,10 @@ class FSR1Node extends Node {
 		_quadMesh.name = 'FSR1 / RCAS';
 		_quadMesh.render( renderer );
 
+		// the quad is shared, it must not keep the material of this pass
+
+		_quadMesh.material = null;
+
 		//
 
 		RendererUtils.restoreRendererState( renderer, _rendererState );

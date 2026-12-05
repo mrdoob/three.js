@@ -161,6 +161,10 @@ class AfterImageNode extends Node {
 		renderer.setRenderTarget( this._compRT );
 		_quadMesh.render( renderer );
 
+		// the quad is shared, it must not keep the material of this pass
+
+		_quadMesh.material = null;
+
 		// swap
 
 		const temp = this._oldRT;

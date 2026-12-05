@@ -51,6 +51,10 @@ export async function decompress( blitTexture, maxTextureSize = Infinity, render
 	_quadMesh.name = 'Texture Blit';
 	_quadMesh.render( renderer );
 
+	// the quad is shared, it must not keep the material of this pass
+
+	_quadMesh.material = null;
+
 	renderer.outputColorSpace = currentOutputColorSpace;
 
 	const canvas = document.createElement( 'canvas' );

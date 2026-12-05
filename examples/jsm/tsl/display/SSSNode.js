@@ -324,6 +324,10 @@ class SSSNode extends Node {
 		renderer.setRenderTarget( this._sssRenderTarget );
 		_quadMesh.render( renderer );
 
+		// the quad is shared, it must not keep the material of this pass
+
+		_quadMesh.material = null;
+
 		// restore
 
 		RendererUtils.restoreRendererState( renderer, _rendererState );

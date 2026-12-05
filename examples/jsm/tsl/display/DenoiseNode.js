@@ -467,6 +467,10 @@ class DenoiseNode extends Node {
 		const image = this.inputNode.value.image;
 		if ( image.width !== width || image.height !== height ) this._filter( renderer, image.width, image.height );
 
+		// the quad is shared, it must not keep the material of this pass
+
+		_quadMesh.material = null;
+
 		RendererUtils.restoreRendererState( renderer, _rendererState );
 
 		this.textureNeedsUpdate = false;

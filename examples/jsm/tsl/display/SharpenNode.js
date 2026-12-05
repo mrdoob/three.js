@@ -135,6 +135,10 @@ class SharpenNode extends Node {
 		_quadMesh.name = 'Sharpen';
 		_quadMesh.render( renderer );
 
+		// the quad is shared, it must not keep the material of this pass
+
+		_quadMesh.material = null;
+
 		//
 
 		RendererUtils.restoreRendererState( renderer, _rendererState );

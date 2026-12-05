@@ -382,6 +382,10 @@ class TAAUNode extends Node {
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
 
+		// the quad is shared, it must not keep the material of this pass
+
+		_quadMesh.material = null;
+
 		// update history
 
 		renderer.copyTextureToTexture( this._resolveRenderTarget.texture, this._historyRenderTarget.texture );

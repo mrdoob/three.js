@@ -359,6 +359,10 @@ class TRAANode extends Node {
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
 
+		// the quad is shared, it must not keep the material of this pass
+
+		_quadMesh.material = null;
+
 		// store the depth and camera matrices for the next frame
 
 		this._reprojection.update( renderer );

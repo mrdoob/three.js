@@ -644,6 +644,10 @@ class OutlineNode extends Node {
 		renderer.setRenderTarget( this._renderTargetComposite );
 		_quadMesh.render( renderer );
 
+		// the quad is shared, it must not keep the material of this pass
+
+		_quadMesh.material = null;
+
 		// restore
 
 		RendererUtils.restoreRendererAndSceneState( renderer, scene, _rendererState );

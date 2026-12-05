@@ -622,6 +622,10 @@ class TemporalReprojectNode extends Node {
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
 
+		// the quad is shared, it must not keep the material of this pass
+
+		_quadMesh.material = null;
+
 		if ( historySwappedForRestart === true ) {
 
 			this._syncHistoryTextureBinding();
