@@ -240,6 +240,7 @@ import './src/renderers/WebGLRenderTarget.tests.js';
 import './src/renderers/common/Background.tests.js';
 import './src/renderers/common/Textures.tests.js';
 import './src/renderers/common/nodes/NodeManager.tests.js';
+import './src/renderers/common/nodes/NodeManager.getCacheNode.tests.js';
 import './src/renderers/common/ClippingContext.tests.js';
 import './src/renderers/common/Info.tests.js';
 import './src/renderers/common/RenderContexts.tests.js';
