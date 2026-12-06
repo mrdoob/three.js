@@ -245,6 +245,7 @@ import './src/renderers/common/ClippingContext.tests.js';
 import './src/renderers/common/Info.tests.js';
 import './src/renderers/common/RenderContexts.tests.js';
 import './src/renderers/common/RenderPipeline.tests.js';
+import './src/renderers/common/Renderer.canvasTarget.tests.js';
 import './src/renderers/common/Renderer.compute.tests.js';
 import './src/renderers/common/Renderer.tests.js';
 import './src/renderers/common/RendererUtils.tests.js';
