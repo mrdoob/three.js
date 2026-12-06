@@ -29,7 +29,7 @@ const _extent3D = new GPUExtent3D();
 
 import {
 	ByteType, ShortType,
-	NearestFilter, NearestMipmapNearestFilter, NearestMipmapLinearFilter, LinearMipmapLinearFilter,
+	NearestFilter, LinearFilter, NearestMipmapNearestFilter, NearestMipmapLinearFilter, LinearMipmapLinearFilter,
 	RepeatWrapping, MirroredRepeatWrapping,
 	RGB_ETC2_Format, RGBA_ETC2_EAC_Format,
 	RGBAFormat, RGBFormat, RedFormat, RGFormat, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, UnsignedByteType, FloatType, HalfFloatType, SRGBTransfer, DepthFormat, DepthStencilFormat,
@@ -174,6 +174,16 @@ class WebGPUTextureUtils {
 			_samplerDescriptor.magFilter = this._convertFilterMode( texture.magFilter );
 			_samplerDescriptor.minFilter = this._convertFilterMode( texture.minFilter );
 			_samplerDescriptor.mipmapFilter = this._convertMipmapFilterMode( texture.minFilter );
+
+			// Like in WebGL, NearestFilter and LinearFilter as min filter sample the base level only, whether the texture has
+			// mipmaps or not. A sampler has no mode without mipmaps, the maximum level of detail 0.25 selects the base level
+			// and keeps the min filter ( for a maximum of 0 the sampler always magnifies and uses the mag filter instead ).
+
+			if ( texture.minFilter === NearestFilter || texture.minFilter === LinearFilter ) {
+
+				_samplerDescriptor.lodMaxClamp = 0.25;
+
+			}
 
 			// Depth textures without compare function must use non-filtering (nearest) sampling
 			if ( texture.isDepthTexture && isComparison === false ) {
