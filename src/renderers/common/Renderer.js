@@ -52,6 +52,30 @@ const _compileYieldInterval = 8;
 const _maxCompilingPipelines = 16;
 
 /**
+ * Creates the listener that frees what a renderer holds for a compute node when the node is disposed.
+ * The listener stays on the compute node of the application after the renderer is disposed, so it
+ * holds the renderer through a weak reference. It is created outside of the constructor of the renderer:
+ * the functions of a scope share one context, and the context of the constructor holds the renderer.
+ *
+ * @private
+ * @param {Renderer} renderer - The renderer.
+ * @return {Function} The listener.
+ */
+function createComputeNodeDisposeListener( renderer ) {
+
+	const rendererRef = new WeakRef( renderer );
+
+	return function onComputeNodeDispose( event ) {
+
+		event.target.removeEventListener( 'dispose', onComputeNodeDispose );
+
+		rendererRef.deref()?._releaseComputeNode( event.target );
+
+	};
+
+}
+
+/**
  * Yields to the main thread during an async compilation, but only after a time
  * budget, so the compilation does not wait for a new task or frame after every
  * small piece of work.
@@ -389,7 +413,7 @@ class Renderer {
 		 * @private
 		 * @type {Function}
 		 */
-		this._onComputeNodeDispose = this._onComputeNodeDispose.bind( this );
+		this._onComputeNodeDispose = createComputeNodeDisposeListener( this );
 
 		/**
 		 * The canvas target for rendering.
@@ -4317,16 +4341,12 @@ class Renderer {
 	}
 
 	/**
-	 * Callback when a compute node has been disposed.
+	 * Frees what the renderer holds for a compute node that has been disposed.
 	 *
 	 * @private
-	 * @param {Object} event - The dispose event.
+	 * @param {ComputeNode} computeNode - The compute node.
 	 */
-	_onComputeNodeDispose( event ) {
-
-		const computeNode = event.target;
-
-		computeNode.removeEventListener( 'dispose', this._onComputeNodeDispose );
+	_releaseComputeNode( computeNode ) {
 
 		this._pipelines.delete( computeNode );
 		this._bindings.deleteForCompute( computeNode );
