@@ -910,7 +910,7 @@ class NodeMaterial extends Material {
 
 			} else {
 
-				diffuseColor.a.lessThanEqual( alphaTestNode ).discard();
+				diffuseColor.a.lessThan( alphaTestNode ).discard();
 
 			}
 
