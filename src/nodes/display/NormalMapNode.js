@@ -1,13 +1,53 @@
 import Node from '../core/Node.js';
 
 import { normalView, transformNormalToView } from '../accessors/Normal.js';
+import { tangentView } from '../accessors/Tangent.js';
+import { bitangentView } from '../accessors/Bitangent.js';
 import { TBNViewMatrix } from '../accessors/AccessorsUtils.js';
-import { nodeProxy, vec3 } from '../tsl/TSLBase.js';
+import { textureMatrix } from '../accessors/TextureNode.js';
+import { Fn, nodeProxy, vec3, mat3 } from '../tsl/TSLBase.js';
 
 import { TangentSpaceNormalMap, ObjectSpaceNormalMap, NoNormalPacking, NormalRGPacking, NormalGAPacking } from '../../constants.js';
 import { negateOnBackSide } from './FrontFacingNode.js';
 import { unpackNormal } from '../utils/Packing.js';
 import { error } from '../../utils.js';
+
+const transformTBN = /*@__PURE__*/ Fn( ( [ matrix ] ) => {
+
+	const tangent = tangentView.mul( matrix[ 0 ].x ).add( bitangentView.mul( matrix[ 1 ].x ) ).toVar();
+	const bitangent = tangentView.mul( matrix[ 0 ].y ).add( bitangentView.mul( matrix[ 1 ].y ) ).toVar();
+
+	const det = tangent.dot( tangent ).max( bitangent.dot( bitangent ) );
+	const scale = det.equal( 0.0 ).select( 0.0, det.inverseSqrt() );
+
+	return mat3( tangent.mul( scale ), bitangent.mul( scale ), normalView );
+
+} );
+
+/**
+ * Returns the tangent space of a normal map. Without precomputed tangents, the tangent frame is derived from the
+ * uv coordinates of the map, so it follows the texture transform of the map like in `WebGLRenderer`. The frame of the
+ * geometry is derived from the uv coordinates without the transform and changes linearly with it.
+ *
+ * @private
+ * @param {Node} node - The node that samples the normal map.
+ * @param {NodeBuilder} builder - The current node builder.
+ * @return {Node<mat3>} The tangent space matrix in view space.
+ */
+function getTBN( node, builder ) {
+
+	if ( node.isMaterialReferenceNode === true ) {
+
+		node.getNodeType( builder ); // creates the texture node behind the reference
+		node = node.node;
+
+	}
+
+	if ( node.isTextureNode !== true || node.updateMatrix !== true || builder.geometry.hasAttribute( 'tangent' ) === true ) return TBNViewMatrix;
+
+	return transformTBN( textureMatrix( node ) );
+
+}
 
 /**
  * This class can be used for applying normals maps to materials.
@@ -123,7 +163,7 @@ class NormalMapNode extends Node {
 
 		} else if ( normalMapType === TangentSpaceNormalMap ) {
 
-			output = TBNViewMatrix.mul( normalMap ).normalize();
+			output = getTBN( this.node, builder ).mul( normalMap ).normalize();
 
 		} else {
 
