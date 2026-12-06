@@ -8,6 +8,9 @@ import {
 	Color
 } from 'three';
 
+// Lines of the wrapped text nodes, see drawWrappedText()
+const wrapCache = new WeakMap();
+
 /**
  * This class can be used to render a DOM element onto a canvas and use it as a texture
  * for a plane mesh.
@@ -250,9 +253,248 @@ function html2canvas( element ) {
 			}
 
 			context.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+			context.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing;
 			context.textBaseline = 'top';
 			context.fillStyle = style.color;
 			context.fillText( string, x, y + parseFloat( style.fontSize ) * 0.1 );
+
+		}
+
+	}
+
+	function computeLines( node, rects, nodeRect ) {
+
+		// Split the text node into lines using the layout of the browser: for each
+		// line, search the largest range [start, end) that still gives a single rect.
+		// The search starts at the expected end of the line (the length of the
+		// previous line, or for the first line a guess from the width of the first
+		// rect), then gallops and ends with a binary search. Usually 3 or 4 probes
+		// per line.
+
+		const text = node.nodeValue;
+		const length = text.length;
+
+		function fitsInOneLine( start, end ) {
+
+			range.setStart( node, start );
+			range.setEnd( node, end );
+
+			const r = range.getClientRects();
+
+			let count = 0;
+
+			for ( let i = 0; i < r.length; i ++ ) {
+
+				if ( r[ i ].width > 0 ) count ++;
+
+			}
+
+			return count <= 1;
+
+		}
+
+		function nextBoundary( index ) {
+
+			// do not split surrogate pairs
+
+			return text.codePointAt( index ) > 0xFFFF ? index + 2 : index + 1;
+
+		}
+
+		let firstWidth = 0, totalWidth = 0;
+
+		for ( let i = 0; i < rects.length; i ++ ) {
+
+			const width = rects[ i ].width;
+			if ( firstWidth === 0 ) firstWidth = width;
+			totalWidth += width;
+
+		}
+
+		const lines = [];
+		let start = 0;
+		let previous = 0;
+
+		while ( start < length ) {
+
+			// skip white space at the start of a line
+
+			while ( start < length && text[ start ].trim() === '' ) start ++;
+
+			if ( start >= length ) break;
+
+			const min = Math.min( nextBoundary( start ), length );
+			let guess = previous > 0 ? start + previous : ( totalWidth > 0 ? start + Math.round( length * firstWidth / totalWidth ) : start + 16 );
+			guess = Math.max( min, Math.min( guess, length ) );
+
+			let low, high, step = 4;
+
+			if ( fitsInOneLine( start, guess ) ) {
+
+				low = guess;
+				high = Math.min( low + step, length );
+
+				while ( high > low && fitsInOneLine( start, high ) ) {
+
+					low = high;
+					step *= 2;
+					high = Math.min( low + step, length );
+
+				}
+
+			} else {
+
+				high = guess;
+				low = Math.max( min, high - step );
+
+				while ( low < high && ! fitsInOneLine( start, low ) ) {
+
+					high = low;
+					step *= 2;
+					low = Math.max( min, high - step );
+
+				}
+
+			}
+
+			while ( high - low > 1 ) {
+
+				const middle = ( low + high ) >> 1;
+
+				if ( fitsInOneLine( start, middle ) ) low = middle; else high = middle;
+
+			}
+
+			let end = low;
+			while ( end > start && text[ end - 1 ].trim() === '' ) end --;
+
+			range.setStart( node, start );
+			range.setEnd( node, end );
+
+			const rect = range.getBoundingClientRect();
+
+			// spaces to stretch for text-align: justify (0 for Chinese and Japanese,
+			// which are justified between characters, not at spaces)
+			const string = text.slice( start, end );
+			let spaces = 0;
+
+			if ( ! /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u.test( string ) ) {
+
+				for ( let i = 0; i < string.length; i ++ ) if ( string[ i ] === ' ' ) spaces ++;
+
+			}
+
+			lines.push( { dx: rect.left - nodeRect.left, dy: rect.top - nodeRect.top, width: rect.width, text: string, spaces, wordSpacing: null } );
+
+			previous = low - start;
+			start = low;
+
+		}
+
+		return lines;
+
+	}
+
+	function sameRects( values, rects, nodeRect ) {
+
+		if ( values.length !== rects.length * 4 ) return false;
+
+		for ( let i = 0, j = 0; i < rects.length; i ++ ) {
+
+			const r = rects[ i ];
+
+			if ( values[ j ++ ] !== r.left - nodeRect.left || values[ j ++ ] !== r.top - nodeRect.top || values[ j ++ ] !== r.width || values[ j ++ ] !== r.height ) return false;
+
+		}
+
+		return true;
+
+	}
+
+	function drawWrappedText( style, node, rects, nodeRect ) {
+
+		// rects: the DOMRectList of the whole text node (rects of width 0 included).
+		// The line breaks only depend on the text and on the size and relative
+		// position of the line boxes, so they are cached per text node.
+
+		const text = node.nodeValue;
+		let cached = wrapCache.get( node );
+
+		if ( cached === undefined || cached.text !== text || ! sameRects( cached.values, rects, nodeRect ) ) {
+
+			const values = [];
+
+			for ( let i = 0; i < rects.length; i ++ ) {
+
+				const r = rects[ i ];
+				values.push( r.left - nodeRect.left, r.top - nodeRect.top, r.width, r.height );
+
+			}
+
+			cached = { text, values, lines: computeLines( node, rects, nodeRect ) };
+			wrapCache.set( node, cached );
+
+		}
+
+		const lines = cached.lines;
+		const x = nodeRect.left - offset.left - 0.5;
+		const y = nodeRect.top - offset.top - 0.5;
+
+		// all the lines of a text node have the same style: set it once
+
+		context.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+		context.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing;
+		context.textBaseline = 'top';
+		context.fillStyle = style.color;
+
+		const baseline = parseFloat( style.fontSize ) * 0.1;
+		const uppercase = style.textTransform === 'uppercase';
+
+		// text-align: justify -> context.wordSpacing stretches the spaces to the
+		// width of the line box (0 for the last line). direction: rtl -> let the
+		// canvas reorder the line and align it on the right of the line box.
+
+		const justify = style.textAlign === 'justify' && 'wordSpacing' in context;
+		const rtl = style.direction === 'rtl';
+
+		for ( let i = 0; i < lines.length; i ++ ) {
+
+			const line = lines[ i ];
+			let lx = x + line.dx;
+
+			if ( justify && line.spaces > 0 ) {
+
+				if ( line.wordSpacing === null ) {
+
+					// computed once per cached line
+					context.wordSpacing = '0px';
+					const extra = ( line.width - context.measureText( uppercase ? line.text.toUpperCase() : line.text ).width ) / line.spaces;
+					line.wordSpacing = extra > 0.01 ? extra + 'px' : '0px';
+
+				}
+
+				context.wordSpacing = line.wordSpacing;
+
+			}
+
+			if ( rtl ) {
+
+				context.direction = 'rtl';
+				context.textAlign = 'right';
+				lx += line.width;
+
+			}
+
+			context.fillText( uppercase ? line.text.toUpperCase() : line.text, lx, y + line.dy + baseline );
+
+			if ( justify && line.spaces > 0 ) context.wordSpacing = '0px';
+
+			if ( rtl ) {
+
+				context.direction = 'inherit';
+				context.textAlign = 'start';
+
+			}
 
 		}
 
@@ -316,7 +558,19 @@ function html2canvas( element ) {
 			width = rect.width;
 			height = rect.height;
 
-			drawText( style, x, y, element.nodeValue.trim() );
+			const rects = range.getClientRects();
+
+			if ( rects.length > 1 ) {
+
+				// the text wraps to several lines, draw each line separately
+
+				drawWrappedText( style, element, rects, rect );
+
+			} else {
+
+				drawText( style, x, y, element.nodeValue.trim() );
+
+			}
 
 		} else if ( element instanceof HTMLCanvasElement ) {
 
