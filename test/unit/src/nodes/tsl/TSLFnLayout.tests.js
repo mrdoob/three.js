@@ -1,6 +1,7 @@
-import { Fn, float, texture, uniform, vec2 } from 'three/tsl';
+import { Fn, float, texture, uniform, vec2, instancedArray } from 'three/tsl';
 import { DataTexture } from '../../../../../src/textures/DataTexture.js';
 import { gpuTest } from './gpu-test-utils.js';
+import { rawComputeTest } from './gpu-raw-test-utils.js';
 
 // The code of a Fn() with a layout is shared by the shaders of a backend. Uniforms and
 // textures that the function reads are declared and named per shader, so each of the
@@ -29,6 +30,55 @@ export default QUnit.module( 'Nodes', () => {
 	QUnit.module( 'TSL', () => {
 
 		QUnit.module( 'Fn() layouts', () => {
+
+			rawComputeTest( 'Void layout functions preserve storage writes', {}, async ( { assert, renderer } ) => {
+
+				for ( const nested of [ false, true ] ) {
+
+					const buffer = instancedArray( 1, 'float' );
+					const output = instancedArray( 1, 'float' );
+
+					const increment = Fn( () => {
+
+						buffer.element( 0 ).addAssign( 2 );
+
+					}, 'void' ).setLayout( { name: 'incrementStorage', type: 'void', inputs: [] } );
+
+					const outer = Fn( () => {
+
+						increment();
+						increment();
+
+					}, 'void' ).setLayout( { name: 'outerStorage', type: 'void', inputs: [] } );
+
+					const kernel = Fn( () => {
+
+						buffer.element( 0 ).assign( 0 );
+
+						if ( nested ) {
+
+							outer();
+
+						} else {
+
+							increment();
+							increment();
+
+						}
+
+						output.element( 0 ).assign( buffer.element( 0 ) );
+
+					} )().compute( 1 );
+
+					await renderer.computeAsync( kernel );
+
+					const result = new Float32Array( await renderer.getArrayBufferAsync( output.value ) );
+
+					assert.strictEqual( result[ 0 ], 4, nested ? 'nested calls' : 'successive calls' );
+
+				}
+
+			} );
 
 			gpuTest( 'A layout function reads uniforms', ( { assert } ) => {
 
