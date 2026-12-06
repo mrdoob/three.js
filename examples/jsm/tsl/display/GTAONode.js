@@ -411,6 +411,8 @@ class GTAONode extends Node {
 	 */
 	setup( builder ) {
 
+		const reversedDepthBuffer = builder.renderer.reversedDepthBuffer === true; // read here, a closure of the shader must not hold the builder
+
 		const uvNode = uv();
 
 		const sampleDepth = ( uv ) => projectionDepth( this.depthNode.sample( uv ).r, this._cameraNear, this._cameraFar );
@@ -441,7 +443,7 @@ class GTAONode extends Node {
 				const g = this.depthNode.gather().sample( uvNode ).toConst();
 				const minD = min( min( g.x, g.y ), min( g.z, g.w ) ).toConst();
 				const maxD = max( max( g.x, g.y ), max( g.z, g.w ) ).toConst();
-				const d = builder.renderer.reversedDepthBuffer === true ? maxD : minD;
+				const d = reversedDepthBuffer ? maxD : minD;
 
 				depth.assign( projectionDepth( d, this._cameraNear, this._cameraFar ) );
 

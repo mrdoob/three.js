@@ -443,6 +443,8 @@ class SSGINode extends Node {
 
 		}
 
+		const reversedDepthBuffer = renderer.reversedDepthBuffer === true; // read here, a closure of the shader must not hold the builder
+
 		const uvNode = uv();
 		const MAX_RAY = uint( 32 );
 		const globalOccludedBitfield = uint( 0 );
@@ -568,7 +570,7 @@ class SSGINode extends Node {
 				const g = this.depthNode.gather().sample( uvNode ).toConst();
 				const minD = min( min( g.x, g.y ), min( g.z, g.w ) ).toConst();
 				const maxD = max( max( g.x, g.y ), max( g.z, g.w ) ).toConst();
-				const d = builder.renderer.reversedDepthBuffer === true ? maxD : minD;
+				const d = reversedDepthBuffer ? maxD : minD;
 
 				depth.assign( projectionDepth( d, this._cameraNear, this._cameraFar ) );
 

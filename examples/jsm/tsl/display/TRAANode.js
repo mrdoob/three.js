@@ -389,9 +389,13 @@ class TRAANode extends Node {
 
 			builder.context.renderPipelineState.viewOffsetOwner = this;
 
+			// the callbacks are part of the shared context that the node keeps, they must not keep the renderer alive
+
+			const rendererRef = new WeakRef( builder.renderer );
+
 			OnBeforeRenderPipeline( () => {
 
-				const size = builder.renderer.getDrawingBufferSize( _size );
+				const size = rendererRef.deref().getDrawingBufferSize( _size );
 				this.setViewOffset( size.width, size.height );
 
 			} );
