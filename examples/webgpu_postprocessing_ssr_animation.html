@@ -41,6 +41,7 @@
 			import * as THREE from 'three/webgpu';
 			import { pass, mrt, output, normalView, materialMetalness, materialRoughness, diffuseColor, color, positionLocal, sample, packNormalToOctahedral, unpackOctahedralToNormal, vec2, vec4, uniform, mix, velocity } from 'three/tsl';
 			import { ssr } from 'three/addons/tsl/display/SSRNode.js';
+			import { depthAwareDownsample } from 'three/addons/tsl/display/DepthAwareDownsampleNode.js';
 			import { temporalReproject } from 'three/addons/tsl/display/TemporalReprojectNode.js';
 			import { recurrentDenoise } from 'three/addons/tsl/display/RecurrentDenoiseNode.js';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -52,7 +53,7 @@
 
 			const params = {
 				output: 'Beauty', traa: true,
-				quality: 0.5, binaryRefine: false, maxDistance: 20, thickness: 0.12,
+				downsample: 0, quality: 0.5, binaryRefine: false, maxDistance: 20, thickness: 0.12,
 				denoise: true, lumaPhi: 0.75,
 				roughness: 0.18, animate: true, orbit: false
 			};
@@ -204,23 +205,33 @@
 				const scenePassVelocity = scenePass.getTextureNode( 'velocity' );
 				const scenePassDiffuseColor = scenePass.getTextureNode( 'diffuseColor' );
 
+				// downsample: at a ratio above 1, the reflections are computed and denoised from downsampled inputs and upsampled afterwards
+
+				const downsample = depthAwareDownsample( scenePassDepth, { normal: scenePassNormal, diffuseColor: scenePassDiffuseColor, velocity: scenePassVelocity } );
+				downsample.level = params.downsample;
+
+				const gbufferDepth = downsample.getTextureNode( 'depth' );
+				const gbufferNormal = downsample.getTextureNode( 'normal' );
+				const gbufferVelocity = downsample.getTextureNode( 'velocity' );
+				const gbufferDiffuseColor = downsample.getTextureNode( 'diffuseColor' );
+
 				const normalDecode = ( value ) => unpackOctahedralToNormal( value.rg );
-				const sceneNormal = sample( ( uv ) => normalDecode( scenePassNormal.sample( uv ) ) );
-				const sceneRoughness = sample( ( uv ) => scenePassVelocity.sample( uv ).z );
+				const sceneNormal = sample( ( uv ) => normalDecode( gbufferNormal.sample( uv ) ) );
+				const sceneRoughness = sample( ( uv ) => gbufferVelocity.sample( uv ).z );
 
 				// metalness in diffuseColor.a, roughness in velocity.z
 
 				const sceneMetalRough = sample( ( uv ) => vec2(
-					scenePassDiffuseColor.sample( uv ).a,
-					scenePassVelocity.sample( uv ).z
+					gbufferDiffuseColor.sample( uv ).a,
+					gbufferVelocity.sample( uv ).z
 				) );
 
 				// ssr
 
-				const ssrNode = ssr( scenePassColor, scenePassDepth, sceneNormal, {
+				const ssrNode = ssr( scenePassColor, gbufferDepth, sceneNormal, {
 					stochastic: true,
-					diffuseNode: scenePassDiffuseColor,
-					metalnessNode: scenePassDiffuseColor.a,
+					diffuseNode: gbufferDiffuseColor,
+					metalnessNode: gbufferDiffuseColor.a,
 					roughnessNode: sceneRoughness,
 					binaryRefine: params.binaryRefine
 				} ).toInspector( 'SSR' );
@@ -230,7 +241,7 @@
 
 				// denoise
 
-				const temporalReprojectNode = temporalReproject( ssrNode, scenePassDepth, scenePassNormal, scenePassVelocity, camera, {
+				const temporalReprojectNode = temporalReproject( ssrTexture, gbufferDepth, gbufferNormal, gbufferVelocity, camera, {
 					mode: 'specular',
 					accumulate: false,
 					normalDecode: normalDecode,
@@ -240,9 +251,9 @@
 				temporalReprojectNode.clampIntensity.value = 0.25;
 
 				const denoiseNode = recurrentDenoise( temporalReprojectNode, camera, {
-					depth: scenePassDepth,
+					depth: gbufferDepth,
 					normal: sceneNormal,
-					raw: ssrNode,
+					raw: ssrTexture,
 					hitDistance: ssrHitDistance,
 					metalRoughness: sceneMetalRough,
 					mode: 'specular',
@@ -264,7 +275,9 @@
 
 				const denoiseEnabled = uniform( 1 );
 
-				const combined = scenePassColor.rgb.add( mix( ssrTexture.rgb, denoiseNode.rgb, denoiseEnabled ) );
+				const denoiseTexture = denoiseNode.getTextureNode();
+
+				const combined = scenePassColor.rgb.add( mix( ssrTexture.rgb, denoiseTexture.rgb, denoiseEnabled ) );
 
 				const temporalAA = traa( vec4( combined, 1 ), scenePassDepth, scenePassVelocity, camera );
 				const spatialAA = smaa( vec4( combined, 1 ) );
@@ -277,7 +290,7 @@
 
 						case 'Beauty': outputNode = params.traa ? temporalAA : spatialAA; break;
 						case 'SSR': outputNode = vec4( ssrTexture.rgb, 1 ); break;
-						case 'SSR DN': outputNode = vec4( denoiseNode.rgb, 1 ); break;
+						case 'SSR DN': outputNode = vec4( denoiseTexture.rgb, 1 ); break;
 						case 'Coverage': outputNode = vec4( ssrTexture.aaa, 1 ); break;
 
 					}
@@ -306,6 +319,12 @@
 				displayGui.add( params, 'traa' ).name( 'TRAA' ).onChange( updateOutput );
 
 				const ssrGui = renderer.inspector.createParameters( 'SSR' );
+				ssrGui.add( params, 'downsample', { '1': 0, '2': 1, '4': 2 } ).name( 'Downsample' ).onChange( ( value ) => {
+
+					downsample.level = Number( value );
+					renderPipeline.needsUpdate = true;
+
+				} );
 				ssrGui.add( params, 'quality', 0, 1, 0.01 ).name( 'Quality' ).onChange( updateParameters );
 				ssrGui.add( params, 'binaryRefine' ).name( 'Binary refine' ).onChange( updateParameters );
 				ssrGui.add( params, 'maxDistance', 0.01, 50, 0.01 ).name( 'Max distance' ).onChange( updateParameters );

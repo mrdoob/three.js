@@ -38,6 +38,7 @@
 			import * as THREE from 'three/webgpu';
 			import { pass, mrt, output, normalView, diffuseColor, velocity, add, vec3, vec4, packNormalToRGB, unpackRGBToNormal, sample } from 'three/tsl';
 			import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
+			import { depthAwareDownsample } from 'three/addons/tsl/display/DepthAwareDownsampleNode.js';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -104,15 +105,20 @@
 				const normalTexture = scenePass.getTexture( 'normal' );
 				normalTexture.type = THREE.UnsignedByteType;
 
+				// downsample: at a ratio above 1, the GI is computed from downsampled inputs and upsampled afterwards
+
+				const downsample = depthAwareDownsample( scenePassDepth, { normal: scenePassNormal } );
+				downsample.level = 0;
+
 				const sceneNormal = sample( ( uv ) => {
 
-					return unpackRGBToNormal( scenePassNormal.sample( uv ) );
+					return unpackRGBToNormal( downsample.getTextureNode( 'normal' ).sample( uv ) );
 
 				} );
 
 				// gi
 
-				const giPass = ssgi( scenePassColor, scenePassDepth, sceneNormal, camera );
+				const giPass = ssgi( scenePassColor, downsample.getTextureNode( 'depth' ), sceneNormal, camera );
 				giPass.sliceCount.value = 2;
 				giPass.stepCount.value = 8;
 
@@ -220,13 +226,20 @@
 				//
 
 				const params = {
-					output: 0
+					output: 0,
+					downsample: 0
 				};
 
 				const types = { Combined: 0, Direct: 3, AO: 1, GI: 2 };
 
 				const gui = renderer.inspector.createParameters( 'SSGI settings' );
 				gui.add( params, 'output', types ).onChange( updatePostprocessing );
+				gui.add( params, 'downsample', { '1': 0, '2': 1, '4': 2 } ).onChange( ( value ) => {
+
+					downsample.level = Number( value );
+					renderPipeline.needsUpdate = true;
+
+				} );
 				gui.add( giPass.sliceCount, 'value', 1, 4, 1 ).name( 'slice count' );
 				gui.add( giPass.stepCount, 'value', 1, 32, 1 ).name( 'step count' );
 				gui.add( giPass.radius, 'value', 1, 25 ).name( 'radius' );
