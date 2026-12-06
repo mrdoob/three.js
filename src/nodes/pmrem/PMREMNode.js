@@ -197,13 +197,32 @@ class PMREMNode extends Node {
 		this.levelNode = levelNode;
 
 		/**
-		 * Reference to a PMREM generator.
+		 * Reference to a PMREM generator that every renderer uses. If it is `null`,
+		 * every renderer uses a generator of its own, see `_generators`.
 		 *
 		 * @private
 		 * @type {?PMREMGenerator}
 		 * @default null
 		 */
 		this._generator = null;
+
+		/**
+		 * The PMREM generators of the renderers that use this node. A generator
+		 * keeps its renderer alive, so the renderer is the key of a weak map, not
+		 * a node of the application that keeps the first renderer it has seen.
+		 *
+		 * @private
+		 * @type {WeakMap<Renderer, PMREMGenerator>}
+		 */
+		this._generators = new WeakMap();
+
+		/**
+		 * Weak references to the generators in `_generators` to dispose them with the node.
+		 *
+		 * @private
+		 * @type {Array<WeakRef<PMREMGenerator>>}
+		 */
+		this._generatorReferences = [];
 
 		const defaultTexture = new CubeTexture();
 		defaultTexture.isRenderTargetTexture = true;
@@ -275,38 +294,51 @@ class PMREMNode extends Node {
 
 	}
 
+	/**
+	 * Returns the PMREM generator for the given renderer. A generator renders with
+	 * the renderer it was created for, so the renderers do not share one.
+	 *
+	 * @private
+	 * @param {Renderer} renderer - The renderer.
+	 * @return {PMREMGenerator} The PMREM generator.
+	 */
+	_getGenerator( renderer ) {
+
+		if ( this._generator !== null ) return this._generator;
+
+		let generator = this._generators.get( renderer );
+
+		if ( generator === undefined ) {
+
+			generator = new PMREMGenerator( renderer );
+
+			this._generators.set( renderer, generator );
+
+			// forget the generators of the renderers that have been garbage collected
+
+			this._generatorReferences = this._generatorReferences.filter( ( reference ) => reference.deref() !== undefined );
+			this._generatorReferences.push( new WeakRef( generator ) );
+
+		}
+
+		return generator;
+
+	}
+
 	updateBefore( frame ) {
 
-		let pmrem = this._pmrem;
-
-		const pmremVersion = pmrem ? pmrem.pmremVersion : - 1;
+		const renderer = frame.renderer;
 		const texture = this._value;
 
-		if ( pmremVersion !== texture.pmremVersion ) {
+		// a PMREM belongs to the renderer that has created it, a shared node uses the one of the renderer that updates it
 
-			if ( texture.isPMREMTexture === true ) {
+		const pmrem = texture.isPMREMTexture === true ? texture : _getPMREMFromTexture( texture, renderer, this._getGenerator( renderer ) );
 
-				pmrem = texture;
+		if ( pmrem !== null && pmrem !== this._pmrem ) {
 
-			} else {
+			this._pmrem = pmrem;
 
-				if ( this._generator === null ) {
-
-					this._generator = new PMREMGenerator( frame.renderer );
-
-				}
-
-				pmrem = _getPMREMFromTexture( texture, frame.renderer, this._generator );
-
-			}
-
-			if ( pmrem !== null ) {
-
-				this._pmrem = pmrem;
-
-				this.updateFromTexture( pmrem );
-
-			}
+			this.updateFromTexture( pmrem );
 
 		}
 
@@ -347,6 +379,14 @@ class PMREMNode extends Node {
 		super.dispose();
 
 		if ( this._generator !== null ) this._generator.dispose();
+
+		for ( const reference of this._generatorReferences ) {
+
+			const generator = reference.deref();
+
+			if ( generator !== undefined ) generator.dispose();
+
+		}
 
 	}
 
