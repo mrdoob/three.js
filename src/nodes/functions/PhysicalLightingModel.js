@@ -927,6 +927,16 @@ class PhysicalLightingModel extends LightingModel {
 
 		const { outgoingLight } = context;
 
+		// the sheen layer is below the clearcoat layer (same order as in meshphysical.glsl.js)
+
+		if ( this.sheen === true ) {
+
+			const sheenLight = outgoingLight.add( this.sheenSpecularDirect, this.sheenSpecularIndirect );
+
+			outgoingLight.assign( sheenLight );
+
+		}
+
 		if ( this.clearcoat === true ) {
 
 			const dotNVcc = clearcoatNormalView.dot( positionViewDirection ).clamp();
@@ -940,14 +950,6 @@ class PhysicalLightingModel extends LightingModel {
 			const clearcoatLight = outgoingLight.mul( clearcoat.mul( Fcc ).oneMinus() ).add( this.clearcoatSpecularDirect.add( this.clearcoatSpecularIndirect ).mul( clearcoat ) );
 
 			outgoingLight.assign( clearcoatLight );
-
-		}
-
-		if ( this.sheen === true ) {
-
-			const sheenLight = outgoingLight.add( this.sheenSpecularDirect, this.sheenSpecularIndirect );
-
-			outgoingLight.assign( sheenLight );
 
 		}
 
