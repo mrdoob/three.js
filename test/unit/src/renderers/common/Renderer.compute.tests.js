@@ -25,6 +25,10 @@ const thrower = () => {
 
 };
 
+// the number of dispose listeners on a node ( the listeners of an EventDispatcher are in _listeners )
+
+const disposeListeners = ( node ) => ( node._listeners !== undefined && node._listeners.dispose !== undefined ) ? node._listeners.dispose.length : 0;
+
 // counts the compute calls it is told about
 
 class CountingInspector extends InspectorBase {
@@ -292,6 +296,103 @@ export default QUnit.module( 'Renderers', () => {
 					const next = new Float32Array( await renderer.getArrayBufferAsync( kernel.attribute ) );
 
 					assert.strictEqual( next[ 0 ], 9, 'The compute call that follows runs' );
+
+				} );
+
+				test( 'A compute node whose calls keep throwing has one dispose listener, not one for every call', ( assert, renderer ) => {
+
+					const node = createFailingKernel();
+
+					for ( let i = 0; i < 5; i ++ ) {
+
+						assert.throws( () => renderer.compute( node ), /thrown by onInit/, `The compute call ${ i + 1 } of 5 throws` );
+
+					}
+
+					assert.strictEqual( disposeListeners( node ), 1, 'The node has one dispose listener of the renderer' );
+
+				} );
+
+				test( 'A compute node whose compilations keep failing has one dispose listener, not one for every call', async ( assert, renderer ) => {
+
+					const node = createFailingKernel();
+
+					for ( let i = 0; i < 5; i ++ ) {
+
+						let error = null;
+
+						try {
+
+							await renderer.compileComputeAsync( node );
+
+						} catch ( e ) {
+
+							error = e;
+
+						}
+
+						assert.true( error !== null && /thrown by onInit/.test( error.message ), `The compilation ${ i + 1 } of 5 fails` );
+
+					}
+
+					assert.strictEqual( disposeListeners( node ), 1, 'The node has one dispose listener of the renderer' );
+
+				} );
+
+				test( 'Disposing a compute node releases what the renderer holds for it and the node can be computed again', async ( assert, renderer ) => {
+
+					const value = uniform( 3 );
+					const kernel = createKernel( value );
+
+					renderer.compute( kernel.node );
+
+					assert.true( renderer._pipelines.has( kernel.node ), 'The renderer has a pipeline for the node' );
+					assert.strictEqual( disposeListeners( kernel.node ), 1, 'The node has one dispose listener of the renderer' );
+
+					kernel.node.dispose();
+
+					assert.false( renderer._pipelines.has( kernel.node ), 'The pipeline of the node is released' );
+					assert.strictEqual( disposeListeners( kernel.node ), 0, 'The listener of the renderer is removed' );
+
+					value.value = 5;
+
+					renderer.compute( kernel.node );
+
+					assert.true( renderer._pipelines.has( kernel.node ), 'The renderer creates the pipeline again' );
+					assert.strictEqual( disposeListeners( kernel.node ), 1, 'The node has one dispose listener again' );
+
+					const array = new Float32Array( await renderer.getArrayBufferAsync( kernel.attribute ) );
+
+					assert.strictEqual( array[ 0 ], 5, 'The kernel runs' );
+
+				} );
+
+				test( 'Disposing a compute node that two renderers compute releases the pipeline of both', async ( assert, renderer ) => {
+
+					const other = new WebGPURenderer( { antialias: false, forceWebGL: backend === 'webgl' } );
+
+					await other.init();
+
+					try {
+
+						const kernel = createKernel( uniform( 1 ) );
+
+						renderer.compute( kernel.node );
+						other.compute( kernel.node );
+
+						assert.strictEqual( disposeListeners( kernel.node ), 2, 'The node has one dispose listener for each renderer' );
+
+						kernel.node.dispose();
+
+						assert.false( renderer._pipelines.has( kernel.node ), 'The first renderer has released the pipeline' );
+						assert.false( other._pipelines.has( kernel.node ), 'The second renderer has released the pipeline' );
+						assert.strictEqual( disposeListeners( kernel.node ), 0, 'Both listeners are removed' );
+
+					} finally {
+
+						other.dispose();
+
+					}
 
 				} );
 
