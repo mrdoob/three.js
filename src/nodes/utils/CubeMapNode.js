@@ -6,6 +6,11 @@ import { cubeTexture } from '../accessors/CubeTextureNode.js';
 import CubeRenderTarget from '../../renderers/common/CubeRenderTarget.js';
 import { CubeReflectionMapping, CubeRefractionMapping, EquirectangularReflectionMapping, EquirectangularRefractionMapping } from '../../constants.js';
 
+// The cube render targets that were created for equirectangular textures. A cube render target holds what
+// a renderer has rendered into it, so every renderer needs a cube render target of its own. A texture maps to
+// the render target of each renderer ( looked up by the renderer ) and to weak references to all of them
+// ( to dispose them together with the texture ).
+
 const _cache = new WeakMap();
 
 /**
@@ -97,9 +102,11 @@ class CubeMapNode extends Node {
 
 					// check for converted cubemap map
 
-					if ( _cache.has( texture ) ) {
+					const cachedRenderTarget = _cache.get( texture )?.renderTargets.get( renderer );
 
-						const cubeMap = _cache.get( texture ).texture;
+					if ( cachedRenderTarget !== undefined ) {
+
+						const cubeMap = cachedRenderTarget.texture;
 
 						mapTextureMapping( cubeMap, texture.mapping );
 						this._cubeTexture = cubeMap;
@@ -118,9 +125,7 @@ class CubeMapNode extends Node {
 							mapTextureMapping( renderTarget.texture, texture.mapping );
 							this._cubeTexture = renderTarget.texture;
 
-							_cache.set( texture, renderTarget );
-
-							texture.addEventListener( 'dispose', onTextureDispose );
+							addRenderTarget( texture, renderer, renderTarget );
 
 						} else {
 
@@ -179,9 +184,40 @@ function isEquirectangularMapReady( image ) {
 }
 
 /**
+ * Stores the cube render target that a renderer created for an equirectangular texture.
+ *
+ * @private
+ * @param {Texture} texture - The equirectangular texture.
+ * @param {Renderer} renderer - The renderer that converted the texture.
+ * @param {CubeRenderTarget} renderTarget - The cube render target.
+ */
+function addRenderTarget( texture, renderer, renderTarget ) {
+
+	let entry = _cache.get( texture );
+
+	if ( entry === undefined ) {
+
+		entry = { renderTargets: new WeakMap(), references: [] };
+
+		_cache.set( texture, entry );
+
+		texture.addEventListener( 'dispose', onTextureDispose );
+
+	}
+
+	entry.renderTargets.set( renderer, renderTarget );
+
+	// drop the references of the render targets of renderers that are gone
+
+	entry.references = entry.references.filter( ( reference ) => reference.deref() !== undefined );
+	entry.references.push( new WeakRef( renderTarget ) );
+
+}
+
+/**
  * This function is executed when `dispose()` is called on the equirectangular
- * texture. In this case, the generated cube map with its render target
- * is deleted as well.
+ * texture. In this case, the generated cube maps with their render targets
+ * are deleted as well.
  *
  * @private
  * @param {Object} event - The event object.
@@ -192,13 +228,13 @@ function onTextureDispose( event ) {
 
 	texture.removeEventListener( 'dispose', onTextureDispose );
 
-	const renderTarget = _cache.get( texture );
+	const entry = _cache.get( texture );
 
-	if ( renderTarget !== undefined ) {
+	if ( entry !== undefined ) {
 
 		_cache.delete( texture );
 
-		renderTarget.dispose();
+		for ( const reference of entry.references ) reference.deref()?.dispose();
 
 	}
 
