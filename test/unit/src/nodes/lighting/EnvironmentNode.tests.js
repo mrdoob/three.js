@@ -3,7 +3,7 @@ import {
 	Mesh, MeshStandardMaterial, MeshPhysicalMaterial, OrthographicCamera,
 	RenderTarget, Scene, SphereGeometry
 } from '../../../../../src/Three.Core.js';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu';
 import { texture } from 'three/tsl';
 import { getSharedRenderer } from '../tsl/gpu-test-utils.js';
 
@@ -237,6 +237,92 @@ export default QUnit.module( 'Nodes', () => {
 				} );
 
 			}
+
+			QUnit.test( 'A disposed renderer is not kept alive by the environment texture of the application (webgl)', async ( assert ) => {
+
+				if ( typeof globalThis.gc !== 'function' ) {
+
+					assert.ok( true, 'SKIPPED: gc() is not exposed, start the browser with --js-flags=--expose-gc.' );
+					return;
+
+				}
+
+				const environment = createEnvironment( 255, 0, 32 );
+				const geometry = new SphereGeometry( 0.8, 16, 8 );
+				const material = new MeshStandardNodeMaterial( { metalness: 1, roughness: 0.15 } );
+
+				const scene = new Scene();
+				scene.add( new Mesh( geometry, material ) );
+				scene.environment = environment;
+
+				const camera = new OrthographicCamera( - 1, 1, 1, - 1, 0.1, 10 );
+				camera.position.z = 5;
+
+				// the renderer only exists inside of this function, the test keeps a weak reference to it
+
+				async function renderAndDispose() {
+
+					const renderer = new WebGPURenderer( { antialias: false, forceWebGL: true } );
+
+					try {
+
+						await renderer.init();
+
+					} catch ( error ) {
+
+						return null;
+
+					}
+
+					const target = new RenderTarget( 32, 32 );
+
+					renderer.setRenderTarget( target );
+					renderer.render( scene, camera );
+
+					const reference = new WeakRef( renderer );
+
+					renderer.dispose();
+					target.dispose();
+
+					return reference;
+
+				}
+
+				try {
+
+					const listeners = () => ( ( environment._listeners || {} ).dispose || [] ).length;
+
+					assert.strictEqual( listeners(), 0, 'The environment texture has no dispose listeners yet.' );
+
+					const reference = await renderAndDispose();
+
+					if ( reference === null ) {
+
+						assert.ok( true, 'SKIPPED: "webgl" backend is not available in this environment.' );
+						return;
+
+					}
+
+					assert.true( listeners() > 0, 'The renderer listens to the disposal of the environment texture.' );
+
+					// a weak reference keeps its target alive until the end of the current task
+
+					await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+					globalThis.gc();
+					await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+					globalThis.gc();
+
+					assert.true( reference.deref() === undefined, 'The disposed renderer is garbage collected while the application still holds the environment texture.' );
+
+				} finally {
+
+					material.dispose();
+					geometry.dispose();
+					environment.dispose();
+
+				}
+
+			} );
 
 		} );
 

@@ -60,7 +60,8 @@ function main() {
 			'--disable-vulkan-surface',
 			'--ignore-gpu-blocklist',
 			'--disable-gpu-driver-bug-workarounds',
-			'--no-sandbox'
+			'--no-sandbox',
+			'--js-flags=--expose-gc' // allows tests to check that objects are garbage collected
 		];
 
 		let testPage = '';
