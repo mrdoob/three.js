@@ -1179,6 +1179,10 @@ class NodeBuilder {
 	 * Gets a context used in shader construction that can be shared across different materials.
 	 * This is necessary since the renderer cache can reuse shaders generated in one material and use them in another.
 	 *
+	 * The nodes that store the shared context belong to the application and can outlive the renderer,
+	 * so the shared context does not keep the builder alive: the setup functions that are bound to the
+	 * builder are left out ( every material sets its own ) and the render pipeline is held weakly.
+	 *
 	 * @return {Object} The builder's current context without material.
 	 */
 	getSharedContext() {
@@ -1194,6 +1198,19 @@ class NodeBuilder {
 		delete context.getShadow;
 		delete context.nodeLoop;
 		delete context.nodeBlock;
+		delete context.setupNormal;
+		delete context.setupPositionView;
+		delete context.setupModelViewProjection;
+
+		const renderPipeline = context.renderPipeline;
+
+		if ( renderPipeline !== undefined ) {
+
+			const reference = new WeakRef( renderPipeline );
+
+			Object.defineProperty( context, 'renderPipeline', { get: () => reference.deref(), enumerable: true, configurable: true } );
+
+		}
 
 		return context;
 

@@ -563,7 +563,7 @@ class MeshPhysicalNodeMaterial extends MeshStandardNodeMaterial {
 
 	setup( builder ) {
 
-		builder.context.setupClearcoatNormal = () => subBuild( this.setupClearcoatNormal( builder ), 'NORMAL', 'vec3' );
+		builder.context.setupClearcoatNormal = () => subBuild( this.setupClearcoatNormal(), 'NORMAL', 'vec3' );
 
 		super.setup( builder );
 
