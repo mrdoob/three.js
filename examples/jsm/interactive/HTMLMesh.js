@@ -54,6 +54,16 @@ class HTMLMesh extends Mesh {
 		this.addEventListener( 'mouseup', this._onEvent );
 		this.addEventListener( 'click', this._onEvent );
 
+		/**
+		 * Resizes the plane when the DOM element changes its size.
+		 *
+		 * @private
+		 * @type {Function}
+		 */
+		this._onResize = onResize.bind( this );
+
+		texture.addEventListener( 'resize', this._onResize );
+
 	}
 
 	/**
@@ -67,6 +77,7 @@ class HTMLMesh extends Mesh {
 		this.geometry.dispose();
 		this.material.dispose();
 
+		this.material.map.removeEventListener( 'resize', this._onResize );
 		this.material.map.dispose();
 
 		canvases.delete( this.material.map.dom );
@@ -83,6 +94,15 @@ class HTMLMesh extends Mesh {
 function onEvent( event ) {
 
 	this.material.map.dispatchDOMEvent( event );
+
+}
+
+function onResize() {
+
+	const image = this.material.map.image;
+
+	this.geometry.dispose();
+	this.geometry = new PlaneGeometry( image.width * 0.001, image.height * 0.001 );
 
 }
 
@@ -144,7 +164,23 @@ class HTMLTexture extends CanvasTexture {
 
 	update() {
 
+		const width = this.image.width;
+		const height = this.image.height;
+
 		this.image = html2canvas( this.dom );
+
+		if ( this.image.width !== width || this.image.height !== height ) {
+
+			// The GPU texture keeps the size it was allocated with. Texture.dispose() only
+			// releases it (unlike HTMLTexture.dispose(), the observer and listeners stay),
+			// and the next upload allocates it again with the new size.
+
+			super.dispose();
+
+			this.dispatchEvent( { type: 'resize' } );
+
+		}
+
 		this.needsUpdate = true;
 
 		this.scheduleUpdate = null;
