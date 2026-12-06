@@ -69,6 +69,10 @@ function _getPMREMFromTexture( texture, renderer, generator ) {
 
 			const sourceTarget = texture.renderTarget;
 
+			// the listener stays on the texture of the application after the renderer is disposed, it must not keep the generator and with it the renderer alive
+
+			const generatorRef = new WeakRef( generator );
+
 			const onDispose = () => {
 
 				texture.removeEventListener( 'dispose', onDispose );
@@ -87,7 +91,7 @@ function _getPMREMFromTexture( texture, renderer, generator ) {
 
 				// the generator keeps a source render target (and materials) that are only needed for the conversion
 
-				generator.dispose();
+				generatorRef.deref()?.dispose();
 
 			};
 
