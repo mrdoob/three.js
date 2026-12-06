@@ -296,6 +296,16 @@ class Renderer {
 		this.sortObjects = true;
 
 		/**
+		 * Whether the renderer should automatically update the frame in its internal
+		 * animation loop or not. If set to `false`, the app must call {@link Renderer#updateFrame}
+		 * once per frame, e.g. when rendering offline or rendering multiple subframes per animation frame.
+		 *
+		 * @type {boolean}
+		 * @default true
+		 */
+		this.frameAutoUpdate = true;
+
+		/**
 		 * Whether the default framebuffer should have a depth buffer or not.
 		 *
 		 * @type {boolean}
@@ -965,7 +975,7 @@ class Renderer {
 			}
 
 			this._nodes = new NodeManager( this, backend );
-			this._animation = new Animation( this, this._nodes, this.info );
+			this._animation = new Animation( this );
 			this._attributes = new Attributes( backend, this.info );
 			this._background = new Background( this, this._nodes );
 			this._geometries = new Geometries( backend, this._attributes, this.info );
@@ -1093,7 +1103,7 @@ class Renderer {
 
 			//
 
-			nodeFrame.update();
+			if ( this.frameAutoUpdate === true ) nodeFrame.update();
 
 			//
 
@@ -1880,7 +1890,15 @@ class Renderer {
 
 		}
 
-		this._animation.start();
+		if ( this.frameAutoUpdate === true ) {
+
+			this._animation.start();
+
+		} else if ( this.info.frame === 0 ) {
+
+			this.updateFrame( 0 );
+
+		}
 
 		this._renderScene( scene, camera );
 
@@ -2462,6 +2480,38 @@ class Renderer {
 	getAnimationLoop() {
 
 		return this._animation.getAnimationLoop();
+
+	}
+
+	/**
+	 * Finishes the current frame and starts a new one. Call this method once per frame
+	 * when {@link Renderer#frameAutoUpdate} is set to `false`.
+	 *
+	 * @param {number} [deltaTime] - The delta time in seconds. If not defined, the elapsed time since the last frame update is used.
+	 */
+	updateFrame( deltaTime ) {
+
+		if ( this._initialized === false ) {
+
+			throw new Error( 'THREE.Renderer: .updateFrame() called before the backend is initialized. Use "await renderer.init();" before updating the frame.' );
+
+		}
+
+		this.backend.resolveTimestamps();
+
+		if ( this._inspector.isRunning ) {
+
+			this._inspector.finish();
+
+		}
+
+		if ( this.info.autoReset === true ) this.info.reset();
+
+		this._nodes.nodeFrame.update( deltaTime );
+
+		this.info.frame = this._nodes.nodeFrame.frameId;
+
+		this._inspector.begin();
 
 	}
 
@@ -3338,7 +3388,15 @@ class Renderer {
 
 		//
 
-		this._animation.start();
+		if ( this.frameAutoUpdate === true ) {
+
+			this._animation.start();
+
+		} else if ( this.info.frame === 0 ) {
+
+			this.updateFrame( 0 );
+
+		}
 
 		const nodeFrame = this._nodes.nodeFrame;
 
