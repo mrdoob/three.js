@@ -1,10 +1,10 @@
 import { uniform } from '../core/UniformNode.js';
 import { renderGroup, sharedUniformGroup } from '../core/UniformGroupNode.js';
 import { Vector3 } from '../../math/Vector3.js';
-import { Fn, vec4 } from '../tsl/TSLBase.js';
+import { Fn } from '../tsl/TSLBase.js';
 import { uniformArray } from './UniformArrayNode.js';
 import { builtin } from './BuiltinNode.js';
-import { screenSize } from '../display/ScreenNode.js';
+import { viewport } from '../display/ScreenNode.js';
 
 // Cache single-camera uniforms globally. Array uniforms are cached per renderer and
 // camera count so cameras with different array sizes cannot overwrite each other's
@@ -396,8 +396,8 @@ export const cameraViewport = /*@__PURE__*/ ( Fn( ( { camera, renderer } ) => {
 
 		if ( _cameraViewportBase === null ) {
 
-			// Fallback for single camera
-			_cameraViewportBase = vec4( 0, 0, screenSize.x, screenSize.y ).toConst( 'cameraViewport' );
+			// Fallback for single camera: the viewport of the render, which is a part of the drawing buffer or render target after `setViewport()`
+			_cameraViewportBase = viewport.floor().toConst( 'cameraViewport' );
 
 		}
 
