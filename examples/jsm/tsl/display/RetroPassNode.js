@@ -24,6 +24,44 @@ const _clipSpaceRetro = Fn( () => {
 
 } )();
 
+// the closures of the context data live as long as the material cache of the node, they must not share a context with the renderer
+
+function createContextData( node ) {
+
+	const contextData = {};
+
+	if ( node.affineDistortionNode ) {
+
+		contextData.getUV = ( texture ) => {
+
+			let finalUV;
+
+			if ( texture.isCubeTextureNode ) {
+
+				finalUV = reflectVector;
+
+			} else {
+
+				finalUV = node.affineDistortionNode.mix( uv(), _affineUv.div( _w ) );
+
+			}
+
+			return finalUV;
+
+		};
+
+	}
+
+	if ( node.filterTextures !== true ) {
+
+		contextData.getTextureLevel = () => uint( 0 );
+
+	}
+
+	return contextData;
+
+}
+
 /**
  * A post-processing pass that applies a retro PS1-style effect to the scene.
  *
@@ -150,37 +188,7 @@ class RetroPassNode extends PassNode {
 
 				//
 
-				const contextData = {};
-
-				if ( this.affineDistortionNode ) {
-
-					contextData.getUV = ( texture ) => {
-
-						let finalUV;
-
-						if ( texture.isCubeTextureNode ) {
-
-							finalUV = reflectVector;
-
-						} else {
-
-							finalUV = this.affineDistortionNode.mix( uv(), _affineUv.div( _w ) );
-
-						}
-
-						return finalUV;
-
-					};
-
-				}
-
-				if ( this.filterTextures !== true ) {
-
-					contextData.getTextureLevel = () => uint( 0 );
-
-				}
-
-				retroMaterial.contextNode = context( contextData );
+				retroMaterial.contextNode = context( createContextData( this ) );
 
 				//
 
