@@ -169,6 +169,7 @@
 	"webgpu_rtt": [ "renderTarget" ],
 	"webgpu_shadow_contact": [ "soft" ],
 	"webgpu_shadowmap_array": [ "tile" ],
+	"webgpu_simple_gi": [ "global illumination", "compute", "three-mesh-bvh" ],
 	"webgpu_sky": [ "sun" ],
 	"webgpu_tonemapping": [ "gltf" ],
 	"webgpu_tsl_compute_attractors_particles": [ "gpgpu" ],
