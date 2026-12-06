@@ -21,9 +21,9 @@ import { float, Fn, vec2, uv, sin, rand, TWO_PI, cos, Loop, vec4, premultiplyAlp
  * @param {boolean} [options.premultipliedAlpha=false] - Whether to use premultiplied alpha for the blur effect.
  * @return {Node<vec4>} The blurred texture node.
  */
-export const hashBlur = /*#__PURE__*/ Fn( ( [ textureNode, bluramount = float( 0.1 ), options = {} ] ) => {
+export const hashBlur = ( textureNode, bluramount, options ) => _hashBlur( convertToTexture( textureNode ), bluramount, options );
 
-	textureNode = convertToTexture( textureNode );
+const _hashBlur = /*#__PURE__*/ Fn( ( [ textureNode, bluramount = float( 0.1 ), options = {} ] ) => {
 
 	const repeats = nodeObject( options.repeats ) || float( 45 );
 	const premultipliedAlpha = options.premultipliedAlpha || false;

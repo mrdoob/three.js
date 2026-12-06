@@ -23,9 +23,9 @@ import { Fn, vec2, uv, Loop, vec4, premultiplyAlpha, unpremultiplyAlpha, max, in
  * @param {boolean} [options.premultipliedAlpha=false] - Whether to use premultiplied alpha for the blur effect.
  * @return {Node<vec4>} The blurred texture node.
  */
-export const boxBlur = /*#__PURE__*/ Fn( ( [ textureNode, options = {} ] ) => {
+export const boxBlur = ( textureNode, options ) => _boxBlur( convertToTexture( textureNode ), options );
 
-	textureNode = convertToTexture( textureNode );
+const _boxBlur = /*#__PURE__*/ Fn( ( [ textureNode, options = {} ] ) => {
 
 	const size = nodeObject( options.size ) || int( 1 );
 	const separation = nodeObject( options.separation ) || int( 1 );

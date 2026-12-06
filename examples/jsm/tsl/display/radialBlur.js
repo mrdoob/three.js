@@ -19,9 +19,9 @@ import { interleavedGradientNoise, Fn, vec2, vec4, mix, uv, Loop, premultiplyAlp
  * @param {Node<int>} [options.exposure=float(5)] - Exposure control of the blur.
  * @return {Node<vec4>} The blurred texture node.
  */
-export const radialBlur = /*#__PURE__*/ Fn( ( [ textureNode, options = {} ] ) => {
+export const radialBlur = ( textureNode, options ) => _radialBlur( convertToTexture( textureNode ), options );
 
-	textureNode = convertToTexture( textureNode );
+const _radialBlur = /*#__PURE__*/ Fn( ( [ textureNode, options = {} ] ) => {
 
 	const center = nodeObject( options.center ) || vec2( 0.5, 0.5 );
 	const weight = nodeObject( options.weight ) || float( 0.9 );

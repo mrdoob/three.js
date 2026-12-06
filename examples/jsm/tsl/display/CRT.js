@@ -64,9 +64,9 @@ export const barrelMask = Fn( ( [ coord ] ) => {
  * @param {Node<float>} [amount=0.002] - The amount of color bleeding (0-0.01).
  * @return {Node<vec3>} The color with bleeding effect applied.
  */
-export const colorBleeding = Fn( ( [ color, amount = float( 0.002 ) ] ) => {
+export const colorBleeding = ( color, amount ) => _colorBleeding( convertToTexture( color ), amount );
 
-	const inputTexture = convertToTexture( color );
+const _colorBleeding = Fn( ( [ inputTexture, amount = float( 0.002 ) ] ) => {
 
 	// Get the original color
 	const original = inputTexture.sample( screenUV ).rgb;

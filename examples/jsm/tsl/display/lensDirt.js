@@ -13,9 +13,9 @@ import { float, Fn, vec2, vec4, uv, min, screenSize, convertToTexture } from 'th
  * @param {Node<float>} [intensity=float(1)] - Defines the intensity of the lens dirt.
  * @return {Node<vec4>} The lens dirt.
  */
-export const lensDirt = /*#__PURE__*/ Fn( ( [ textureNode, dirtTextureNode, intensity = float( 1 ) ] ) => {
+export const lensDirt = ( textureNode, dirtTextureNode, intensity ) => _lensDirt( convertToTexture( textureNode ), dirtTextureNode, intensity );
 
-	textureNode = convertToTexture( textureNode );
+const _lensDirt = /*#__PURE__*/ Fn( ( [ textureNode, dirtTextureNode, intensity = float( 1 ) ] ) => {
 
 	const targetUV = textureNode.uvNode || uv();
 
