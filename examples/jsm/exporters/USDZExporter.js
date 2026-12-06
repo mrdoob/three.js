@@ -782,7 +782,6 @@ function buildMeshNode( geometry, materials = null ) {
 
 	const name = 'Geometry';
 	const attributes = geometry.attributes;
-	const count = attributes.position.count;
 
 	const node = new USDNode( name, 'Mesh' );
 
@@ -792,12 +791,19 @@ function buildMeshNode( geometry, materials = null ) {
 	node.addProperty(
 		`int[] faceVertexIndices = [${buildMeshVertexIndices( geometry )}]`
 	);
+
+	const normalAttribute = attributes.normal;
+	if ( normalAttribute !== undefined ) {
+
+		node.addProperty(
+			`normal3f[] normals = [${buildVector3Array( normalAttribute )}]`,
+			[ 'interpolation = "vertex"' ]
+		);
+
+	}
+
 	node.addProperty(
-		`normal3f[] normals = [${buildVector3Array( attributes.normal, count )}]`,
-		[ 'interpolation = "vertex"' ]
-	);
-	node.addProperty(
-		`point3f[] points = [${buildVector3Array( attributes.position, count )}]`
+		`point3f[] points = [${buildVector3Array( attributes.position )}]`
 	);
 
 	for ( let i = 0; i < 4; i ++ ) {
@@ -819,10 +825,7 @@ function buildMeshNode( geometry, materials = null ) {
 	if ( colorAttribute !== undefined ) {
 
 		node.addProperty(
-			`color3f[] primvars:displayColor = [${buildVector3Array(
-				colorAttribute,
-				count
-			)}]`,
+			`color3f[] primvars:displayColor = [${buildVector3Array( colorAttribute )}]`,
 			[ 'interpolation = "vertex"' ]
 		);
 
@@ -911,14 +914,7 @@ function buildMeshVertexIndices( geometry ) {
 
 }
 
-function buildVector3Array( attribute, count ) {
-
-	if ( attribute === undefined ) {
-
-		console.warn( 'USDZExporter: Normals missing.' );
-		return Array( count ).fill( '(0, 0, 0)' ).join( ', ' );
-
-	}
+function buildVector3Array( attribute ) {
 
 	const array = [];
 
