@@ -13,7 +13,7 @@ import WebGPUCapabilities from './utils/WebGPUCapabilities.js';
 import WebGPUPipelineUtils from './utils/WebGPUPipelineUtils.js';
 import WebGPUTextureUtils from './utils/WebGPUTextureUtils.js';
 
-import { WebGPUCoordinateSystem, REVISION, HalfFloatType, Compatibility, CustomBlending } from '../../constants.js';
+import { WebGPUCoordinateSystem, REVISION, HalfFloatType, Compatibility, CustomBlending, ConstantColorFactor, OneMinusConstantColorFactor, ConstantAlphaFactor, OneMinusConstantAlphaFactor } from '../../constants.js';
 import { Color } from '../../math/Color.js';
 import WebGPUTimestampQueryPool from './utils/WebGPUTimestampQueryPool.js';
 import { error, warnOnce } from '../../utils.js';
@@ -34,6 +34,7 @@ import GPUExtent3D from './descriptors/GPUExtent3D.js';
 
 const _clearValue = { r: 0, g: 0, b: 0, a: 1 };
 const _blendConstant = { r: 0, g: 0, b: 0, a: 0 };
+const _blendColor = new Color();
 const _bufferDescriptor = new GPUBufferDescriptor();
 const _commandEncoderDescriptor = new GPUCommandEncoderDescriptor();
 const _computePassDescriptor = new GPUComputePassDescriptor();
@@ -44,6 +45,23 @@ const _texelCopyTextureInfoDst = new GPUTexelCopyTextureInfo();
 const _textureDescriptor = new GPUTextureDescriptor();
 const _viewDescriptor = new GPUTextureViewDescriptor();
 const _extent3D = new GPUExtent3D();
+
+// WebGPU has a single blend constant, its rgb is read by the factors of the color and its alpha by the factors of the alpha. Like for
+// ConstantColorFactor, the factors ConstantAlphaFactor and OneMinusConstantAlphaFactor of the color are mapped to the constant factors
+// of WebGPU, which read the rgb of the constant, whereas WebGL reads the alpha of the constant in all components. So the rgb of the
+// constant has to be the blend alpha, when the factors of the color read it and none reads the blend color.
+
+function usesBlendAlphaForColor( material ) {
+
+	const blendSrc = material.blendSrc;
+	const blendDst = material.blendDst;
+
+	const alpha = blendSrc === ConstantAlphaFactor || blendSrc === OneMinusConstantAlphaFactor || blendDst === ConstantAlphaFactor || blendDst === OneMinusConstantAlphaFactor;
+	const color = blendSrc === ConstantColorFactor || blendSrc === OneMinusConstantColorFactor || blendDst === ConstantColorFactor || blendDst === OneMinusConstantColorFactor;
+
+	return alpha === true && color === false;
+
+}
 
 /**
  * A backend implementation targeting WebGPU.
@@ -2131,8 +2149,8 @@ class WebGPUBackend extends Backend {
 
 		if ( material.blending === CustomBlending && passEncoderGPU.setBlendConstant !== undefined ) {
 
-			const blendColor = material.blendColor;
 			const blendAlpha = material.blendAlpha;
+			const blendColor = usesBlendAlphaForColor( material ) === true ? _blendColor.setScalar( blendAlpha ) : material.blendColor;
 
 			if ( blendColor.equals( renderContextData.currentBlendColor ) === false || blendAlpha !== renderContextData.currentBlendAlpha ) {
 
