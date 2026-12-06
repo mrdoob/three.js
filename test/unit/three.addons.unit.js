@@ -34,6 +34,7 @@ import './addons/tsl/DisplayHelpers.tests.js';
 import './addons/tsl/WebGLNodesHandler.tests.js';
 import './addons/tsl/RetroPassNode.tests.js';
 import './addons/tsl/ClusteredLightsNode.tests.js';
+import './addons/tsl/BloomNode.tests.js';
 import './addons/tsl/DenoiseNode.tests.js';
 import './addons/tsl/ScreenSpaceNodes.tests.js';
 import './addons/tsl/DisplayNodes.tests.js';
