@@ -101,10 +101,8 @@ function onResize() {
 
 	const image = this.material.map.image;
 
-	// Keep the same geometry object, so references to it stay valid.
-
 	this.geometry.dispose();
-	this.geometry.copy( new PlaneGeometry( image.width * 0.001, image.height * 0.001 ) );
+	this.geometry = new PlaneGeometry( image.width * 0.001, image.height * 0.001 );
 
 }
 
