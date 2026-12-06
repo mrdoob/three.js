@@ -369,6 +369,20 @@ class MaterialNode extends Node {
 
 			}
 
+		} else if ( scope === MaterialNode.IRIDESCENCE ) {
+
+			const iridescenceNode = this.getFloat( scope );
+
+			if ( material.iridescenceMap && material.iridescenceMap.isTexture === true ) {
+
+				node = iridescenceNode.mul( this.getTexture( scope ).r );
+
+			} else {
+
+				node = iridescenceNode;
+
+			}
+
 		} else if ( scope === MaterialNode.IRIDESCENCE_THICKNESS ) {
 
 			const iridescenceThicknessMaximum = this.getFloat( 'iridescenceThicknessMaximum' );
