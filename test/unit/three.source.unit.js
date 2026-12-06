@@ -358,3 +358,6 @@ import './src/nodes/tsl/TSLProceduralUtils.tests.js';
 import './src/nodes/tsl/TSLBSDFLightingRemainder.tests.js';
 import './src/nodes/tsl/TSL.Irradiance.tests.js';
 import './src/nodes/tsl/TSLUtilsMisc.tests.js';
+
+//src/nodes/utils
+import './src/nodes/utils/CubeMapNode.tests.js';
