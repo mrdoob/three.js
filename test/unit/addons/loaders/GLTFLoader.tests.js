@@ -28,7 +28,7 @@ function arrayBufferToBase64( buffer ) {
 
 }
 
-function createGaussianSplatGLTF( { sphericalHarmonicsDegree = 0 } = {} ) {
+function createGaussianSplatGLTF( { sphericalHarmonicsDegree = 0, sh0: sh0Coefficients = [ 0, 0, 0 ] } = {} ) {
 
 	const chunks = [];
 	const bufferViews = [];
@@ -73,7 +73,7 @@ function createGaussianSplatGLTF( { sphericalHarmonicsDegree = 0 } = {} ) {
 	const scale = addAccessor( new Float32Array( [ 2, 3, 4 ] ), 'VEC3', FLOAT );
 	const rotation = addAccessor( new Int8Array( [ 0, 0, 0, 127 ] ), 'VEC4', 5120, true );
 	const opacity = addAccessor( new Uint8Array( [ 128 ] ), 'SCALAR', UNSIGNED_BYTE, true );
-	const sh0 = addAccessor( new Float32Array( [ 0, 0, 0 ] ), 'VEC3', FLOAT );
+	const sh0 = addAccessor( new Float32Array( sh0Coefficients ), 'VEC3', FLOAT );
 
 	attributes.POSITION = position;
 	attributes[ 'KHR_gaussian_splatting:SCALE' ] = scale;
@@ -224,6 +224,32 @@ export default QUnit.module( 'Addons', () => {
 					130, 131, 132,
 					131, 132, 133
 				], 'loads SH1 coefficients' );
+
+			} );
+
+			QUnit.test( 'keeps the KHR_gaussian_splatting base color unclamped when spherical harmonics are present', async ( assert ) => {
+
+				const loader = new GLTFLoader();
+				loader.register( function ( parser ) {
+
+					return new GLTFGaussianSplatLoaderExtension( parser );
+
+				} );
+
+				// Base colors below 0, inside [ 0, 1 ] and above 1.
+				const sh0 = [ - 3, 0.5, 4 ];
+				const gltf = await loader.parseAsync( JSON.stringify( createGaussianSplatGLTF( { sphericalHarmonicsDegree: 1, sh0 } ) ), '' );
+				const geometry = gltf.scene.children[ 0 ].splatGeometry;
+				const baseColor = geometry.getAttribute( 'baseColor' );
+
+				closeTo( assert, baseColor.array[ 0 ], - 0.3462844, 'base color below 0' );
+				closeTo( assert, baseColor.array[ 1 ], 0.6410474, 'base color inside [ 0, 1 ]' );
+				closeTo( assert, baseColor.array[ 2 ], 1.6283792, 'base color above 1' );
+				assert.deepEqual( Array.from( geometry.getAttribute( 'color' ).array ), [ 0, 163, 255, 128 ], 'color stays clamped' );
+
+				const degree0 = await loader.parseAsync( JSON.stringify( createGaussianSplatGLTF( { sh0 } ) ), '' );
+
+				assert.strictEqual( degree0.scene.children[ 0 ].splatGeometry.getAttribute( 'baseColor' ), undefined, 'degree 0 has no bands to add, so no base color' );
 
 			} );
 

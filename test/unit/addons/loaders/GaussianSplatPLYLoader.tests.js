@@ -11,7 +11,7 @@ function closeTo( assert, actual, expected, message ) {
 
 }
 
-function createGaussianSplatPLY( shRestCoefficientCount = 0 ) {
+function createGaussianSplatPLY( shRestCoefficientCount = 0, sh0 = [ 0, 0, 0 ] ) {
 
 	const properties = [
 		'property float x',
@@ -40,7 +40,7 @@ function createGaussianSplatPLY( shRestCoefficientCount = 0 ) {
 		1, 2, 3,
 		Math.log( 2 ), Math.log( 3 ), Math.log( 4 ),
 		1, 0, 0, 0,
-		0, 0, 0,
+		...sh0,
 		0
 	];
 
@@ -92,6 +92,23 @@ export default QUnit.module( 'Addons', () => {
 					[ 128, 131, 134, 129, 132, 135, 130, 133, 136 ],
 					'channel-blocked coefficients are remapped to RGB triplets'
 				);
+
+			} );
+
+			QUnit.test( 'keeps the base color unclamped when spherical harmonics are present', ( assert ) => {
+
+				// Base colors below 0, inside [ 0, 1 ] and above 1.
+				const sh0 = [ - 3, 0.5, 4 ];
+				const loader = new GaussianSplatPLYLoader();
+				const data = loader.parse( createGaussianSplatPLY( 9, sh0 ) );
+				const baseColor = data.getAttribute( 'baseColor' );
+
+				closeTo( assert, baseColor.array[ 0 ], - 0.3462844, 'base color below 0' );
+				closeTo( assert, baseColor.array[ 1 ], 0.6410474, 'base color inside [ 0, 1 ]' );
+				closeTo( assert, baseColor.array[ 2 ], 1.6283792, 'base color above 1' );
+				assert.deepEqual( Array.from( data.getAttribute( 'color' ).array ), [ 0, 163, 255, 128 ], 'color stays clamped' );
+
+				assert.strictEqual( loader.parse( createGaussianSplatPLY( 0, sh0 ) ).getAttribute( 'baseColor' ), undefined, 'degree 0 has no bands to add, so no base color' );
 
 			} );
 
