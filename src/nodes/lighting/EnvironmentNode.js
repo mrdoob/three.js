@@ -16,6 +16,8 @@ const _rendererCache = new WeakMap();
  * Represents a physical model for Image-based lighting (IBL). The environment
  * is defined by an equirectangular or cube texture.
  * `EnvironmentNode` is intended for PBR materials like {@link MeshStandardNodeMaterial}.
+ * Without specular, it only provides diffuse lighting, e.g. for {@link MeshLambertNodeMaterial}
+ * and {@link MeshPhongNodeMaterial}.
  *
  * @augments LightingNode
  */
@@ -31,8 +33,9 @@ class EnvironmentNode extends LightingNode {
 	 * Constructs a new environment node.
 	 *
 	 * @param {Node} [envNode=null] - A node representing the environment.
+	 * @param {boolean} [specular=true] - Whether the environment also contributes glossy reflections. If `false`, it only contributes diffuse irradiance.
 	 */
-	constructor( envNode = null ) {
+	constructor( envNode = null, specular = true ) {
 
 		super();
 
@@ -43,6 +46,15 @@ class EnvironmentNode extends LightingNode {
 		 * @default null
 		 */
 		this.envNode = envNode;
+
+		/**
+		 * Whether the environment also contributes glossy reflections. If `false`,
+		 * it only contributes diffuse irradiance.
+		 *
+		 * @type {boolean}
+		 * @default true
+		 */
+		this.specular = specular;
 
 		/**
 		 * The PMREM node of a texture or material reference environment. Its texture is
@@ -85,6 +97,20 @@ class EnvironmentNode extends LightingNode {
 
 		//
 
+		const irradiance = envNode.context( createIrradianceContext( normalWorld ) ).mul( Math.PI ).mul( materialEnvIntensity );
+
+		const isolateIrradiance = isolate( irradiance );
+
+		if ( this.specular === false ) {
+
+			builder.context.irradiance.addAssign( isolateIrradiance );
+
+			return;
+
+		}
+
+		//
+
 		const useAnisotropy = material.useAnisotropy === true || material.anisotropy > 0;
 		const radianceNormalView = useAnisotropy ? bentNormalView : normalView;
 
@@ -97,12 +123,6 @@ class EnvironmentNode extends LightingNode {
 			radiance = retroreflectivity.clamp().mix( radiance, retroRadiance );
 
 		}
-
-		const irradiance = envNode.context( createIrradianceContext( normalWorld ) ).mul( Math.PI ).mul( materialEnvIntensity );
-
-		const isolateIrradiance = isolate( irradiance );
-
-		//
 
 		builder.context.radiance.addAssign( radiance );
 

@@ -3,6 +3,7 @@ import { shininess, specularColor } from '../../nodes/core/PropertyNode.js';
 import { materialShininess, materialSpecular } from '../../nodes/accessors/MaterialNode.js';
 import { float } from '../../nodes/tsl/TSLBase.js';
 import BasicEnvironmentNode from '../../nodes/lighting/BasicEnvironmentNode.js';
+import EnvironmentNode from '../../nodes/lighting/EnvironmentNode.js';
 import PhongLightingModel from '../../nodes/functions/PhongLightingModel.js';
 
 import { MeshPhongMaterial } from '../MeshPhongMaterial.js';
@@ -95,16 +96,20 @@ class MeshPhongNodeMaterial extends NodeMaterial {
 
 	/**
 	 * Overwritten since this type of material uses {@link BasicEnvironmentNode}
-	 * to implement the default environment mapping.
+	 * to implement the default environment mapping. Without an environment map
+	 * of the material, the method honors `Scene.environment` as diffuse lighting
+	 * like {@link WebGLRenderer}.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
-	 * @return {?BasicEnvironmentNode<vec3>} The environment node.
+	 * @return {?(BasicEnvironmentNode<vec3>|EnvironmentNode<vec3>)} The environment node.
 	 */
 	setupEnvironment( builder ) {
 
 		const envNode = super.setupEnvironment( builder );
 
-		return envNode ? new BasicEnvironmentNode( envNode ) : null;
+		if ( envNode ) return new BasicEnvironmentNode( envNode );
+
+		return builder.environmentNode ? new EnvironmentNode( builder.environmentNode, false ) : null;
 
 	}
 
