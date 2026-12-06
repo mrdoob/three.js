@@ -430,6 +430,75 @@ export default QUnit.module( 'Renderers', () => {
 
 			}
 
+			QUnit.test( 'A disposed renderer is not kept alive by the compute node of the application (webgl)', async ( assert ) => {
+
+				if ( typeof globalThis.gc !== 'function' ) {
+
+					assert.ok( true, 'SKIPPED: gc() is not exposed, start the browser with --js-flags=--expose-gc.' );
+					return;
+
+				}
+
+				// a compute node that the application owns and hands to the renderers it creates
+
+				const { node } = createKernel( uniform( 1 ) );
+
+				// the renderer only exists inside of this function, the test keeps a weak reference to it
+
+				async function computeAndDispose() {
+
+					const renderer = new WebGPURenderer( { antialias: false, forceWebGL: true } );
+
+					try {
+
+						await renderer.init();
+
+					} catch ( error ) {
+
+						return null;
+
+					}
+
+					renderer.compute( node );
+
+					assert.true( disposeListeners( node ) > 0, 'The renderer listens to the disposal of the compute node' );
+
+					const reference = new WeakRef( renderer );
+
+					await renderer.dispose();
+
+					return reference;
+
+				}
+
+				try {
+
+					const reference = await computeAndDispose();
+
+					if ( reference === null ) {
+
+						assert.ok( true, 'SKIPPED: "webgl" backend is not available in this environment.' );
+						return;
+
+					}
+
+					// a weak reference keeps its target alive until the end of the current task
+
+					await nextFrame();
+					globalThis.gc();
+					await nextFrame();
+					globalThis.gc();
+
+					assert.true( reference.deref() === undefined, 'The renderer is garbage collected while the application still holds the compute node.' );
+
+				} finally {
+
+					node.dispose();
+
+				}
+
+			} );
+
 		} );
 
 	} );
