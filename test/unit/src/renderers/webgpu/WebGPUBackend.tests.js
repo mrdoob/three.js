@@ -1,6 +1,27 @@
 import { mrt, vec4 } from 'three/tsl';
-import { HalfFloatType, NodeMaterial, QuadMesh, RenderTarget, UnsignedByteType } from 'three/webgpu';
+import {
+	Color, ConstantAlphaFactor, ConstantColorFactor, CustomBlending, HalfFloatType, NodeMaterial, OneFactor, OneMinusConstantAlphaFactor, QuadMesh,
+	RenderTarget, UnsignedByteType, ZeroFactor
+} from 'three/webgpu';
 import { getSharedRenderer } from '../../nodes/tsl/gpu-test-utils.js';
+
+// The pixel of a white fragment that is blended into a white target with the blend color ( 0.25, 0.5, 0.75 ) and the blend alpha 0.625.
+// WebGL reads the alpha of the blend constant in all components for ConstantAlphaFactor and OneMinusConstantAlphaFactor, and the
+// color of the blend constant for ConstantColorFactor and OneMinusConstantColorFactor.
+const BLEND_CASES = [
+	{
+		description: 'ConstantAlphaFactor of the color is the blend alpha', blendSrc: ConstantAlphaFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor,
+		blendDstAlpha: ZeroFactor, expected: [ 0.625, 0.625, 0.625, 1 ]
+	},
+	{
+		description: 'OneMinusConstantAlphaFactor of the color is one minus the blend alpha', blendSrc: ZeroFactor, blendDst: OneMinusConstantAlphaFactor,
+		blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor, expected: [ 0.375, 0.375, 0.375, 1 ]
+	},
+	{
+		description: 'ConstantColorFactor of the color is the blend color, ConstantAlphaFactor of the alpha the blend alpha', blendSrc: ConstantColorFactor,
+		blendDst: ZeroFactor, blendSrcAlpha: ConstantAlphaFactor, blendDstAlpha: ZeroFactor, expected: [ 0.25, 0.5, 0.75, 0.625 ]
+	}
+];
 
 export default QUnit.module( 'Renderers', () => {
 
@@ -53,6 +74,58 @@ export default QUnit.module( 'Renderers', () => {
 				material.dispose();
 
 			} );
+
+			for ( const backend of [ 'webgpu', 'webgl' ] ) {
+
+				QUnit.test( `custom blending with constant alpha factors reads the blend alpha for the color (${ backend })`, async ( assert ) => {
+
+					const renderer = await getSharedRenderer( backend );
+
+					if ( renderer === null || ( backend === 'webgpu' && renderer.backend.isWebGPUBackend !== true ) ) {
+
+						assert.ok( true, `SKIPPED: "${ backend }" backend is not available in this environment.` );
+						return;
+
+					}
+
+					const target = new RenderTarget( 1, 1, { type: UnsignedByteType, depthBuffer: false } );
+					const clearColor = renderer.getClearColor( new Color() );
+					const clearAlpha = renderer.getClearAlpha();
+
+					renderer.setRenderTarget( target );
+					renderer.setClearColor( 0xffffff, 1 );
+
+					for ( const { description, blendSrc, blendDst, blendSrcAlpha, blendDstAlpha, expected } of BLEND_CASES ) {
+
+						const material = new NodeMaterial();
+						material.fragmentNode = vec4( 1 );
+						material.blending = CustomBlending;
+						material.blendSrc = blendSrc;
+						material.blendDst = blendDst;
+						material.blendSrcAlpha = blendSrcAlpha;
+						material.blendDstAlpha = blendDstAlpha;
+						material.blendColor.setRGB( 0.25, 0.5, 0.75 );
+						material.blendAlpha = 0.625;
+
+						new QuadMesh( material ).render( renderer );
+
+						const pixel = await renderer.readRenderTargetPixelsAsync( target, 0, 0, 1, 1 );
+						const values = Array.from( pixel, ( value ) => value / 255 );
+						const error = Math.max( ...values.map( ( value, index ) => Math.abs( value - expected[ index ] ) ) );
+
+						assert.true( error < 2 / 255, `${ description }: ${ values.map( ( value ) => value.toFixed( 3 ) ).join( ', ' ) }, expected ${ expected.join( ', ' ) }` );
+
+						material.dispose();
+
+					}
+
+					renderer.setClearColor( clearColor, clearAlpha );
+					renderer.setRenderTarget( null );
+					target.dispose();
+
+				} );
+
+			}
 
 		} );
 
