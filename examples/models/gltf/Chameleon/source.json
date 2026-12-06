@@ -1,0 +1,42 @@
+{
+	"license": "CC0-1.0",
+	"licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+	"verifiedAt": "2026-12-04",
+	"assets": [
+		{
+			"title": "Chameleon on a branch",
+			"creator": "Innerscene",
+			"source": "https://www.innerscene.com/tools/library/3d-parts/chameleon-on-a-branch-f4b6a09f",
+			"download": "https://www.innerscene.com/api/library/chameleon-on-a-branch-f4b6a09f/download",
+			"terms": "https://www.innerscene.com/tools/library/terms",
+			"originalBytes": 18755208,
+			"originalSha256": "fe343ebbe17d50415a03fb54c89b0dcc484a3dbe0425a5b79974d75c2a3c6656",
+			"file": "chameleon.glb",
+			"bytes": 2420728,
+			"sha256": "ad569dce5770175440b2525b4dc7f7170c71c22ae891da10f56591ca12e9bf73",
+			"optimization": "glTF Transform 4.5.1: base-colour WebP quality 90, effort 80; original texture dimensions and geometry retained."
+		},
+		{
+			"title": "Tetradrachm: Head of Tanit-Persephone (obverse); Horse (reverse)",
+			"creator": "The Cleveland Museum of Art",
+			"accession": "1917.980",
+			"date": "c. 350-320 BCE",
+			"material": "Silver",
+			"catalogueDiameterMm": 25,
+			"source": "https://www.clevelandart.org/art/1917.980",
+			"download": "https://3d.clevelandart.org/1917.980/mobile/1917.980.glb",
+			"apiRecord": "https://openaccess-api.clevelandart.org/api/artworks/?accession_number=1917.980&limit=1",
+			"terms": "https://www.clevelandart.org/open-access",
+			"originalBytes": 6990600,
+			"originalSha256": "659123ad0d49750d061a210b94af9b94a2e71f0bd79c2b1cdc946e76afdadf40",
+			"file": "../Tetradrachm/tetradrachm.glb",
+			"bytes": 2052172,
+			"sha256": "6b4b1e6a6451be870268da04e2bccfa2d25788ae1c69f0ee0312091a86b375cb",
+			"optimization": "glTF Transform 4.5.1: base-colour WebP quality 90; lossless WebP roughness/occlusion; retained JPEG normals and texture dimensions; Draco positions, normals and UVs quantized to 16 bits."
+		}
+	],
+	"scale": "The chameleon asset's metre-based geometry, 25 mm coin and 1.2 mm miniature rest heights share one scene-units-per-metre conversion. Macro views move the camera without enlarging objects.",
+	"skin": "Artistic granular relief; dimensions are rendering choices, not measurements of a particular species.",
+	"skinReference": "https://www.sanbi.org/animal-of-the-week/little-karoo-dwarf-chameleon/",
+	"miniatures": "Original procedural frog, rabbit and fox geometry and jump-rope animation created for the example."
+}

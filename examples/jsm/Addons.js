@@ -272,6 +272,7 @@ export * from './shaders/WaterRefractionShader.js';
 
 export * from './textures/FlakesTexture.js';
 
+export * from './utils/AdaptiveQuality.js';
 export * as BufferGeometryUtils from './utils/BufferGeometryUtils.js';
 export * as CameraUtils from './utils/CameraUtils.js';
 export * as ColorUtils from './utils/ColorUtils.js';

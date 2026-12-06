@@ -18,6 +18,7 @@ const exceptionList = [
 	'webgpu_materials_texture_html',
 
 	// Black screen
+	'webgpu_adaptive_quality', // Temporal SSGI/TRAA history
 	'webgpu_postprocessing_ao',
 	'webgpu_postprocessing_ssgi',
 	'webgpu_postprocessing_ssgi_ballpool',
