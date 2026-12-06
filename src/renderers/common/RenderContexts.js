@@ -1,6 +1,43 @@
 import RenderContext from './RenderContext.js';
 
 /**
+ * Creates the listener that releases a render context when its MRT is disposed. The MRT
+ * belongs to the application and can outlive the renderer, so the listener only holds the
+ * render contexts and the render context weakly. A closure that is created in RenderContexts.get()
+ * would share its context with `this` and keep the renderer alive.
+ *
+ * @private
+ * @param {RenderContexts} renderContexts - The render context management component.
+ * @param {MRTNode} mrt - The MRT.
+ * @param {string} contextKey - The key of the render context.
+ * @param {RenderContext} renderContext - The render context.
+ * @return {Function} The listener.
+ */
+function createMRTDisposeListener( renderContexts, mrt, contextKey, renderContext ) {
+
+	const renderContextsRef = new WeakRef( renderContexts );
+	const renderContextRef = new WeakRef( renderContext );
+
+	const onDispose = () => {
+
+		mrt.removeEventListener( 'dispose', onDispose );
+
+		const contexts = renderContextsRef.deref();
+		const context = renderContextRef.deref();
+
+		if ( contexts === undefined || context === undefined ) return;
+
+		if ( contexts._renderContexts[ contextKey ] === context ) delete contexts._renderContexts[ contextKey ];
+
+		contexts.renderer._objects.disposeContext( context );
+
+	};
+
+	return onDispose;
+
+}
+
+/**
  * This module manages the render contexts of the renderer.
  *
  * @private
@@ -90,17 +127,7 @@ class RenderContexts {
 
 				// the context and its render objects are specific to the MRT, release them when the MRT is disposed
 
-				const onDispose = () => {
-
-					mrt.removeEventListener( 'dispose', onDispose );
-
-					if ( this._renderContexts[ contextKey ] === renderContext ) delete this._renderContexts[ contextKey ];
-
-					this.renderer._objects.disposeContext( renderContext );
-
-				};
-
-				mrt.addEventListener( 'dispose', onDispose );
+				mrt.addEventListener( 'dispose', createMRTDisposeListener( this, mrt, contextKey, renderContext ) );
 
 			}
 
