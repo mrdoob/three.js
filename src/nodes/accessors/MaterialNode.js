@@ -156,7 +156,7 @@ class MaterialNode extends Node {
 
 			if ( material.alphaMap && material.alphaMap.isTexture === true ) {
 
-				node = opacityNode.mul( this.getTexture( 'alpha' ) );
+				node = opacityNode.mul( this.getTexture( 'alpha' ).g );
 
 			} else {
 
@@ -537,7 +537,7 @@ export const materialEmissive = /*@__PURE__*/ nodeImmutable( MaterialNode, Mater
 
 /**
  * TSL object that represents the opacity of the current material.
- * The value is composed via `opacity` * `alphaMap`.
+ * The value is composed via `opacity` * `alphaMap.g`.
  *
  * @tsl
  * @type {Node<float>}
