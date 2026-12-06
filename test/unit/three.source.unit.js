@@ -307,6 +307,9 @@ import './src/textures/VideoTexture.tests.js';
 import './src/nodes/accessors/ModelNode.tests.js';
 import './src/nodes/accessors/TextureNode.tests.js';
 
+//src/nodes/core
+import './src/nodes/core/NodeBuilder.sharedContext.tests.js';
+
 //src/nodes/display
 import './src/nodes/display/PassNode.tests.js';
 import './src/nodes/display/ViewportTextureNode.tests.js';
