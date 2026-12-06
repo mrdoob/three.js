@@ -326,6 +326,7 @@ import './src/nodes/functions/PhysicalLightingModel.tests.js';
 
 //src/nodes/lighting
 import './src/nodes/lighting/EnvironmentNode.tests.js';
+import './src/nodes/lighting/PointShadowNode.tests.js';
 import './src/nodes/lighting/SceneEnvironment.tests.js';
 import './src/nodes/lighting/ShadowBaseNode.tests.js';
 import './src/nodes/lighting/ShadowNode.tests.js';
