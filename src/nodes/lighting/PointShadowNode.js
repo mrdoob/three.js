@@ -298,12 +298,9 @@ class PointShadowNode extends ShadowNode {
 
 		//
 
-		const previousAutoClear = renderer.autoClear;
-
 		const previousClearColor = renderer.getClearColor( _clearColor );
 		const previousClearAlpha = renderer.getClearAlpha();
 
-		renderer.autoClear = false;
 		renderer.setClearColor( shadow.clearColor, shadow.clearAlpha );
 
 		// Render each cube face
@@ -311,7 +308,6 @@ class PointShadowNode extends ShadowNode {
 
 			// Set render target to the specific cube face
 			renderer.setRenderTarget( shadowMap, face );
-			renderer.clear();
 
 			// Update shadow camera matrices for this face
 
@@ -352,7 +348,6 @@ class PointShadowNode extends ShadowNode {
 
 		//
 
-		renderer.autoClear = previousAutoClear;
 		renderer.setClearColor( previousClearColor, previousClearAlpha );
 
 	}
