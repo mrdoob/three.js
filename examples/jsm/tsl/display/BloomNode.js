@@ -428,7 +428,9 @@ class BloomNode extends Node {
 		// while retaining the same blur-strength. For details see https://github.com/mrdoob/three.js/pull/31528
 		const kernelSizeArray = [ 6, 10, 14, 18, 22 ];
 
-		for ( let i = 0; i < this._nMips; i ++ ) {
+		// the node renders with the materials of its first build, the later builds only add the ones that are missing
+
+		for ( let i = this._separableBlurMaterials.length; i < this._nMips; i ++ ) {
 
 			this._separableBlurMaterials.push( this._getSeparableBlurMaterial( sharedContext, kernelSizeArray[ i ] ) );
 
