@@ -314,6 +314,7 @@ import './src/nodes/accessors/TextureNode.tests.js';
 import './src/nodes/core/NodeBuilder.sharedContext.tests.js';
 
 //src/nodes/display
+import './src/nodes/display/BumpMapNode.tests.js';
 import './src/nodes/display/PassNode.tests.js';
 import './src/nodes/display/ViewportTextureNode.tests.js';
 import './src/nodes/display/ViewportDepthTextureNode.tests.js';
