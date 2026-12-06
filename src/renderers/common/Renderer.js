@@ -4159,7 +4159,7 @@ class Renderer {
 
 				const { colorNode, depthNode, positionNode } = this._getShadowNodes( material );
 
-				if ( this.shadowMap.type === VSMShadowMap ) {
+				if ( this.shadowMap.type === VSMShadowMap && overrideMaterial.isPointShadowPassMaterial !== true ) {
 
 					overrideMaterial.side = ( material.shadowSide !== null ) ? material.shadowSide : material.side;
 

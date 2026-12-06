@@ -33,6 +33,7 @@ const _getShadowMaterial = ( light ) => {
 		material = new NodeMaterial();
 		material.colorNode = vec4( 0, 0, 0, 1 );
 		material.isShadowPassMaterial = true; // Use to avoid other overrideMaterial override material.colorNode unintentionally when using material.shadowNode
+		material.isPointShadowPassMaterial = light.isPointLight === true;
 		material.name = 'ShadowMaterial';
 		material.blending = NoBlending;
 		material.fog = false;
@@ -85,7 +86,7 @@ const _getShadowRenderObjectFunction = ( renderer, shadow, shadowType ) => {
 
 		renderObjectFunction = ( object, scene, _camera, geometry, material, group, lightsNode, clippingContext, passId ) => {
 
-			if ( object.castShadow === true || ( object.receiveShadow && shadowType === VSMShadowMap ) ) {
+			if ( object.castShadow === true || ( object.receiveShadow && shadowType === VSMShadowMap && shadow.isPointLightShadow !== true ) ) {
 
 				object.onBeforeShadow( renderer, object, _camera, shadow.camera, geometry, scene.overrideMaterial, group );
 
