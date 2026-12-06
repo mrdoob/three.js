@@ -602,15 +602,23 @@ class NodeManager extends DataMap {
 
 			if ( node === undefined && object.isTexture === true ) {
 
+				// the listener stays on the texture of the application after the renderer is disposed, it must not keep the cached nodes alive
+
+				const nodeCacheRef = new WeakRef( nodeCache );
+
 				const onTextureDispose = () => {
 
 					object.removeEventListener( 'dispose', onTextureDispose );
 
-					const node = nodeCache.get( object );
+					const cache = nodeCacheRef.deref();
+
+					if ( cache === undefined ) return;
+
+					const node = cache.get( object );
 
 					if ( node !== undefined ) {
 
-						nodeCache.delete( object );
+						cache.delete( object );
 						node.dispose();
 
 					}
