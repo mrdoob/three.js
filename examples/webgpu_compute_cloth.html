@@ -56,7 +56,7 @@
 			let vertexPositionBuffer, vertexForceBuffer, vertexParamsBuffer;
 			let springVertexIdBuffer, springRestLengthBuffer, springForceBuffer;
 			let springListBuffer;
-			let computeSpringForces, computeVertexForces;
+			const computeNodes = [];
 			let dampeningUniform, spherePositionUniform, stiffnessUniform, sphereUniform, windUniform;
 			let vertexWireframeObject, springWireframeObject;
 			let clothMesh, clothMaterial, sphere;
@@ -309,7 +309,7 @@
 
 				// 1. computeSpringForces:
 				// This shader computes a force for each spring, depending on the distance between the two vertices connected by that spring and the targeted rest length
-				computeSpringForces = Fn( () => {
+				const computeSpringForces = Fn( () => {
 
 					const vertexIds = springVertexIdBuffer.element( instanceIndex );
 					const restLength = springRestLengthBuffer.element( instanceIndex );
@@ -329,7 +329,7 @@
 				// First it iterates over all springs connected to this vertex and accumulates their forces.
 				// Then it adds a gravital force, wind force, and the collision with the sphere.
 				// In the end it adds the force to the vertex' position.
-				computeVertexForces = Fn( () => {
+				const computeVertexForces = Fn( () => {
 
 					const params = vertexParamsBuffer.element( instanceIndex ).toVar();
 					const isFixed = params.x;
@@ -379,6 +379,8 @@
 					vertexPositionBuffer.element( instanceIndex ).addAssign( force );
 
 				} )().compute( vertexCount ).setName( 'Vertex Forces' );
+
+				computeNodes.push( computeSpringForces, computeVertexForces );
 
 			}
 
@@ -568,8 +570,8 @@
 					timestamp += timePerStep;
 					timeSinceLastStep -= timePerStep;
 					updateSphere();
-					renderer.compute( computeSpringForces );
-					renderer.compute( computeVertexForces );
+
+					renderer.compute( computeNodes );
 
 				}
 

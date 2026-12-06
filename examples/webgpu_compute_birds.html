@@ -53,7 +53,9 @@
 			let last = performance.now();
 
 			let pointer, raycaster;
-			let computeVelocity, computePosition, effectController;
+			const computeNodes = [];
+			let effectController;
+			//let computeVelocity, computePosition, effectController;
 
 			const BIRDS = 8192;
 			const SPEED_LIMIT = 9.0;
@@ -292,7 +294,7 @@
 				// Define GPU Compute shaders.
 				// Shaders are computationally identical to their GLSL counterparts outside of texture destructuring.
 
-				computeVelocity = Fn( () => {
+				const computeVelocity = Fn( () => {
 
 					// Define consts
 					const PI = float( 3.141592653589793 );
@@ -416,7 +418,7 @@
 
 				} )().compute( BIRDS ).setName( 'Birds Velocity' );
 
-				computePosition = Fn( () => {
+				const computePosition = Fn( () => {
 
 					const { deltaTime } = effectController;
 					positionStorage.element( instanceIndex ).addAssign( velocityStorage.element( instanceIndex ).mul( deltaTime ).mul( 15.0 ) );
@@ -428,6 +430,8 @@
 					phaseStorage.element( instanceIndex ).assign( modValue.mod( 62.83 ) );
 
 				} )().compute( BIRDS ).setName( 'Birds Position' );
+
+				computeNodes.push( computeVelocity, computePosition );
 
 				scene.add( birdMesh );
 
@@ -476,8 +480,7 @@
 				effectController.rayOrigin.value.copy( raycaster.ray.origin );
 				effectController.rayDirection.value.copy( raycaster.ray.direction );
 
-				renderer.compute( computeVelocity );
-				renderer.compute( computePosition );
+				renderer.compute( computeNodes );
 
 				renderer.render( scene, camera );
 

@@ -70,7 +70,7 @@
 			camera.position.set( 1, 1, 1 );
 			const controls = new OrbitControls( camera, renderer.domElement );
 
-			let computeDrawBuffer, computeInitDrawBuffer;
+			const computeNodes = [];
 
 			init();
 
@@ -144,7 +144,7 @@
 
 				const drawStorage = storageStruct( drawBuffer, drawBufferStruct );
 
-				computeDrawBuffer = Fn( () => {
+				const computeDrawBuffer = Fn( () => {
 
 					const halfTime = sin( time.mul( 0.5 ) );
 
@@ -153,7 +153,7 @@
 
 				} )().compute( instances ).setName( 'Indirect Draw / Update Instance Count' );
 
-				computeInitDrawBuffer = Fn( () => {
+				const computeInitDrawBuffer = Fn( () => {
 
 					drawStorage.get( 'vertexCount' ).assign( 3 );
 					atomicStore( drawStorage.get( 'instanceCount' ), uint( 0 ) );
@@ -162,8 +162,9 @@
 					drawStorage.get( 'offset' ).assign( 0 );
 
 				} )().compute( 1 ).setName( 'Indirect Draw / Reset Arguments' );
-			
 
+        		computeNodes.push( computeInitDrawBuffer, computeDrawBuffer );
+			
   			const vPosition = varyingProperty( 'vec3', 'vPosition' );
   			const vColor = varyingProperty( 'vec4', 'vColor' );
 
@@ -232,9 +233,7 @@
 				controls.update();
 
 				renderer.render( scene, camera );
-
-				renderer.compute( computeInitDrawBuffer );
-				renderer.compute( computeDrawBuffer );
+				renderer.compute( computeNodes );
 
 			}
 

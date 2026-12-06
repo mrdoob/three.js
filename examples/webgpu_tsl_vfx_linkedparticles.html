@@ -49,6 +49,7 @@
 
 			let camera, scene, renderer, renderPipeline, controls, timer, light;
 
+			const computeNodes = [];
 			let updateParticles, spawnParticles; // TSL compute nodes
 			let getInstanceColor; // TSL function
 
@@ -342,6 +343,7 @@
 
 				} )().compute( nbToSpawn.value ).setName( 'Linked Particles / Spawn' );
 
+				computeNodes.push( updateParticles, spawnParticles );
 
 				// background , an inverted icosahedron
 				const backgroundGeom = new THREE.IcosahedronGeometry( 100, 5 ).applyMatrix4( new THREE.Matrix4().makeScale( - 1, 1, 1 ) );
@@ -440,8 +442,7 @@
 				timer.update();
 
 				// compute particles
-				renderer.compute( updateParticles );
-				renderer.compute( spawnParticles );
+				renderer.compute( computeNodes );
 
 				// update particle index for next spawn
 				spawnIndex.value = ( spawnIndex.value + nbToSpawn.value ) % nbParticles;

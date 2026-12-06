@@ -59,7 +59,8 @@
 
 			let stiffnessUniform, restDensityUniform, dynamicViscosityUniform, dtUniform, gravityUniform, gridSizeUniform;
 			let particleBuffer, cellBuffer, cellBufferFloat;
-			let p2g1Kernel, p2g2Kernel, updateGridKernel, g2pKernel;
+			const computeNodes = [];
+computeNodes.name = 'Fluid Simulation / Step';
 			let particleMesh;
 			const mouseCoord = new THREE.Vector3();
 			const prevMouseCoord = new THREE.Vector3();
@@ -115,14 +116,14 @@
 				gui.add( params, 'particleCount', 4096, maxParticles, 4096 ).onChange( value => {
 
 					particleMesh.count = value;
-					p2g1Kernel.count = value;
-					p2g2Kernel.count = value;
-					g2pKernel.count = value;
+					computeNodes[ 0 ].count = value; // p2g1Kernel
+					computeNodes[ 1 ].count = value; // p2g2Kernel
+					computeNodes[ 3 ].count = value; // g2pKernel
 
 				} );
 
 				await renderer.init();
-				await renderer.compileComputeAsync( [ p2g1Kernel, p2g2Kernel, updateGridKernel, g2pKernel ] );
+				await renderer.compileComputeAsync( computeNodes );
 				await renderer.compileAsync( scene, camera );
 
 				window.addEventListener( 'resize', onWindowResize );
@@ -205,7 +206,7 @@
 
 				const cellCount = gridSize.x * gridSize.y * gridSize.z;
 
-				p2g1Kernel = Fn( () => {
+				const p2g1Kernel = Fn( () => {
 
 					const particlePosition = particleBuffer.element( instanceIndex ).get( 'position' ).toConst( 'particlePosition' );
 					const particleVelocity = particleBuffer.element( instanceIndex ).get( 'velocity' ).toConst( 'particleVelocity' );
@@ -248,7 +249,7 @@
 			
 				} )().compute( params.particleCount, [ workgroupSize, 1, 1 ] ).setName( 'Fluid Simulation / Particle to Grid, Transfer' );
 
-				p2g2Kernel = Fn( () => {
+				const p2g2Kernel = Fn( () => {
 
 					const particlePosition = particleBuffer.element( instanceIndex ).get( 'position' ).toConst( 'particlePosition' );
 					const gridPosition = particlePosition.mul( gridSizeUniform ).toVar();
@@ -314,7 +315,7 @@
 			
 				} )().compute( params.particleCount, [ workgroupSize, 1, 1 ] ).setName( 'Fluid Simulation / Particle to Grid, Stress' );
 
-				updateGridKernel = Fn( () => {
+				const updateGridKernel = Fn( () => {
 
 					const cell = cellBuffer.element( instanceIndex );
 					const mass = decodeFixedPoint( atomicExchange( cell.get( 'mass' ), 0 ) ).toConst();
@@ -372,7 +373,7 @@
 			
 				};
 
-				g2pKernel = Fn( () => {
+				const g2pKernel = Fn( () => {
 
 					const particlePosition = particleBuffer.element( instanceIndex ).get( 'position' ).toVar( 'particlePosition' );
 					const gridPosition = particlePosition.mul( gridSizeUniform ).toVar();
@@ -455,6 +456,8 @@
 					particleBuffer.element( instanceIndex ).get( 'velocity' ).assign( particleVelocity );
 			
 				} )().compute( params.particleCount, [ workgroupSize, 1, 1 ] ).setName( 'Fluid Simulation / Grid to Particle' );
+
+				computeNodes.push( p2g1Kernel, p2g2Kernel, updateGridKernel, g2pKernel );
 
 			}
 
@@ -540,9 +543,7 @@
 
 				prevMouseCoord.copy( mouseCoord );
 
-				const kernels = [ p2g1Kernel, p2g2Kernel, updateGridKernel, g2pKernel ];
-				kernels.name = 'Fluid Simulation / Step';
-				renderer.compute( kernels );
+				renderer.compute( computeNodes );
 
 				renderer.render( scene, camera );
 
