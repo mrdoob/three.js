@@ -384,6 +384,14 @@ class Renderer {
 		this._onCanvasTargetDispose = this._onCanvasTargetDispose.bind( this );
 
 		/**
+		 * OnComputeNodeDispose callback function.
+		 *
+		 * @private
+		 * @type {Function}
+		 */
+		this._onComputeNodeDispose = this._onComputeNodeDispose.bind( this );
+
+		/**
 		 * The canvas target for rendering.
 		 *
 		 * @private
@@ -1481,17 +1489,7 @@ class Renderer {
 
 			if ( pipelines.has( computeNode ) === false ) {
 
-				const dispose = () => {
-
-					computeNode.removeEventListener( 'dispose', dispose );
-
-					pipelines.delete( computeNode );
-					bindings.deleteForCompute( computeNode );
-					nodes.delete( computeNode );
-
-				};
-
-				computeNode.addEventListener( 'dispose', dispose );
+				computeNode.addEventListener( 'dispose', this._onComputeNodeDispose );
 
 				const onInitFn = computeNode.onInitFunction;
 
@@ -3413,17 +3411,7 @@ class Renderer {
 
 				if ( pipelines.has( computeNode ) === false ) {
 
-					const dispose = () => {
-
-						computeNode.removeEventListener( 'dispose', dispose );
-
-						pipelines.delete( computeNode );
-						bindings.deleteForCompute( computeNode );
-						nodes.delete( computeNode );
-
-					};
-
-					computeNode.addEventListener( 'dispose', dispose );
+					computeNode.addEventListener( 'dispose', this._onComputeNodeDispose );
 
 					//
 
@@ -4325,6 +4313,24 @@ class Renderer {
 	_onCanvasTargetDispose( event ) {
 
 		this._destroyCanvasTarget( event.target );
+
+	}
+
+	/**
+	 * Callback when a compute node has been disposed.
+	 *
+	 * @private
+	 * @param {Object} event - The dispose event.
+	 */
+	_onComputeNodeDispose( event ) {
+
+		const computeNode = event.target;
+
+		computeNode.removeEventListener( 'dispose', this._onComputeNodeDispose );
+
+		this._pipelines.delete( computeNode );
+		this._bindings.deleteForCompute( computeNode );
+		this._nodes.delete( computeNode );
 
 	}
 
