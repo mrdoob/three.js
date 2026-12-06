@@ -304,6 +304,7 @@ import './src/textures/VideoTexture.tests.js';
 
 
 //src/nodes/accessors
+import './src/nodes/accessors/MaterialNode.tests.js';
 import './src/nodes/accessors/ModelNode.tests.js';
 import './src/nodes/accessors/TextureNode.tests.js';
 
