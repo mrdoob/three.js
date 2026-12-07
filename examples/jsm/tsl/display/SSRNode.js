@@ -25,6 +25,7 @@ const MAX_STEPS = 64;
  * @property {boolean} [envImportanceSampling=false] - When `true`, precomputes env-luminance CDF tables and uses MIS for environment misses. Build-time only.
  * @property {Node} [diffuseNode=null] - Scene diffuse / base color. Defaults to `vec3(1)` in the shader when omitted.
  * @property {boolean} [binaryRefine=false] - Sub-step binary-search refinement of detected hits. Compile-time constant (baked into the shader at construction).
+ * @property {boolean} [radiance=false] - Only used when `stochastic=false`. When `true`, outputs the reflected radiance premultiplied by its coverage in RGB and the coverage in alpha, without a BRDF applied. Intended for `builtinIndirectSpecularContext()`.
  * @property {Camera} [camera=null] - Camera the scene is rendered with. Inferred from the color pass when omitted.
  */
 
@@ -68,7 +69,8 @@ class SSRNode extends Node {
 			environmentNode = null,
 			envImportanceSampling = false,
 			diffuseNode = null,
-			binaryRefine = false
+			binaryRefine = false,
+			radiance = false
 		} = options;
 
 		let camera = options.camera ?? null;
@@ -165,6 +167,16 @@ class SSRNode extends Node {
 		 * @default false
 		 */
 		this._reflectNonMetals = reflectNonMetals;
+
+		/**
+		 * Only used when {@link SSRNode#stochastic} is `false`. When `true`, the node outputs the
+		 * reflected radiance premultiplied by its coverage in RGB and the coverage in alpha, without
+		 * a BRDF applied. Intended for `builtinIndirectSpecularContext()`.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.radiance = radiance;
 
 		/**
 		 * The resolution scale. Valid values are in the range
@@ -497,17 +509,13 @@ class SSRNode extends Node {
 		 */
 		this._hitDistanceNode = stochastic === true ? passTexture( this, this._ssrRenderTarget.textures[ 1 ] ) : null;
 
-		let blurredTextureNode = null;
-
-		if ( this.stochastic === false && this.roughnessNode !== null ) {
-
-			const mips = this._blurRenderTarget.texture.mipmaps.length - 1;
-			const r = this.roughnessNode;
-			const lod = r.mul( r ).mul( mips ).clamp( 0, mips );
-
-			blurredTextureNode = passTexture( this, this._blurRenderTarget.texture ).level( lod );
-
-		}
+		/**
+		 * Whether the blurred mips are rendered.
+		 *
+		 * @private
+		 * @type {boolean}
+		 */
+		this._blurEnabled = false;
 
 		/**
 		 * Holds the blurred SSR reflections.
@@ -515,7 +523,7 @@ class SSRNode extends Node {
 		 * @private
 		 * @type {?PassTextureNode}
 		 */
-		this._blurredTextureNode = blurredTextureNode;
+		this._blurredTextureNode = ( this.stochastic === false && this.roughnessNode !== null ) ? this.getBlurredTextureNode( this.roughnessNode ) : null;
 
 		if ( environmentNode !== null && environmentNode.isTexture === true ) {
 
@@ -687,6 +695,23 @@ class SSRNode extends Node {
 	}
 
 	/**
+	 * Returns the blurred reflections at the blur level of the given roughness. Only for `stochastic=false`.
+	 *
+	 * @param {Node<float>} roughnessNode - The roughness that selects the blur level, e.g. `roughness` when sampled by a material.
+	 * @return {PassTextureNode} A texture node that represents the blurred reflections.
+	 */
+	getBlurredTextureNode( roughnessNode ) {
+
+		this._blurEnabled = true;
+
+		const mips = this._blurRenderTarget.texture.mipmaps.length - 1;
+		const lod = roughnessNode.mul( roughnessNode ).mul( mips ).clamp( 0, mips );
+
+		return passTexture( this, this._blurRenderTarget.texture ).level( lod );
+
+	}
+
+	/**
 	 * Returns the world-space hit distance of the reflection, `ENV_RAY_LENGTH` for an environment sample and 0 without a reflection.
 	 * Only available when `stochastic` is `true`.
 	 *
@@ -829,7 +854,7 @@ class SSRNode extends Node {
 
 		// blur (optional)
 
-		if ( this.stochastic === false && this.roughnessNode !== null ) {
+		if ( this._blurEnabled === true ) {
 
 			// blur mips but leave the base mip unblurred
 
@@ -935,7 +960,7 @@ class SSRNode extends Node {
 
 			}
 
-			const roughness = float( this.roughnessNode );
+			const roughness = float( this.roughnessNode ?? 0 );
 			const glossiness = min( roughness.div( 0.25 ), 1 ).oneMinus();
 			// Only the fade-to-black miss path reads this, and that path is baked out otherwise.
 			const surfaceBorderFactor = this.screenEdgeFadeBlack ? computeScreenBorderFactor( uvPos, this.screenEdgeFade ) : null;
@@ -956,9 +981,19 @@ class SSRNode extends Node {
 
 				viewReflectDir = reflect( viewIncidentDir, viewNormal ).normalize().toVar();
 
-				// directional specular albedo, the weight the material gives its environment radiance
-				const dfg = DFGLUT( { roughness, dotNV: dot( viewNormal, V ).clamp() } ).toConst();
-				finalSampleWeight = EnvironmentBRDF_MultiScattering( { specularColor: f0, specularF90: f90, dfg } ).toConst();
+				if ( this.radiance === true ) {
+
+					// the material applies its BRDF
+					finalSampleWeight = float( 1 );
+
+				} else {
+
+					// directional specular albedo, the weight the material gives its environment radiance
+					const dfg = DFGLUT( { roughness, dotNV: dot( viewNormal, V ).clamp() } ).toConst();
+					finalSampleWeight = EnvironmentBRDF_MultiScattering( { specularColor: f0, specularF90: f90, dfg } ).toConst();
+
+				}
+
 				specDominantFactor = float( 1 );
 
 			} else {
@@ -1242,6 +1277,8 @@ class SSRNode extends Node {
 
 			// scale the reflection color by the user-controlled intensity
 			output.rgb.mulAssign( this.intensity );
+
+			if ( this.stochastic === false && this.radiance === true ) output.a.mulAssign( this.intensity );
 
 			return this.stochastic === true ? outputs( output.max( 0 ), hitDistance ) : output.max( 0 );
 
