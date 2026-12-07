@@ -408,10 +408,7 @@ function mergeAttributes( attributes ) {
 
 		}
 
-		// Interleaved attributes have no gpuType, the renderer reads them like FloatType
-		const attributeGpuType = attribute.isInterleavedBufferAttribute ? FloatType : attribute.gpuType;
-
-		if ( gpuType === - 1 ) gpuType = attributeGpuType;
+		if ( gpuType === - 1 ) gpuType = attribute.isInterleavedBufferAttribute ? FloatType : attribute.gpuType;
 		if ( gpuType !== attributeGpuType ) {
 
 			console.error( 'THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.gpuType must be consistent across matching attributes.' );
