@@ -1,6 +1,8 @@
 import Node from '../core/Node.js';
 
-import { normalView, transformNormalToView } from '../accessors/Normal.js';
+import { normalView, normalViewGeometry, transformNormalToView } from '../accessors/Normal.js';
+import { positionView } from '../accessors/Position.js';
+import { uv } from '../accessors/UV.js';
 import { tangentView } from '../accessors/Tangent.js';
 import { bitangentView } from '../accessors/Bitangent.js';
 import { TBNViewMatrix } from '../accessors/AccessorsUtils.js';
@@ -14,6 +16,8 @@ import { error } from '../../utils.js';
 import { Matrix3 } from '../../math/Matrix3.js';
 
 const _referenceMatrices = /*@__PURE__*/ new WeakMap();
+const _channelFrames = /*@__PURE__*/ new Map();
+const _tangentSpaces = /*@__PURE__*/ new WeakMap();
 
 /**
  * Returns a uniform node for the texture transform of the map that a material reference node refers to.
@@ -51,46 +55,74 @@ function referenceMatrix( reference ) {
 
 }
 
-const transformTBN = /*@__PURE__*/ Fn( ( [ matrix ] ) => {
+/**
+ * Returns the tangent, the bitangent and the normal of the uv coordinates of a channel in view space. Like `tangentViewFrame`
+ * and `bitangentViewFrame`, which are the ones of the first channel, they are derived from the derivatives of the uv coordinates
+ * and of the position. The frame is built from the normal of the geometry, not from `normalView`, so it is the same in every
+ * sub-build.
+ *
+ * @private
+ * @param {number} channel - The index of the uv channel.
+ * @param {boolean} flatShading - Whether the material is flat shaded, the frame is not turned on the back side then.
+ * @return {Array<Node<vec3>>} The tangent, the bitangent and the normal.
+ */
+function getChannelFrame( channel, flatShading ) {
 
-	const tangent = tangentView.mul( matrix[ 0 ].x ).add( bitangentView.mul( matrix[ 1 ].x ) ).toVar();
-	const bitangent = tangentView.mul( matrix[ 0 ].y ).add( bitangentView.mul( matrix[ 1 ].y ) ).toVar();
+	const id = channel + ( flatShading ? 'f' : '' );
+
+	let frame = _channelFrames.get( id );
+
+	if ( frame === undefined ) {
+
+		const normal = flatShading ? normalViewGeometry : negateOnBackSide( normalViewGeometry );
+
+		const uvNode = uv( channel );
+
+		const q1perp = positionView.dFdy().cross( normal );
+		const q0perp = normal.cross( positionView.dFdx() );
+
+		const st0 = uvNode.dFdx();
+		const st1 = uvNode.dFdy();
+
+		const T = q1perp.mul( st0.x ).add( q0perp.mul( st1.x ) );
+		const B = q1perp.mul( st0.y ).add( q0perp.mul( st1.y ) );
+
+		const det = T.dot( T ).max( B.dot( B ) );
+		const scale = det.equal( 0.0 ).select( 0.0, det.inverseSqrt() );
+
+		let tangent = T.mul( scale ).toVar( 'tangentViewFrame' + id );
+		let bitangent = B.mul( scale ).toVar( 'bitangentViewFrame' + id );
+
+		// like tangentView and bitangentView, the tangent space is turned on the back side
+
+		if ( flatShading === false ) {
+
+			tangent = negateOnBackSide( tangent );
+			bitangent = negateOnBackSide( bitangent );
+
+		}
+
+		frame = [ tangent, bitangent, normal ];
+
+		_channelFrames.set( id, frame );
+
+	}
+
+	return frame;
+
+}
+
+const transformTBN = /*@__PURE__*/ Fn( ( [ matrix, tangentNode, bitangentNode, normalNode ] ) => {
+
+	const tangent = tangentNode.mul( matrix[ 0 ].x ).add( bitangentNode.mul( matrix[ 1 ].x ) ).toVar();
+	const bitangent = tangentNode.mul( matrix[ 0 ].y ).add( bitangentNode.mul( matrix[ 1 ].y ) ).toVar();
 
 	const det = tangent.dot( tangent ).max( bitangent.dot( bitangent ) );
 	const scale = det.equal( 0.0 ).select( 0.0, det.inverseSqrt() );
 
-	return mat3( tangent.mul( scale ), bitangent.mul( scale ), normalView );
+	return mat3( tangent.mul( scale ), bitangent.mul( scale ), normalNode );
 
 } );
-
-/**
- * Returns the tangent space of a normal map. Without precomputed tangents, the tangent frame is derived from the
- * uv coordinates of the map, so it follows the texture transform of the map like in `WebGLRenderer`. The frame of the
- * geometry is derived from the uv coordinates without the transform and changes linearly with it.
- *
- * @private
- * @param {Node} node - The node that samples the normal map.
- * @param {NodeBuilder} builder - The current node builder.
- * @return {Node<mat3>} The tangent space matrix in view space.
- */
-function getTBN( node, builder ) {
-
-	let reference = null;
-
-	if ( node.isMaterialReferenceNode === true ) {
-
-		node.getNodeType( builder ); // creates the texture node behind the reference
-
-		reference = node;
-		node = node.node;
-
-	}
-
-	if ( node.isTextureNode !== true || node.updateMatrix !== true || builder.geometry.hasAttribute( 'tangent' ) === true ) return TBNViewMatrix;
-
-	return transformTBN( reference !== null ? referenceMatrix( reference ) : textureMatrix( node ) );
-
-}
 
 /**
  * This class can be used for applying normals maps to materials.
@@ -152,6 +184,68 @@ class NormalMapNode extends Node {
 
 	}
 
+	/**
+	 * Returns the tangent space of the normal map in view space, the matrix with the tangent, the bitangent and the vertex
+	 * normal as columns. With a `tangent` attribute it is the one of the geometry. Without, it is derived from the uv
+	 * coordinates of the map like `WebGLRenderer` does, so it follows the uv channel and the texture transform of the map.
+	 * The result is built for the normal of the geometry, so it has to be evaluated in the `NORMAL` sub-build.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {Node<mat3>} The tangent space matrix in view space.
+	 */
+	getTBN( builder ) {
+
+		let node = this.node;
+		let reference = null;
+
+		if ( node.isMaterialReferenceNode === true ) {
+
+			node.getNodeType( builder ); // creates the texture node behind the reference
+
+			reference = node;
+			node = node.node;
+
+		}
+
+		if ( node.isTextureNode !== true || node.updateMatrix !== true || builder.geometry.hasAttribute( 'tangent' ) === true ) return TBNViewMatrix;
+
+		// the tangent space is shared by everything that is built from the map, it differs by the uv channel and by the flat shading only.
+		// The reference node of a material is shared by all materials and is pointed at the material of the builder when it is built,
+		// which comes after this, so the channel is read from the map of the material that is built, not from the node.
+
+		const texture = reference !== null ? reference.getValueFromReference( reference.material !== null ? reference.material : builder.material ) : node.value;
+		const channel = texture.channel;
+		const flatShading = builder.isFlatShading() === true;
+
+		const key = reference !== null ? reference : node;
+		const id = channel + ( flatShading ? 'f' : '' );
+
+		let tangentSpaces = _tangentSpaces.get( key );
+
+		if ( tangentSpaces === undefined ) {
+
+			tangentSpaces = new Map();
+
+			_tangentSpaces.set( key, tangentSpaces );
+
+		}
+
+		let tangentSpace = tangentSpaces.get( id );
+
+		if ( tangentSpace === undefined ) {
+
+			const frame = channel === 0 ? [ tangentView, bitangentView, normalView ] : getChannelFrame( channel, flatShading );
+
+			tangentSpace = transformTBN( reference !== null ? referenceMatrix( reference ) : textureMatrix( node ), ...frame );
+
+			tangentSpaces.set( id, tangentSpace );
+
+		}
+
+		return tangentSpace;
+
+	}
+
 	setup( builder ) {
 
 		const { normalMapType, scaleNode, unpackNormalMode } = this;
@@ -206,7 +300,7 @@ class NormalMapNode extends Node {
 
 		} else if ( normalMapType === TangentSpaceNormalMap ) {
 
-			output = getTBN( this.node, builder ).mul( normalMap ).normalize();
+			output = this.getTBN( builder ).mul( normalMap ).normalize();
 
 		} else {
 

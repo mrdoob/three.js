@@ -1,10 +1,12 @@
 import Node from '../core/Node.js';
 import { materialReference } from './MaterialReferenceNode.js';
 import { normalView } from './Normal.js';
+import { TBNViewMatrix } from './AccessorsUtils.js';
 import { nodeImmutable, float, vec2, vec3, mat2 } from '../tsl/TSLBase.js';
 import { uniform } from '../core/UniformNode.js';
 import { normalMap } from '../display/NormalMapNode.js';
 import { bumpMap } from '../display/BumpMapNode.js';
+import { subBuild } from '../core/SubBuildNode.js';
 import { Vector2 } from '../../math/Vector2.js';
 import { RGFormat, RED_GREEN_RGTC2_Format, RG11_EAC_Format, NormalRGPacking } from '../../constants.js';
 
@@ -324,6 +326,26 @@ class MaterialNode extends Node {
 
 			}
 
+		} else if ( scope === MaterialNode.TBN ) {
+
+			// the tangent space of WebGLRenderer: from the normal map, without one from the clearcoat normal map, else from the first uv channel
+
+			if ( material.normalMap ) {
+
+				node = normalMap( this.getTexture( 'normal' ) ).getTBN( builder );
+
+			} else if ( material.clearcoatNormalMap ) {
+
+				node = normalMap( this.getTexture( 'clearcoatNormal' ) ).getTBN( builder );
+
+			} else {
+
+				node = TBNViewMatrix;
+
+			}
+
+			node = subBuild( node, 'NORMAL', 'mat3' );
+
 		} else if ( scope === MaterialNode.SHEEN ) {
 
 			const sheenNode = this.getColor( 'sheenColor' ).mul( this.getFloat( 'sheen' ) ); // Move this mul() to CPU
@@ -489,6 +511,7 @@ MaterialNode.NORMAL = 'normal';
 MaterialNode.CLEARCOAT = 'clearcoat';
 MaterialNode.CLEARCOAT_ROUGHNESS = 'clearcoatRoughness';
 MaterialNode.CLEARCOAT_NORMAL = 'clearcoatNormal';
+MaterialNode.TBN = 'tbn';
 MaterialNode.EMISSIVE = 'emissive';
 MaterialNode.ROTATION = 'rotation';
 MaterialNode.SHEEN = 'sheen';
@@ -665,6 +688,17 @@ export const materialClearcoatRoughness = /*@__PURE__*/ nodeImmutable( MaterialN
  * @type {Node<vec3>}
  */
 export const materialClearcoatNormal = /*@__PURE__*/ nodeImmutable( MaterialNode, MaterialNode.CLEARCOAT_NORMAL );
+
+/**
+ * TSL object that represents the tangent space of the current material in view space, the matrix with the tangent,
+ * the bitangent and the vertex normal as columns. It is the one of the `normalMap`, or of the `clearcoatNormalMap`
+ * if there is no `normalMap`, otherwise {@link TBNViewMatrix}. It is evaluated for the vertex normal, so it does
+ * not follow the normal or bump mapping.
+ *
+ * @tsl
+ * @type {Node<mat3>}
+ */
+export const materialTBN = /*@__PURE__*/ nodeImmutable( MaterialNode, MaterialNode.TBN );
 
 /**
  * TSL object that represents the rotation of the current sprite material.
