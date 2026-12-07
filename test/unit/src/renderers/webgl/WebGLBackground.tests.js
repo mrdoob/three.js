@@ -1,6 +1,10 @@
 import { WebGLRenderer } from '../../../../../src/renderers/WebGLRenderer.js';
 import { PerspectiveCamera } from '../../../../../src/cameras/PerspectiveCamera.js';
 import { Scene } from '../../../../../src/scenes/Scene.js';
+import { Mesh } from '../../../../../src/objects/Mesh.js';
+import { BoxGeometry } from '../../../../../src/geometries/BoxGeometry.js';
+import { MeshBasicMaterial } from '../../../../../src/materials/MeshBasicMaterial.js';
+import { MeshPhysicalMaterial } from '../../../../../src/materials/MeshPhysicalMaterial.js';
 import { Color } from '../../../../../src/math/Color.js';
 import { CubeTexture } from '../../../../../src/textures/CubeTexture.js';
 import { DataTexture } from '../../../../../src/textures/DataTexture.js';
@@ -173,6 +177,111 @@ export default QUnit.module( 'Renderers', () => {
 				scene.background = cube;
 				assert.deepEqual( render(), [ 0, 255, 0, 255 ], 'The cube texture is the background.' );
 				assert.strictEqual( materials.plane.uniforms.t2D.value, null, 'The 2D background material does not keep the 2D texture.' );
+
+				renderer.dispose();
+
+			} );
+
+			// PMREMGenerator and CubeCamera render roots of their own while an outer render is in progress, for example when
+			// a material is set up that needs the environment. The transmission pass and the main pass both draw the background mesh.
+
+			QUnit.test( 'a render of another root in the middle of a frame does not release the background of the scene', ( assert ) => {
+
+				const fixture = createFixture();
+
+				if ( fixture === null ) {
+
+					assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+					return;
+
+				}
+
+				const { renderer, scene, materials, render } = fixture;
+
+				// a transmissive object makes the render draw the background twice, the helper renders other roots after the first time
+
+				const transmissive = new Mesh( new BoxGeometry( 0.1, 0.1, 0.1 ), new MeshPhysicalMaterial( { transmission: 1 } ) );
+				transmissive.position.set( 100, 0, 0 );
+				transmissive.frustumCulled = false;
+				scene.add( transmissive );
+
+				const roots = [ new Mesh( new BoxGeometry( 0.1, 0.1, 0.1 ), new MeshBasicMaterial() ), new Scene() ];
+				const camera = new PerspectiveCamera();
+				let nested = 0;
+
+				const helper = new Mesh( new BoxGeometry( 0.1, 0.1, 0.1 ), new MeshBasicMaterial() );
+				helper.position.set( 100, 0, 0 );
+				helper.frustumCulled = false;
+				helper.onBeforeRender = () => {
+
+					if ( nested % 2 === 0 ) for ( const root of roots ) renderer.render( root, camera );
+					nested ++;
+
+				};
+
+				scene.add( helper );
+
+				const cube = createCubeTexture( 0, 255, 0 );
+				scene.background = cube;
+				assert.deepEqual( render(), [ 0, 255, 0, 255 ], 'The cube texture is the background of the frame with the nested renders.' );
+				assert.strictEqual( materials.box.uniforms.envMap.value, cube, 'The background material still draws it.' );
+				assert.deepEqual( render(), [ 0, 255, 0, 255 ], 'The cube texture is the background of the next frame.' );
+				assert.ok( nested >= 2, 'The other roots were rendered during the frames.' );
+
+				const texture = createTexture( 255, 0, 0 );
+				scene.background = texture;
+				assert.deepEqual( render(), [ 255, 0, 0, 255 ], 'The 2D texture is the background of the frame with the nested renders.' );
+				assert.strictEqual( materials.plane.uniforms.t2D.value, texture, 'The 2D background material still draws it.' );
+				assert.strictEqual( materials.box.uniforms.envMap.value, null, 'The scene that changed its background released the cube texture.' );
+
+				scene.background = null;
+				render();
+				assert.strictEqual( materials.plane.uniforms.t2D.value, null, 'The scene that removed its background released the 2D texture.' );
+
+				renderer.dispose();
+
+			} );
+
+			QUnit.test( 'a scene without a background does not release the background of another scene', ( assert ) => {
+
+				const fixture = createFixture();
+
+				if ( fixture === null ) {
+
+					assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+					return;
+
+				}
+
+				const { renderer, scene, materials, render } = fixture;
+
+				const cube = createCubeTexture( 0, 255, 0 );
+				const texture = createTexture( 255, 0, 0 );
+				const other = new Scene();
+				const camera = new PerspectiveCamera();
+
+				scene.background = cube;
+				render();
+				renderer.render( other, camera );
+				assert.strictEqual( materials.box.uniforms.envMap.value, cube, 'The cube texture stays with the scene that draws it.' );
+
+				// the other scene takes over the cube mesh, so the first scene does not release what is drawn for the other one
+
+				const cube2 = createCubeTexture( 0, 0, 255 );
+				other.background = cube2;
+				renderer.render( other, camera );
+				scene.background = null;
+				render();
+				assert.strictEqual( materials.box.uniforms.envMap.value, cube2, 'The first scene does not release the cube texture of the other scene.' );
+
+				other.background = null;
+				renderer.render( other, camera );
+				assert.strictEqual( materials.box.uniforms.envMap.value, null, 'The other scene releases it when it stops drawing it.' );
+
+				scene.background = texture;
+				render();
+				renderer.render( other, camera );
+				assert.strictEqual( materials.plane.uniforms.t2D.value, texture, 'The 2D texture stays with the scene that draws it.' );
 
 				renderer.dispose();
 
