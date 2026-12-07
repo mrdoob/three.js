@@ -37,7 +37,9 @@ const LIGHT_STRIDE = 4;
  * {@link LightMapper}. Every sample casts cosine-distributed rays from each point through a
  * {@link https://github.com/gkjohnson/three-mesh-bvh three-mesh-bvh} BVH of the scene, and looks up
  * the light leaving the hit surfaces in a light map of the bounces. Emissive surfaces and the sky are
- * also sampled directly with shadow rays, so small area lights and suns converge quickly.
+ * also sampled directly with shadow rays, so small area lights and suns converge quickly. With the cached
+ * bounces or a sky, the rays that hit an emissive surface are weighted against these samples, so large and
+ * close emitters converge too.
  *
  * The bounces are cached in a light map that `update()` solves iteratively, so the meshes need light
  * map UVs in `uv1`, e.g. generated with {@link unwrapUVs}. Meshes without them block light but do not
@@ -374,7 +376,8 @@ class RayTracedRadiosity {
 
 					}
 
-					triangles.push( entry.index );
+					// the material of the triangle, and the emitter of the triangle plus one, or zero if it does not emit
+					triangles.push( entry.index, 0 );
 
 					// emissive triangles are sampled with shadow rays
 
@@ -388,7 +391,12 @@ class RayTracedRadiosity {
 
 						const area = _normal.crossVectors( _b, _c ).length() / 2;
 
-						if ( area > 0 ) emitters.push( { a: _a.clone(), e1: _b.clone(), e2: _c.clone(), area, emission: entry.emission, side: entry.side } );
+						if ( area > 0 ) {
+
+							emitters.push( { a: _a.clone(), e1: _b.clone(), e2: _c.clone(), area, emission: entry.emission, side: entry.side } );
+							triangles[ triangles.length - 1 ] = emitters.length;
+
+						}
 
 					}
 
@@ -408,16 +416,16 @@ class RayTracedRadiosity {
 		const bvh = new BVHComputeData( geometry, { attributes: { position: 'vec4f', uv1: 'vec2f' } } );
 		bvh.update();
 
-		// the material of each triangle. The BVH sorts the triangles of its index but the vertices keep
-		// their order, so the first vertex of a hit gives its triangle
+		// the material and the emitter of each triangle. The BVH sorts the triangles of its index but the
+		// vertices keep their order, so the first vertex of a hit gives its triangle
 
-		const triangleMaterials = new Uint32Array( Math.max( triangles.length, 1 ) );
-		triangleMaterials.set( triangles );
+		const triangleData = new Uint32Array( Math.max( triangles.length, 2 ) );
+		triangleData.set( triangles );
 
 		this._geometry = geometry;
 		this._bvh = bvh;
 		this._lightMapMeshes = lightMapMeshes;
-		this._triangles = storage( new StorageBufferAttribute( triangleMaterials, 1 ), 'uint' ).toReadOnly();
+		this._triangles = storage( new StorageBufferAttribute( triangleData, 1 ), 'uint' ).toReadOnly();
 		this._materials = vec4Storage( materials );
 		this._lights = vec4Storage( lights );
 		this._lightCount = lights.length / ( LIGHT_STRIDE * 4 );
@@ -665,6 +673,11 @@ class RayTracedRadiosity {
 			const environment = this._environment;
 			const sky = this._sky;
 
+			// the rays that gather the cached bounces and the sky are traced anyway. Then the rays that hit an emitter
+			// are weighted against the shadow rays to the emitters. Without the cache and the sky the rays would be
+			// traced only for this weight, which is more than twice the cost of the direct light of the emitters
+			const weighted = emitterCount > 0 && ( cache !== null || environment !== null );
+
 			// the sky radiance in a world direction, times pi, and the density of sampling it by the sky table
 
 			const skyRadiance = ( direction ) => pmremTexture( environment, this._environmentRotation.mul( direction ), float( 0 ) ).rgb.mul( this._environmentIntensity.mul( Math.PI ) );
@@ -758,16 +771,47 @@ class RayTracedRadiosity {
 
 					const surface = If( hit.z.notEqual( 0 ), () => {
 
-						// light leaving the visible sides of the hit surface, times pi: the cached bounces reflected
-						// by the diffuse color. The emitted light is sampled with the shadow rays below
+						if ( cache !== null || weighted ) {
 
-						if ( cache !== null ) {
-
-							const base = int( triangles.element( int( abs( hit.z ) ).sub( 1 ) ) ).mul( MATERIAL_STRIDE ).toVar();
+							const triangle = int( abs( hit.z ) ).sub( 1 ).mul( 2 ).toVar();
+							const base = int( triangles.element( triangle ) ).mul( MATERIAL_STRIDE ).toVar();
 							const front = materials.element( base ).toVar();
-							const facing = select( hit.z.lessThan( 0 ), materials.element( base.add( 1 ) ).w, front.w );
+							const facing = select( hit.z.lessThan( 0 ), materials.element( base.add( 1 ) ).w, front.w ).toVar();
 
-							gathered.addAssign( front.rgb.mul( cache.sample( this._surface( hit ) ).level( 0 ).rgb ).mul( facing ) );
+							// light leaving the visible sides of the hit surface, times pi: the cached bounces reflected
+							// by the diffuse color
+
+							if ( cache !== null ) {
+
+								gathered.addAssign( front.rgb.mul( cache.sample( this._surface( hit ) ).level( 0 ).rgb ).mul( facing ) );
+
+							}
+
+							// light emitted by the visible sides of the hit surface, times pi, weighted against sampling the
+							// emitter with the shadow rays below. Their density over the solid angle is the density of the
+							// point over the emitters by area, times the squared distance over the cosine at the emitter
+
+							if ( weighted ) {
+
+								const emitter = int( triangles.element( triangle.add( 1 ) ) ).toVar();
+
+								If( emitter.greaterThan( 0 ).and( facing.greaterThan( 0 ) ), () => {
+
+									const item = emitter.sub( 1 ).mul( EMITTER_STRIDE ).toVar();
+									const corner = emitters.element( item ).toVar();
+									const edge1 = emitters.element( item.add( 1 ) ).toVar();
+									const edge2 = emitters.element( item.add( 2 ) ).toVar();
+									const emission = emitters.element( item.add( 3 ) ).toVar();
+
+									const toHit = corner.xyz.add( edge1.xyz.mul( hit.x ) ).add( edge2.xyz.mul( hit.y ) ).sub( origin ).toVar();
+									const cosLight = abs( dot( normalize( cross( edge1.xyz, edge2.xyz ) ), direction ) );
+									const lightDensity = emission.w.div( edge1.w ).mul( dot( toHit, toHit ) ).div( cosLight.max( 1e-8 ) );
+
+									gathered.addAssign( emission.rgb.mul( misWeight( dot( normal, direction ).div( Math.PI ), lightDensity ).mul( Math.PI ) ) );
+
+								} );
+
+							}
 
 						}
 
@@ -835,11 +879,14 @@ class RayTracedRadiosity {
 
 					If( cosReceiver.greaterThan( 0 ).and( cosLight.greaterThan( 0 ) ).and( dot( direction, faceNormal ).greaterThan( 0 ) ), () => {
 
-						// keep sample contributions unclamped to avoid bias
+						// keep sample contributions unclamped to avoid bias. The gathering rays that hit the emitter
+						// weigh the sample, see above
 
 						const scale = cosReceiver.mul( cosLight ).mul( edge1.w ).div( distanceSq ).div( emission.w );
+						const lightDensity = emission.w.div( edge1.w ).mul( distanceSq ).div( cosLight );
+						const sample = emission.rgb.mul( scale );
 
-						gathered.addAssign( emission.rgb.mul( scale ).mul( visibility( origin, direction, distance.mul( 0.999 ) ) ) );
+						gathered.addAssign( ( weighted ? sample.mul( misWeight( lightDensity, cosReceiver.div( Math.PI ) ) ) : sample ).mul( visibility( origin, direction, distance.mul( 0.999 ) ) ) );
 
 					} );
 
