@@ -94,23 +94,22 @@ class ContextNode extends Node {
 	}
 
 	/**
-	 * Gathers the context data from all parent context nodes.
+	 * Gathers the context data from this node and the context nodes it wraps.
 	 *
 	 * @return {Object} The gathered context data.
 	 */
 	getFlowContextData() {
 
 		let data = {};
+		let node = this;
 
-		this.traverse( ( node ) => {
+		while ( node !== null && node.isContextNode === true ) {
 
-			if ( node.isContextNode === true ) {
+			data = mergeContext( data, node.value );
 
-				data = mergeContext( data, node.value );
+			node = node.node;
 
-			}
-
-		} );
+		}
 
 		return data;
 
@@ -230,17 +229,8 @@ export function builtinShadowContext( shadowNode, light, node = null ) {
 
 	return context( node, {
 
-		getShadow: ( { light: shadowLight, shadowColorNode } ) => {
-
-			if ( light === shadowLight ) {
-
-				return shadowColorNode.mul( shadowNode );
-
-			}
-
-			return shadowColorNode;
-
-		}
+		shadow: shadowNode,
+		shadowLight: light
 
 	} );
 
@@ -259,13 +249,7 @@ export function builtinAOContext( aoNode, node = null ) {
 
 	return context( node, {
 
-		getAO: ( inputNode, { material } ) => {
-
-			if ( material.transparent === true ) return inputNode;
-
-			return inputNode !== null ? inputNode.mul( aoNode ) : aoNode;
-
-		}
+		ao: aoNode
 
 	} );
 
@@ -287,7 +271,7 @@ export function builtinIndirectDiffuseContext( diffuseNode, node = null ) {
 
 	return context( node, {
 
-		getIndirectDiffuse: ( { material } ) => material.transparent === true ? null : diffuseNode
+		indirectDiffuse: diffuseNode
 
 	} );
 
@@ -309,7 +293,7 @@ export function builtinIndirectSpecularContext( specularNode, node = null ) {
 
 	return context( node, {
 
-		getIndirectSpecular: ( { material } ) => material.transparent === true ? null : specularNode
+		indirectSpecular: specularNode
 
 	} );
 

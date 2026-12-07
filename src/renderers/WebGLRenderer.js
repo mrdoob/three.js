@@ -740,6 +740,12 @@ class WebGLRenderer {
 			canvas.width = Math.floor( width * pixelRatio );
 			canvas.height = Math.floor( height * pixelRatio );
 
+			if ( output !== null ) {
+
+				output.setSize( canvas.width, canvas.height );
+
+			}
+
 			this.setViewport( 0, 0, width, height );
 
 		};
@@ -1093,6 +1099,8 @@ class WebGLRenderer {
 			canvas.removeEventListener( 'webglcontextlost', onContextLost, false );
 			canvas.removeEventListener( 'webglcontextrestored', onContextRestore, false );
 			canvas.removeEventListener( 'webglcontextcreationerror', onContextCreationError, false );
+
+			if ( output !== null ) output.dispose();
 
 			background.dispose();
 			renderLists.dispose();

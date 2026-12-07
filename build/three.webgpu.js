@@ -2848,9 +2848,7 @@ class PhysicalLightingModel extends LightingModel {
 	 */
 	indirectSpecular( builder ) {
 
-		const { reflectedLight, getIndirectSpecular } = builder.context;
-
-		const radiance = applyIndirectProviderCoverage( builder.context.radiance, getIndirectSpecular, builder );
+		const { radiance, reflectedLight } = builder.context;
 
 		if ( this.clearcoat === true ) {
 
@@ -13751,7 +13749,6 @@ class NodeBuilder {
 		delete context.getTextureLevel;
 		delete context.getAO;
 		delete context.getIndirectDiffuse;
-		delete context.getIndirectSpecular;
 		delete context.getShadow;
 		delete context.nodeLoop;
 		delete context.nodeBlock;

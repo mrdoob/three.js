@@ -7,6 +7,7 @@ import {
 	DoubleSide,
 	FileLoader,
 	Float32BufferAttribute,
+	LinearFilter,
 	Loader,
 	Matrix3,
 	MeshBasicMaterial,
@@ -228,6 +229,10 @@ class SVGLoader extends Loader {
 			}
 
 			if ( path ) {
+
+				// currentColor resolves to the element's own (inherited) color property
+				if ( CURRENT_COLOR_RE.test( style.fill ) ) style.fill = style.color;
+				if ( CURRENT_COLOR_RE.test( style.stroke ) ) style.stroke = style.color;
 
 				if ( style.fill !== undefined && style.fill !== 'none' && ! style.fill.startsWith( 'url' ) ) {
 
@@ -827,10 +832,15 @@ class SVGLoader extends Loader {
 
 			const x = parseFloatWithUnits( node.getAttribute( 'x' ) || 0 );
 			const y = parseFloatWithUnits( node.getAttribute( 'y' ) || 0 );
-			const rx = parseFloatWithUnits( node.getAttribute( 'rx' ) || node.getAttribute( 'ry' ) || 0 );
-			const ry = parseFloatWithUnits( node.getAttribute( 'ry' ) || node.getAttribute( 'rx' ) || 0 );
 			const w = parseFloatWithUnits( node.getAttribute( 'width' ) );
 			const h = parseFloatWithUnits( node.getAttribute( 'height' ) );
+
+			// Corner radii are clamped to half the width and height
+
+			const rx = Math.min( parseFloatWithUnits( node.getAttribute( 'rx' ) || node.getAttribute( 'ry' ) || 0 ), w / 2 );
+			const ry = Math.min( parseFloatWithUnits( node.getAttribute( 'ry' ) || node.getAttribute( 'rx' ) || 0 ), h / 2 );
+
+			if ( w <= 0 || h <= 0 ) return null;
 
 			// Ellipse arc to Bezier approximation Coefficient (Inversed). See:
 			// https://spencermortensen.com/articles/bezier-circle/
@@ -974,6 +984,8 @@ class SVGLoader extends Loader {
 			const y = parseFloatWithUnits( node.getAttribute( 'cy' ) || 0 );
 			const r = parseFloatWithUnits( node.getAttribute( 'r' ) || 0 );
 
+			if ( r === 0 ) return null;
+
 			const subpath = new Path();
 			subpath.absarc( x, y, r, 0, Math.PI * 2 );
 
@@ -990,6 +1002,8 @@ class SVGLoader extends Loader {
 			const y = parseFloatWithUnits( node.getAttribute( 'cy' ) || 0 );
 			const rx = parseFloatWithUnits( node.getAttribute( 'rx' ) || 0 );
 			const ry = parseFloatWithUnits( node.getAttribute( 'ry' ) || 0 );
+
+			if ( rx === 0 || ry === 0 ) return null;
 
 			const subpath = new Path();
 			subpath.absellipse( x, y, rx, ry, 0, Math.PI * 2 );
@@ -1064,7 +1078,9 @@ class SVGLoader extends Loader {
 							? 1
 							: Math.max( 0, Math.min( 1, parseFloat( opacity ) ) );
 
-						const offset = Math.max( 0, Math.min( 1, parseFloat( s.getAttribute( 'offset' ) || '0' ) ) );
+						// Offsets are numbers or percentages
+						const offsetText = s.getAttribute( 'offset' ) || '0';
+						const offset = Math.max( 0, Math.min( 1, parseFloat( offsetText ) / ( offsetText.trim().endsWith( '%' ) ? 100 : 1 ) ) );
 						entry.stops.push( { offset, color, opacity } );
 
 					}
@@ -1212,6 +1228,7 @@ class SVGLoader extends Loader {
 
 			}
 
+			addStyle( 'color', 'color' );
 			addStyle( 'fill', 'fill' );
 			addStyle( 'fill-opacity', 'fillOpacity', clamp );
 			addStyle( 'fill-rule', 'fillRule' );
@@ -1649,7 +1666,8 @@ class SVGLoader extends Loader {
 
 				if ( openParPos > 0 && openParPos < closeParPos ) {
 
-					const transformType = transformText.slice( 0, openParPos );
+					// A comma may separate two transforms, and whitespace may precede the parenthesis
+					const transformType = transformText.slice( tIndex > 0 && transformText[ 0 ] === ',' ? 1 : 0, openParPos ).trim();
 
 					const array = parseFloats( transformText.slice( openParPos + 1 ) );
 
@@ -2109,6 +2127,7 @@ class SVGLoader extends Loader {
 		xml.querySelectorAll( 'style' ).forEach( parseCSSStylesheet );
 
 		parseNode( xml.documentElement, {
+			color: '#000',
 			fill: '#000',
 			fillOpacity: 1,
 			strokeOpacity: 1,
@@ -2318,6 +2337,16 @@ class SVGLoader extends Loader {
 		// First ensure there are no duplicated points
 		points = removeDuplicatedPoints( points );
 
+		// A zero-length subpath is drawn as a dot with round or square caps, aligned with the x-axis
+
+		const isZeroLength = points.length === 1 || ( points.length === 2 && points[ 0 ].distanceTo( points[ 1 ] ) < minDistance );
+
+		if ( isZeroLength && ( style.strokeLineCap === 'round' || style.strokeLineCap === 'square' ) ) {
+
+			points = [ points[ 0 ], new Vector2( points[ 0 ].x + minDistance, points[ 0 ].y ) ];
+
+		}
+
 		const numPoints = points.length;
 
 		if ( numPoints < 2 ) return 0;
@@ -2420,7 +2449,7 @@ class SVGLoader extends Loader {
 					const segmentLengthNext = tempV2_6.length();
 					tempV2_6.divideScalar( segmentLengthNext );
 					// Check that previous and next segments doesn't overlap with the innerPoint of intersection
-					if ( tempV2_4.dot( innerPoint ) < segmentLengthPrev && tempV2_6.dot( innerPoint ) < segmentLengthNext ) {
+					if ( - tempV2_4.dot( innerPoint ) < segmentLengthPrev && tempV2_6.dot( innerPoint ) < segmentLengthNext ) {
 
 						innerSideModified = true;
 
@@ -2543,16 +2572,16 @@ class SVGLoader extends Loader {
 										tempV2_7.subVectors( outerPoint, nextPointR ).multiplyScalar( miterFraction ).add( nextPointR );
 
 										addVertex( currentPointR, u1, 1 );
-										addVertex( tempV2_6, u1, 1 );
-										addVertex( currentPoint, u1, 0.5 );
-
 										addVertex( currentPoint, u1, 0.5 );
 										addVertex( tempV2_6, u1, 1 );
-										addVertex( tempV2_7, u1, 1 );
 
 										addVertex( currentPoint, u1, 0.5 );
 										addVertex( tempV2_7, u1, 1 );
+										addVertex( tempV2_6, u1, 1 );
+
+										addVertex( currentPoint, u1, 0.5 );
 										addVertex( nextPointR, u1, 1 );
+										addVertex( tempV2_7, u1, 1 );
 
 									}
 
@@ -2617,12 +2646,12 @@ class SVGLoader extends Loader {
 									} else {
 
 										addVertex( currentPointR, u1, 1 );
-										addVertex( outerPoint, u1, 1 );
 										addVertex( currentPoint, u1, 0.5 );
+										addVertex( outerPoint, u1, 1 );
 
 										addVertex( currentPoint, u1, 0.5 );
-										addVertex( outerPoint, u1, 1 );
 										addVertex( nextPointR, u1, 1 );
+										addVertex( outerPoint, u1, 1 );
 
 									}
 
@@ -2898,8 +2927,8 @@ class SVGLoader extends Loader {
 				} else {
 
 					addVertex( currentPointR, u, 1 );
-					addVertex( nextPointR, u, 0 );
 					addVertex( currentPoint, u, 0.5 );
+					addVertex( nextPointR, u, 1 );
 
 				}
 
@@ -3081,6 +3110,7 @@ class SVGLoader extends Loader {
 
 }
 
+const CURRENT_COLOR_RE = /^\s*currentcolor\s*$/i;
 const GRADIENT_URL_RE = /^\s*url\(\s*(?:["']\s*)?#([^)'"\s]+)(?:\s*["'])?\s*\)\s*$/;
 
 // Bakes a gradient into a CanvasTexture in its own local frame and configures
@@ -3160,37 +3190,11 @@ function buildGradientTexture( gradient, shapePath, resolution = 256 ) {
 
 	} else {
 
-		// Resolve cx/cy/fx/fy into local space and scale r per the SVG spec
-		// (objectBoundingBox scales lengths by sqrt((w² + h²) / 2)). The canvas
-		// only draws circular radial gradients, so any ellipticity induced by
-		// a non-uniform world transform is picked up later via the UV matrix.
-		let cx = gradient.cx, cy = gradient.cy;
-		let fx = gradient.fx, fy = gradient.fy;
-		let r = gradient.r;
-
-		if ( gradient.gradientTransform ) {
-
-			const tmp = new Vector3();
-			tmp.set( cx, cy, 1 ).applyMatrix3( gradient.gradientTransform );
-			cx = tmp.x; cy = tmp.y;
-			tmp.set( fx, fy, 1 ).applyMatrix3( gradient.gradientTransform );
-			fx = tmp.x; fy = tmp.y;
-
-		}
-
-		if ( isBBoxUnits ) {
-
-			cx = localBBox.minX + cx * localBBox.width;
-			cy = localBBox.minY + cy * localBBox.height;
-			fx = localBBox.minX + fx * localBBox.width;
-			fy = localBBox.minY + fy * localBBox.height;
-			r = r * Math.sqrt( ( localBBox.width * localBBox.width + localBBox.height * localBBox.height ) / 2 );
-
-		}
+		// 2D bake in gradient space, covering [cx-r, cx+r]²; transforms are applied through the UV matrix.
+		const { cx, cy, fx, fy, r } = gradient;
 
 		if ( r <= 0 ) return null;
 
-		// 2D bake in the gradient's local frame, covering [cx-r, cx+r]².
 		canvas.width = resolution;
 		canvas.height = resolution;
 		const ctx = canvas.getContext( '2d' );
@@ -3208,14 +3212,19 @@ function buildGradientTexture( gradient, shapePath, resolution = 256 ) {
 		ctx.fillStyle = grad;
 		ctx.fillRect( localMinX, localMinY, localSpan, localSpan );
 
-		// UV matrix: world → local (via worldTransform⁻¹) → normalized canvas UV.
-		const inv = worldTransform ? worldTransform.clone().invert() : new Matrix3();
+		// Gradient space → world: worldTransform · bbox · gradientTransform.
+		const toWorld = worldTransform ? worldTransform.clone() : new Matrix3();
+		if ( isBBoxUnits ) toWorld.multiply( new Matrix3().set( localBBox.width, 0, localBBox.minX, 0, localBBox.height, localBBox.minY, 0, 0, 1 ) );
+		if ( gradient.gradientTransform ) toWorld.multiply( gradient.gradientTransform );
+		if ( toWorld.determinant() === 0 ) return null;
+
+		// UV matrix: world → gradient space → normalized canvas UV.
 		const norm = new Matrix3().set(
 			1 / localSpan, 0, - localMinX / localSpan,
 			0, 1 / localSpan, - localMinY / localSpan,
 			0, 0, 1,
 		);
-		textureMatrix = norm.multiply( inv );
+		textureMatrix = norm.multiply( toWorld.invert() );
 
 	}
 
@@ -3230,6 +3239,14 @@ function buildGradientTexture( gradient, shapePath, resolution = 256 ) {
 			: ClampToEdgeWrapping;
 	texture.wrapS = wrap;
 	texture.wrapT = wrap;
+
+	// Mipmaps would blur radial gradients that are squeezed into thin ellipses
+	if ( gradient.type !== 'linearGradient' ) {
+
+		texture.generateMipmaps = false;
+		texture.minFilter = LinearFilter;
+
+	}
 
 	return texture;
 

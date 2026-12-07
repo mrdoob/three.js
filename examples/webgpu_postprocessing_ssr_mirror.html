@@ -145,6 +145,7 @@
 			// Pre-pass: Provides the data SSR needs
 
 			const prePass = pass( scene, camera );
+			prePass.transparent = false;
 			prePass.setMRT( mrt( {
 				normal: packNormalToOctahedral( normalView ),
 				metalrough: vec2( metalness, roughness ), // pack metalness and roughness into a single attachment
@@ -206,7 +207,7 @@
 			function updateOutput() {
 
 				let view;
-		
+
 				switch ( params.output ) {
 
 					case 'Beauty': view = spatialAA; break;
