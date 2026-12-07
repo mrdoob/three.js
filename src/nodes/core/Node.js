@@ -459,10 +459,10 @@ class Node extends EventDispatcher {
 	}
 
 	/**
-	 * The UUID of the node.
+	 * The UUID of the node. It is generated when it is first read, the node loaders
+	 * assign the one that was stored in the JSON.
 	 *
 	 * @type {string}
-	 * @readonly
 	 */
 	get uuid() {
 
@@ -473,6 +473,12 @@ class Node extends EventDispatcher {
 		}
 
 		return this._uuid;
+
+	}
+
+	set uuid( value ) {
+
+		this._uuid = value;
 
 	}
 
