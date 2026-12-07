@@ -49,6 +49,7 @@ class HTMLMesh extends Mesh {
 		 */
 		this._onEvent = onEvent.bind( this );
 
+		this.addEventListener( 'mouseleave', this._onEvent );
 		this.addEventListener( 'mousedown', this._onEvent );
 		this.addEventListener( 'mousemove', this._onEvent );
 		this.addEventListener( 'mouseup', this._onEvent );
@@ -82,6 +83,7 @@ class HTMLMesh extends Mesh {
 
 		canvases.delete( this.material.map.dom );
 
+		this.removeEventListener( 'mouseleave', this._onEvent );
 		this.removeEventListener( 'mousedown', this._onEvent );
 		this.removeEventListener( 'mousemove', this._onEvent );
 		this.removeEventListener( 'mouseup', this._onEvent );
@@ -421,6 +423,21 @@ function html2canvas( element ) {
 
 	}
 
+	function getStyleForElement( element ) {
+
+		// In VR the page is not rendered, a css transition started by adding the hover
+		// class never progresses and the computed style keeps the start value.
+
+		if ( element instanceof HTMLButtonElement && element.style.transitionProperty !== 'none' ) {
+
+			element.style.transitionProperty = 'none';
+
+		}
+
+		return window.getComputedStyle( element );
+
+	}
+
 	function drawElement( element, style ) {
 
 		// Do not render invisible elements, comments and scripts.
@@ -489,7 +506,7 @@ function html2canvas( element ) {
 			width = rect.width;
 			height = rect.height;
 
-			style = window.getComputedStyle( element );
+			style = getStyleForElement( element );
 
 			// Get the border of the element used for fill and border
 
@@ -731,6 +748,10 @@ function htmlevent( element, event, x, y ) {
 
 				element.dispatchEvent( new MouseEvent( event, mouseEventInit ) );
 
+				// Simulated events don't trigger :hover, toggle a hover class on the buttons instead
+
+				if ( element instanceof HTMLButtonElement && event === 'mousemove' ) element.classList.toggle( 'hover', true );
+
 				if ( element instanceof HTMLInputElement && element.type === 'range' && ( event === 'mousedown' || event === 'click' ) ) {
 
 					const [ min, max ] = [ 'min', 'max' ].map( property => parseFloat( element[ property ] ) );
@@ -748,6 +769,10 @@ function htmlevent( element, event, x, y ) {
 					element.focus();
 
 				}
+
+			} else if ( element instanceof HTMLButtonElement ) {
+
+				element.classList.toggle( 'hover', false );
 
 			}
 
