@@ -1354,7 +1354,6 @@ function toCreasedNormals( geometry, creaseAngle = Math.PI / 3 /* 60 degrees */ 
 	}
 
 	const creaseDot = Math.cos( creaseAngle );
-	// Same precision as EdgesGeometry, so models in meters keep their small details apart
 	const hashMultiplier = ( 1 + 1e-10 ) * 1e4;
 	const faceCount = vertexCount / 3;
 
