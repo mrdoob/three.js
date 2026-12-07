@@ -134,7 +134,7 @@ async function RapierPhysics() {
 
 	}
 
-	function addMesh( mesh, mass = 0, restitution = 0, friction ) {
+	function addMesh( mesh, mass = 0, restitution = 0, friction = 0.5 ) {
 
 		const shape = getShape( mesh.geometry );
 
@@ -142,7 +142,7 @@ async function RapierPhysics() {
 
 		shape.setMass( mass );
 		shape.setRestitution( restitution );
-		if ( friction !== undefined ) shape.setFriction( friction );
+		shape.setFriction( friction );
 
 		const { body, collider } = mesh.isInstancedMesh
 			? createInstancedBody( mesh, mass, shape )
@@ -392,7 +392,7 @@ async function RapierPhysics() {
 		 * @param {Mesh} mesh The mesh to add.
 		 * @param {number} [mass=0] The mass in kg of the mesh.
 		 * @param {number} [restitution=0] The restitution of the mesh, usually from 0 to 1. Represents how "bouncy" objects are when they collide with each other.
-		 * @param {number} [friction] The friction of the mesh, usually from 0 to 1. If not set, the default of the physics engine is used.
+		 * @param {number} [friction=0.5] The friction of the mesh, usually from 0 to 1.
 		 */
 		addMesh: addMesh,
 

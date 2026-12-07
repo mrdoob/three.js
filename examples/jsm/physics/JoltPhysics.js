@@ -120,7 +120,7 @@ async function JoltPhysics() {
 
 	}
 
-	function addMesh( mesh, mass = 0, restitution = 0, friction ) {
+	function addMesh( mesh, mass = 0, restitution = 0, friction = 0.2 ) {
 
 		const shape = getShape( mesh.geometry );
 
@@ -167,7 +167,7 @@ async function JoltPhysics() {
 
 		const creationSettings = new Jolt.BodyCreationSettings( shape, pos, rot, motion, layer );
 		creationSettings.mRestitution = restitution;
-		if ( friction !== undefined ) creationSettings.mFriction = friction;
+		creationSettings.mFriction = friction;
 
 		const body = bodyInterface.CreateBody( creationSettings );
 
@@ -187,13 +187,15 @@ async function JoltPhysics() {
 
 			const body = bodies[ index ];
 
+			const friction = body.GetFriction();
+
 			bodyInterface.RemoveBody( body.GetID() );
 			bodyInterface.DestroyBody( body.GetID() );
 
 			const physics = mesh.userData.physics;
 
 			const shape = body.GetShape();
-			const body2 = createBody( position, { x: 0, y: 0, z: 0, w: 1 }, physics.mass, physics.restitution, physics.friction, shape );
+			const body2 = createBody( position, { x: 0, y: 0, z: 0, w: 1 }, physics.mass, physics.restitution, friction, shape );
 
 			bodies[ index ] = body2;
 
@@ -311,7 +313,7 @@ async function JoltPhysics() {
 		 * @param {Mesh} mesh The mesh to add.
 		 * @param {number} [mass=0] The mass in kg of the mesh.
 		 * @param {number} [restitution=0] The restitution of the mesh, usually from 0 to 1. Represents how "bouncy" objects are when they collide with each other.
-		 * @param {number} [friction] The friction of the mesh, usually from 0 to 1. If not set, the default of the physics engine is used.
+		 * @param {number} [friction=0.2] The friction of the mesh, usually from 0 to 1.
 		 */
 		addMesh: addMesh,
 
