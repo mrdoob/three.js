@@ -157,6 +157,7 @@ export default QUnit.module( 'Renderers', () => {
 						}
 
 						renderer.dispose();
+						renderer.forceContextLoss();
 
 					} );
 
@@ -196,6 +197,7 @@ export default QUnit.module( 'Renderers', () => {
 						assert.ok( difference( first, unshadowed ) > 0, `${ name }: the caster casts a shadow.` );
 
 						renderer.dispose();
+						renderer.forceContextLoss();
 
 					}
 
