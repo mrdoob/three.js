@@ -1681,6 +1681,72 @@ export const cases = {
 
 	},
 
+	// A call to a function that returns void is emitted as a statement.
+
+	'layout void call': () => {
+
+		const counter = storage( new StorageBufferAttribute( new Float32Array( 1 ), 1 ), 'float' );
+		const increment = Fn( () => {
+
+			counter.element( 0 ).addAssign( 1 );
+
+		}, { return: 'void' } );
+
+		return Fn( () => {
+
+			increment();
+
+			return counter.element( 0 );
+
+		} )();
+
+	},
+
+	'layout void called twice': () => {
+
+		const counter = storage( new StorageBufferAttribute( new Float32Array( 1 ), 1 ), 'float' );
+		const increment = Fn( () => {
+
+			counter.element( 0 ).addAssign( 1 );
+
+		}, { return: 'void' } );
+
+		return Fn( () => {
+
+			increment();
+			increment();
+
+			return counter.element( 0 );
+
+		} )();
+
+	},
+
+	'layout void nested calls': () => {
+
+		const counter = storage( new StorageBufferAttribute( new Float32Array( 1 ), 1 ), 'float' );
+		const increment = Fn( () => {
+
+			counter.element( 0 ).addAssign( 1 );
+
+		}, { return: 'void' } );
+		const incrementTwice = Fn( () => {
+
+			increment();
+			increment();
+
+		}, { return: 'void' } );
+
+		return Fn( () => {
+
+			incrementTwice();
+
+			return counter.element( 0 );
+
+		} )();
+
+	},
+
 	// Inputs are converted to the layout types at the call site.
 
 	'layout input conversion': () => {

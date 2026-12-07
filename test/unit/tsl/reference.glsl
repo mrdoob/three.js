@@ -1628,6 +1628,58 @@ vec2 fn0 ( vec2 value, float factor ) {
 
 ( fn0( nodeVarying0, 2.0 ) + fn0( nodeVarying0.yx, 0.5 ) )
 
+// layout void call
+
+void fn0 (  ) {
+
+	nodeVarying0 = ( nodeVarying0 + 1.0 );
+
+	return ;
+
+}
+
+fn0(  );
+
+nodeVarying0
+
+// layout void called twice
+
+void fn0 (  ) {
+
+	nodeVarying0 = ( nodeVarying0 + 1.0 );
+
+	return ;
+
+}
+
+fn0(  );
+fn0(  );
+
+nodeVarying0
+
+// layout void nested calls
+
+void fn0 (  ) {
+
+	nodeVarying0 = ( nodeVarying0 + 1.0 );
+
+	return ;
+
+}
+
+void fn1 (  ) {
+
+	fn0(  );
+	fn0(  );
+
+	return ;
+
+}
+
+fn1(  );
+
+nodeVarying0
+
 // layout input conversion
 
 float fn0 ( vec3 v ) {

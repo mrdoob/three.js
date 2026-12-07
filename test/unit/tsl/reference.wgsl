@@ -1704,6 +1704,50 @@ fn fn0 ( value : vec2<f32>, factor : f32 ) -> vec2<f32> {
 
 ( fn0( nodeVarying0, 2.0 ) + fn0( nodeVarying0.yx, 0.5 ) )
 
+// layout void call
+
+fn fn0 (  )  {
+
+	nodeUniform0.value[ 0u ] = ( nodeUniform0.value[ 0u ] + 1.0 );
+
+}
+
+fn0(  );
+
+nodeUniform0.value[ 0u ]
+
+// layout void called twice
+
+fn fn0 (  )  {
+
+	nodeUniform0.value[ 0u ] = ( nodeUniform0.value[ 0u ] + 1.0 );
+
+}
+
+fn0(  );
+fn0(  );
+
+nodeUniform0.value[ 0u ]
+
+// layout void nested calls
+
+fn fn0 (  )  {
+
+	nodeUniform0.value[ 0u ] = ( nodeUniform0.value[ 0u ] + 1.0 );
+
+}
+
+fn fn1 (  )  {
+
+	fn0(  );
+	fn0(  );
+
+}
+
+fn1(  );
+
+nodeUniform0.value[ 0u ]
+
 // layout input conversion
 
 fn fn0 ( v : vec3<f32> ) -> f32 {
