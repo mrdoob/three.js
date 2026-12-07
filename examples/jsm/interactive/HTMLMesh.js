@@ -210,6 +210,7 @@ class HTMLTexture extends CanvasTexture {
 //
 
 const canvases = new WeakMap();
+const wrappedLines = new WeakMap(); // text node -> its lines, see drawWrappedText()
 
 function html2canvas( element ) {
 
@@ -294,10 +295,10 @@ function html2canvas( element ) {
 
 	}
 
-	function drawWrappedText( style, node ) {
+	function computeLines( node, nodeRect, lineHeight ) {
 
 		// Split the text node into lines using the layout of the browser.
-		// For each line, search the largest range that still gives a single rect.
+		// For each line, search the largest range that is still one line high.
 
 		const text = node.nodeValue;
 		const length = text.length;
@@ -307,41 +308,18 @@ function html2canvas( element ) {
 			range.setStart( node, start );
 			range.setEnd( node, end );
 
-			const rects = range.getClientRects();
-
-			let count = 0;
-
-			for ( let i = 0; i < rects.length; i ++ ) {
-
-				if ( rects[ i ].width > 0 ) count ++;
-
-			}
-
-			return count <= 1;
+			return range.getBoundingClientRect().height < lineHeight + 1;
 
 		}
 
-		function nextBoundary( index ) {
-
-			// do not split surrogate pairs
-
-			return text.codePointAt( index ) > 0xFFFF ? index + 2 : index + 1;
-
-		}
-
-		let start = 0;
+		const lines = [];
+		let start = length - text.trimStart().length; // skip the leading white space
 
 		while ( start < length ) {
 
-			// skip white space at the start of a line
-
-			while ( start < length && text[ start ].trim() === '' ) start ++;
-
-			if ( start >= length ) break;
-
 			// exponential search, then binary search for the end of the line
 
-			let low = nextBoundary( start );
+			let low = start + ( text.codePointAt( start ) > 0xFFFF ? 2 : 1 ); // do not split surrogate pairs
 			let step = 16;
 			let high = Math.min( low + step, length );
 
@@ -366,9 +344,44 @@ function html2canvas( element ) {
 
 			const rect = range.getBoundingClientRect();
 
-			drawText( style, rect.left - offset.left - 0.5, rect.top - offset.top - 0.5, text.slice( start, low ).trim() );
+			lines.push( { x: rect.left - nodeRect.left, y: rect.top - nodeRect.top, text: text.slice( start, low ) } );
 
 			start = low;
+
+		}
+
+		return lines;
+
+	}
+
+	function drawWrappedText( style, node, rects, nodeRect ) {
+
+		// Finding the lines is slow, reuse them while the text and its layout don't change
+
+		let key = node.nodeValue;
+
+		for ( let i = 0; i < rects.length; i ++ ) {
+
+			const rect = rects[ i ];
+			key += '|' + ( rect.left - nodeRect.left ) + ',' + ( rect.top - nodeRect.top ) + ',' + rect.width;
+
+		}
+
+		let cached = wrappedLines.get( node );
+
+		if ( cached === undefined || cached.key !== key ) {
+
+			cached = { key, lines: computeLines( node, nodeRect, rects[ 0 ].height ) };
+			wrappedLines.set( node, cached );
+
+		}
+
+		const x = nodeRect.left - offset.left - 0.5;
+		const y = nodeRect.top - offset.top - 0.5;
+
+		for ( const line of cached.lines ) {
+
+			drawText( style, x + line.x, y + line.y, line.text );
 
 		}
 
@@ -432,11 +445,13 @@ function html2canvas( element ) {
 			width = rect.width;
 			height = rect.height;
 
-			if ( range.getClientRects().length > 1 ) {
+			const rects = range.getClientRects();
+
+			if ( rects.length > 1 ) {
 
 				// the text wraps to several lines, draw each line separately
 
-				drawWrappedText( style, element );
+				drawWrappedText( style, element, rects, rect );
 
 			} else {
 
