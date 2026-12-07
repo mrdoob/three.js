@@ -116,6 +116,7 @@ export default QUnit.module( 'Renderers', () => {
 				assert.strictEqual( materials.plane.uniforms.t2D.value, null, 'The background material does not keep the texture when there is no background.' );
 
 				renderer.dispose();
+				renderer.forceContextLoss();
 
 			} );
 
@@ -147,6 +148,7 @@ export default QUnit.module( 'Renderers', () => {
 				assert.deepEqual( render(), [ 0, 255, 0, 255 ], 'The cube texture is the background again.' );
 
 				renderer.dispose();
+				renderer.forceContextLoss();
 
 			} );
 
@@ -179,6 +181,7 @@ export default QUnit.module( 'Renderers', () => {
 				assert.strictEqual( materials.plane.uniforms.t2D.value, null, 'The 2D background material does not keep the 2D texture.' );
 
 				renderer.dispose();
+				renderer.forceContextLoss();
 
 			} );
 
@@ -239,6 +242,7 @@ export default QUnit.module( 'Renderers', () => {
 				assert.strictEqual( materials.plane.uniforms.t2D.value, null, 'The scene that removed its background released the 2D texture.' );
 
 				renderer.dispose();
+				renderer.forceContextLoss();
 
 			} );
 
@@ -284,6 +288,7 @@ export default QUnit.module( 'Renderers', () => {
 				assert.strictEqual( materials.plane.uniforms.t2D.value, texture, 'The 2D texture stays with the scene that draws it.' );
 
 				renderer.dispose();
+				renderer.forceContextLoss();
 
 			} );
 
@@ -320,6 +325,7 @@ export default QUnit.module( 'Renderers', () => {
 				assert.strictEqual( materials.plane.version, version, 'The background material is not set to needsUpdate again.' );
 
 				renderer.dispose();
+				renderer.forceContextLoss();
 
 			} );
 
