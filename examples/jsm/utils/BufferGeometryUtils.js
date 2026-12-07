@@ -1355,7 +1355,7 @@ function toCreasedNormals( geometry, creaseAngle = Math.PI / 3 /* 60 degrees */,
 	}
 
 	const creaseDot = Math.cos( creaseAngle );
-	const hashMultiplier = ( 1 + 1e-10 ) / tolerance;
+	const hashMultiplier = ( 1 + 1e-10 ) / Math.max( tolerance, Number.EPSILON );
 	const faceCount = vertexCount / 3;
 
 	// compute the normal of each face
