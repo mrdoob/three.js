@@ -1,4 +1,4 @@
-import { DFGLUT, EnvironmentBRDF_MultiScattering, Fn, If, cross, distance, dot, float, getViewPosition, int, luminance, max, min, mix, mul, nodeObject, normalize, outputStruct, passTexture, reference, reflect, struct, sub, texture, textureSize, trunc, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth, projectionDepth, getScreenPositionAndDepth } from 'three/tsl';
+import { DFGLUT, EnvironmentBRDF_MultiScattering, Fn, If, cross, distance, dot, float, getViewPosition, int, luminance, max, min, mix, mul, nodeObject, normalize, outputStruct, passTexture, reference, reflect, struct, sub, texture, trunc, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth, projectionDepth, getScreenPositionAndDepth } from 'three/tsl';
 import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, NodeUpdateType, QuadMesh, RedFormat, RenderTarget, RendererUtils, Node, Vector2, Vector3 } from 'three/webgpu';
 import { bindAnalyticNoise } from '../utils/RNoise.js';
 import { ENV_RAY_LENGTH, getSpecularDominantFactor, ggxReflectionSample } from '../utils/SpecularHelpers.js';
@@ -7,7 +7,6 @@ import ImportanceSampledEnvironment from './ImportanceSampledEnvironment.js';
 import { traceLinear } from '../utils/traceLinear.js';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
-const _size = /*@__PURE__*/ new Vector2();
 let _rendererState;
 
 // Maximum ray-march step count; `quality` (0..1) scales it to a fixed per-ray count.
@@ -50,7 +49,7 @@ class SSRNode extends Node {
 	 * Constructs a new SSR node.
 	 *
 	 * @param {Node<vec4>} colorNode - The node that represents the beauty pass.
-	 * @param {Node<float>} depthNode - A node that represents the beauty pass's depth.
+	 * @param {TextureNode} depthNode - A texture node that represents the beauty pass's depth.
 	 * @param {Node<vec3>} normalNode - A node that represents the beauty pass's unit view-space normals.
 	 * @param {SSRNodeOptions} [options] - Optional inputs for material and environment data.
 	 */
@@ -106,9 +105,9 @@ class SSRNode extends Node {
 		this.diffuseNode = diffuseNode !== null ? nodeObject( diffuseNode ) : null;
 
 		/**
-		 * A node that represents the beauty pass's depth.
+		 * A texture node that represents the beauty pass's depth.
 		 *
-		 * @type {Node<float>}
+		 * @type {TextureNode}
 		 */
 		this.depthNode = depthNode;
 
@@ -165,17 +164,6 @@ class SSRNode extends Node {
 		 * @default false
 		 */
 		this._reflectNonMetals = reflectNonMetals;
-
-		/**
-		 * The resolution scale. Valid values are in the range
-		 * `[0,1]`. `1` means best quality but also results in
-		 * more computational overhead. Setting to `0.5` means
-		 * the effect is computed in half-resolution.
-		 *
-		 * @type {number}
-		 * @default 1
-		 */
-		this.resolutionScale = 1;
 
 		/**
 		 * The `updateBeforeType` is set to `NodeUpdateType.FRAME` since the node renders
@@ -706,9 +694,6 @@ class SSRNode extends Node {
 	 */
 	setSize( width, height ) {
 
-		width = Math.round( this.resolutionScale * width );
-		height = Math.round( this.resolutionScale * height );
-
 		this._resolution.value.set( width, height );
 		this._ssrRenderTarget.setSize( width, height );
 		this._blurRenderTarget.setSize( width, height );
@@ -807,11 +792,11 @@ class SSRNode extends Node {
 		const ssrRenderTarget = this._ssrRenderTarget;
 		const blurRenderTarget = this._blurRenderTarget;
 
-		const size = renderer.getDrawingBufferSize( _size );
+		const { width, height } = this.depthNode.value.image;
 
 		_quadMesh.material = this._ssrMaterial;
 
-		this.setSize( size.width, size.height );
+		this.setSize( width, height );
 
 		// Advance the noise index once per frame (matches SSGI / Denoise).
 		this._noiseIndex.value = ( this._noiseIndex.value + 1 ) % 0x7fffffff;
@@ -859,6 +844,10 @@ class SSRNode extends Node {
 	 * @return {PassTextureNode}
 	 */
 	setup( builder ) {
+
+		// the depth node defines the resolution of the effect and must be updated first
+
+		builder.getNodeProperties( this ).depthNode = this.depthNode;
 
 		const uvNode = uv();
 
@@ -909,17 +898,13 @@ class SSRNode extends Node {
 		const ssr = Fn( () => {
 
 			const noise = this.stochastic === true ? sampleMarchNoise( uvNode, this._noiseIndex ) : null;
-			// reconstruct at the depth texel center
 
-			const depthSize = vec2( textureSize( this.depthNode ) ).toConst();
-			const uvPos = uvNode.mul( depthSize ).floor().add( 0.5 ).div( depthSize ).toVar();
-
-			const depth = sampleDepth( uvPos ).toVar();
+			const depth = sampleDepth( uvNode ).toVar();
 
 			// Skip background pixels (cleared far-plane depth); the target is cleared each frame.
 			isBackgroundDepth( depth ).discard();
 
-			const viewPosition = getViewPosition( uvPos, depth, this._cameraProjectionMatrixInverse ).toVar();
+			const viewPosition = getViewPosition( uvNode, depth, this._cameraProjectionMatrixInverse ).toVar();
 			const worldPosition = this._cameraWorldMatrix.mul( vec4( viewPosition, 1.0 ) ).xyz.toVar();
 			const viewNormal = this.normalNode.rgb.toVar();
 
@@ -938,13 +923,13 @@ class SSRNode extends Node {
 			const roughness = float( this.roughnessNode );
 			const glossiness = min( roughness.div( 0.25 ), 1 ).oneMinus();
 			// Only the fade-to-black miss path reads this, and that path is baked out otherwise.
-			const surfaceBorderFactor = this.screenEdgeFadeBlack ? computeScreenBorderFactor( uvPos, this.screenEdgeFade ) : null;
+			const surfaceBorderFactor = this.screenEdgeFadeBlack ? computeScreenBorderFactor( uvNode, this.screenEdgeFade ) : null;
 			const hitBorderWidth = this.screenEdgeFade.mul( glossiness );
 
 			const V = viewIncidentDir.negate().normalize().toVar();
 
 			// The base color only feeds the metalness F0 fallback.
-			const albedo = this.specularNode === null && this.diffuseNode !== null ? this.diffuseNode.sample( uvPos ).rgb : vec3( 1 );
+			const albedo = this.specularNode === null && this.diffuseNode !== null ? this.diffuseNode.sample( uvNode ).rgb : vec3( 1 );
 			const f0 = vec3( this.specularNode ?? mix( vec3( 0.04 ), albedo, metalness ) ).toVar();
 			const f90 = float( this.specularF90Node ?? 1 ).toVar();
 
@@ -988,7 +973,7 @@ class SSRNode extends Node {
 
 					if ( this.envImportanceSampling ) {
 
-						const Xi2 = bindAnalyticNoise( this._resolution, 59 )( uvPos, this._noiseIndex );
+						const Xi2 = bindAnalyticNoise( this._resolution, 59 )( uvNode, this._noiseIndex );
 
 						envColor.assign( this._importanceEnvironment.sampleEnvironmentMIS( {
 							cameraWorldMatrix: this._cameraWorldMatrix,
@@ -1084,17 +1069,17 @@ class SSRNode extends Node {
 
 			// the ray in UV and projected depth, where it is linear, clipped to the screen so all steps land on visible texels
 
-			const origin = vec3( uvPos, depth ).toConst();
+			const origin = vec3( uvNode, depth ).toConst();
 			const rayEnd = getScreenPositionAndDepth( d1viewPosition, this._cameraProjectionMatrix ).toConst();
-			const extent = rayEnd.xy.sub( uvPos ).toConst();
+			const extent = rayEnd.xy.sub( uvNode ).toConst();
 			const exitT = vec2(
-				extent.x.greaterThanEqual( 0 ).select( uvPos.x.oneMinus(), uvPos.x ),
-				extent.y.greaterThanEqual( 0 ).select( uvPos.y.oneMinus(), uvPos.y )
+				extent.x.greaterThanEqual( 0 ).select( uvNode.x.oneMinus(), uvNode.x ),
+				extent.y.greaterThanEqual( 0 ).select( uvNode.y.oneMinus(), uvNode.y )
 			).div( extent.abs().max( 1e-9 ) );
 			const end = mix( origin, rayEnd, min( exitT.x, exitT.y ).min( 1 ) ).toConst();
 
 			// dominant-axis ray length in texels (used for the per-step floor below)
-			const pixels = end.xy.sub( uvPos ).mul( this._resolution ).abs().toConst();
+			const pixels = end.xy.sub( uvNode ).mul( this._resolution ).abs().toConst();
 			const rayLen = max( pixels.x, pixels.y ).max( 1 ).toVar();
 
 			// Blur traces a single mirror ray, so spend steps in proportion to the ray's screen-space
@@ -1309,7 +1294,7 @@ export default SSRNode;
  * @tsl
  * @function
  * @param {Node<vec4>} colorNode - The node that represents the beauty pass.
- * @param {Node<float>} depthNode - A node that represents the beauty pass's depth.
+ * @param {TextureNode} depthNode - A texture node that represents the beauty pass's depth.
  * @param {Node<vec3>} normalNode - A node that represents the beauty pass's unit view-space normals.
  * @param {SSRNodeOptions} [options] - Optional inputs for material and environment data.
  * @returns {SSRNode}

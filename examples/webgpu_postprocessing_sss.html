@@ -42,6 +42,7 @@
 			import * as THREE from 'three/webgpu';
 			import { pass, vec3, vec4, mrt, screenUV, velocity, builtinShadowContext } from 'three/tsl';
 			import { sss } from 'three/addons/tsl/display/SSSNode.js';
+			import { depthAwareDownsample } from 'three/addons/tsl/display/DepthAwareDownsampleNode.js';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -153,9 +154,14 @@
 
 				const scenePass = pass( scene, camera ).toInspector( 'Color' );
 
+				// downsample: at a ratio above 1, the shadows are computed from downsampled inputs and upsampled afterwards
+
+				const downsample = depthAwareDownsample( prePassDepth );
+				downsample.level = 0;
+
 				// sss
 
-				const sssPass = sss( prePassDepth, camera, dirLight );
+				const sssPass = sss( downsample.getTextureNode( 'depth' ), camera, dirLight );
 				sssPass.maxDistance.value = 0.2;
 				sssPass.useTemporalFiltering = true;
 
@@ -183,13 +189,21 @@
 				//
 
 				const params = {
-					output: 0
+					output: 0,
+					downsample: 0
 				};
 
 				const types = { 'Scene with Shadow Maps + SSS': 0, 'Scene with Shadow Maps': 1, 'SSS': 2, };
 
 				const gui = renderer.inspector.createParameters( 'SSS settings' );
 				gui.add( params, 'output', types ).onChange( updatePostprocessing );
+				gui.add( params, 'downsample', { '1': 0, '2': 1, '4': 2 } ).onChange( ( value ) => {
+
+					downsample.level = Number( value );
+					scenePass.needsUpdate = true;
+					renderPipeline.needsUpdate = true;
+
+				} );
 				gui.add( sssPass.shadowIntensity, 'value', 0, 1 ).name( 'shadow intensity' );
 				gui.add( sssPass.maxDistance, 'value', 0.01, 1 ).name( 'max ray distance' );
 				gui.add( sssPass.quality, 'value', 0, 1 ).name( 'quality' );
@@ -202,7 +216,7 @@
 
 					if ( params.output === 2 ) {
 
-						renderPipeline.outputNode = vec4( vec3( sssPass.r ), 1 );
+						renderPipeline.outputNode = vec4( vec3( sssSample ), 1 );
 
 					} else {
 
