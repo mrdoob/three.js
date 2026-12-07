@@ -69,6 +69,7 @@ export default QUnit.module( 'Renderers', () => {
 				const third = cycle();
 
 				renderer.dispose();
+				renderer.forceContextLoss();
 
 				assert.strictEqual( second, first, 'The second render target does not leave a texture behind' );
 				assert.strictEqual( third, first, 'The third render target does not leave a texture behind' );
