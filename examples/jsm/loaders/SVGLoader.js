@@ -1663,7 +1663,8 @@ class SVGLoader extends Loader {
 
 				if ( openParPos > 0 && openParPos < closeParPos ) {
 
-					const transformType = transformText.slice( 0, openParPos );
+					// A comma may separate two transforms, and whitespace may precede the parenthesis
+					const transformType = transformText.slice( tIndex > 0 && transformText[ 0 ] === ',' ? 1 : 0, openParPos ).trim();
 
 					const array = parseFloats( transformText.slice( openParPos + 1 ) );
 
