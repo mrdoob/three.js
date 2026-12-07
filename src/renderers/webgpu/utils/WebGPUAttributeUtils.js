@@ -31,6 +31,7 @@ const typeArraysToVertexFormatPrefixForItemSize1 = new Map( [
 ] );
 
 const _tail = new Uint8Array( 4 );
+let _occupiedRangeBlocks;
 
 const _UintArrays = { 1: Uint8Array, 2: Uint16Array, 4: Uint32Array, 8: BigUint64Array };
 
@@ -96,6 +97,71 @@ function writeBufferAligned( device, buffer, array, start, count ) {
 		device.queue.writeBuffer( buffer, alignedEnd, _tail );
 
 	}
+
+}
+
+function writeAttributeRange( device, buffer, array, isTyped, start, count ) {
+
+	const bytesPerElement = array.BYTES_PER_ELEMENT;
+
+	if ( isTyped && bytesPerElement < 4 ) {
+
+		writeBufferAligned( device, buffer, array, start, count );
+
+	} else {
+
+		const bufferOffset = start * bytesPerElement;
+		device.queue.writeBuffer( buffer, bufferOffset, array, isTyped ? start : bufferOffset, isTyped ? count : count * bytesPerElement );
+
+	}
+
+}
+
+function rangesAreSeparated( ranges, arrayLength ) {
+
+	// A bit represents a block of 32 elements. Include the endpoint so touching
+	// ranges share a block. Limit the check to at most two blocks per range.
+	const elementsPerBlock = 32;
+	const bitsPerWord = 32;
+	const words = Math.floor( arrayLength / ( elementsPerBlock * bitsPerWord ) ) + 1;
+	if ( words > ranges.length ) return false;
+
+	let occupied;
+
+	for ( const { start, count } of ranges ) {
+
+		const first = Math.floor( start / elementsPerBlock );
+		const last = Math.floor( ( start + count ) / elementsPerBlock );
+		if ( last - first > 1 ) return false;
+
+		if ( occupied === undefined ) {
+
+			if ( _occupiedRangeBlocks === undefined || _occupiedRangeBlocks.length < words ) {
+
+				_occupiedRangeBlocks = new Uint32Array( words );
+
+			} else {
+
+				_occupiedRangeBlocks.fill( 0, 0, words );
+
+			}
+
+			occupied = _occupiedRangeBlocks;
+
+		}
+
+		for ( let block = first; block <= last; block ++ ) {
+
+			const word = Math.floor( block / bitsPerWord );
+			const mask = 1 << ( block % bitsPerWord );
+			if ( occupied[ word ] & mask ) return false;
+			occupied[ word ] |= mask;
+
+		}
+
+	}
+
+	return true;
 
 }
 
@@ -309,40 +375,60 @@ class WebGPUAttributeUtils {
 		} else {
 
 			const isTyped = isTypedArray( array );
-			const byteOffsetFactor = isTyped ? 1 : array.BYTES_PER_ELEMENT;
+			const alignment = needsAlignment ? 4 / array.BYTES_PER_ELEMENT : 1;
+
+			if ( updateRanges.length >= 64 && isTyped && ! needsAlignment && paddedItemSize === undefined &&
+				rangesAreSeparated( updateRanges, array.length ) ) {
+
+				for ( const { start, count } of updateRanges ) {
+
+					device.queue.writeBuffer( buffer, start * array.BYTES_PER_ELEMENT, array, start, count );
+
+				}
+
+				bufferAttribute.clearUpdateRanges();
+				return;
+
+			}
+
+			if ( updateRanges.length > 1 ) updateRanges.sort( ( a, b ) => a.start - b.start );
+
+			let start = 0;
+			let end = 0;
 
 			for ( let i = 0, l = updateRanges.length; i < l; i ++ ) {
 
 				const range = updateRanges[ i ];
-				let dataOffset, size;
+				let rangeStart = range.start;
+				let rangeEnd = range.start + range.count;
 
 				if ( paddedItemSize !== undefined ) {
 
-					const vertexStart = Math.floor( range.start / itemSize );
-					const vertexCount = Math.ceil( ( range.start + range.count ) / itemSize ) - vertexStart;
-					dataOffset = vertexStart * paddedItemSize * byteOffsetFactor;
-					size = vertexCount * paddedItemSize * byteOffsetFactor;
-
-				} else {
-
-					dataOffset = range.start * byteOffsetFactor;
-					size = range.count * byteOffsetFactor;
+					rangeStart = Math.floor( rangeStart / itemSize ) * paddedItemSize;
+					rangeEnd = Math.ceil( rangeEnd / itemSize ) * paddedItemSize;
 
 				}
 
+				// Merge the uploaded ranges, including vertex padding and four-byte alignment.
 				if ( needsAlignment ) {
 
-					writeBufferAligned( device, buffer, array, dataOffset, size );
-
-				} else {
-
-					const bufferOffset = dataOffset * ( isTyped ? array.BYTES_PER_ELEMENT : 1 ); // bufferOffset is always in bytes
-
-					device.queue.writeBuffer( buffer, bufferOffset, array, dataOffset, size );
+					rangeStart = Math.floor( rangeStart / alignment ) * alignment;
+					rangeEnd = Math.min( Math.ceil( rangeEnd / alignment ) * alignment, array.length );
 
 				}
 
+				if ( rangeStart > end ) {
+
+					if ( end > start ) writeAttributeRange( device, buffer, array, isTyped, start, end - start );
+					start = rangeStart;
+
+				}
+
+				end = Math.max( end, rangeEnd );
+
 			}
+
+			if ( end > start ) writeAttributeRange( device, buffer, array, isTyped, start, end - start );
 
 			bufferAttribute.clearUpdateRanges();
 
