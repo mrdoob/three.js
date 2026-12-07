@@ -5,12 +5,51 @@ import { tangentView } from '../accessors/Tangent.js';
 import { bitangentView } from '../accessors/Bitangent.js';
 import { TBNViewMatrix } from '../accessors/AccessorsUtils.js';
 import { textureMatrix } from '../accessors/TextureNode.js';
-import { Fn, nodeProxy, vec3, mat3 } from '../tsl/TSLBase.js';
+import { Fn, nodeProxy, vec3, mat3, uniform } from '../tsl/TSLBase.js';
 
 import { TangentSpaceNormalMap, ObjectSpaceNormalMap, NoNormalPacking, NormalRGPacking, NormalGAPacking } from '../../constants.js';
 import { negateOnBackSide } from './FrontFacingNode.js';
 import { unpackNormal } from '../utils/Packing.js';
 import { error } from '../../utils.js';
+import { Matrix3 } from '../../math/Matrix3.js';
+
+const _referenceMatrices = /*@__PURE__*/ new WeakMap();
+
+/**
+ * Returns a uniform node for the texture transform of the map that a material reference node refers to.
+ *
+ * The matrix is read through the reference and not through the texture node behind it. That node holds the map of the
+ * last object whose reference was updated, and the objects update their nodes in the order in which the nodes were built.
+ * A matrix that is built before the reference, as the one of the tangent space is, would follow the map of the object that
+ * was drawn before.
+ *
+ * @private
+ * @param {MaterialReferenceNode} reference - The reference node of the map.
+ * @return {UniformNode<mat3>} The texture transform matrix of the map of the current object.
+ */
+function referenceMatrix( reference ) {
+
+	let matrix = _referenceMatrices.get( reference );
+
+	if ( matrix === undefined ) {
+
+		matrix = uniform( new Matrix3() ).onObjectUpdate( ( frame ) => {
+
+			const texture = reference.getValueFromReference( reference.updateReference( frame ) );
+
+			if ( texture.matrixAutoUpdate === true ) texture.updateMatrix();
+
+			return texture.matrix;
+
+		} );
+
+		_referenceMatrices.set( reference, matrix );
+
+	}
+
+	return matrix;
+
+}
 
 const transformTBN = /*@__PURE__*/ Fn( ( [ matrix ] ) => {
 
@@ -36,16 +75,20 @@ const transformTBN = /*@__PURE__*/ Fn( ( [ matrix ] ) => {
  */
 function getTBN( node, builder ) {
 
+	let reference = null;
+
 	if ( node.isMaterialReferenceNode === true ) {
 
 		node.getNodeType( builder ); // creates the texture node behind the reference
+
+		reference = node;
 		node = node.node;
 
 	}
 
 	if ( node.isTextureNode !== true || node.updateMatrix !== true || builder.geometry.hasAttribute( 'tangent' ) === true ) return TBNViewMatrix;
 
-	return transformTBN( textureMatrix( node ) );
+	return transformTBN( reference !== null ? referenceMatrix( reference ) : textureMatrix( node ) );
 
 }
 
