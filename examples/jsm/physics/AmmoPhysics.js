@@ -92,7 +92,7 @@ async function AmmoPhysics() {
 
 				if ( physics ) {
 
-					addMesh( child, physics.mass, physics.restitution );
+					addMesh( child, physics.mass, physics.restitution, physics.friction );
 
 				}
 
@@ -102,7 +102,7 @@ async function AmmoPhysics() {
 
 	}
 
-	function addMesh( mesh, mass = 0, restitution = 0 ) {
+	function addMesh( mesh, mass = 0, restitution = 0, friction ) {
 
 		const shape = getShape( mesh.geometry );
 
@@ -110,11 +110,11 @@ async function AmmoPhysics() {
 
 			if ( mesh.isInstancedMesh ) {
 
-				handleInstancedMesh( mesh, shape, mass, restitution );
+				handleInstancedMesh( mesh, shape, mass, restitution, friction );
 
 			} else if ( mesh.isMesh ) {
 
-				handleMesh( mesh, shape, mass, restitution );
+				handleMesh( mesh, shape, mass, restitution, friction );
 
 			}
 
@@ -122,7 +122,7 @@ async function AmmoPhysics() {
 
 	}
 
-	function handleMesh( mesh, shape, mass, restitution ) {
+	function handleMesh( mesh, shape, mass, restitution, friction ) {
 
 		const position = mesh.position;
 		const quaternion = mesh.quaternion;
@@ -139,9 +139,9 @@ async function AmmoPhysics() {
 
 		const rbInfo = new AmmoLib.btRigidBodyConstructionInfo( mass, motionState, shape, localInertia );
 		rbInfo.set_m_restitution( restitution );
+		if ( friction !== undefined ) rbInfo.set_m_friction( friction );
 
 		const body = new AmmoLib.btRigidBody( rbInfo );
-		// body.setFriction( 4 );
 		world.addRigidBody( body );
 
 		if ( mass > 0 ) {
@@ -154,7 +154,7 @@ async function AmmoPhysics() {
 
 	}
 
-	function handleInstancedMesh( mesh, shape, mass, restitution ) {
+	function handleInstancedMesh( mesh, shape, mass, restitution, friction ) {
 
 		const array = mesh.instanceMatrix.array;
 
@@ -174,6 +174,7 @@ async function AmmoPhysics() {
 
 			const rbInfo = new AmmoLib.btRigidBodyConstructionInfo( mass, motionState, shape, localInertia );
 			rbInfo.set_m_restitution( restitution );
+			if ( friction !== undefined ) rbInfo.set_m_friction( friction );
 
 			const body = new AmmoLib.btRigidBody( rbInfo );
 			world.addRigidBody( body );
@@ -314,6 +315,7 @@ async function AmmoPhysics() {
 		 * @param {Mesh} mesh The mesh to add.
 		 * @param {number} [mass=0] The mass in kg of the mesh.
 		 * @param {number} [restitution=0] The restitution of the mesh, usually from 0 to 1. Represents how "bouncy" objects are when they collide with each other.
+		 * @param {number} [friction] The friction of the mesh, usually from 0 to 1. If not set, the default of the physics engine is used.
 		 */
 		addMesh: addMesh,
 
