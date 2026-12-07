@@ -31,6 +31,7 @@ import {
 	min,
 	normalize,
 	positionGeometry,
+	select,
 	sin,
 	sqrt,
 	storage,
@@ -100,9 +101,14 @@ class GaussianSplat extends Mesh {
 	 * @param {BufferGeometry} splatGeometry - The splat geometry to render. Higher-order spherical harmonics attributes must use packed `Uint32Array` words from {@link createGaussianSplatGeometry} (`SH_BAND_WORDS[ degree ]` words per splat, four clamped-byte coefficients per word).
 	 * @param {Object} [options] - Options.
 	 * @param {boolean} [options.autoSort=true] - Whether to sort automatically in `onBeforeRender`.
-	 * @param {boolean} [options.blurCompensation=true] - Whether to scale each splat's opacity to compensate for the 2D blur kernel added to its projected covariance.
+	 * @param {boolean} [options.antialiased=true] - Whether the splats were trained with antialiasing (Mip-Splatting), and scale their opacities to compensate. Defaults to `splatGeometry.userData.antialiased` if set by the loader, otherwise `true`.
+	 * @param {number} [options.antialiasFilterSize=0.1] - The filter size of the splat antialiasing kernel. Defaults to the (Mip-Splatting) default of 0.1.
 	 */
-	constructor( splatGeometry, { autoSort = true, blurCompensation = true } = {} ) {
+	constructor( splatGeometry, {
+		autoSort = true,
+		antialiased = splatGeometry.userData.antialiased ?? true,
+		antialiasFilterSize = 0.1
+	} = {} ) {
 
 		const positionAttribute = splatGeometry.getAttribute( 'position' );
 		const covarianceAttribute = splatGeometry.getAttribute( 'covariance' );
@@ -123,8 +129,8 @@ class GaussianSplat extends Mesh {
 		const localCameraPosition = uniform( new Vector3() );
 		const sphericalHarmonicsComputeNode = createSphericalHarmonicsComputeNode( buffers, localCameraPosition );
 		const sort = new CountingSort( count, { binCount: BIN_COUNT, workgroupSize: WORKGROUP_SIZE } );
-		const blurCompensationUniform = uniform( blurCompensation, 'bool' );
-		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition, blurCompensationUniform );
+		const antialiasedUniform = uniform( antialiased, 'bool' );
+		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition, antialiasedUniform, antialiasFilterSize );
 		const material = createMaterial( materialNodes.vertexNode, materialNodes.fragmentNode );
 
 		super( geometry, material );
@@ -170,7 +176,8 @@ class GaussianSplat extends Mesh {
 		 */
 		this.autoSort = autoSort;
 
-		this._blurCompensation = blurCompensationUniform;
+		this._antialiased = antialiasedUniform;
+		this._antialiasFilterSize = antialiasFilterSize;
 		this._buffers = buffers;
 		this._sort = sort;
 		this._sortMatrix = uniform( new Matrix4() );
@@ -229,21 +236,21 @@ class GaussianSplat extends Mesh {
 	}
 
 	/**
-	 * Whether to scale each splat's opacity to compensate for the blur kernel
-	 * added to its projected covariance.
+ 	 * Whether the splats were trained with antialiasing (e.g. Mip-Splatting).
+	 * Defaults to `splatGeometry.userData.antialiased` if set by the loader, otherwise `true`.
 	 *
 	 * @type {boolean}
 	 * @default true
 	 */
-	get blurCompensation() {
+	get antialiased() {
 
-		return this._blurCompensation.value;
+		return this._antialiased.value;
 
 	}
 
-	set blurCompensation( value ) {
+	set antialiased( value ) {
 
-		this._blurCompensation.value = value;
+		this._antialiased.value = value;
 
 	}
 
@@ -938,7 +945,7 @@ function createSphericalHarmonicsComputeNode( buffers, localCameraPosition ) {
 
 }
 
-function createMaterialNodes( buffers, sort, localCameraPosition, blurCompensation ) {
+function createMaterialNodes( buffers, sort, localCameraPosition, antialiased, antialiasFilterSize ) {
 
 	const splatUv = varyingProperty( 'vec2', 'vSplatUv' );
 	const splatColor = varyingProperty( 'vec4', 'vSplatColor' );
@@ -1015,10 +1022,11 @@ function createMaterialNodes( buffers, sort, localCameraPosition, blurCompensati
 			.add( j11.mul( j12 ).mul( c12 ).mul( 2 ) )
 			.add( j12.mul( j12 ).mul( c22 ) )
 			.toVar( 'cov2dCBase' );
-		const a = aBase.add( KERNEL_2D_SIZE ).toVar( 'cov2dA' );
-		const c = cBase.add( KERNEL_2D_SIZE ).toVar( 'cov2dC' );
+		const kernelSize = select( antialiased, antialiasFilterSize, KERNEL_2D_SIZE ).toVar( 'kernelSize' );
+		const a = aBase.add( kernelSize ).toVar( 'cov2dA' );
+		const c = cBase.add( kernelSize ).toVar( 'cov2dC' );
 
-		If( blurCompensation, () => {
+		If( antialiased, () => {
 
 			const detBase = aBase.mul( cBase ).sub( b.mul( b ) ).toVar( 'detBase' );
 			const det = a.mul( c ).sub( b.mul( b ) ).toVar( 'det' );
