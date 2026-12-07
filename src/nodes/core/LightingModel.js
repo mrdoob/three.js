@@ -35,6 +35,22 @@ class LightingModel {
 	finish( /*builder*/ ) { }
 
 	/**
+	 * This method is intended for applying the layers on top of the base of the material,
+	 * like the clear coat, to the light that the base emits, like the emissive light of
+	 * the material. It is called when the emissive light is added to the outgoing light.
+	 *
+	 * @abstract
+	 * @param {Node<vec3>} emissiveNode - The emissive light of the base.
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {Node<vec3>} The emissive light that leaves the layers on top of the base.
+	 */
+	finishEmissive( emissiveNode /*, builder*/ ) {
+
+		return emissiveNode;
+
+	}
+
+	/**
 	 * This method is intended for implementing the direct light term and
 	 * executed during the build process of directional, point and spot light nodes.
 	 *
