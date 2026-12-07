@@ -3526,6 +3526,25 @@ class GLTFParser {
 
 			if ( ! texture ) return null;
 
+			// A glTF texture may supply both sRGB color and linear material data.
+			if ( colorSpace !== undefined && texture.colorSpace !== colorSpace ) {
+
+				const cacheKey = 'textureColorSpace:' + mapDef.index + ':' + colorSpace;
+				let variant = parser.cache.get( cacheKey );
+
+				if ( variant === undefined ) {
+
+					variant = texture.clone();
+					variant.colorSpace = colorSpace;
+					parser.associations.set( variant, { textures: mapDef.index } );
+					parser.cache.add( cacheKey, variant );
+
+				}
+
+				texture = variant;
+
+			}
+
 			if ( mapDef.texCoord !== undefined && mapDef.texCoord > 0 ) {
 
 				texture = texture.clone();
@@ -3544,12 +3563,6 @@ class GLTFParser {
 					parser.associations.set( texture, gltfReference );
 
 				}
-
-			}
-
-			if ( colorSpace !== undefined ) {
-
-				texture.colorSpace = colorSpace;
 
 			}
 

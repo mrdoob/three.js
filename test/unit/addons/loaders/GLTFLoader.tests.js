@@ -1,3 +1,4 @@
+import { NoColorSpace, SRGBColorSpace } from '../../../../src/constants.js';
 import { GLTFLoader } from '../../../../examples/jsm/loaders/GLTFLoader.js';
 import { GLTFGaussianSplatLoaderExtension } from '../../../../examples/jsm/loaders/GLTFGaussianSplatLoaderExtension.js';
 import { makeClipAdditive } from '../../../../src/animation/AnimationUtils.js';
@@ -140,6 +141,32 @@ export default QUnit.module( 'Addons', () => {
 	QUnit.module( 'Loaders', () => {
 
 		QUnit.module( 'GLTFLoader', () => {
+
+			QUnit.test( 'shared textures keep the color space of each material slot', async ( assert ) => {
+
+				const canvas = document.createElement( 'canvas' );
+				canvas.width = canvas.height = 1;
+
+				const { parser } = await new GLTFLoader().parseAsync( {
+					asset: { version: '2.0' },
+					images: [ { uri: canvas.toDataURL() } ],
+					textures: [ { source: 0, name: 'Color' }, { source: 0, name: 'Material data' } ],
+					materials: [
+						{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } }, emissiveTexture: { index: 0 } },
+						{ pbrMetallicRoughness: { metallicRoughnessTexture: { index: 1 } } }
+					]
+				}, '' );
+
+				const data = await parser.getDependency( 'material', 1 );
+				const color = await parser.getDependency( 'material', 0 );
+				assert.strictEqual( color.map.colorSpace, SRGBColorSpace );
+				assert.strictEqual( data.roughnessMap.colorSpace, NoColorSpace );
+				assert.strictEqual( color.map.source, data.roughnessMap.source );
+				assert.strictEqual( color.map, color.emissiveMap );
+				assert.strictEqual( data.roughnessMap, data.metalnessMap );
+				assert.deepEqual( parser.associations.get( color.map ), { textures: 0 } );
+
+			} );
 
 			QUnit.test( 'child credentials', async ( assert ) => {
 
