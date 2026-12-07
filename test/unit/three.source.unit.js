@@ -252,6 +252,7 @@ import './src/renderers/common/Renderer.compute.tests.js';
 import './src/renderers/common/Renderer.tests.js';
 import './src/renderers/common/RendererUtils.tests.js';
 import './src/renderers/common/SharedRenderTarget.tests.js';
+import './src/renderers/common/StorageTexture.tests.js';
 import './src/renderers/common/nodes/NodeBuilderState.tests.js';
 
 //src/renderers/common/extras
