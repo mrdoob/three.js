@@ -1077,7 +1077,9 @@ class SVGLoader extends Loader {
 							? 1
 							: Math.max( 0, Math.min( 1, parseFloat( opacity ) ) );
 
-						const offset = Math.max( 0, Math.min( 1, parseFloat( s.getAttribute( 'offset' ) || '0' ) ) );
+						// Offsets are numbers or percentages
+						const offsetText = s.getAttribute( 'offset' ) || '0';
+						const offset = Math.max( 0, Math.min( 1, parseFloat( offsetText ) / ( offsetText.trim().endsWith( '%' ) ? 100 : 1 ) ) );
 						entry.stops.push( { offset, color, opacity } );
 
 					}
