@@ -1322,9 +1322,10 @@ function mergeGroups( geometry ) {
  *
  * @param {BufferGeometry} geometry - The geometry to modify.
  * @param {number} [creaseAngle=Math.PI/3] - The crease angle in radians.
+ * @param {number} [tolerance=1e-4] - The tolerance value.
  * @return {BufferGeometry} - The updated geometry
  */
-function toCreasedNormals( geometry, creaseAngle = Math.PI / 3 /* 60 degrees */ ) {
+function toCreasedNormals( geometry, creaseAngle = Math.PI / 3 /* 60 degrees */, tolerance = 1e-4 ) {
 
 	// BufferGeometry.toNonIndexed() warns if the geometry is non-indexed
 	// and returns the original geometry
@@ -1354,7 +1355,7 @@ function toCreasedNormals( geometry, creaseAngle = Math.PI / 3 /* 60 degrees */ 
 	}
 
 	const creaseDot = Math.cos( creaseAngle );
-	const hashMultiplier = ( 1 + 1e-10 ) * 1e2;
+	const hashMultiplier = ( 1 + 1e-10 ) / tolerance;
 	const faceCount = vertexCount / 3;
 
 	// compute the normal of each face
