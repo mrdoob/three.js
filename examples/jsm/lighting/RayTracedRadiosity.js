@@ -1,5 +1,5 @@
 import { BackSide, BufferAttribute, BufferGeometry, Color, DoubleSide, EquirectangularReflectionMapping, EquirectangularRefractionMapping, FloatType, FrontSide, Matrix4, NodeMaterial, QuadMesh, RendererUtils, RenderTarget, StorageBufferAttribute, Vector3 } from 'three/webgpu';
-import { Fn, If, Loop, abs, asin, atan, cos, cross, dFdx, dFdy, dot, float, fract, hash, instanceIndex, int, length, luminance, mix, normalize, pmremTexture, screenCoordinate, select, sin, smoothstep, sqrt, storage, texture, textureLoad, uint, uniform, uvec2, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, asin, atan, cos, cross, cubeTexture, dFdx, dFdy, dot, equirectUV, float, fract, hash, instanceIndex, int, length, luminance, mix, normalize, screenCoordinate, select, sin, smoothstep, sqrt, storage, texture, textureLoad, uint, uniform, uvec2, vec2, vec3, vec4 } from 'three/tsl';
 import { BVHComputeData, rayIntersectionResultStruct, rayStruct, wgslTagFn } from 'three-mesh-bvh/webgpu';
 
 import { LightMapper } from './LightMapper.js';
@@ -25,6 +25,12 @@ const SKY_COLUMNS = 128;
 const SKY_ROWS = 64;
 const SKY_CELLS = SKY_COLUMNS * SKY_ROWS;
 const SKY_GRID = 8;
+
+// the radiance of the sky in a direction, from level 0 of its texture like the background is drawn. The rays never
+// look up a rough level, so the texture needs no PMREM, which would cost a conversion, a second copy of the sky and
+// a generator that nothing releases
+
+const sampleSky = ( environment, direction ) => ( environment.isCubeTexture === true ? cubeTexture( environment, direction ) : texture( environment, equirectUV( direction ) ) ).level( 0 ).rgb;
 
 // vec4 items per material, emitter and light
 
@@ -473,7 +479,7 @@ class RayTracedRadiosity {
 				const z = mix( lower, upper, float( j ).add( 0.5 ).div( SKY_GRID ) ).toVar();
 				const r = sqrt( z.mul( z ).oneMinus().max( 0 ) );
 
-				sum.addAssign( luminance( pmremTexture( environment, vec3( r.mul( cos( phi ) ), z, r.mul( sin( phi ) ) ), float( 0 ) ).rgb ) );
+				sum.addAssign( luminance( sampleSky( environment, vec3( r.mul( cos( phi ) ), z, r.mul( sin( phi ) ) ) ) ) );
 
 			} );
 
@@ -680,7 +686,7 @@ class RayTracedRadiosity {
 
 			// the sky radiance in a world direction, times pi, and the density of sampling it by the sky table
 
-			const skyRadiance = ( direction ) => pmremTexture( environment, this._environmentRotation.mul( direction ), float( 0 ) ).rgb.mul( this._environmentIntensity.mul( Math.PI ) );
+			const skyRadiance = ( direction ) => sampleSky( environment, this._environmentRotation.mul( direction ).xyz ).mul( this._environmentIntensity.mul( Math.PI ) );
 
 			const skyDensity = ( direction ) => {
 
