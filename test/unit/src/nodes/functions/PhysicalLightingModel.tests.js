@@ -118,9 +118,15 @@ const VARIANTS = {
 
 	'sheen': { sheen: 1, sheenRoughness: 0.5, sheenColor: 0xffffff },
 	'clearcoat': { clearcoat: 1, clearcoatRoughness: 0.5 },
-	'sheen below clearcoat': { sheen: 1, sheenRoughness: 0.5, sheenColor: 0xffffff, clearcoat: 1, clearcoatRoughness: 0.5 }
+	'sheen below clearcoat': { sheen: 1, sheenRoughness: 0.5, sheenColor: 0xffffff, clearcoat: 1, clearcoatRoughness: 0.5 },
+	'emissive': { color: 0x202020, emissive: 0x44aa66, emissiveIntensity: 2 },
+	'emissive below clearcoat': { color: 0x202020, emissive: 0x44aa66, emissiveIntensity: 2, clearcoat: 1, clearcoatRoughness: 0.5 },
+	'emissive below clearcoat, without a light': { color: 0x202020, emissive: 0x44aa66, emissiveIntensity: 2, clearcoat: 1, clearcoatRoughness: 0.5 }
 
 };
+
+// the scene of these variants has no light, the emissive light is all there is
+const WITHOUT_LIGHT = new Set( [ 'emissive below clearcoat, without a light' ] );
 
 export default QUnit.module( 'Nodes', () => {
 
@@ -134,7 +140,8 @@ export default QUnit.module( 'Nodes', () => {
 
 					// the same MeshPhysicalMaterial has to look the same in both renderers: a layer order of the
 					// node implementation that differs from the shader chunks shows up as a difference of the
-					// pictures, at the rim of the sphere where the sheen lives
+					// pictures, at the rim of the sphere where the sheen lives, and so does an emissive light that
+					// the clearcoat does not cover: the coat reflects most of the light at the rim
 
 					QUnit.test( `${ name } matches WebGLRenderer (${ backend })`, async ( assert ) => {
 
@@ -154,7 +161,9 @@ export default QUnit.module( 'Nodes', () => {
 						light.position.set( 2, 2, 2.5 );
 
 						const scene = new Scene();
-						scene.add( new Mesh( geometry, material ), light );
+						scene.add( new Mesh( geometry, material ) );
+
+						if ( WITHOUT_LIGHT.has( name ) === false ) scene.add( light );
 
 						const camera = new PerspectiveCamera( 40, 1, 0.1, 30 );
 						camera.position.set( 0, 0, 3.2 );
