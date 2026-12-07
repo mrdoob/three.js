@@ -268,6 +268,7 @@ export class RendererInspector extends InspectorBase {
 		this.maxFrames = 512;
 
 		this._callNames = new WeakMap();
+		this._callCounts = new Map();
 
 		this._lastFinishTime = 0;
 		this._lastRenderedFinishTime = 0;
@@ -295,6 +296,8 @@ export class RendererInspector extends InspectorBase {
 		this.currentRender = null;
 		this.currentCompute = null;
 		this.currentNodes = [];
+
+		this._callCounts.clear();
 
 	}
 
@@ -599,6 +602,25 @@ export class RendererInspector extends InspectorBase {
 
 	}
 
+	// the id of a call from frame to frame: the uid of the backend counts the calls of the frame before it, which
+	// changes for every call after one that comes and goes, so the call is told by its render context or compute
+	// node and by how many times it was called before in the frame
+
+	_getCallId( uid ) {
+
+		const match = /^([rc]):\d+:(.*):f\d+$/s.exec( uid );
+
+		if ( match === null ) return uid.match( /^(.*):f(\d+)$/ )[ 1 ];
+
+		const key = match[ 1 ] + ':' + match[ 2 ];
+		const count = this._callCounts.get( key ) || 0;
+
+		this._callCounts.set( key, count + 1 );
+
+		return key + '#' + count;
+
+	}
+
 	beginCompute( uid, computeNode ) {
 
 		const name = getComputeName( computeNode );
@@ -610,6 +632,7 @@ export class RendererInspector extends InspectorBase {
 		if ( ! frame ) return;
 
 		const currentCompute = new ComputeStats( uid, name, computeNode );
+		currentCompute.cid = this._getCallId( uid );
 		currentCompute.timestamp = performance.now();
 		currentCompute.parent = this.getParent();
 
@@ -651,6 +674,7 @@ export class RendererInspector extends InspectorBase {
 		if ( ! frame ) return;
 
 		const currentRender = new RenderStats( uid, name, scene, camera, renderTarget );
+		currentRender.cid = this._getCallId( uid );
 		currentRender.timestamp = performance.now();
 		currentRender.parent = this.getParent();
 
