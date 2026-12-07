@@ -174,6 +174,7 @@ export default QUnit.module( 'Renderers', () => {
 				assert.deepEqual( draw( 0x0000ff ), [ 0, 0, 255, 255 ], 'And the one after that.' );
 
 				renderer.dispose();
+				renderer.forceContextLoss();
 
 			} );
 
