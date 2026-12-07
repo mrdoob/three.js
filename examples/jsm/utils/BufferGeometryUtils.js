@@ -2,6 +2,7 @@ import {
 	BufferAttribute,
 	BufferGeometry,
 	Float32BufferAttribute,
+	FloatType,
 	InstancedBufferAttribute,
 	InterleavedBuffer,
 	InterleavedBufferAttribute,
@@ -407,8 +408,10 @@ function mergeAttributes( attributes ) {
 
 		}
 
-		if ( gpuType === - 1 ) gpuType = attribute.gpuType;
-		if ( gpuType !== attribute.gpuType ) {
+		const attributeGpuType = attribute.isInterleavedBufferAttribute ? FloatType : attribute.gpuType;
+
+		if ( gpuType === - 1 ) gpuType = attributeGpuType;
+		if ( gpuType !== attributeGpuType ) {
 
 			console.error( 'THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.gpuType must be consistent across matching attributes.' );
 			return null;
