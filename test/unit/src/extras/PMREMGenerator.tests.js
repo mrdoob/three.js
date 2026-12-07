@@ -145,6 +145,7 @@ export default QUnit.module( 'Extras', () => {
 			target.dispose();
 			generator.dispose();
 			renderer.dispose();
+			renderer.forceContextLoss();
 
 		} );
 
@@ -179,6 +180,7 @@ export default QUnit.module( 'Extras', () => {
 			target.dispose();
 			generator.dispose();
 			renderer.dispose();
+			renderer.forceContextLoss();
 
 		} );
 
@@ -209,6 +211,7 @@ export default QUnit.module( 'Extras', () => {
 			equirectangular.dispose();
 			generator.dispose();
 			renderer.dispose();
+			renderer.forceContextLoss();
 
 		} );
 
