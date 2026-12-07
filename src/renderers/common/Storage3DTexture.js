@@ -48,6 +48,18 @@ class Storage3DTexture extends Texture {
 		this.minFilter = LinearFilter;
 
 		/**
+		 * Whether to generate mipmaps (if possible) for a texture.
+		 *
+		 * Overwritten and set to `false` by default, the default `minFilter` does not sample them.
+		 * Set it to `true` together with a mipmap `minFilter` to allocate the mipmaps, the renderer
+		 * only regenerates them if `mipmapsAutoUpdate` is `true`.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.generateMipmaps = false;
+
+		/**
 		 * This defines how the texture is wrapped in the depth direction and corresponds to
 		 * *W* in UVW mapping.
 		 *
