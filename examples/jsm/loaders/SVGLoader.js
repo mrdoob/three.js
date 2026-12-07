@@ -7,6 +7,7 @@ import {
 	DoubleSide,
 	FileLoader,
 	Float32BufferAttribute,
+	LinearFilter,
 	Loader,
 	Matrix3,
 	MeshBasicMaterial,
@@ -3183,37 +3184,11 @@ function buildGradientTexture( gradient, shapePath, resolution = 256 ) {
 
 	} else {
 
-		// Resolve cx/cy/fx/fy into local space and scale r per the SVG spec
-		// (objectBoundingBox scales lengths by sqrt((w² + h²) / 2)). The canvas
-		// only draws circular radial gradients, so any ellipticity induced by
-		// a non-uniform world transform is picked up later via the UV matrix.
-		let cx = gradient.cx, cy = gradient.cy;
-		let fx = gradient.fx, fy = gradient.fy;
-		let r = gradient.r;
-
-		if ( gradient.gradientTransform ) {
-
-			const tmp = new Vector3();
-			tmp.set( cx, cy, 1 ).applyMatrix3( gradient.gradientTransform );
-			cx = tmp.x; cy = tmp.y;
-			tmp.set( fx, fy, 1 ).applyMatrix3( gradient.gradientTransform );
-			fx = tmp.x; fy = tmp.y;
-
-		}
-
-		if ( isBBoxUnits ) {
-
-			cx = localBBox.minX + cx * localBBox.width;
-			cy = localBBox.minY + cy * localBBox.height;
-			fx = localBBox.minX + fx * localBBox.width;
-			fy = localBBox.minY + fy * localBBox.height;
-			r = r * Math.sqrt( ( localBBox.width * localBBox.width + localBBox.height * localBBox.height ) / 2 );
-
-		}
+		// 2D bake in gradient space, covering [cx-r, cx+r]²; transforms are applied through the UV matrix.
+		const { cx, cy, fx, fy, r } = gradient;
 
 		if ( r <= 0 ) return null;
 
-		// 2D bake in the gradient's local frame, covering [cx-r, cx+r]².
 		canvas.width = resolution;
 		canvas.height = resolution;
 		const ctx = canvas.getContext( '2d' );
@@ -3231,14 +3206,19 @@ function buildGradientTexture( gradient, shapePath, resolution = 256 ) {
 		ctx.fillStyle = grad;
 		ctx.fillRect( localMinX, localMinY, localSpan, localSpan );
 
-		// UV matrix: world → local (via worldTransform⁻¹) → normalized canvas UV.
-		const inv = worldTransform ? worldTransform.clone().invert() : new Matrix3();
+		// Gradient space → world: worldTransform · bbox · gradientTransform.
+		const toWorld = worldTransform ? worldTransform.clone() : new Matrix3();
+		if ( isBBoxUnits ) toWorld.multiply( new Matrix3().set( localBBox.width, 0, localBBox.minX, 0, localBBox.height, localBBox.minY, 0, 0, 1 ) );
+		if ( gradient.gradientTransform ) toWorld.multiply( gradient.gradientTransform );
+		if ( toWorld.determinant() === 0 ) return null;
+
+		// UV matrix: world → gradient space → normalized canvas UV.
 		const norm = new Matrix3().set(
 			1 / localSpan, 0, - localMinX / localSpan,
 			0, 1 / localSpan, - localMinY / localSpan,
 			0, 0, 1,
 		);
-		textureMatrix = norm.multiply( inv );
+		textureMatrix = norm.multiply( toWorld.invert() );
 
 	}
 
@@ -3253,6 +3233,14 @@ function buildGradientTexture( gradient, shapePath, resolution = 256 ) {
 			: ClampToEdgeWrapping;
 	texture.wrapS = wrap;
 	texture.wrapT = wrap;
+
+	// Mipmaps would blur radial gradients that are squeezed into thin ellipses
+	if ( gradient.type !== 'linearGradient' ) {
+
+		texture.generateMipmaps = false;
+		texture.minFilter = LinearFilter;
+
+	}
 
 	return texture;
 
