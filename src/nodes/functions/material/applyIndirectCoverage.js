@@ -8,11 +8,17 @@
 export const applyIndirectCoverage = ( value, source ) => source !== null ? value.mul( source.a.oneMinus() ).add( source.rgb ) : value;
 
 /**
- * Like `applyIndirectCoverage()`, for a context provider that may be undefined.
+ * Returns the indirect diffuse source of the context, see `builtinIndirectDiffuseContext()`. Materials with `transparent` enabled are skipped.
  *
- * @param {Node<vec3>} value - The radiance or irradiance gathered by the material.
- * @param {?Function} provider - Returns the indirect source or `null`, e.g. `getIndirectDiffuse`.
  * @param {NodeBuilder} builder - The current node builder.
- * @return {Node<vec3>} The combined value.
+ * @return {?Node<vec4>} The indirect diffuse source, or `null` for none.
  */
-export const applyIndirectProviderCoverage = ( value, provider, builder ) => applyIndirectCoverage( value, provider?.( builder )?.toVar() ?? null );
+export const getIndirectDiffuseNode = ( { context, material } ) => context.indirectDiffuse && material.transparent !== true ? context.indirectDiffuse.toVar() : null;
+
+/**
+ * Returns the indirect specular source of the context, see `builtinIndirectSpecularContext()`. Materials with `transparent` enabled are skipped.
+ *
+ * @param {NodeBuilder} builder - The current node builder.
+ * @return {?Node<vec4>} The indirect specular source, or `null` for none.
+ */
+export const getIndirectSpecularNode = ( { context, material } ) => context.indirectSpecular && material.transparent !== true ? context.indirectSpecular.toVar() : null;
