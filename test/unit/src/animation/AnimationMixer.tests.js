@@ -1,4 +1,5 @@
 import { AnimationMixer } from '../../../../src/animation/AnimationMixer.js';
+import { LoopPingPong, LoopRepeat } from '../../../../src/constants.js';
 
 import { EventDispatcher } from '../../../../src/core/EventDispatcher.js';
 import { AnimationClip } from '../../../../src/animation/AnimationClip.js';
@@ -74,6 +75,35 @@ export default QUnit.module( 'Animation', () => {
 				obj.scale.z == 1,
 				'Scale reset as expected'
 			);
+
+		} );
+
+		QUnit.test( 'setTime resets the loop count', ( assert ) => {
+
+			const obj = new Object3D();
+			const mixer = new AnimationMixer( obj );
+			const clip = getClips( zero3, one3, one3, one3, 1 )[ 1 ];
+			const action = mixer.clipAction( clip ).setLoop( LoopPingPong, Infinity ).play();
+
+			mixer.setTime( 1.5 );
+			assert.strictEqual( obj.position.x, 0.5, 'Samples the reverse loop.' );
+			mixer.setTime( 0.25 );
+			assert.strictEqual( obj.position.x, 0.25, 'Seeks back into the forward loop.' );
+			mixer.setTime( 0 );
+			assert.strictEqual( obj.position.x, 0, 'Seeks to the start of the clip.' );
+
+			action.reset().setLoop( LoopRepeat, 2 );
+			action.clampWhenFinished = true;
+			mixer.update( 1 );
+			mixer.update( 1 );
+			assert.true( action.paused, 'The first playback finishes after two loops.' );
+
+			action.paused = false;
+			mixer.setTime( 0 );
+			mixer.update( 1 );
+			assert.false( action.paused, 'The replay continues after its first loop.' );
+			mixer.update( 1 );
+			assert.true( action.paused, 'The replay finishes after two loops.' );
 
 		} );
 

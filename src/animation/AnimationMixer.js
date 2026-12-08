@@ -725,6 +725,7 @@ class AnimationMixer extends EventDispatcher {
 		for ( let i = 0; i < this._actions.length; i ++ ) {
 
 			this._actions[ i ].time = 0; // Zero out time attribute for all associated AnimationAction objects.
+			this._actions[ i ]._loopCount = - 1; // Reset the loop count for absolute seeks.
 
 		}
 
