@@ -733,7 +733,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 		let magFilter = texture.magFilter;
 		let minFilter = texture.minFilter;
 
-		if ( texture.type === FloatType && ! texture.compareFunction && extensions.has( 'OES_texture_float_linear' ) === false ) {
+		if ( texture.type === FloatType && texture.format !== DepthFormat && texture.format !== DepthStencilFormat && extensions.has( 'OES_texture_float_linear' ) === false ) {
 
 			if ( magFilter !== NearestFilter || ( minFilter !== NearestFilter && minFilter !== NearestMipmapNearestFilter ) ) {
 
