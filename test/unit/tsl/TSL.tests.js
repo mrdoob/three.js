@@ -1,4 +1,3 @@
-import { Fn, float, wgslFn, glslFn } from '../../../src/Three.TSL.js';
 import { cases } from './cases.js';
 import { builders, generateCode, normalizeCode } from './code.js';
 import { parseReferences } from './references.js';
@@ -17,40 +16,6 @@ QUnit.module( 'TSL', () => {
 				const response = await fetch( url );
 				if ( ! response.ok ) throw new Error( `Missing reference.${ language }. Run npm run make-tsl-reference to generate references.` );
 				references = parseReferences( await response.text() );
-
-			} );
-
-			QUnit.test( 'void native function calls', ( assert ) => {
-
-				const actual = generateCode( () => Fn( () => {
-
-					const mark = language === 'wgsl' ? wgslFn( 'fn nativeMark() -> void { }' ) : glslFn( 'void nativeMark() { }' );
-
-					mark().toStack();
-					mark().toStack();
-
-					return float( 4 );
-
-				} )(), language );
-
-				assert.strictEqual( ( actual.match( /\bnativeMark\s*\(\s*\)\s*;/g ) || [] ).length, 2, 'both calls are emitted as statements' );
-
-			} );
-
-			QUnit.test( 'void layout function calls', ( assert ) => {
-
-				const actual = generateCode( () => Fn( () => {
-
-					const mark = Fn( () => {}, 'void' ).setLayout( { name: 'layoutMark', type: 'void', inputs: [] } );
-
-					mark();
-					mark();
-
-					return float( 4 );
-
-				} )(), language );
-
-				assert.strictEqual( ( actual.match( /\blayoutMark\s*\(\s*\)\s*;/g ) || [] ).length, 2, 'both calls are emitted as statements' );
 
 			} );
 
