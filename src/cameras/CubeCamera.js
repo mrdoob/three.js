@@ -97,6 +97,9 @@ class CubeCamera extends Object3D {
 		cameraNZ.layers = this.layers;
 		this.add( cameraNZ );
 
+		// Face cameras must follow the cube camera's world transform by default.
+		for ( const camera of this.children ) camera.matrixWorldAutoUpdate = true;
+
 	}
 
 	/**
@@ -110,7 +113,13 @@ class CubeCamera extends Object3D {
 
 		const [ cameraPX, cameraNX, cameraPY, cameraNY, cameraPZ, cameraNZ ] = cameras;
 
-		for ( const camera of cameras ) this.remove( camera );
+		for ( const camera of cameras ) {
+
+			this.remove( camera );
+			// lookAt() must see the detached transform, even with manual local updates.
+			camera.matrixWorldNeedsUpdate = true;
+
+		}
 
 		if ( coordinateSystem === WebGLCoordinateSystem ) {
 

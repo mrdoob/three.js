@@ -126,6 +126,8 @@ class PMREMGenerator {
 
 		const cubeCamera = new CubeCamera( near, far, sourceTarget );
 		cubeCamera.position.copy( position );
+		cubeCamera.matrixWorldAutoUpdate = true;
+		cubeCamera.updateMatrix();
 		cubeCamera.update( renderer, scene );
 
 		renderer.autoClear = autoClear;
