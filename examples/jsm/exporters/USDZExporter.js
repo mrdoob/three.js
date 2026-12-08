@@ -591,14 +591,15 @@ function buildNode( object, parentNode, materials, usedNames, files, options ) {
 		}
 
 		const resolvedMaterials = meshMaterials.map( ( m ) => materials[ m.uuid ] );
+		const flatShading = meshMaterials.every( ( m ) => m.flatShading === true );
 
 		if ( meshMaterials.length === 1 ) {
 
-			const geometryFileName = `geometries/Geometry_${geometry.id}.usda`;
+			const geometryFileName = `geometries/Geometry_${geometry.id}${flatShading ? '_flat' : ''}.usda`;
 
 			if ( ! ( geometryFileName in files ) ) {
 
-				const meshObject = buildMeshObject( geometry );
+				const meshObject = buildMeshObject( geometry, flatShading );
 				files[ geometryFileName ] = strToU8(
 					buildHeader() + '\n' + meshObject.toString()
 				);
@@ -611,6 +612,7 @@ function buildNode( object, parentNode, materials, usedNames, files, options ) {
 			object,
 			geometry,
 			resolvedMaterials,
+			flatShading,
 			usedNames,
 			options
 		);
@@ -721,7 +723,7 @@ function buildXform( object, usedNames, options ) {
 
 }
 
-function buildMesh( object, geometry, materials, usedNames, options ) {
+function buildMesh( object, geometry, materials, flatShading, usedNames, options ) {
 
 	const node = buildXform( object, usedNames, options );
 
@@ -729,7 +731,7 @@ function buildMesh( object, geometry, materials, usedNames, options ) {
 
 		node.addMetadata(
 			'prepend references',
-			`@./geometries/Geometry_${geometry.id}.usda@</Geometry>`
+			`@./geometries/Geometry_${geometry.id}${flatShading ? '_flat' : ''}.usda@</Geometry>`
 		);
 		node.addMetadata( 'prepend apiSchemas', '["MaterialBindingAPI"]' );
 		node.addProperty(
@@ -738,7 +740,7 @@ function buildMesh( object, geometry, materials, usedNames, options ) {
 
 	} else {
 
-		node.addChild( buildMeshNode( geometry, materials ) );
+		node.addChild( buildMeshNode( geometry, flatShading, materials ) );
 
 	}
 
@@ -767,18 +769,18 @@ function buildMatrixRow( array, offset ) {
 
 // Mesh
 
-function buildMeshObject( geometry ) {
+function buildMeshObject( geometry, flatShading ) {
 
 	const node = new USDNode( 'Geometry' );
 
-	const meshNode = buildMeshNode( geometry );
+	const meshNode = buildMeshNode( geometry, flatShading );
 	node.addChild( meshNode );
 
 	return node;
 
 }
 
-function buildMeshNode( geometry, materials = null ) {
+function buildMeshNode( geometry, flatShading, materials = null ) {
 
 	const name = 'Geometry';
 	const attributes = geometry.attributes;
@@ -792,10 +794,16 @@ function buildMeshNode( geometry, materials = null ) {
 	node.addProperty(
 		`int[] faceVertexIndices = [${buildMeshVertexIndices( geometry )}]`
 	);
-	node.addProperty(
-		`normal3f[] normals = [${buildVector3Array( attributes.normal, count )}]`,
-		[ 'interpolation = "vertex"' ]
-	);
+
+	if ( flatShading === false ) {
+
+		node.addProperty(
+			`normal3f[] normals = [${buildVector3Array( attributes.normal, count )}]`,
+			[ 'interpolation = "vertex"' ]
+		);
+
+	}
+
 	node.addProperty(
 		`point3f[] points = [${buildVector3Array( attributes.position, count )}]`
 	);
