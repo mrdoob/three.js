@@ -3,6 +3,12 @@ import { DataTexture } from '../../../textures/DataTexture.js';
 
 let _id = 0;
 
+function ascStartSort( a, b ) {
+
+	return a.start - b.start;
+
+}
+
 /**
  * This module is internally used in context of compute shaders.
  * This type of shader is not natively supported in WebGL 2 and
@@ -301,7 +307,7 @@ class WebGLAttributeUtils {
 
 			// merge adjacent and overlapping ranges to reduce the number of bufferSubData() calls
 
-			updateRanges.sort( ( a, b ) => a.start - b.start );
+			updateRanges.sort( ascStartSort );
 
 			for ( let i = 0, l = updateRanges.length; i < l; i ++ ) {
 

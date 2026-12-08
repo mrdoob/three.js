@@ -99,6 +99,12 @@ function writeBufferAligned( device, buffer, array, start, count ) {
 
 }
 
+function ascStartSort( a, b ) {
+
+	return a.start - b.start;
+
+}
+
 /**
  * A WebGPU backend utility module for managing shader attributes.
  *
@@ -313,7 +319,7 @@ class WebGPUAttributeUtils {
 
 			// merge adjacent and overlapping ranges to reduce the number of writeBuffer() calls
 
-			updateRanges.sort( ( a, b ) => a.start - b.start );
+			updateRanges.sort( ascStartSort );
 
 			for ( let i = 0, l = updateRanges.length; i < l; i ++ ) {
 
