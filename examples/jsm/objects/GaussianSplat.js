@@ -53,7 +53,6 @@ import {
 const BIN_COUNT = 4096;
 const WORKGROUP_SIZE = 256;
 const SORT_DIRECTION_THRESHOLD = 0.9995;
-const KERNEL_2D_SIZE = 0.3;
 const SPLAT_KERNEL_CUTOFF = 2;
 const COVARIANCE_FLATNESS = 1e-4;
 const MIN_RAYCAST_OPACITY = 0.2;
@@ -100,8 +99,14 @@ class GaussianSplat extends Mesh {
 	 * @param {BufferGeometry} splatGeometry - The splat geometry to render. Higher-order spherical harmonics attributes must use packed `Uint32Array` words from {@link createGaussianSplatGeometry} (`SH_BAND_WORDS[ degree ]` words per splat, four clamped-byte coefficients per word).
 	 * @param {Object} [options] - Options.
 	 * @param {boolean} [options.autoSort=true] - Whether to sort automatically in `onBeforeRender`.
+	 * @param {boolean} [options.antialiased=true] - Whether the splats were trained with antialiasing (Mip-Splatting), and scale their opacities to compensate. Defaults to `splatGeometry.userData.antialiased` if set by the loader, otherwise `true`.
+	 * @param {number} [options.filterSize] - The filter size of the 2D splat kernel. Defaults to 0.1 (Mip-Splatting) if `antialiased` is `true`, otherwise 0.3 (standard 3DGS). Provide this argument if your splat was trained with a different filter size.
 	 */
-	constructor( splatGeometry, { autoSort = true } = {} ) {
+	constructor( splatGeometry, {
+		autoSort = true,
+		antialiased = splatGeometry.userData.antialiased ?? true,
+		filterSize = antialiased ? 0.1 : 0.3
+	} = {} ) {
 
 		const positionAttribute = splatGeometry.getAttribute( 'position' );
 		const covarianceAttribute = splatGeometry.getAttribute( 'covariance' );
@@ -122,7 +127,7 @@ class GaussianSplat extends Mesh {
 		const localCameraPosition = uniform( new Vector3() );
 		const sphericalHarmonicsComputeNode = createSphericalHarmonicsComputeNode( buffers, localCameraPosition );
 		const sort = new CountingSort( count, { binCount: BIN_COUNT, workgroupSize: WORKGROUP_SIZE } );
-		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition );
+		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition, antialiased, filterSize );
 		const material = createMaterial( materialNodes.vertexNode, materialNodes.fragmentNode );
 
 		super( geometry, material );
@@ -916,7 +921,7 @@ function createSphericalHarmonicsComputeNode( buffers, localCameraPosition ) {
 
 }
 
-function createMaterialNodes( buffers, sort, localCameraPosition ) {
+function createMaterialNodes( buffers, sort, localCameraPosition, antialiased, filterSize ) {
 
 	const splatUv = varyingProperty( 'vec2', 'vSplatUv' );
 	const splatColor = varyingProperty( 'vec4', 'vSplatColor' );
@@ -993,13 +998,22 @@ function createMaterialNodes( buffers, sort, localCameraPosition ) {
 			.add( j11.mul( j12 ).mul( c12 ).mul( 2 ) )
 			.add( j12.mul( j12 ).mul( c22 ) )
 			.toVar( 'cov2dCBase' );
-		const a = aBase.add( KERNEL_2D_SIZE ).toVar( 'cov2dA' );
-		const c = cBase.add( KERNEL_2D_SIZE ).toVar( 'cov2dC' );
-		const detBase = aBase.mul( cBase ).sub( b.mul( b ) ).toVar( 'detBase' );
-		const det = a.mul( c ).sub( b.mul( b ) ).toVar( 'det' );
-		const alphaScale = sqrt( max( detBase.div( max( det, EPSILON ) ), 0 ) ).toVar( 'alphaScale' );
+		const a = aBase.add( filterSize ).toVar( 'cov2dA' );
+		const c = cBase.add( filterSize ).toVar( 'cov2dC' );
 
-		splatColor.assign( vec4( rgb.clamp( 0, 1 ), color.a.mul( alphaScale ) ) );
+		if ( antialiased ) {
+
+			const detBase = aBase.mul( cBase ).sub( b.mul( b ) ).toVar( 'detBase' );
+			const det = a.mul( c ).sub( b.mul( b ) ).toVar( 'det' );
+			const alphaScale = sqrt( max( detBase.div( max( det, EPSILON ) ), 0 ) ).toVar( 'alphaScale' );
+
+			splatColor.assign( vec4( rgb.clamp( 0, 1 ), color.a.mul( alphaScale ) ) );
+
+		} else {
+
+			splatColor.assign( vec4( rgb.clamp( 0, 1 ), color.a ) );
+
+		}
 
 		const halfTrace = a.add( c ).mul( 0.5 ).toVar( 'halfTrace' );
 		const radius = sqrt( max( a.sub( c ).mul( 0.5 ).pow2().add( b.mul( b ) ), EPSILON ) ).toVar( 'radius' );
