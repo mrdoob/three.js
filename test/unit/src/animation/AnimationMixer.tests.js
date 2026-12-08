@@ -1,3 +1,5 @@
+import { InterpolateSmooth, LoopRepeat } from '../../../../src/constants.js';
+import { NumberKeyframeTrack } from '../../../../src/animation/tracks/NumberKeyframeTrack.js';
 import { AnimationMixer } from '../../../../src/animation/AnimationMixer.js';
 
 import { EventDispatcher } from '../../../../src/core/EventDispatcher.js';
@@ -73,6 +75,33 @@ export default QUnit.module( 'Animation', () => {
 				obj.scale.y == 1 &&
 				obj.scale.z == 1,
 				'Scale reset as expected'
+			);
+
+		} );
+
+		QUnit.test( 'smooth interpolation is independent of update steps', ( assert ) => {
+
+			function create() {
+
+				const obj = new Object3D();
+				const mixer = new AnimationMixer( obj );
+				const track = new NumberKeyframeTrack(
+					'.position[x]', [ 0, 0.3, 0.7, 1 ], [ 0, 1, - 0.5, 0.4 ], InterpolateSmooth
+				);
+				mixer.clipAction( new AnimationClip( 'smooth', 1, [ track ] ) ).setLoop( LoopRepeat, Infinity ).play();
+				return { obj, mixer };
+
+			}
+
+			const direct = create();
+			const stepped = create();
+			direct.mixer.update( 1.2 );
+			stepped.mixer.update( 0.25 );
+			stepped.mixer.update( 0.95 );
+
+			assert.ok(
+				Math.abs( direct.obj.position.x - stepped.obj.position.x ) < 1e-6,
+				'The pose at 1.2 seconds is independent of earlier interval visits.'
 			);
 
 		} );
