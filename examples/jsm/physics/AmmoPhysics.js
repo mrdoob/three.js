@@ -296,9 +296,9 @@ async function AmmoPhysics() {
 		/**
 		 * Adds the given scene to this physics simulation. Only meshes with a
 		 * `physics` object in their {@link Object3D#userData} field will be honored.
-		 * The object can be used to store the mass of the mesh. E.g.:
+		 * The object can be used to store the mass, restitution and friction of the mesh. E.g.:
 		 * ```js
-		 * box.userData.physics = { mass: 1 };
+		 * box.userData.physics = { mass: 1, restitution: 0, friction: 0.5 };
 		 * ```
 		 *
 		 * @method
