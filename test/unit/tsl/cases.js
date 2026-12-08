@@ -1,8 +1,8 @@
-import { Break, Continue, Fn, If, Loop, Switch, array, bool, clamp, color, context, cubeTexture, determinant, float, grayscale, hue, int, inverse, ivec3, mat2, mat3, mat4, mix, mul, overloadingFn, overrideNode, reference, saturation, select, storage, texture, texture3D, time, transpose, uint, uniform, uniformArray, uv, vec2, vec3, vec4, vibrance } from '../../../src/Three.TSL.js';
+import { Break, Continue, Fn, If, Loop, Switch, array, bool, clamp, color, context, cubeTexture, determinant, float, glslFn, grayscale, hue, int, inverse, ivec3, mat2, mat3, mat4, mix, mul, overloadingFn, overrideNode, reference, saturation, select, storage, texture, texture3D, time, transpose, uint, uniform, uniformArray, uv, vec2, vec3, vec4, vibrance, wgslFn } from '../../../src/Three.TSL.js';
 import { Texture } from '../../../src/textures/Texture.js';
 import { CubeTexture } from '../../../src/textures/CubeTexture.js';
 import { Data3DTexture } from '../../../src/textures/Data3DTexture.js';
-import { LinearFilter, NearestFilter } from '../../../src/constants.js';
+import { LinearFilter, NearestFilter, WebGPUCoordinateSystem } from '../../../src/constants.js';
 import { Color } from '../../../src/math/Color.js';
 import StorageBufferAttribute from '../../../src/renderers/common/StorageBufferAttribute.js';
 
@@ -1953,6 +1953,28 @@ export const cases = {
 		values.element( int( 1 ) ).y.assign( 0.5 );
 
 		return values.element( int( 1 ) );
+
+	} )(),
+
+	'void native function calls': () => Fn( ( builder ) => {
+
+		const mark = builder.renderer.coordinateSystem === WebGPUCoordinateSystem ? wgslFn( 'fn nativeMark() -> void { }' ) : glslFn( 'void nativeMark() { }' );
+
+		mark().toStack();
+		mark().toStack();
+
+		return float( 4 );
+
+	} )(),
+
+	'void layout function calls': () => Fn( () => {
+
+		const mark = Fn( () => {}, 'void' ).setLayout( { name: 'layoutMark', type: 'void', inputs: [] } );
+
+		mark();
+		mark();
+
+		return float( 4 );
 
 	} )()
 
