@@ -14,9 +14,11 @@ import { instanceIndex } from '../core/IndexNode.js';
 
 import { InstancedBufferAttribute } from '../../core/InstancedBufferAttribute.js';
 import { DataTexture } from '../../textures/DataTexture.js';
+import { Matrix4 } from '../../math/Matrix4.js';
 import { RGBAFormat, FloatType } from '../../constants.js';
 
 const _skeletonsUpdated = /*@__PURE__*/ new WeakMap();
+const _bindMatrices = /*@__PURE__*/ new WeakMap();
 
 /**
  * Creates an accessor for bone matrices stored in a bone texture.
@@ -224,6 +226,46 @@ function getPreviousBoneMatricesNode( builder, skeleton ) {
 }
 
 /**
+ * Creates the inverse bind matrix node of the previous frame.
+ *
+ * @returns {UniformNode<mat4>} The previous inverse bind matrix node.
+ */
+function getPreviousBindMatrixInverseNode() {
+
+	const node = uniform( new Matrix4() );
+
+	OnObjectUpdate( ( { object, frameId } ) => {
+
+		let data = _bindMatrices.get( object );
+
+		if ( data === undefined ) {
+
+			data = {
+				frameId,
+				previousBindMatrixInverse: object.bindMatrixInverse.clone(),
+				currentBindMatrixInverse: object.bindMatrixInverse.clone()
+			};
+
+			_bindMatrices.set( object, data );
+
+		} else if ( data.frameId !== frameId ) {
+
+			data.frameId = frameId;
+
+			data.previousBindMatrixInverse.copy( data.currentBindMatrixInverse );
+			data.currentBindMatrixInverse.copy( object.bindMatrixInverse );
+
+		}
+
+		node.value.copy( data.previousBindMatrixInverse );
+
+	} );
+
+	return node;
+
+}
+
+/**
  * TSL function representing the standard skeletal animation vertex shader setup.
  * Transforms positionLocal, normalLocal, and tangentLocal in-place.
  *
@@ -271,7 +313,9 @@ export const skinning = /*@__PURE__*/ Fn( ( [ skinnedMesh ], builder ) => {
 	if ( needsPreviousData ) {
 
 		const previousBoneMatricesNode = getPreviousBoneMatricesNode( builder, skinnedMesh.skeleton );
-		const previousSkinnedPosition = getSkinnedPosition( previousBoneMatricesNode, positionPrevious, bindMatrixNode, bindMatrixInverseNode, skinIndexNode, skinWeightNode );
+		const previousBindMatrixInverseNode = getPreviousBindMatrixInverseNode();
+
+		const previousSkinnedPosition = getSkinnedPosition( previousBoneMatricesNode, positionPrevious, bindMatrixNode, previousBindMatrixInverseNode, skinIndexNode, skinWeightNode );
 
 		positionPrevious.assign( previousSkinnedPosition );
 
