@@ -198,7 +198,14 @@ function subclip( sourceClip, name, startFrame, endFrame, fps = 30 ) {
 
 		for ( let j = 0; j < track.times.length; ++ j ) {
 
-			const frame = track.times[ j ] * fps;
+			let frame = track.times[ j ] * fps;
+
+			// keyframe times are usually stored as Float32, so a keyframe on a whole
+			// frame can land just below or above it. Snap it back before comparing.
+
+			const wholeFrame = Math.round( frame );
+
+			if ( Math.abs( frame - wholeFrame ) <= Math.abs( wholeFrame ) * 1e-6 ) frame = wholeFrame;
 
 			if ( frame < startFrame || frame >= endFrame ) continue;
 
