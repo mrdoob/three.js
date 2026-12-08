@@ -49,7 +49,7 @@
 			import { GaussianSplat } from 'three/addons/objects/GaussianSplat.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 
-			let camera, scene, renderer, controls, splats, splatRoot, hitMarker, splatAntialiasingController;
+			let camera, scene, renderer, controls, splats, splatRoot, hitMarker;
 			THREE.ColorManagement.workingColorSpace = THREE.SRGBColorSpace;
 
 			const zeroVector = new THREE.Vector3();
@@ -121,8 +121,7 @@
 			};
 			const sourceNames = Object.values( sources ).map( ( source ) => source.name );
 			const params = {
-				source: sources.lion.name,
-				splatAntialiasing: true
+				source: sources.lion.name
 			};
 
 			init();
@@ -155,11 +154,6 @@
 				gui.add( params, 'source', sourceNames ).name( 'Splat' ).onChange( async ( value ) => {
 
 					await loadSplatSource( getSourceKeyByName( value ) );
-
-				} );
-				splatAntialiasingController = gui.add( params, 'splatAntialiasing' ).name( 'Splat Anti Aliasing' ).onChange( ( value ) => {
-
-					if ( splats !== undefined ) splats.antialiased = value;
 
 				} );
 
@@ -222,12 +216,8 @@
 
 				disposeCurrentSplats();
 
-				// Set filterSize to non-antialiased SuperSplat default of 0.3
-				// https://developer.playcanvas.com/user-manual/gaussian-splatting/building/anti-aliasing/
-				splats = new GaussianSplat( splatData, { autoSort: false, filterSize: 0.3 } );
+				splats = new GaussianSplat( splatData, { autoSort: false } );
 				splatRoot = splats;
-
-				splatAntialiasingController.setValue( splats.antialiased );
 
 				if ( source.rotation !== undefined ) splatRoot.rotation.copy( source.rotation );
 
