@@ -222,7 +222,9 @@
 
 				disposeCurrentSplats();
 
-				splats = new GaussianSplat( splatData, { autoSort: false } );
+				// Set filterSize to non-antialiased SuperSplat default of 0.3
+				// https://developer.playcanvas.com/user-manual/gaussian-splatting/building/anti-aliasing/
+				splats = new GaussianSplat( splatData, { autoSort: false, filterSize: 0.3 } );
 				splatRoot = splats;
 
 				splatAntialiasingController.setValue( splats.antialiased );

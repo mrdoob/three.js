@@ -31,7 +31,6 @@ import {
 	min,
 	normalize,
 	positionGeometry,
-	select,
 	sin,
 	sqrt,
 	storage,
@@ -54,7 +53,6 @@ import {
 const BIN_COUNT = 4096;
 const WORKGROUP_SIZE = 256;
 const SORT_DIRECTION_THRESHOLD = 0.9995;
-const KERNEL_2D_SIZE = 0.3;
 const SPLAT_KERNEL_CUTOFF = 2;
 const COVARIANCE_FLATNESS = 1e-4;
 const MIN_RAYCAST_OPACITY = 0.2;
@@ -102,12 +100,12 @@ class GaussianSplat extends Mesh {
 	 * @param {Object} [options] - Options.
 	 * @param {boolean} [options.autoSort=true] - Whether to sort automatically in `onBeforeRender`.
 	 * @param {boolean} [options.antialiased=true] - Whether the splats were trained with antialiasing (Mip-Splatting), and scale their opacities to compensate. Defaults to `splatGeometry.userData.antialiased` if set by the loader, otherwise `true`.
-	 * @param {number} [options.antialiasFilterSize=0.1] - The filter size of the splat antialiasing kernel. Defaults to the (Mip-Splatting) default of 0.1.
+	 * @param {number} [options.filterSize=0.1] - The filter size of the splat antialiasing kernel. Defaults to the (Mip-Splatting) default of 0.1. Provide this argument if your splat was trained against a different presumed filter size.
 	 */
 	constructor( splatGeometry, {
 		autoSort = true,
 		antialiased = splatGeometry.userData.antialiased ?? true,
-		antialiasFilterSize = 0.1
+		filterSize = 0.1
 	} = {} ) {
 
 		const positionAttribute = splatGeometry.getAttribute( 'position' );
@@ -130,7 +128,7 @@ class GaussianSplat extends Mesh {
 		const sphericalHarmonicsComputeNode = createSphericalHarmonicsComputeNode( buffers, localCameraPosition );
 		const sort = new CountingSort( count, { binCount: BIN_COUNT, workgroupSize: WORKGROUP_SIZE } );
 		const antialiasedUniform = uniform( antialiased, 'bool' );
-		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition, antialiasedUniform, antialiasFilterSize );
+		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition, antialiasedUniform, filterSize );
 		const material = createMaterial( materialNodes.vertexNode, materialNodes.fragmentNode );
 
 		super( geometry, material );
@@ -177,7 +175,6 @@ class GaussianSplat extends Mesh {
 		this.autoSort = autoSort;
 
 		this._antialiased = antialiasedUniform;
-		this._antialiasFilterSize = antialiasFilterSize;
 		this._buffers = buffers;
 		this._sort = sort;
 		this._sortMatrix = uniform( new Matrix4() );
@@ -945,7 +942,7 @@ function createSphericalHarmonicsComputeNode( buffers, localCameraPosition ) {
 
 }
 
-function createMaterialNodes( buffers, sort, localCameraPosition, antialiased, antialiasFilterSize ) {
+function createMaterialNodes( buffers, sort, localCameraPosition, antialiased, filterSize ) {
 
 	const splatUv = varyingProperty( 'vec2', 'vSplatUv' );
 	const splatColor = varyingProperty( 'vec4', 'vSplatColor' );
@@ -1022,9 +1019,8 @@ function createMaterialNodes( buffers, sort, localCameraPosition, antialiased, a
 			.add( j11.mul( j12 ).mul( c12 ).mul( 2 ) )
 			.add( j12.mul( j12 ).mul( c22 ) )
 			.toVar( 'cov2dCBase' );
-		const kernelSize = select( antialiased, antialiasFilterSize, KERNEL_2D_SIZE ).toVar( 'kernelSize' );
-		const a = aBase.add( kernelSize ).toVar( 'cov2dA' );
-		const c = cBase.add( kernelSize ).toVar( 'cov2dC' );
+		const a = aBase.add( filterSize ).toVar( 'cov2dA' );
+		const c = cBase.add( filterSize ).toVar( 'cov2dC' );
 
 		If( antialiased, () => {
 
