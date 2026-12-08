@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - simple global illumination</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - simple global illumination">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_simple_gi.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_simple_gi.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+		<style>
+
+			#controls {
+				position: fixed;
+				bottom: 20px;
+				left: 0;
+				width: 100%;
+				text-align: center;
+				pointer-events: none;
+			}
+
+			#controls button {
+				pointer-events: auto;
+			}
+
+			#progressBar {
+				display: block;
+				margin: 0 auto 10px;
+			}
+
+		</style>
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Simple Global Illumination</span>
+			</div>
+
+			<small>Light baked into the vertices (<a href="https://www.ppsloan.org/publications/vb-egsr11.pdf" target="_blank" rel="noopener">vertex baking</a>) with compute shaders and <a href="https://github.com/gkjohnson/three-mesh-bvh" target="_blank" rel="noopener">three-mesh-bvh</a>.</small>
+		</div>
+
+		<div id="controls">
+			<progress id="progressBar" value="0" max="1"></progress>
+			<button id="resetButton">Reset</button>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/",
+					"three-mesh-bvh/webgpu": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/src/webgpu/index.js"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { Fn, If, Loop, attributeArray, cos, float, hash, instanceIndex, length, max, select, sin, sqrt, storage, uint, uniform, vec3, vec4 } from 'three/tsl';
+
+			import { BVHComputeData, rayIntersectionResultStruct, rayStruct, wgslTagFn } from 'three-mesh-bvh/webgpu';
+
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+			import WebGPU from 'three/addons/capabilities/WebGPU.js';
+
+			if ( WebGPU.isAvailable() === false ) {
+
+				document.body.appendChild( WebGPU.getErrorMessage() );
+
+				throw new Error( 'No WebGPU support' );
+
+			}
+
+			// Bakes the light of a scene made of basic materials into its vertex colors: the
+			// materials with vertexColors receive and bounce light, the others emit it.
+			//
+			// The light is gathered at points spread over the triangles, and each vertex gets
+			// the average of the points around it, weighted by how close they are.
+
+			const SimpleGI = function ( renderer, scene ) {
+
+				const SWEEPS = 128; // points per triangle
+				const WARMUP = 4; // sweeps that bounce the light before adding up
+				const RAYS = 8; // per point
+				const BIAS = 0.001; // distance from the surface the rays start at
+
+				// collect the triangles in world space, welding the vertices that share a position
+				// and a normal
+
+				const ids = new Map();
+				const positions = [];
+				const normals = [];
+				const indices = [];
+				const materials = [];
+				const outputs = [];
+
+				const normalMatrix = new THREE.Matrix3();
+
+				scene.updateMatrixWorld();
+
+				scene.traverseVisible( function ( mesh ) {
+
+					if ( mesh.isMesh !== true ) return;
+
+					const { index, attributes, groups } = mesh.geometry;
+
+					const position = attributes.position.clone().applyMatrix4( mesh.matrixWorld );
+					const normal = attributes.normal.clone().applyNormalMatrix( normalMatrix.getNormalMatrix( mesh.matrixWorld ) );
+
+					const vertices = [];
+
+					for ( let i = 0; i < position.count; i ++ ) {
+
+						const values = [ position, normal ].flatMap( attribute => [ attribute.getX( i ), attribute.getY( i ), attribute.getZ( i ) ] );
+						const key = values.map( value => Math.round( value * 1e3 ) ).join();
+
+						if ( ids.has( key ) === false ) {
+
+							ids.set( key, ids.size );
+							positions.push( ...values.slice( 0, 3 ) );
+							normals.push( ...values.slice( 3 ) );
+
+						}
+
+						vertices.push( ids.get( key ) );
+
+					}
+
+					const multi = Array.isArray( mesh.material );
+					const ranges = multi ? groups : [ { start: 0, count: ( index || position ).count } ];
+
+					for ( const { start, count, materialIndex } of ranges ) {
+
+						const material = multi ? mesh.material[ materialIndex ] : mesh.material;
+
+						for ( let i = start; i < start + count; i += 3 ) {
+
+							const [ a, b, c ] = [ i, i + 1, i + 2 ].map( j => vertices[ index ? index.getX( j ) : j ] );
+
+							if ( a === b || b === c || c === a ) continue;
+
+							if ( material.side === THREE.BackSide ) indices.push( a, c, b );
+							else indices.push( a, b, c );
+
+							materials.push( material );
+
+						}
+
+					}
+
+					const color = new THREE.StorageBufferAttribute( position.count, 4 );
+					mesh.geometry.setAttribute( 'color', color );
+
+					outputs.push( { color, vertices } );
+
+				} );
+
+				const vertexCount = ids.size;
+				const triangleCount = materials.length;
+
+				// the triangles for the rays, which do not share their vertices, so that a vertex also
+				// tells its triangle. "face" is the normal of the triangle times its area
+
+				const geometry = new THREE.BufferGeometry();
+				geometry.setAttribute( 'position', new THREE.Float32BufferAttribute( positions, 3 ) );
+				geometry.setAttribute( 'normal', new THREE.Float32BufferAttribute( normals, 3 ) );
+				geometry.setIndex( indices );
+
+				const triangles = geometry.toNonIndexed();
+				triangles.setAttribute( 'face', new THREE.Float32BufferAttribute( indices.length * 3, 3 ) );
+
+				// the surface of each triangle: its color, and whether it receives light ( 1 ) and has two sides ( 2 )
+
+				const surfaces = new Float32Array( triangleCount * 4 );
+
+				const triangle = new THREE.Triangle();
+				const face = new THREE.Vector3();
+
+				for ( let t = 0; t < triangleCount; t ++ ) {
+
+					const { color, vertexColors, side } = materials[ t ];
+
+					color.toArray( surfaces, t * 4 );
+					surfaces[ t * 4 + 3 ] = ( vertexColors ? 1 : 0 ) + ( side === THREE.DoubleSide ? 2 : 0 );
+
+					triangle.setFromAttributeAndIndices( triangles.attributes.position, t * 3, t * 3 + 1, t * 3 + 2 );
+					triangle.getNormal( face ).multiplyScalar( triangle.getArea() );
+
+					for ( let i = 0; i < 3; i ++ ) face.toArray( triangles.attributes.face.array, ( t * 3 + i ) * 3 );
+
+				}
+
+				// the triangle corners at each vertex, from offsets[ i ] to offsets[ i + 1 ]
+
+				const offsets = new Uint32Array( vertexCount + 1 );
+				for ( const vertex of indices ) offsets[ vertex + 1 ] ++;
+				for ( let i = 0; i < vertexCount; i ++ ) offsets[ i + 1 ] += offsets[ i ];
+
+				const next = offsets.slice();
+				const fans = new Uint32Array( indices.length );
+				indices.forEach( ( vertex, corner ) => fans[ next[ vertex ] ++ ] = corner );
+
+				//
+
+				const bvh = new BVHComputeData( triangles, { attributes: { position: 'vec4f', normal: 'vec4f', face: 'vec4f' } } );
+				bvh.update();
+
+				const buffers = [];
+
+				const createBuffer = ( data, type ) => {
+
+					const buffer = attributeArray( data, type );
+					buffers.push( buffer );
+
+					return buffer;
+
+				};
+
+				const indexBuffer = createBuffer( new Uint32Array( indices ), 'uint' ).toReadOnly();
+				const surfaceBuffer = createBuffer( surfaces, 'vec4' ).toReadOnly();
+				const offsetBuffer = createBuffer( offsets, 'uint' ).toReadOnly();
+				const fanBuffer = createBuffer( fans, 'uint' ).toReadOnly();
+
+				const points = createBuffer( triangleCount, 'vec4' ); // the light at the points of a sweep, and their area
+				const sums = createBuffer( vertexCount, 'vec4' ); // the light added up at the vertices, and its weight
+				const averages = createBuffer( vertexCount, 'vec4' );
+				const colors = createBuffer( vertexCount, 'vec4' );
+
+				const sweep = uniform( 0, 'uint' );
+
+				// returns the barycentric coordinates of the closest hit, and its triangle plus one, negative
+				// for back faces
+
+				const trace = wgslTagFn/* wgsl */`
+					// fn
+					fn trace( origin: vec3f, direction: vec3f ) -> vec4f {
+
+						var ray: ${ rayStruct };
+						ray.origin = origin;
+						ray.direction = direction;
+
+						var hit: ${ rayIntersectionResultStruct };
+
+						if ( ! ${ bvh.fns.raycastFirstHit }( ray, &hit ) ) {
+
+							return vec4f( 0.0 );
+
+						}
+
+						return vec4f( hit.barycoord, hit.side * f32( hit.indices.x / 3u + 1u ) );
+
+					}
+				`;
+
+				// returns the position, normal and face of a point of a triangle
+
+				const getPoint = wgslTagFn/* wgsl */`
+					// fn
+					fn getPoint( barycoord: vec3f, triangle: u32 ) -> mat3x3f {
+
+						let point = ${ bvh.fns.sampleTrianglePoint }( barycoord, triangle * 3u + vec3u( 0u, 1u, 2u ) );
+
+						return mat3x3f( point.position.xyz, point.normal.xyz, point.face.xyz );
+
+					}
+				`;
+
+				// the point of a triangle in this sweep
+
+				const getSeed = triangle => sweep.mul( uint( triangleCount ) ).add( triangle );
+
+				const getBarycoord = triangle => {
+
+					const seed = getSeed( triangle ).mul( 2 );
+					const u = hash( seed ).sqrt().toVar();
+					const v = hash( seed.add( 1 ) ).toVar();
+
+					return vec3( u.oneMinus(), u.mul( v.oneMinus() ), u.mul( v ) ).toVar();
+
+				};
+
+				// gathers the light at a point of each triangle
+
+				const gather = Fn( () => {
+
+					const triangle = instanceIndex;
+					const point = getPoint( getBarycoord( triangle ), triangle ).toVar();
+
+					const area = length( point[ 2 ] ).toVar();
+					const faceNormal = point[ 2 ].div( area ).toVar();
+
+					const normal = point[ 1 ].normalize().toVar();
+					normal.assign( select( normal.dot( faceNormal ).lessThan( 0 ), normal.negate(), normal ) );
+
+					const origin = point[ 0 ].add( faceNormal.mul( BIAS ) ).toVar();
+
+					const gathered = vec3( 0 ).toVar();
+					const traced = float( 0 ).toVar();
+					const inside = float( 0 ).toVar();
+
+					Loop( RAYS, ( { i } ) => {
+
+						// cosine distribution, from a low-discrepancy sequence ( R2 )
+
+						const n = getSeed( triangle ).mul( RAYS ).add( uint( i ) ).toVar();
+
+						const z = float( n.mul( uint( 3242174889 ) ) ).mul( 2 ** - 31 ).sub( 1 ).toVar();
+						const phi = float( n.mul( uint( 2447445414 ) ) ).mul( 2 ** - 32 * 2 * Math.PI ).toVar();
+						const radius = sqrt( max( z.mul( z ).oneMinus(), 0 ) ).toVar();
+
+						const direction = vec3( radius.mul( cos( phi ) ), radius.mul( sin( phi ) ), z ).add( normal ).normalize().toVar();
+
+						If( direction.dot( faceNormal ).greaterThan( 0 ), () => {
+
+							traced.addAssign( 1 );
+
+							const hit = trace( origin, direction ).toVar();
+
+							If( hit.w.notEqual( 0 ), () => {
+
+								const hitTriangle = uint( hit.w.abs() ).sub( 1 ).toVar();
+								const surface = surfaceBuffer.element( hitTriangle ).toVar();
+
+								If( hit.w.lessThan( 0 ).and( surface.w.lessThan( 2 ) ), () => {
+
+									inside.addAssign( 1 );
+
+								} ).Else( () => {
+
+									const getColor = i => colors.element( indexBuffer.element( hitTriangle.mul( 3 ).add( i ) ) ).xyz;
+
+									const cached = getColor( 0 ).mul( hit.x ).add( getColor( 1 ).mul( hit.y ) ).add( getColor( 2 ).mul( hit.z ) );
+
+									gathered.addAssign( surface.xyz.mul( select( surface.w.mod( 2 ).equal( 1 ), cached, vec3( 1 ) ) ) );
+
+								} );
+
+							} );
+
+						} );
+
+					} );
+
+					// points inside something do not count
+
+					points.element( triangle ).assign( select( inside.mul( 2 ).lessThan( traced ), vec4( gathered.div( traced ), area ), vec4( 0 ) ) );
+
+				} )().compute( triangleCount );
+
+				// calls back with the corners of the triangles at a vertex
+
+				const loopCorners = callback => {
+
+					Loop( { start: offsetBuffer.element( instanceIndex ), end: offsetBuffer.element( instanceIndex.add( 1 ) ), type: 'uint', condition: '<' }, ( { i } ) => {
+
+						const corner = fanBuffer.element( i ).toVar();
+
+						callback( corner.div( 3 ).toVar(), corner.mod( 3 ).toVar() );
+
+					} );
+
+				};
+
+				// adds the points up at the vertices, starting over until the light has bounced
+
+				const project = Fn( () => {
+
+					const sum = select( sweep.greaterThan( WARMUP ), sums.element( instanceIndex ), vec4( 0 ) ).toVar();
+
+					loopCorners( ( triangle, corner ) => {
+
+						const point = points.element( triangle ).toVar();
+						const weight = getBarycoord( triangle ).element( corner ).mul( point.w ).toVar();
+
+						sum.addAssign( vec4( point.xyz.mul( weight ), weight ) );
+
+					} );
+
+					sums.element( instanceIndex ).assign( sum );
+					averages.element( instanceIndex ).assign( select( sum.w.greaterThan( 0 ), sum.div( sum.w ), colors.element( instanceIndex ) ) );
+
+				} )().compute( vertexCount );
+
+				// fills the vertices no point reached from their neighbors, another ring every sweep
+
+				const fill = Fn( () => {
+
+					const color = averages.element( instanceIndex ).toVar();
+
+					If( sums.element( instanceIndex ).w.equal( 0 ), () => {
+
+						color.assign( vec4( 0 ) );
+
+						loopCorners( ( triangle, corner ) => {
+
+							for ( let i = 1; i < 3; i ++ ) {
+
+								const other = triangle.mul( 3 ).add( corner.add( i ).mod( 3 ) );
+
+								color.addAssign( averages.element( indexBuffer.element( other ) ) );
+
+							}
+
+						} );
+
+						color.divAssign( max( color.w, 1 ) );
+
+					} );
+
+					colors.element( instanceIndex ).assign( color );
+
+				} )().compute( vertexCount );
+
+				const kernels = [ gather, project, fill ];
+
+				// the vertex colors of the meshes
+
+				for ( const { color, vertices } of outputs ) {
+
+					const vertexBuffer = createBuffer( new Uint32Array( vertices ), 'uint' ).toReadOnly();
+					const output = storage( color, 'vec4', vertices.length );
+
+					kernels.push( Fn( () => {
+
+						output.element( instanceIndex ).assign( vec4( colors.element( vertexBuffer.element( instanceIndex ) ).xyz, 1 ) );
+
+					} )().compute( vertices.length ) );
+
+				}
+
+				this.progress = 0;
+
+				this.update = function () {
+
+					if ( sweep.value === SWEEPS ) return;
+
+					renderer.compute( kernels );
+
+					sweep.value ++;
+
+					this.progress = sweep.value / SWEEPS;
+
+				};
+
+				this.dispose = function () {
+
+					for ( const kernel of kernels ) kernel.dispose();
+					for ( const buffer of buffers ) buffer.value.dispose();
+					for ( const { color } of outputs ) color.dispose();
+
+					bvh.dispose();
+
+				};
+
+			};
+
+			//
+
+			let camera, scene, renderer, torusKnot, gi;
+
+			// tube, tubularSegments, radialSegments, p, q ( thin enough for light to get between the strands )
+			// the sign of q picks the twist that splits most quads along their short diagonal, which shades smoother
+
+			const knots = [
+				[ 0.3, 128, 32, 1, - 3 ],
+				[ 0.26, 180, 28, 2, - 3 ],
+				[ 0.2, 224, 20, 2, - 5 ],
+				[ 0.23, 160, 24, 1, - 4 ],
+				[ 0.2, 220, 22, 3, 2 ],
+				[ 0.18, 256, 20, 3, - 4 ]
+			];
+
+			const materials = [];
+
+			const progressBar = document.getElementById( 'progressBar' );
+
+			init();
+
+			async function init() {
+
+				camera = new THREE.PerspectiveCamera( 70, window.innerWidth / window.innerHeight, 0.1, 100 );
+				camera.position.z = 4.5;
+
+				scene = new THREE.Scene();
+
+				// torus knot
+
+				torusKnot = new THREE.Mesh( new THREE.BufferGeometry(), new THREE.MeshBasicMaterial( { vertexColors: true } ) );
+				scene.add( torusKnot );
+
+				// room, lit by its ceiling
+
+				for ( let i = 0; i < 6; i ++ ) {
+
+					materials.push( new THREE.MeshBasicMaterial( { vertexColors: i !== 2, side: THREE.BackSide } ) );
+
+				}
+
+				const boxGeometry = new THREE.BoxGeometry( 3, 3, 3, 16, 16, 16 ); // enough vertices to hold the light
+
+				const box = new THREE.Mesh( boxGeometry, materials );
+				scene.add( box );
+
+				//
+
+				renderer = new THREE.WebGPURenderer( { antialias: true } );
+				renderer.toneMapping = THREE.NeutralToneMapping;
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				document.body.appendChild( renderer.domElement );
+
+				await renderer.init();
+
+				reset();
+
+				const controls = new OrbitControls( camera, renderer.domElement );
+				controls.minDistance = 1;
+				controls.maxDistance = 10;
+
+				document.getElementById( 'resetButton' ).addEventListener( 'click', reset );
+
+				window.addEventListener( 'resize', onWindowResize );
+
+				renderer.setAnimationLoop( animate );
+
+			}
+
+			function reset() {
+
+				const knot = knots.shift();
+				knots.push( knot );
+
+				torusKnot.geometry.dispose();
+				torusKnot.geometry = new THREE.TorusKnotGeometry( 0.75, ...knot );
+
+				for ( const material of materials ) {
+
+					if ( material.vertexColors ) material.color.setHex( Math.random() * 0xffffff );
+					else material.color.setScalar( 3 );
+
+				}
+
+				if ( gi !== undefined ) gi.dispose();
+				gi = new SimpleGI( renderer, scene );
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate() {
+
+				gi.update();
+				progressBar.value = gi.progress;
+
+				renderer.render( scene, camera );
+
+			}
+
+		</script>
+
+	</body>
+</html>

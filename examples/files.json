@@ -497,6 +497,7 @@
 		"webgpu_shadowmap_pointlight",
 		"webgpu_shadowmap_progressive",
 		"webgpu_shadowmap_vsm",
+		"webgpu_simple_gi",
 		"webgpu_skinning",
 		"webgpu_skinning_instancing",
 		"webgpu_skinning_instancing_individual",
