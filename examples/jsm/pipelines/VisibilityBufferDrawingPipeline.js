@@ -6,7 +6,8 @@ import {
 	Mesh,
 	BoxGeometry,
 	BufferGeometry,
-	Float32BufferAttribute
+	Float32BufferAttribute,
+	warnOnce
 } from 'three/webgpu';
 
 import {
@@ -848,6 +849,21 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 		 * @default 8
 		 */
 		this.maxRasterSize = maxRasterSize;
+
+	}
+
+	begin( camera, renderContext ) {
+
+		super.begin( camera, renderContext );
+
+		if ( this._meshletsSupported === true && this.renderer.reversedDepthBuffer === true ) {
+
+			this._meshletsSupported = false;
+			this._meshletsEnabled = false;
+
+			warnOnce( 'VisibilityBufferDrawingPipeline: Meshlet drawing is disabled when `renderer.reversedDepthBuffer` is enabled.' );
+
+		}
 
 	}
 

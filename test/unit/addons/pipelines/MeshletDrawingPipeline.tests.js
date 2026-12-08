@@ -176,6 +176,44 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
+			QUnit.test( 'supports reversedDepthBuffer and tracks view occlusion direction', async ( assert ) => {
+
+				await clusterProcessingReady;
+
+				const pipeline = new MeshletDrawingPipeline();
+				await Promise.resolve();
+
+				const renderer = {
+					_callDepth: 0,
+					backend: { isWebGPUBackend: true },
+					reversedDepthBuffer: true,
+					getRenderTarget: () => null,
+					getRenderObjectFunction: () => null,
+					contextNode: { getFlowContextData: () => ( {} ) }
+				};
+				pipeline.renderer = renderer;
+
+				const camera = new PerspectiveCamera( 50, 1, 0.1, 100 );
+				pipeline.begin( camera, { frustumArray: null } );
+
+				assert.strictEqual( pipeline._meshletsSupported, true, 'meshlets remain supported with reversedDepthBuffer' );
+				assert.strictEqual( pipeline._meshletsEnabled, true, 'meshlets are enabled with reversedDepthBuffer' );
+
+				const record = { view: null };
+				const view = pipeline.updateView( record, 64, 64 );
+				assert.strictEqual( view.occlusion.reversedDepth, true, 'occlusion pyramid tracks reversedDepth' );
+
+				renderer.reversedDepthBuffer = false;
+				pipeline.begin( camera, { frustumArray: null } );
+				const rebuiltView = pipeline.updateView( record, 64, 64 );
+				assert.notStrictEqual( rebuiltView, view, 'view is recreated when depth direction changes' );
+				assert.strictEqual( rebuiltView.occlusion.reversedDepth, false, 'rebuilt occlusion pyramid switches to standard depth' );
+
+				rebuiltView.dispose();
+				pipeline.dispose();
+
+			} );
+
 		} );
 
 	} );

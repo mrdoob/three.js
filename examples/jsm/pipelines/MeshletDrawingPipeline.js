@@ -20,7 +20,8 @@ import {
 	DoubleSide,
 	NoBlending,
 	VSMShadowMap,
-	NodeMaterial
+	NodeMaterial,
+	warnOnce
 } from 'three/webgpu';
 
 import {
@@ -720,15 +721,17 @@ function setComputeGroup( group, name, ...lists ) {
 
 /**
  * Creates the occlusion data of a view: the depth of the clusters visible in the last frame and its
- * hierarchical depth. Each level stores the maximum depth of 2x2 texels of the previous level, the first
+ * hierarchical depth. Each level stores the farthest depth of 2x2 texels of the previous level (the
+ * maximum depth for standard depth buffers, or the minimum depth for reversed depth buffers); the first
  * level covers 2x2 pixels. The levels are stored in one storage buffer.
  *
  * @private
  * @param {number} width - The width of the view in pixels.
  * @param {number} height - The height of the view in pixels.
+ * @param {boolean} [reversedDepth=false] - Whether the renderer uses a reversed depth buffer.
  * @return {Object} The occlusion data.
  */
-function createOcclusion( width, height ) {
+function createOcclusion( width, height, reversedDepth = false ) {
 
 	const depthTexture = new DepthTexture( width, height );
 	const target = new RenderTarget( width, height, { depthTexture, count: 0 } );
@@ -766,7 +769,7 @@ function createOcclusion( width, height ) {
 				const x = instanceIndex.mod( level.width );
 				const y = instanceIndex.div( level.width );
 
-				const depth = float( 0 ).toVar();
+				const depth = float( reversedDepth === true ? 1 : 0 ).toVar();
 
 				for ( let j = 0; j < 4; j ++ ) {
 
@@ -775,7 +778,7 @@ function createOcclusion( width, height ) {
 
 					const value = i === 0 ? textureLoad( depthTexture, ivec2( sourceX, sourceY ) ).x : hzbWrite.element( sourceY.mul( source.width ).add( sourceX ).add( source.offset ) );
 
-					depth.assign( max( depth, value ) );
+					depth.assign( reversedDepth === true ? min( depth, value ) : max( depth, value ) );
 
 				}
 
@@ -807,6 +810,7 @@ function createOcclusion( width, height ) {
 		hzbLevels: uniformArray( levelData, 'vec4' ),
 		hzbLevelCount: uniform( levels.length, 'uint' ),
 		hzbSize: uniform( new Vector2( width, height ) ),
+		reversedDepth,
 		computeNodes,
 		dispose() {
 
@@ -1994,12 +1998,13 @@ class MeshletCulling {
  */
 function createOcclusionTest( occlusion ) {
 
-	const { hzb, hzbLevels, hzbLevelCount, hzbSize } = occlusion;
+	const { hzb, hzbLevels, hzbLevelCount, hzbSize, reversedDepth } = occlusion;
 
 	return ( mvp, sphere ) => {
 
-		const minX = float( 1e9 ).toVar(), minY = float( 1e9 ).toVar(), minZ = float( 1e9 ).toVar();
+		const minX = float( 1e9 ).toVar(), minY = float( 1e9 ).toVar();
 		const maxX = float( - 1e9 ).toVar(), maxY = float( - 1e9 ).toVar();
+		const nearZ = float( reversedDepth === true ? - 1e9 : 1e9 ).toVar();
 		const behind = bool( false ).toVar();
 
 		// the corners of the box around the sphere bound its projection
@@ -2019,9 +2024,9 @@ function createOcclusionTest( occlusion ) {
 
 				minX.assign( min( minX, ndc.x ) );
 				minY.assign( min( minY, ndc.y ) );
-				minZ.assign( min( minZ, ndc.z ) );
 				maxX.assign( max( maxX, ndc.x ) );
 				maxY.assign( max( maxY, ndc.y ) );
+				nearZ.assign( reversedDepth === true ? max( nearZ, ndc.z ) : min( nearZ, ndc.z ) );
 
 			} );
 
@@ -2058,12 +2063,13 @@ function createOcclusionTest( occlusion ) {
 			const ty0 = uint( y0 ).shiftRight( shift );
 			const ty1 = uint( y1 ).shiftRight( shift );
 
-			const depth = max(
-				max( hzb.element( offset.add( ty0.mul( levelWidth ) ).add( tx0 ) ), hzb.element( offset.add( ty0.mul( levelWidth ) ).add( tx1 ) ) ),
-				max( hzb.element( offset.add( ty1.mul( levelWidth ) ).add( tx0 ) ), hzb.element( offset.add( ty1.mul( levelWidth ) ).add( tx1 ) ) )
+			const reduce = reversedDepth === true ? min : max;
+			const depth = reduce(
+				reduce( hzb.element( offset.add( ty0.mul( levelWidth ) ).add( tx0 ) ), hzb.element( offset.add( ty0.mul( levelWidth ) ).add( tx1 ) ) ),
+				reduce( hzb.element( offset.add( ty1.mul( levelWidth ) ).add( tx0 ) ), hzb.element( offset.add( ty1.mul( levelWidth ) ).add( tx1 ) ) )
 			);
 
-			occluded.assign( minZ.greaterThan( depth ) );
+			occluded.assign( reversedDepth === true ? nearZ.lessThan( depth ) : nearZ.greaterThan( depth ) );
 
 		} );
 
@@ -3859,6 +3865,9 @@ class MeshletImpostorBatch extends MeshletBatch {
  * scene.add( city );
  * ```
  *
+ * Meshlet drawing requires the WebGPU backend and falls back to the regular pipeline when `renderer.logarithmicDepthBuffer`,
+ * `renderer.localClippingEnabled`, `renderer.clippingPlanes`, `ArrayCamera`, or cube/3D render targets are used.
+ *
  * This class is experimental and its interface might change.
  *
  * @augments StandardDrawingPipeline
@@ -4283,14 +4292,33 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		const renderer = this.renderer;
 		const renderTarget = renderer.getRenderTarget();
 
+		const hasClippingPlanes = renderer.clippingPlanes !== undefined && renderer.clippingPlanes.length > 0;
+
 		this._meshletsSupported = this._ready === true &&
 			renderer.backend.isWebGPUBackend === true &&
 			renderer.logarithmicDepthBuffer !== true &&
-			renderer.reversedDepthBuffer !== true &&
 			renderer.localClippingEnabled !== true &&
-			( renderer.clippingPlanes === undefined || renderer.clippingPlanes.length === 0 ) &&
+			hasClippingPlanes === false &&
 			camera.isArrayCamera !== true &&
 			( renderTarget === null || ( renderTarget.isCubeRenderTarget !== true && renderTarget.depth <= 1 ) );
+
+		if ( this._ready === true && renderer.backend.isWebGPUBackend === true ) {
+
+			if ( renderer.logarithmicDepthBuffer === true ) {
+
+				warnOnce( 'MeshletDrawingPipeline: Meshlet drawing is disabled when `renderer.logarithmicDepthBuffer` is enabled.' );
+
+			} else if ( renderer.localClippingEnabled === true ) {
+
+				warnOnce( 'MeshletDrawingPipeline: Meshlet drawing is disabled when `renderer.localClippingEnabled` is enabled.' );
+
+			} else if ( hasClippingPlanes === true ) {
+
+				warnOnce( 'MeshletDrawingPipeline: Meshlet drawing is disabled when `renderer.clippingPlanes` is set.' );
+
+			}
+
+		}
 
 		// render calls with a custom render object function are only supported for shadow passes, see project()
 
@@ -5021,10 +5049,11 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	updateView( record, width, height ) {
 
 		const occlusion = this.occlusionCulling === true && this._shadowPass === false;
+		const reversedDepth = this.renderer.reversedDepthBuffer === true;
 
 		let view = record.view;
 
-		if ( view !== null && ( view.width !== width || view.height !== height || ( view.occlusion !== null ) !== occlusion ) ) {
+		if ( view !== null && ( view.width !== width || view.height !== height || ( view.occlusion !== null ) !== occlusion || ( view.occlusion !== null && view.occlusion.reversedDepth !== reversedDepth ) ) ) {
 
 			view.dispose();
 			view = record.view = null;
@@ -5052,7 +5081,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		const view = {
 			width,
 			height,
-			occlusion: createOcclusion( width, height ),
+			occlusion: createOcclusion( width, height, this.renderer.reversedDepthBuffer === true ),
 			computeClear: null,
 			dispose() {
 
