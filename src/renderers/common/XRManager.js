@@ -20,7 +20,7 @@ import {
 import { DepthTexture } from '../../textures/DepthTexture.js';
 import { XRRenderTarget } from './XRRenderTarget.js';
 import { CylinderGeometry } from '../../geometries/CylinderGeometry.js';
-import { warn, warnOnce } from "../../utils.js";
+import { warn, warnOnce } from '../../utils.js';
 import { renderOutput } from '../../nodes/display/RenderOutputNode.js';
 import { RenderTarget } from '../../core/RenderTarget.js';
 import { Group } from '../../objects/Group.js';
@@ -667,7 +667,7 @@ class XRManager extends EventDispatcher {
 
 		if ( this._glBinding === null && this._supportsGlBinding ) {
 
-			this._glBinding = new XRWebGLBinding(this._session, this._gl);
+			this._glBinding = new XRWebGLBinding( this._session, this._gl );
 			this._binding = this._glBinding;
 
 		}
@@ -745,6 +745,7 @@ class XRManager extends EventDispatcher {
 
 			this._webgpuBinding = new globalThis.XRGPUBinding( this._session, this._renderer.backend.device );
 			this._binding = this._webgpuBinding;
+
 		}
 
 		return this._webgpuBinding;
@@ -825,7 +826,7 @@ class XRManager extends EventDispatcher {
 		this._useMultiview = false;
 
 		//init projection and native layers
-		this.initLayers(session, glProjLayer);
+		this._initLayers( session, glProjLayer );
 
 	}
 
@@ -1127,7 +1128,7 @@ class XRManager extends EventDispatcher {
 	 * the default animation loop, this method can be used to update/transform 3D object in the layer's scene.
 	 * @param {Object} [attributes={}] - Allows to configure the layer's render target.
 	 * @param {number} [attributes.samples] - The scene MSAA sample count. Defaults to the renderer's sample count.
-	 * @param {boolean} isStatic - Configure WebGPU layer is static. 
+	 * @param {boolean} isStatic - Configure WebGPU layer is static.
 	 * @return {Mesh} A mesh representing the quadratic XR layer. This mesh should be added to the XR scene.
 	 */
 	createQuadLayer( width, height, translation, quaternion, pixelwidth, pixelheight, rendercall, attributes = {}, isStatic = false ) {
@@ -1217,7 +1218,7 @@ class XRManager extends EventDispatcher {
 	 * the default animation loop, this method can be used to update/transform 3D object in the layer's scene.
 	 * @param {Object} [attributes={}] - Allows to configure the layer's render target.
 	 * @param {number} [attributes.samples] - The scene MSAA sample count. Defaults to the renderer's sample count.
-	 * @param {boolean} isStatic - Configure WebGPU layer is static. 
+	 * @param {boolean} isStatic - Configure WebGPU layer is static.
 	 * @return {Mesh} A mesh representing the cylindrical XR layer. This mesh should be added to the XR scene.
 	 */
 	createCylinderLayer( radius, centralAngle, aspectratio, translation, quaternion, pixelwidth, pixelheight, rendercall, attributes = {}, isStatic = false ) {
@@ -1387,12 +1388,20 @@ class XRManager extends EventDispatcher {
 
 	}
 
-	initLayers(session, projectionLayer) {
-		const layersArray = [projectionLayer];
-		
-		this._sessionUsesLayers = session.enabledFeatures.includes('layers');
-				
-		if (this._sessionUsesLayers) {
+	/**
+	 * Init the WebGL/WebGPU session layers
+	 *
+	 * @param {XRSession} session - The XR session.
+	 * @param {XRProjectionLayer} projectionLayer - The WebGL/WebGPU XR projection layer.
+	 * @private
+	 */
+	_initLayers( session, projectionLayer ) {
+
+		const layersArray = [ projectionLayer ];
+
+		this._sessionUsesLayers = session.enabledFeatures.includes( 'layers' );
+
+		if ( this._sessionUsesLayers ) {
 
 			// switch layers to native
 			for ( const layer of this._layers ) {
@@ -1428,8 +1437,8 @@ class XRManager extends EventDispatcher {
 		}
 
 		session.updateRenderState( { layers: [ ...this._createdMediaLayers, ...layersArray ] } );
-	}
 
+	}
 
 	/**
 	 * Returns the current XR session.
@@ -1553,10 +1562,11 @@ class XRManager extends EventDispatcher {
 
 				this._xrRenderTarget._hasExternalTextures = true;
 				this._xrRenderTarget.depth = this._useMultiview ? 2 : 1;
-				this._referenceSpace = await session.requestReferenceSpace(this.getReferenceSpaceType());
-				
+				this._referenceSpace = await session.requestReferenceSpace( this.getReferenceSpaceType() );
+
 				//init projection and native layers
-				this.initLayers(session, glProjLayer);
+				this._initLayers( session, glProjLayer );
+
 			} else {
 
 				// fallback to XRWebGLLayer
@@ -1980,20 +1990,21 @@ function onInputSourcesChange( event ) {
 }
 
 // Creation method for native WebXR layers
-function createXRLayer (layer) {
+function createXRLayer( layer ) {
 
 	const binding = this._binding;
 
 	let layerInit = {};
-	
-	if (this._webgpuBinding) {
+
+	//add webgpu layer specific params
+	if ( this._webgpuBinding ) {
+
 		layerInit = {
 			colorFormat: this._webgpuBinding.getPreferredColorFormat(),
 			isStatic: layer.isStatic
 		};
-	}
 
-	console.log("webgpu layer init ", layerInit);
+	}
 
 	if ( layer.type === 'quad' ) {
 
