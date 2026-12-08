@@ -162,6 +162,7 @@ class CubeCamera extends Object3D {
 
 			this.add( camera );
 
+			camera.updateMatrix();
 			camera.updateMatrixWorld();
 
 		}
