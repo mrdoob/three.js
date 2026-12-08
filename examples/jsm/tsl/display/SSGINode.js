@@ -37,6 +37,11 @@ let _rendererState;
  * - Medium: `sliceCount` of `3`, `stepCount` of `8`.
  * - High: `sliceCount` of `4`, `stepCount` of `12`.
  *
+ * The GI's brightness depends on the sampling parameters. A higher `stepCount` gives brighter
+ * GI, so lower `giIntensity` to compensate. This matters even more in multi-bounce setups that trace the
+ * previous frame via `reprojectedBeauty()`. In this case, the GI is fed back every frame and builds
+ * up when the intensity is too high.
+ *
  * @augments Node
  * @three_import import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
  */

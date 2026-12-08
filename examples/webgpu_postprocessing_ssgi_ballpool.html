@@ -160,8 +160,8 @@
 				// gi
 
 				const giPass = ssgi( rtt( reprojectedBeauty( beautyPass, prePass ) ), passDepth, sceneNormal, camera ); // cache the reprojection since SSGI samples it many times per pixel
-				giPass.sliceCount.value = 2;
 				giPass.stepCount.value = 8;
+				giPass.giIntensity.value = 8;
 
 				// denoise: GI in rgb and AO in alpha, accumulated in time
 
