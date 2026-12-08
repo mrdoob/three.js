@@ -3,6 +3,7 @@ import {
 	Bone,
 	FileLoader,
 	Loader,
+	PropertyBinding,
 	Quaternion,
 	QuaternionKeyframeTrack,
 	Skeleton,
@@ -277,7 +278,7 @@ class BVHLoader extends Loader {
 
 			} else {
 
-				node.name = tokens[ 1 ];
+				node.name = PropertyBinding.sanitizeNodeName( tokens[ 1 ] );
 				node.type = tokens[ 0 ].toUpperCase();
 
 			}
