@@ -303,9 +303,10 @@ class Textures extends DataMap {
 		}
 
 		const isRenderTarget = texture.isRenderTargetTexture || texture.isDepthTexture || texture.isFramebufferTexture;
+		const isRenderTargetUpdate = isRenderTarget && textureData.initialized === true;
 		const backend = this.backend;
 
-		if ( isRenderTarget && textureData.initialized === true ) {
+		if ( isRenderTargetUpdate ) {
 
 			// it's an update
 
@@ -402,6 +403,8 @@ class Textures extends DataMap {
 		if ( isRenderTarget || texture.isStorageTexture === true || texture.isExternalTexture === true ) {
 
 			backend.createTexture( texture, options );
+
+			if ( isRenderTargetUpdate ) this.info.updateTexture( texture, options );
 
 			textureData.generation = texture.version;
 
