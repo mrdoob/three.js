@@ -1986,3 +1986,23 @@ nodeVar0[ 1 ] = vec3<f32>( 1.0, 0.0, 0.0 );
 nodeVar0[ 1 ].y = 0.5;
 
 nodeVar0[ 1 ]
+
+// void native function calls
+
+fn nativeMark (  )  { }
+
+nativeMark(  );
+nativeMark(  );
+
+4.0
+
+// void layout function calls
+
+fn layoutMark (  )  {
+
+}
+
+layoutMark(  );
+layoutMark(  );
+
+4.0

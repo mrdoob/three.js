@@ -2051,3 +2051,25 @@ nodeVar0[ 1 ] = vec3( 1.0, 0.0, 0.0 );
 nodeVar0[ 1 ].y = 0.5;
 
 nodeVar0[ 1 ]
+
+// void native function calls
+
+void nativeMark (  ) { }
+
+nativeMark(  );
+nativeMark(  );
+
+4.0
+
+// void layout function calls
+
+void layoutMark (  ) {
+
+	return ;
+
+}
+
+layoutMark(  );
+layoutMark(  );
+
+4.0
