@@ -2,7 +2,6 @@ import {
 	Box3,
 	CubeCamera,
 	Data3DTexture,
-	FloatType,
 	HalfFloatType,
 	Light,
 	LinearFilter,
@@ -44,9 +43,6 @@ let _cachedFar = 0;
 // Cached batch render target
 let _batchTarget = null;
 let _batchTargetProbes = 0;
-
-// Whether 32-bit float render targets with linear filtering are supported
-let _useFloatTargets = false;
 
 // Reusable temp objects
 const _position = /*@__PURE__*/ new Vector3();
@@ -295,8 +291,6 @@ class LightProbeGridWebGL extends Light {
 
 		}
 
-		_useFloatTargets = renderer.extensions.has( 'EXT_color_buffer_float' ) && renderer.extensions.has( 'OES_texture_float_linear' );
-
 		this._ensureTextures();
 		this.updateBoundingBox();
 		_ensureBakeResources( options );
@@ -539,7 +533,7 @@ class LightProbeGridWebGL extends Light {
 
 		const rt = new WebGL3DRenderTarget( nx, ny, atlasDepth, {
 			format: RGBAFormat,
-			type: _useFloatTargets ? FloatType : HalfFloatType,
+			type: HalfFloatType,
 			minFilter: LinearFilter,
 			magFilter: LinearFilter,
 			generateMipmaps: false,
@@ -831,14 +825,12 @@ function _ensureBakeResources( options ) {
 
 function _ensureBatchTarget( totalProbes ) {
 
-	const type = _useFloatTargets ? FloatType : HalfFloatType;
-
-	if ( _batchTarget === null || _batchTargetProbes !== totalProbes || _batchTarget.texture.type !== type ) {
+	if ( _batchTarget === null || _batchTargetProbes !== totalProbes ) {
 
 		if ( _batchTarget !== null ) _batchTarget.dispose();
 
 		_batchTarget = new WebGLRenderTarget( 9, totalProbes, {
-			type: type,
+			type: HalfFloatType,
 			minFilter: NearestFilter,
 			magFilter: NearestFilter,
 			depthBuffer: false
