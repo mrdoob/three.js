@@ -299,11 +299,24 @@ class WebGLAttributeUtils {
 
 		} else {
 
+			// merge adjacent and overlapping ranges to reduce the number of bufferSubData() calls
+
+			updateRanges.sort( ( a, b ) => a.start - b.start );
+
 			for ( let i = 0, l = updateRanges.length; i < l; i ++ ) {
 
-				const range = updateRanges[ i ];
-				gl.bufferSubData( target, range.start * array.BYTES_PER_ELEMENT,
-					array, range.start, range.count );
+				const start = updateRanges[ i ].start;
+				let end = start + updateRanges[ i ].count;
+
+				while ( i + 1 < l && updateRanges[ i + 1 ].start <= end ) {
+
+					const range = updateRanges[ ++ i ];
+					end = Math.max( end, range.start + range.count );
+
+				}
+
+				gl.bufferSubData( target, start * array.BYTES_PER_ELEMENT,
+					array, start, end - start );
 
 			}
 
