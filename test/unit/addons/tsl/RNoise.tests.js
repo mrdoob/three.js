@@ -1,7 +1,8 @@
 import { float, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { rSequence } from '../../../../examples/jsm/tsl/utils/RNoise.js';
+import { rSequence, R1_STEPS, R2_STEPS, R3_STEPS, R4_STEPS } from '../../../../examples/jsm/tsl/utils/RNoise.js';
 import { gpuTest } from '../../src/nodes/tsl/gpu-test-utils.js';
 
+const stepTables = [ R1_STEPS, R2_STEPS, R3_STEPS, R4_STEPS ];
 const outputTypes = [ float, vec2, vec3, vec4 ];
 
 function referenceSteps( dimensions ) {
@@ -33,6 +34,16 @@ export default QUnit.module( 'Addons', () => {
 	QUnit.module( 'TSL', () => {
 
 		QUnit.module( 'RNoise', () => {
+
+			QUnit.test( 'R1 through R4 steps are rounded generalized golden-ratio powers', ( assert ) => {
+
+				for ( let dimensions = 1; dimensions <= 4; dimensions ++ ) {
+
+					assert.deepEqual( stepTables[ dimensions - 1 ], referenceSteps( dimensions ), `R${ dimensions } steps` );
+
+				}
+
+			} );
 
 			gpuTest( 'rSequence() matches R1 through R4 fixed-point samples at large indices', ( { assert } ) => {
 
