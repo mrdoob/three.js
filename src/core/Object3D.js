@@ -1374,10 +1374,11 @@ class Object3D extends EventDispatcher {
 
 		// object specific properties
 
+		if ( this.isMesh ) object.count = this.count;
+
 		if ( this.isInstancedMesh ) {
 
 			object.type = 'InstancedMesh';
-			object.count = this.count;
 			object.instanceMatrix = this.instanceMatrix.toJSON();
 			if ( this.instanceColor !== null ) object.instanceColor = this.instanceColor.toJSON();
 			if ( this.morphTexture !== null ) object.morphTexture = this.morphTexture.toJSON( meta );
