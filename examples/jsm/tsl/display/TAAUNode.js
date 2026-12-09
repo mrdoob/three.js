@@ -1,6 +1,7 @@
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
 import { exp, float, Fn, max, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, outputStruct, struct, context, OnBeforeRenderPipeline, OnAfterRenderPipeline } from 'three/tsl';
-import { clipAABB, computeHaltonOffsets, flickerReduction, safeClamp, sampleCurrentDepth } from '../utils/TAAUtils.js';
+import { clipAABB, flickerReduction, safeClamp, sampleCurrentDepth } from '../utils/TAAUtils.js';
+import { haltonSequence } from '../../math/Halton.js';
 import { Reprojection } from '../../utils/Reprojection.js';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -600,7 +601,7 @@ class TAAUNode extends Node {
 
 export default TAAUNode;
 
-const _haltonOffsets = /*@__PURE__*/ computeHaltonOffsets( 32 );
+const _haltonOffsets = /*@__PURE__*/ haltonSequence( 2, 3, 32 );
 
 /**
  * TSL function for creating a TAAU node for Temporal Anti-Aliasing Upscaling.
