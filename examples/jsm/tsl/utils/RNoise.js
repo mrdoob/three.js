@@ -5,7 +5,7 @@ import { float, Fn, fract, int, uint, vec2, vec3, vec4 } from 'three/tsl';
  * low-discrepancy sequences: `round( fract( 1 / phi_d ** k ) * 2 ** 32 )`, where `phi_d` is the
  * real root of `x ** ( d + 1 ) = x + 1`. Multiply by a sample index as a `uint` and scale by
  * `2 ** - 32` for the sample in [0, 1). See
- * {@link https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/}.
+ * {@link https://web.archive.org/web/20250301162105/https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/}.
  */
 export const R1_STEPS = [ 2654435769 ];
 export const R2_STEPS = [ 3242174889, 2447445414 ];
