@@ -1,7 +1,7 @@
 import { sub, mul, div, add } from './OperatorNode.js';
-import { PI, pow, sin, abs, cross, normalize, EPSILON } from './MathNode.js';
+import { PI, pow, sin, abs, EPSILON } from './MathNode.js';
 import { select } from './ConditionalNode.js';
-import { vec3 } from '../tsl/TSLCore.js';
+import { float, vec3 } from '../tsl/TSLCore.js';
 
 /**
  * A function that remaps the `[0,1]` interval into the `[0,1]` interval.
@@ -66,7 +66,7 @@ export const sinc = ( x, k ) => {
 };
 
 /**
- * Returns a tangent and a bitangent that form an orthonormal basis with a unit vector.
+ * Returns a tangent and a bitangent that form a right-handed orthonormal basis with the normal.
  *
  * @tsl
  * @function
@@ -75,9 +75,13 @@ export const sinc = ( x, k ) => {
  */
 export const orthonormalBasis = ( normal ) => {
 
-	const up = select( abs( normal.z ).lessThan( 0.999 ), vec3( 0, 0, 1 ), vec3( 1, 0, 0 ) );
-	const tangent = normalize( cross( up, normal ) ).toVar();
-	const bitangent = cross( normal, tangent ).toVar();
+	// Duff et al. (2017), Building an Orthonormal Basis, Revisited, Listing 3.
+	// https://jcgt.org/published/0006/01/01/
+	const signZ = select( normal.z.greaterThanEqual( 0 ), float( 1 ), float( - 1 ) );
+	const a = float( - 1 ).div( signZ.add( normal.z ) );
+	const b = normal.x.mul( normal.y ).mul( a );
+	const tangent = vec3( normal.x.mul( normal.x ).mul( a ).mul( signZ ).add( 1 ), b.mul( signZ ), normal.x.mul( signZ ).negate() ).toVar();
+	const bitangent = vec3( b, normal.y.mul( normal.y ).mul( a ).add( signZ ), normal.y.negate() ).toVar();
 
 	return [ tangent, bitangent ];
 
