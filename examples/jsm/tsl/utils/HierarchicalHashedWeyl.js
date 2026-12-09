@@ -1,5 +1,5 @@
 import { Fn, uint, vec4 } from 'three/tsl';
-import { R4_STEPS } from '../../math/GoldenRatioSequences.js';
+import { R4_STEPS } from './RNoise.js';
 
 const hashUint = Fn( ( [ input ] ) => {
 
@@ -22,7 +22,7 @@ const pixelHash = ( x, y, seed ) => hashUint( x.mul( uint( 0x9e3779b1 ) ).bitXor
  * @param {Node<vec2>} coordinate - Pixel coordinates.
  * @param {Node<uint>} index - Frame or sample index.
  * @param {number} seed - Seed; use a different one per dimension.
- * @param {number} [step=2654435769] - Temporal step; use one of the steps of `GoldenRatioSequences` per dimension.
+ * @param {number} [step=2654435769] - Temporal step; use one of `R2_STEPS`, `R3_STEPS` or `R4_STEPS` from `RNoise.js` per dimension.
  * @return {Node<float>} Sample in [0,1).
  */
 export const hierarchicalHashedWeyl = ( coordinate, index, seed, step = 2654435769 ) => Fn( () => {

@@ -3,7 +3,7 @@ import { Fn, If, Loop, abs, asin, atan, cos, cross, dFdx, dFdy, dot, float, frac
 import { BVHComputeData, rayIntersectionResultStruct, rayStruct, wgslTagFn } from 'three-mesh-bvh/webgpu';
 
 import { LightMapper } from './LightMapper.js';
-import { R2_STEPS, R3_STEPS } from '../math/GoldenRatioSequences.js';
+import { R2_STEPS, R3_STEPS } from '../tsl/utils/RNoise.js';
 
 const _a = /*@__PURE__*/ new Vector3();
 const _b = /*@__PURE__*/ new Vector3();
