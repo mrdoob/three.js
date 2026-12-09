@@ -1201,6 +1201,7 @@ class ObjectLoader extends Loader {
 		if ( data.frustumCulled !== undefined ) object.frustumCulled = data.frustumCulled;
 		if ( data.renderOrder !== undefined ) object.renderOrder = data.renderOrder;
 		if ( data.static !== undefined ) object.static = data.static;
+		if ( data.matrixWorldAutoUpdate !== undefined ) object.matrixWorldAutoUpdate = data.matrixWorldAutoUpdate;
 		if ( data.userData !== undefined ) object.userData = data.userData;
 		if ( data.layers !== undefined ) object.layers.mask = data.layers;
 
