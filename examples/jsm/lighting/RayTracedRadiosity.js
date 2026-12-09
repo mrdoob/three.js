@@ -1,5 +1,5 @@
 import { BackSide, BufferAttribute, BufferGeometry, Color, DoubleSide, EquirectangularReflectionMapping, EquirectangularRefractionMapping, FloatType, FrontSide, Matrix4, NodeMaterial, QuadMesh, RendererUtils, RenderTarget, StorageBufferAttribute, Vector3 } from 'three/webgpu';
-import { Fn, If, Loop, abs, asin, atan, cos, cross, dFdx, dFdy, dot, float, fract, hash, instanceIndex, int, length, luminance, mix, normalize, pmremTexture, screenCoordinate, select, sin, smoothstep, sqrt, storage, texture, textureLoad, uint, uniform, uvec2, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, asin, atan, cos, cross, dFdx, dFdy, dot, float, fract, hash, instanceIndex, int, length, luminance, mix, normalize, orthonormalBasis, pmremTexture, screenCoordinate, select, sin, smoothstep, sqrt, storage, texture, textureLoad, uint, uniform, uvec2, vec2, vec3, vec4 } from 'three/tsl';
 import { BVHComputeData, rayIntersectionResultStruct, rayStruct, wgslTagFn } from 'three-mesh-bvh/webgpu';
 
 import { LightMapper } from './LightMapper.js';
@@ -982,26 +982,6 @@ function createEmitters( emitters ) {
 	}
 
 	return data;
-
-}
-
-/**
- * Returns a tangent and bitangent around a unit vector, see "Building an Orthonormal Basis,
- * Revisited" (Duff et al., 2017).
- *
- * @private
- * @param {Node<vec3>} normal - The unit vector.
- * @return {Array<Node<vec3>>} The tangent and bitangent.
- */
-function orthonormalBasis( normal ) {
-
-	const signZ = select( normal.z.greaterThanEqual( 0 ), float( 1 ), float( - 1 ) );
-	const a = float( - 1 ).div( signZ.add( normal.z ) );
-	const b = normal.x.mul( normal.y ).mul( a );
-	const tangent = vec3( normal.x.mul( normal.x ).mul( a ).mul( signZ ).add( 1 ), b.mul( signZ ), normal.x.mul( signZ ).negate() ).toVar();
-	const bitangent = vec3( b, normal.y.mul( normal.y ).mul( a ).add( signZ ), normal.y.negate() ).toVar();
-
-	return [ tangent, bitangent ];
 
 }
 
