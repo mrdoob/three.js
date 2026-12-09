@@ -46,12 +46,6 @@ Default is `8`.
 
 The light's view of the world.
 
-### .cullToCamera : boolean
-
-When set to `true`, only the objects that can cast a shadow into the camera's view are drawn into the shadow map of a directional light. Casters outside that region are skipped, which saves rendering them for every frame. Objects with `frustumCulled` set to `false` are never skipped. This is only available with `WebGPURenderer`.
-
-Default is `false`.
-
 ### .intensity : number
 
 The intensity of the shadow. The default is `1`. Valid values are in the range `[0, 1]`.
