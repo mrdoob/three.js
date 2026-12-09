@@ -1,4 +1,4 @@
-import { float, vec3, vec4, If, Loop, Break, max, min, abs, dot, cross, normalize, clamp, log2, exp2, fract, sqrt, cos, sin, select, EPSILON, PI } from 'three/tsl';
+import { float, vec3, vec4, If, Loop, Break, max, min, abs, dot, normalize, orthonormalBasis, clamp, log2, exp2, fract, sqrt, cos, sin, select, EPSILON, PI } from 'three/tsl';
 
 /**
  * Emits the intersection of a ray with the bounds of the given volume.
@@ -211,9 +211,7 @@ export function gather( trace, origin, normal, coneCount, tanHalfAngle, maxDista
 
 	// tangent frame
 
-	const up = select( abs( normal.y ).lessThan( 0.99 ), vec3( 0, 1, 0 ), vec3( 1, 0, 0 ) );
-	const tangent = normalize( cross( normal, up ) ).toConst();
-	const bitangent = cross( normal, tangent ).toConst();
+	const [ tangent, bitangent ] = orthonormalBasis( normal );
 
 	const color = vec3( 0 ).toVar();
 	const ao = float( 0 ).toVar();
