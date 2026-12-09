@@ -1,4 +1,4 @@
-import { float, Fn, fract, int, uint, vec2, vec3, vec4 } from 'three/tsl';
+import { float, Fn, fract, int, uint, uvec2, uvec3, uvec4, vec2, vec3, vec4 } from 'three/tsl';
 
 /**
  * Per-dimension steps (0.32 fixed point) of the R1, R2, R3 and R4 generalized golden ratio
@@ -22,9 +22,11 @@ export const R4_STEPS = [ 3679390609, 3152041523, 2700274806, 2313257605 ];
 export const rSequence = ( index, dimensions ) => {
 
 	const steps = [ R1_STEPS, R2_STEPS, R3_STEPS, R4_STEPS ][ dimensions - 1 ];
-	const values = steps.map( ( step ) => uint( index ).mul( uint( step ) ).shiftRight( 8 ).toFloat().div( 16777216 ) );
+	const unsignedType = [ uint, uvec2, uvec3, uvec4 ][ dimensions - 1 ];
+	const floatType = [ float, vec2, vec3, vec4 ][ dimensions - 1 ];
+	const values = unsignedType( ...steps ).mul( uint( index ) ).shiftRight( unsignedType( 8 ) );
 
-	return [ float, vec2, vec3, vec4 ][ dimensions - 1 ]( ...values );
+	return floatType( values ).mul( 2 ** - 24 );
 
 };
 
