@@ -3,7 +3,7 @@ import { Fn, If, Loop, abs, asin, atan, cos, cross, dFdx, dFdy, dot, float, frac
 import { BVHComputeData, rayIntersectionResultStruct, rayStruct, wgslTagFn } from 'three-mesh-bvh/webgpu';
 
 import { LightMapper } from './LightMapper.js';
-import { R2_STEPS, R3_STEPS } from '../tsl/utils/RNoise.js';
+import { rSequence } from '../tsl/utils/RNoise.js';
 
 const _a = /*@__PURE__*/ new Vector3();
 const _b = /*@__PURE__*/ new Vector3();
@@ -742,7 +742,7 @@ class RayTracedRadiosity {
 
 				// cosine-distributed gathering ray
 
-				const u = fract( offset.add( vec2( float( n.mul( R2_STEPS[ 0 ] ) ), float( n.mul( R2_STEPS[ 1 ] ) ) ).mul( 2 ** - 32 ) ) ).toVar();
+				const u = fract( offset.add( rSequence( n, 2 ) ) ).toVar();
 				const radius = sqrt( u.x );
 				const phi = u.y.mul( 2 * Math.PI );
 				const direction = tangent.mul( radius.mul( cos( phi ) ) ).add( bitangent.mul( radius.mul( sin( phi ) ) ) ).add( normal.mul( sqrt( u.x.oneMinus().max( 0 ) ) ) ).toVar();
@@ -787,7 +787,7 @@ class RayTracedRadiosity {
 
 				if ( emitterCount > 0 ) {
 
-					const v = fract( emitterOffset.add( vec3( float( n.mul( R3_STEPS[ 0 ] ) ), float( n.mul( R3_STEPS[ 1 ] ) ), float( n.mul( R3_STEPS[ 2 ] ) ) ).mul( 2 ** - 32 ) ) ).toVar();
+					const v = fract( emitterOffset.add( rSequence( n, 3 ) ) ).toVar();
 
 					const low = int( 0 ).toVar();
 					const high = int( emitterCount - 1 ).toVar();
@@ -845,7 +845,7 @@ class RayTracedRadiosity {
 
 				if ( sky !== null ) {
 
-					const v = fract( skyOffset.add( vec3( float( n.mul( R3_STEPS[ 0 ] ) ), float( n.mul( R3_STEPS[ 1 ] ) ), float( n.mul( R3_STEPS[ 2 ] ) ) ).mul( 2 ** - 32 ) ) ).toVar();
+					const v = fract( skyOffset.add( rSequence( n, 3 ) ) ).toVar();
 
 					const target = v.x.mul( sky.element( SKY_CELLS + SKY_ROWS - 1 ).y ).toVar();
 					const rowIndex = searchSky( SKY_CELLS, SKY_ROWS, target ).toVar();
