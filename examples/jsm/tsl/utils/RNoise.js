@@ -1,12 +1,13 @@
-import { float, Fn, fract, int, vec2, vec4 } from 'three/tsl';
+import { float, Fn, fract, int, uint, vec2, vec4 } from 'three/tsl';
 
 /**
- * Per-dimension steps (0.32 fixed point) of the R2, R3 and R4 generalized golden ratio
+ * Per-dimension steps (0.32 fixed point) of the R1, R2, R3 and R4 generalized golden ratio
  * low-discrepancy sequences: `round( fract( 1 / phi_d ** k ) * 2 ** 32 )`, where `phi_d` is the
  * real root of `x ** ( d + 1 ) = x + 1`. Multiply by a sample index as a `uint` and scale by
  * `2 ** - 32` for the sample in [0, 1). See
  * {@link https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/}.
  */
+export const R1_STEPS = [ 2654435769 ];
 export const R2_STEPS = [ 3242174889, 2447445414 ];
 export const R3_STEPS = [ 3518319155, 2882110345, 2360945575 ];
 export const R4_STEPS = [ 3679390609, 3152041523, 2700274806, 2313257605 ];
@@ -47,10 +48,10 @@ export function bindAnalyticNoise( resolution, seed = 0 ) {
 		const tileSize = float( 32 );
 
 		const screenPixel = uvCoord.mul( resolution ).floor();
-		const offset = fract( vec2(
-			float( index ).mul( 0.7548776662 ),
-			float( index ).mul( 0.5698402910 )
-		) ).mul( tileSize ).floor();
+		const offset = vec2(
+			uint( index ).mul( uint( R2_STEPS[ 0 ] ) ).shiftRight( 8 ).toFloat(),
+			uint( index ).mul( uint( R2_STEPS[ 1 ] ) ).shiftRight( 8 ).toFloat()
+		).div( 16777216 ).mul( tileSize ).floor();
 		const coords = screenPixel.add( offset ).mod( tileSize );
 
 		noise.assign( r4( coords ) );

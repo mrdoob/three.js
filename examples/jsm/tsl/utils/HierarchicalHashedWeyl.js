@@ -1,5 +1,5 @@
 import { Fn, uint, vec4 } from 'three/tsl';
-import { R4_STEPS } from './RNoise.js';
+import { R1_STEPS, R4_STEPS } from './RNoise.js';
 
 const hashUint = Fn( ( [ input ] ) => {
 
@@ -22,10 +22,10 @@ const pixelHash = ( x, y, seed ) => hashUint( x.mul( uint( 0x9e3779b1 ) ).bitXor
  * @param {Node<vec2>} coordinate - Pixel coordinates.
  * @param {Node<uint>} index - Frame or sample index.
  * @param {number} seed - Seed; use a different one per dimension.
- * @param {number} [step=2654435769] - Temporal step; use one of `R2_STEPS`, `R3_STEPS` or `R4_STEPS` from `RNoise.js` per dimension.
+ * @param {number} [step=2654435769] - Temporal step, `R1_STEPS[ 0 ]` by default; use one of the `R*_STEPS` of `RNoise.js` per dimension.
  * @return {Node<float>} Sample in [0,1).
  */
-export const hierarchicalHashedWeyl = ( coordinate, index, seed, step = 2654435769 ) => Fn( () => {
+export const hierarchicalHashedWeyl = ( coordinate, index, seed, step = R1_STEPS[ 0 ] ) => Fn( () => {
 
 	const x = uint( coordinate.x ), y = uint( coordinate.y ), s = uint( seed );
 	const rank = uint( 0 ).toVar();

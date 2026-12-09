@@ -1,4 +1,5 @@
-import { float, vec3, vec4, If, Loop, Break, max, min, abs, dot, cross, normalize, clamp, log2, exp2, fract, sqrt, cos, sin, select, EPSILON, PI } from 'three/tsl';
+import { float, vec3, vec4, If, Loop, Break, max, min, abs, dot, cross, normalize, clamp, log2, exp2, fract, sqrt, cos, sin, select, uint, EPSILON, PI } from 'three/tsl';
+import { R1_STEPS } from '../../tsl/utils/RNoise.js';
 
 /**
  * Emits the intersection of a ray with the bounds of the given volume.
@@ -223,7 +224,7 @@ export function gather( trace, origin, normal, coneCount, tanHalfAngle, maxDista
 		// stratified cosine-weighted directions
 
 		const u1 = float( c ).add( elevation ).div( float( coneCount ) ).toConst();
-		const u2 = fract( float( c ).mul( 0.618034 ).add( rotation ) ).toConst();
+		const u2 = fract( c.mul( uint( R1_STEPS[ 0 ] ) ).shiftRight( 8 ).toFloat().div( 16777216 ).add( rotation ) ).toConst();
 		const sinTheta = sqrt( u1 ).toConst();
 		const cosTheta = sqrt( u1.oneMinus() ).toConst();
 		const phi = u2.mul( PI.mul( 2 ) ).toConst();
