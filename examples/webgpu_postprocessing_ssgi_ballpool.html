@@ -133,18 +133,13 @@
 
 				const prePass = pass( scene, camera );
 				prePass.setMRT( mrt( {
-					normal: packNormalToRGB( normalView ),
+					output: packNormalToRGB( normalView ), // the normals take the color attachment, so the pre-pass does not compute lighting
 					velocity: vec3( velocity, velocityViewZ )
 				} ) );
 
 				const passDepth = prePass.getTextureNode( 'depth' );
-				const passNormal = prePass.getTextureNode( 'normal' );
+				const passNormal = prePass.getTextureNode();
 				const passVelocity = prePass.getTextureNode( 'velocity' );
-
-				// bandwidth optimization
-
-				const normalTexture = prePass.getTexture( 'normal' );
-				normalTexture.type = THREE.UnsignedByteType;
 
 				const sceneNormal = sample( ( uv ) => {
 
