@@ -1,6 +1,7 @@
 import { sub, mul, div, add } from './OperatorNode.js';
-import { PI, pow, sin, abs, EPSILON } from './MathNode.js';
+import { PI, pow, sin, abs, cross, normalize, EPSILON } from './MathNode.js';
 import { select } from './ConditionalNode.js';
+import { vec3 } from '../tsl/TSLCore.js';
 
 /**
  * A function that remaps the `[0,1]` interval into the `[0,1]` interval.
@@ -61,5 +62,23 @@ export const sinc = ( x, k ) => {
 	const arg = abs( PI.mul( k.mul( x ).sub( 1.0 ) ) ).max( EPSILON ).toConst();
 
 	return sin( arg ).div( arg );
+
+};
+
+/**
+ * Returns a tangent and a bitangent that form an orthonormal basis with a unit vector.
+ *
+ * @tsl
+ * @function
+ * @param {Node<vec3>} normal - The unit vector.
+ * @return {Array<Node<vec3>>} The tangent and the bitangent.
+ */
+export const orthonormalBasis = ( normal ) => {
+
+	const up = select( abs( normal.z ).lessThan( 0.999 ), vec3( 0, 0, 1 ), vec3( 1, 0, 0 ) );
+	const tangent = normalize( cross( up, normal ) ).toVar();
+	const bitangent = cross( normal, tangent ).toVar();
+
+	return [ tangent, bitangent ];
 
 };

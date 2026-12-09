@@ -1,7 +1,8 @@
 import { Fn, int, uint, float, vec2, vec3, vec4, If } from '../tsl/TSLBase.js';
-import { cos, sin, abs, min, max, exp, log, log2, normalize, cross, dot, sqrt, inverseSqrt } from '../math/MathNode.js';
+import { cos, sin, abs, min, max, exp, log, log2, dot, sqrt, inverseSqrt } from '../math/MathNode.js';
 import { select } from '../math/ConditionalNode.js';
 import { Loop } from '../utils/LoopNode.js';
+import { orthonormalBasis } from '../math/MathUtils.js';
 
 const GOLDEN_ANGLE = 2.399963229728653;
 
@@ -29,9 +30,7 @@ export const sphericalGaussianBlur = /*@__PURE__*/ Fn( ( { SAMPLES, sigma, direc
 
 	const outputDirection = vec3( direction ).toVar();
 
-	const up = select( abs( outputDirection.z ).lessThan( 0.999 ), vec3( 0.0, 0.0, 1.0 ), vec3( 1.0, 0.0, 0.0 ) );
-	const tangent = normalize( cross( up, outputDirection ) ).toVar();
-	const bitangent = cross( outputDirection, tangent ).toVar();
+	const [ tangent, bitangent ] = orthonormalBasis( outputDirection );
 
 	// Truncate the kernel at three standard deviations or at the antipode.
 	const thetaMax = min( sigma.mul( 3.0 ), Math.PI );
@@ -102,9 +101,7 @@ export const ggxConvolution = /*@__PURE__*/ Fn( ( { roughness, lodBias, envMap, 
 		const alpha2 = alpha.mul( alpha ).toConst();
 
 		// Tangent space basis for VNDF sampling
-		const up = select( abs( N.z ).lessThan( 0.999 ), vec3( 0.0, 0.0, 1.0 ), vec3( 1.0, 0.0, 0.0 ) );
-		const tangent = normalize( cross( up, N ) ).toVar();
-		const bitangent = cross( N, tangent ).toVar();
+		const [ tangent, bitangent ] = orthonormalBasis( N );
 
 		const totalWeight = float( 0.0 ).toVar();
 
