@@ -966,7 +966,7 @@ class Renderer {
 			}
 
 			this._nodes = new NodeManager( this, backend );
-			this._animation = new Animation( this );
+			this._animation = new Animation( this, this._nodes, this.info );
 			this._attributes = new Attributes( backend, this.info );
 			this._background = new Background( this, this._nodes );
 			this._geometries = new Geometries( backend, this._attributes, this.info );
@@ -1841,15 +1841,7 @@ class Renderer {
 
 		}
 
-		if ( this.frameAutoUpdate === true ) {
-
-			this._animation.start();
-
-		} else if ( this.info.frame === 0 ) {
-
-			this.updateFrame( 0 );
-
-		}
+		this._animation.start();
 
 		this._renderScene( scene, camera );
 
@@ -2448,21 +2440,7 @@ class Renderer {
 
 		}
 
-		this.backend.resolveTimestamps();
-
-		if ( this._inspector.isRunning ) {
-
-			this._inspector.finish();
-
-		}
-
-		if ( this.info.autoReset === true ) this.info.reset();
-
-		this._nodes.nodeFrame.update( deltaTime );
-
-		this.info.frame = this._nodes.nodeFrame.frameId;
-
-		this._inspector.begin();
+		this._animation.updateFrame( deltaTime );
 
 	}
 
@@ -3339,15 +3317,7 @@ class Renderer {
 
 		//
 
-		if ( this.frameAutoUpdate === true ) {
-
-			this._animation.start();
-
-		} else if ( this.info.frame === 0 ) {
-
-			this.updateFrame( 0 );
-
-		}
+		this._animation.start();
 
 		const nodeFrame = this._nodes.nodeFrame;
 
