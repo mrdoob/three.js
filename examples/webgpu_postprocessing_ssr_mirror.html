@@ -159,11 +159,15 @@
 			const prePassMetalRough = prePass.getTextureNode( 'metalrough' ).toInspector( 'Metalness-Roughness' );
 
 			const normalTexture = prePass.getTexture( 'output' );
+			normalTexture.format = THREE.RGFormat;
 			normalTexture.minFilter = normalTexture.magFilter = THREE.NearestFilter; // octahedral normals can't be filtered across their folds
 
 			const metalRoughTexture = prePass.getTexture( 'metalrough' );
 			metalRoughTexture.type = THREE.UnsignedByteType; // optimize bandwidth
 			metalRoughTexture.format = THREE.RGFormat;
+
+			const velocityTexture = prePass.getTexture( 'velocity' );
+			velocityTexture.format = THREE.RGBAFormat;
 
 			const sceneNormal = sample( ( uv ) => {
 
