@@ -141,12 +141,12 @@
 			const prePass = pass( scene, camera );
 			prePass.transparent = false;
 			prePass.setMRT( mrt( {
-				normal: packNormalToOctahedral( normalView ),
+				output: packNormalToOctahedral( normalView ), // the normals take the color attachment, so the pre-pass does not compute lighting
 				metalrough: vec2( metalness, roughness ), // pack metalness and roughness into a single attachment
 				velocity: vec3( velocity, velocityViewZ )
 			} ) );
 
-			const prePassNormal = prePass.getTextureNode( 'normal' ).toInspector( 'Normal', ( node ) => {
+			const prePassNormal = prePass.getTextureNode().toInspector( 'Normal', ( node ) => {
 
 				return colorSpaceToWorking( packNormalToRGB( unpackOctahedralToNormal( node.rg ) ), THREE.SRGBColorSpace );
 
@@ -158,8 +158,7 @@
 			} );
 			const prePassMetalRough = prePass.getTextureNode( 'metalrough' ).toInspector( 'Metalness-Roughness' );
 
-			const normalTexture = prePass.getTexture( 'normal' );
-			normalTexture.format = THREE.RGFormat;
+			const normalTexture = prePass.getTexture( 'output' );
 			normalTexture.minFilter = normalTexture.magFilter = THREE.NearestFilter; // octahedral normals can't be filtered across their folds
 
 			const metalRoughTexture = prePass.getTexture( 'metalrough' );
