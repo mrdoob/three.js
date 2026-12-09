@@ -25,15 +25,17 @@ function halton( index, base ) {
 }
 
 /**
- * Returns the first elements of the Halton(2, 3) sequence, e.g. as sub-pixel jitter offsets.
+ * Returns the first elements of a two dimensional Halton sequence, e.g. Halton(2, 3) as sub-pixel jitter offsets.
  *
+ * @param {number} baseX - The base of the first dimension, a prime.
+ * @param {number} baseY - The base of the second dimension, a prime.
  * @param {number} length - The number of elements.
  * @return {Array<Array<number>>} The elements, two values in [0, 1) each.
  */
-function halton23Sequence( length ) {
+function haltonSequence( baseX, baseY, length ) {
 
-	return Array.from( { length }, ( _, index ) => [ halton( index + 1, 2 ), halton( index + 1, 3 ) ] );
+	return Array.from( { length }, ( _, index ) => [ halton( index + 1, baseX ), halton( index + 1, baseY ) ] );
 
 }
 
-export { halton, halton23Sequence };
+export { halton, haltonSequence };

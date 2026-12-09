@@ -46,10 +46,10 @@
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 			import { TeapotGeometry } from 'three/addons/geometries/TeapotGeometry.js';
-			import { halton23Sequence } from 'three/addons/math/Halton.js';
+			import { haltonSequence } from 'three/addons/math/Halton.js';
 
 			// Halton(2, 3) offsets, the same 32 as TRAA's jitter
-			const _haltonOffsets = halton23Sequence( 32 );
+			const _haltonOffsets = haltonSequence( 2, 3, 32 );
 
 			let renderer, scene, camera;
 			let volumetricMesh, teapot, pointLight, spotLight;
