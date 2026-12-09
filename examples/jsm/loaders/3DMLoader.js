@@ -40,11 +40,11 @@ const _taskCache = new WeakMap();
  * animate, and translate NURBS curves, surfaces, breps, extrusions, point clouds,
  * as well as polygon meshes and SubD objects. `rhino3dm.js` is compiled to WebAssembly
  * from the open source geometry library `openNURBS`. The loader currently uses
- * `rhino3dm.js 9.2.0-beta.1`; it needs 9.2 or later, whose API is generated from RhinoCommon.
+ * `rhino3dm.js 9.2.0`; it needs 9.2 or later, whose API is generated from RhinoCommon.
  *
  * ```js
  * const loader = new Rhino3dmLoader();
- * loader.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0-beta.1/' );
+ * loader.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0/' );
  *
  * const object = await loader.loadAsync( 'models/3dm/Rhino_Logo.3dm' );
  * scene.add( object );
