@@ -240,15 +240,12 @@ class WebGPUAttributeUtils {
 			_bufferDescriptor.label = bufferAttribute.name;
 			_bufferDescriptor.size = size;
 			_bufferDescriptor.usage = usage;
-			_bufferDescriptor.mappedAtCreation = true;
 
 			buffer = device.createBuffer( _bufferDescriptor );
 
 			_bufferDescriptor.reset();
 
-			new array.constructor( buffer.getMappedRange() ).set( array );
-
-			buffer.unmap();
+			writeBufferAligned( device, buffer, array, 0, array.length );
 
 			bufferData.buffer = buffer;
 

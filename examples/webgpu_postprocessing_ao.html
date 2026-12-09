@@ -116,7 +116,7 @@
 
 				// pre-pass
 
-				const prePass = pass( scene, camera ).toInspector( 'Normal', ( inspectNode ) => colorSpaceToWorking( inspectNode, THREE.SRGBColorSpace ) );
+				const prePass = pass( scene, camera, { type: THREE.UnsignedByteType } ).toInspector( 'Normal', ( inspectNode ) => colorSpaceToWorking( inspectNode, THREE.SRGBColorSpace ) );
 				prePass.name = 'Pre-Pass';
 				prePass.transparent = false;
 
@@ -134,10 +134,9 @@
 				const prePassDepth = prePass.getTextureNode( 'depth' ).toInspector( 'Depth', () => prePass.getLinearDepthNode() );
 				const prePassVelocity = prePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
-				// pre-pass - bandwidth optimization
+				// pre-pass - bandwidth optimization: 8-bit normals
 
-				const normalTexture = prePass.getTexture( 'output' );
-				normalTexture.type = THREE.UnsignedByteType;
+				prePass.getTexture( 'velocity' ).type = THREE.HalfFloatType; // the other attachments copy the output's 8-bit type, but velocity needs half floats
 
 				// scene pass
 
