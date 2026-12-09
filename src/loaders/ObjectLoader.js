@@ -1173,6 +1173,8 @@ class ObjectLoader extends Loader {
 
 		}
 
+		if ( data.matrixWorldAutoUpdate !== undefined ) object.matrixWorldAutoUpdate = data.matrixWorldAutoUpdate;
+
 		if ( data.up !== undefined ) object.up.fromArray( data.up );
 
 		if ( data.morphTargetDictionary !== undefined ) object.morphTargetDictionary = Object.assign( {}, data.morphTargetDictionary );
