@@ -75,11 +75,13 @@ export const sinc = ( x, k ) => {
  */
 export const orthonormalBasis = ( normal ) => {
 
+	normal = normal.toConst();
+
 	// Duff et al. (2017), Building an Orthonormal Basis, Revisited, Listing 3.
 	// https://jcgt.org/published/0006/01/01/
-	const signZ = select( normal.z.greaterThanEqual( 0 ), float( 1 ), float( - 1 ) );
-	const a = float( - 1 ).div( signZ.add( normal.z ) );
-	const b = normal.x.mul( normal.y ).mul( a );
+	const signZ = select( normal.z.greaterThanEqual( 0 ), float( 1 ), float( - 1 ) ).toConst();
+	const a = float( - 1 ).div( signZ.add( normal.z ) ).toConst();
+	const b = normal.x.mul( normal.y ).mul( a ).toConst();
 	const tangent = vec3( normal.x.mul( normal.x ).mul( a ).mul( signZ ).add( 1 ), b.mul( signZ ), normal.x.mul( signZ ).negate() ).toVar();
 	const bitangent = vec3( b, normal.y.mul( normal.y ).mul( a ).add( signZ ), normal.y.negate() ).toVar();
 
