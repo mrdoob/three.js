@@ -1093,10 +1093,6 @@ class Renderer {
 
 			//
 
-			nodeFrame.update();
-
-			//
-
 			renderContext.depth = this.depth;
 			renderContext.stencil = this.stencil;
 
