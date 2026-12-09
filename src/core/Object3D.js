@@ -1359,6 +1359,7 @@ class Object3D extends EventDispatcher {
 		object.renderOrder = this.renderOrder;
 		object.static = this.static;
 		object.matrixAutoUpdate = this.matrixAutoUpdate;
+		object.matrixWorldAutoUpdate = this.matrixWorldAutoUpdate;
 
 		if ( Object.keys( this.userData ).length > 0 ) object.userData = this.userData;
 
