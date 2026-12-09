@@ -10,8 +10,10 @@ class Animation {
 	 * Constructs a new animation loop management component.
 	 *
 	 * @param {Renderer} renderer - A reference to the main renderer.
+	 * @param {NodeManager} nodes - Renderer component for managing nodes related logic.
+	 * @param {Info} info - Renderer component for managing metrics and monitoring data.
 	 */
-	constructor( renderer ) {
+	constructor( renderer, nodes, info ) {
 
 		/**
 		 * A reference to the main renderer.
@@ -19,6 +21,20 @@ class Animation {
 		 * @type {Renderer}
 		 */
 		this.renderer = renderer;
+
+		/**
+		 * Renderer component for managing nodes related logic.
+		 *
+		 * @type {NodeManager}
+		 */
+		this.nodes = nodes;
+
+		/**
+		 * Renderer component for managing metrics and monitoring data.
+		 *
+		 * @type {Info}
+		 */
+		this.info = info;
 
 		/**
 		 * A reference to the context from `requestAnimationFrame()` can
@@ -60,7 +76,7 @@ class Animation {
 
 			if ( this.renderer.frameAutoUpdate === true ) {
 
-				this.renderer.updateFrame();
+				this.updateFrame();
 
 			}
 
@@ -81,13 +97,36 @@ class Animation {
 	 */
 	stop() {
 
-		if ( this._requestId === null ) return;
-
 		if ( this.renderer._inspector.isRunning ) this.renderer._inspector.finish();
 
 		if ( this._context !== null ) this._context.cancelAnimationFrame( this._requestId );
 
 		this._requestId = null;
+
+	}
+
+	/**
+	 * Finishes the current frame and starts a new one.
+	 *
+	 * @param {number} [deltaTime] - The delta time in seconds. If not defined, the elapsed time since the last frame update is used.
+	 */
+	updateFrame( deltaTime ) {
+
+		this.renderer.backend.resolveTimestamps();
+
+		if ( this.renderer._inspector.isRunning ) {
+
+			this.renderer._inspector.finish();
+
+		}
+
+		if ( this.info.autoReset === true ) this.info.reset();
+
+		this.nodes.nodeFrame.update( deltaTime );
+
+		this.info.frame = this.nodes.nodeFrame.frameId;
+
+		this.renderer._inspector.begin();
 
 	}
 
