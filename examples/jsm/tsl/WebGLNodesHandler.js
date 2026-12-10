@@ -629,7 +629,7 @@ export class WebGLNodesHandler {
 
 	}
 
-	updateNodesAfter( material, object ) {
+	updateAfter( material, object ) {
 
 		const { nodeFrame, programCache, renderer } = this;
 		const { currentProgram } = renderer.properties.get( material );
