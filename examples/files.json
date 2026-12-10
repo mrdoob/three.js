@@ -525,6 +525,7 @@
 		"webgpu_tsl_occlusion_dither",
 		"webgpu_tsl_procedural_terrain",
 		"webgpu_tsl_raging_sea",
+		"webgpu_tsl_test",
 		"webgpu_tsl_transpiler",
 		"webgpu_tsl_vfx_flames",
 		"webgpu_tsl_vfx_linkedparticles",
