@@ -168,7 +168,19 @@ class FunctionCallNode extends Node {
 
 		const functionName = functionNode.build( builder, 'property' );
 
-		return `${ functionName }( ${ params.join( ', ' ) } )`;
+		const snippet = `${ functionName }( ${ params.join( ', ' ) } )`;
+
+		if ( this.getNodeType( builder ) === 'void' ) {
+
+			// a call without a return value is a statement, separated from the other ones like a block
+
+			builder.addFlowCode( `\n${ builder.tab }${ snippet };\n\n` );
+
+		} else {
+
+			return snippet;
+
+		}
 
 	}
 

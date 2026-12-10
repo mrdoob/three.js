@@ -1931,6 +1931,341 @@ nodeVar0 = bool( nodeUniform1 );
 
 fn0( nodeUniform0, nodeVar0, nodeVarying0 )
 
+// global variable assigned in layout
+
+float value;
+
+float fn0 (  ) {
+
+	value = 4.0;
+
+	return 0.0;
+
+}
+
+value = 0.0;
+
+( fn0(  ) + value )
+
+// global variable created outside of function
+
+float value;
+
+float fn0 ( float amount ) {
+
+	value = ( value + amount );
+
+	return value;
+
+}
+
+float result;
+value = 3.0;
+result = fn0( 5.0 );
+
+( result + value )
+
+// global variable without stack
+
+float value;
+
+float fn0 (  ) {
+
+	value = ( value + 1.0 );
+
+	return value;
+
+}
+
+value = 3.0;
+
+( fn0(  ) + value )
+
+// global variable keeps state between calls
+
+uint counter;
+
+uint fn0 (  ) {
+
+	counter = ( counter + 1u );
+
+	return counter;
+
+}
+
+counter = 0u;
+
+float( ( ( fn0(  ) + fn0(  ) ) + fn0(  ) ) )
+
+// global variable read before call
+
+float value;
+
+float fn0 (  ) {
+
+	value = ( value + 10.0 );
+
+	return value;
+
+}
+
+float double;
+float result;
+value = 1.0;
+double = ( value * 2.0 );
+result = fn0(  );
+
+( ( double + result ) + value )
+
+// global variable in nested layouts
+
+uint counter;
+
+uint fn0 (  ) {
+
+	counter = ( counter + 1u );
+
+	return counter;
+
+}
+
+uint fn1 (  ) {
+
+	return ( fn0(  ) + fn0(  ) );
+
+}
+
+counter = 0u;
+
+float( ( fn1(  ) + fn1(  ) ) )
+
+// global variable in loop of layout
+
+float step;
+
+float fn0 (  ) {
+
+	float total;
+
+	total = 0.0;
+
+	for ( int i = 0; i < 3; i ++ ) {
+
+		total = ( total + step );
+
+	}
+
+	return total;
+
+}
+
+step = nodeVarying0.x;
+
+fn0(  )
+
+// global variable declared in layout
+
+float value;
+
+float fn0 (  ) {
+
+	value = ( value + 1.0 );
+
+	return value;
+
+}
+
+float fn1 (  ) {
+
+	value = 5.0;
+
+	return fn0(  );
+
+}
+
+( fn1(  ) + fn1(  ) )
+
+// global variable unnamed
+
+float privateVar0;
+
+float fn0 (  ) {
+
+	float nodeVar0;
+
+	nodeVar0 = 2.0;
+
+	return ( privateVar0 + nodeVar0 );
+
+}
+
+privateVar0 = 7.0;
+
+fn0(  )
+
+// global variable in isolate
+
+float value;
+
+float fn0 (  ) {
+
+	return ( value * 2.0 );
+
+}
+
+value = nodeVarying0.x;
+
+( fn0(  ) + value )
+
+// private variable
+
+float state;
+
+state = 1.0;
+state = ( state + nodeVarying0.x );
+
+state
+
+// private variable declared in layout
+
+float value;
+
+float fn0 (  ) {
+
+	return value;
+
+}
+
+float fn1 (  ) {
+
+	value = 5.0;
+
+	return fn0(  );
+
+}
+
+( fn1(  ) + fn1(  ) )
+
+// private variable in loop
+
+float sum;
+
+sum = 0.0;
+
+for ( int i = 0; i < 4; i ++ ) {
+
+	sum = ( sum + float( i ) );
+
+}
+
+sum
+
+// private variable shared by layouts
+
+float value;
+
+void fn0 (  ) {
+
+	value = 2.0;
+
+	return ;
+
+}
+
+float fn1 (  ) {
+
+	return ( value * 3.0 );
+
+}
+
+value = 0.0;
+
+fn0(  );
+
+fn1(  )
+
+// private variable unnamed
+
+float privateVar0;
+
+float fn0 (  ) {
+
+	return privateVar0;
+
+}
+
+privateVar0 = 1.0;
+
+( fn0(  ) + privateVar0 )
+
+// layout without return value
+
+float value;
+
+float fn0 (  ) {
+
+	return value;
+
+}
+
+void fn1 ( float newValue ) {
+
+	value = newValue;
+
+	return ;
+
+}
+
+float before;
+value = 1.0;
+before = fn0(  );
+
+fn1( 7.0 );
+
+( before + fn0(  ) )
+
+// layout without return value in loop
+
+float total;
+
+void fn0 ( float value ) {
+
+	total = ( total + value );
+
+	return ;
+
+}
+
+total = 0.0;
+
+for ( int i = 0; i < 4; i ++ ) {
+
+	fn0( ( float( i ) + 1.0 ) );
+
+}
+
+total
+
+// layout random state
+
+uint randomState;
+
+float fn0 (  ) {
+
+	randomState = ( ( randomState * 1664525u ) + 1013904223u );
+
+	return ( float( ( randomState >> 24u ) ) / 255.0 );
+
+}
+
+float a;
+float b;
+randomState = 12345u;
+a = fn0(  );
+b = fn0(  );
+
+vec2( a, b )
+
 // deferred texture sample
 
 vec2 nodeVar0;
