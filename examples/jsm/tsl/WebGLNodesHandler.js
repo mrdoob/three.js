@@ -289,6 +289,7 @@ export class WebGLNodesHandler {
 		this.sceneContexts = new WeakMap();
 		this.programCache = new Map();
 		this.renderStack = [];
+		this.renderCount = 0;
 
 		const self = this;
 		this.onDisposeMaterialCallback = function () {
@@ -416,10 +417,18 @@ export class WebGLNodesHandler {
 	renderStart( scene, camera, targetScene = scene ) {
 
 		const { nodeFrame, renderStack, renderer, sceneContexts } = this;
-		nodeFrame.update();
+
+		// nested renders are part of the same frame
+		if ( renderStack.length === 0 ) {
+
+			nodeFrame.update();
+			nodeFrame.frameId ++;
+
+		}
+
 		nodeFrame.camera = camera;
 		nodeFrame.scene = targetScene;
-		nodeFrame.frameId ++;
+		nodeFrame.renderId = ++ this.renderCount;
 
 		let sceneContext = sceneContexts.get( targetScene );
 		if ( ! sceneContext ) {
@@ -431,7 +440,7 @@ export class WebGLNodesHandler {
 
 		renderer.lighting.beginRender( targetScene );
 		sceneContext.update();
-		renderStack.push( { sceneContext, camera } );
+		renderStack.push( { sceneContext, camera, renderId: nodeFrame.renderId } );
 
 	}
 
@@ -452,9 +461,10 @@ export class WebGLNodesHandler {
 		const frame = renderStack[ renderStack.length - 1 ];
 		if ( frame ) {
 
-			const { camera, sceneContext } = frame;
+			const { camera, sceneContext, renderId } = frame;
 			nodeFrame.camera = camera;
 			nodeFrame.scene = sceneContext.scene;
+			nodeFrame.renderId = renderId;
 
 		}
 
@@ -607,7 +617,6 @@ export class WebGLNodesHandler {
 
 		const { nodeFrame } = this;
 		const { material, object } = nodeFrame;
-		nodeFrame.renderId ++;
 
 		// update nodes before render
 		for ( const node of updateBeforeNodes ) {
