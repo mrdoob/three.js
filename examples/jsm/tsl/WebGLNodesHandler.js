@@ -37,11 +37,35 @@ import {
 // - Fog / environment do not automatically update - must call "dispose"
 // - instanced mesh geometry cannot be shared
 
+// mirrors the attributes key in RenderObject.getGeometryCacheKey from WebGPURenderer
+const _attributesHashes = new WeakMap();
+function getAttributesHash( geometry ) {
+
+	let hash = _attributesHashes.get( geometry );
+	if ( hash === undefined ) {
+
+		hash = '';
+		for ( const name of Object.keys( geometry.attributes ).sort() ) {
+
+			const { array, itemSize, normalized } = geometry.attributes[ name ];
+			hash += name + ',' + array.constructor.name + ',' + itemSize + ',' + normalized + ',';
+
+		}
+
+		_attributesHashes.set( geometry, hash );
+
+	}
+
+	return hash;
+
+}
+
 // hash any object parameters that will impact the resulting shader so we can force
 // a program update
 function getObjectHash( object ) {
 
-	return '' + object.receiveShadow;
+	const boneCount = object.skeleton ? object.skeleton.bones.length : 0;
+	return getAttributesHash( object.geometry ) + boneCount + ',' + object.receiveShadow;
 
 }
 
@@ -342,8 +366,9 @@ export class WebGLNodesHandler {
 			const objectHash = getObjectHash( object );
 			if ( this.prevObjectHash !== objectHash ) {
 
+				// "needsUpdate" has no effect on NodeMaterialInstance
 				this.prevObjectHash = objectHash;
-				this.needsUpdate = true;
+				renderer.properties.get( this ).__version = - 1;
 
 			}
 
