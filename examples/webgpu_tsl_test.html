@@ -231,7 +231,7 @@
 				language: new URLSearchParams( location.search ).get( 'language' ) === 'glsl' ? 'glsl' : 'wgsl'
 			};
 
-			if ( cases[ options.name ] === undefined ) options.name = names[ 0 ];
+			if ( Object.hasOwn( cases, options.name ) === false ) options.name = names[ 0 ];
 
 			//
 
