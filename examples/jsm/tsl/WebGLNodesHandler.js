@@ -37,26 +37,46 @@ import {
 // - Fog / environment do not automatically update - must call "dispose"
 // - instanced mesh geometry cannot be shared
 
-// mirrors the attributes key in RenderObject.getGeometryCacheKey from WebGPURenderer
-const _attributesHashes = new WeakMap();
-function getAttributesHash( geometry ) {
+const _geometryCacheKeys = new WeakMap();
 
-	let hash = _attributesHashes.get( geometry );
-	if ( hash === undefined ) {
+// copied from RenderObject.getGeometryCacheKey
+function getGeometryCacheKey( geometry ) {
 
-		hash = '';
-		for ( const name of Object.keys( geometry.attributes ).sort() ) {
+	let cacheKey = '';
 
-			const { array, itemSize, normalized } = geometry.attributes[ name ];
-			hash += name + ',' + array.constructor.name + ',' + itemSize + ',' + normalized + ',';
+	for ( const name of Object.keys( geometry.attributes ).sort() ) {
 
-		}
+		const attribute = geometry.attributes[ name ];
 
-		_attributesHashes.set( geometry, hash );
+		cacheKey += name + ',';
+		cacheKey += attribute.array.constructor.name + ',';
+
+		if ( attribute.itemSize ) cacheKey += attribute.itemSize + ',';
+		if ( attribute.normalized ) cacheKey += 'n,';
 
 	}
 
-	return hash;
+	// structural equality isn't sufficient for morph targets since the
+	// data are maintained in textures. only if the targets are all equal
+	// the texture and thus the `morphReference` can be shared.
+
+	for ( const name of Object.keys( geometry.morphAttributes ).sort() ) {
+
+		const targets = geometry.morphAttributes[ name ];
+
+		cacheKey += 'morph-' + name + ',';
+
+		for ( let i = 0, l = targets.length; i < l; i ++ ) {
+
+			const attribute = targets[ i ];
+
+			cacheKey += attribute.id + ',';
+
+		}
+
+	}
+
+	return cacheKey;
 
 }
 
@@ -64,8 +84,15 @@ function getAttributesHash( geometry ) {
 // a program update
 function getObjectHash( object ) {
 
-	const boneCount = object.skeleton ? object.skeleton.bones.length : 0;
-	return getAttributesHash( object.geometry ) + boneCount + ',' + object.receiveShadow;
+	const { geometry, skeleton, receiveShadow } = object;
+	if ( ! _geometryCacheKeys.has( geometry ) ) {
+
+		_geometryCacheKeys.set( geometry, getGeometryCacheKey( geometry ) );
+
+	}
+
+	const boneCount = skeleton ? skeleton.bones.length : 0;
+	return _geometryCacheKeys.get( geometry ) + boneCount + ',' + receiveShadow;
 
 }
 
