@@ -326,8 +326,21 @@ export class WebGLNodesHandler {
 		this.onBeforeRenderCallback = function ( renderer, scene, camera, geometry, object ) {
 
 			// update node frame references for update nodes
-			const { nodeFrame } = self;
+			const { nodeFrame, renderStack } = self;
+			const frame = renderStack[ renderStack.length - 1 ];
+
+			// XR eyes are drawn one at a time with their own cameras, so treat each as a separate render
+			// so the nodes that update once per render are updated for every eye
+			if ( frame.camera !== camera ) {
+
+				self.renderCount ++;
+				frame.camera = camera;
+				frame.renderId = self.renderCount;
+
+			}
+
 			nodeFrame.camera = camera;
+			nodeFrame.renderId = frame.renderId;
 			nodeFrame.material = this;
 			nodeFrame.object = object;
 
@@ -616,19 +629,33 @@ export class WebGLNodesHandler {
 
 	updateNodes( { updateBeforeNodes, updateNodes } ) {
 
-		const { nodeFrame } = this;
-		const { material, object } = nodeFrame;
+		const { nodeFrame, renderer } = this;
+		const { camera, material, object } = nodeFrame;
+
+		// avoid any intermediate renders using the XR camera
+		const currentXrEnabled = renderer.xr.enabled;
+		renderer.xr.enabled = false;
 
 		// update nodes before render
 		for ( const node of updateBeforeNodes ) {
 
 			nodeFrame.updateBeforeNode( node );
 
+			// reset node frame settings to account for any intermediate renders
+			nodeFrame.camera = camera;
+			nodeFrame.material = material;
+			nodeFrame.object = object;
+
 		}
 
-		// reset node frame settings to account for any intermediate renders
-		nodeFrame.material = material;
-		nodeFrame.object = object;
+		renderer.xr.enabled = currentXrEnabled;
+
+		// restore the viewport of the XR eye
+		if ( camera.viewport !== undefined ) {
+
+			renderer.state.viewport( camera.viewport );
+
+		}
 
 		// update nodes for render
 		for ( const node of updateNodes ) {
@@ -645,12 +672,12 @@ export class WebGLNodesHandler {
 		const { currentProgram } = renderer.properties.get( material );
 		const { updateAfterNodes } = programCache.get( material ).get( currentProgram );
 
-		nodeFrame.material = material;
-		nodeFrame.object = object;
-
 		// update nodes after render
 		for ( const node of updateAfterNodes ) {
 
+			// reset node frame settings to account for any intermediate renders
+			nodeFrame.material = material;
+			nodeFrame.object = object;
 			nodeFrame.updateAfterNode( node );
 
 		}
