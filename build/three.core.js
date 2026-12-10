@@ -13333,6 +13333,7 @@ class Object3D extends EventDispatcher {
 		object.renderOrder = this.renderOrder;
 		object.static = this.static;
 		object.matrixAutoUpdate = this.matrixAutoUpdate;
+		object.matrixWorldAutoUpdate = this.matrixWorldAutoUpdate;
 
 		if ( Object.keys( this.userData ).length > 0 ) object.userData = this.userData;
 
@@ -13347,10 +13348,11 @@ class Object3D extends EventDispatcher {
 
 		// object specific properties
 
+		if ( this.isMesh ) object.count = this.count;
+
 		if ( this.isInstancedMesh ) {
 
 			object.type = 'InstancedMesh';
-			object.count = this.count;
 			object.instanceMatrix = this.instanceMatrix.toJSON();
 			if ( this.instanceColor !== null ) object.instanceColor = this.instanceColor.toJSON();
 			if ( this.morphTexture !== null ) object.morphTexture = this.morphTexture.toJSON( meta );
@@ -22576,6 +22578,7 @@ class Sprite extends Object3D {
 		const data = super.toJSON( meta );
 
 		data.object.center = this.center.toArray();
+		data.object.count = this.count;
 
 		return data;
 
@@ -47165,6 +47168,7 @@ class LightShadow {
 		object.bias = this.bias;
 		object.normalBias = this.normalBias;
 		object.radius = this.radius;
+		object.autoUpdate = this.autoUpdate;
 		object.blurSamples = this.blurSamples;
 		object.mapSize = this.mapSize.toArray();
 		object.mapType = this.mapType;
@@ -50855,6 +50859,8 @@ class ObjectLoader extends Loader {
 
 		}
 
+		if ( data.matrixWorldAutoUpdate !== undefined ) object.matrixWorldAutoUpdate = data.matrixWorldAutoUpdate;
+
 		if ( data.up !== undefined ) object.up.fromArray( data.up );
 
 		if ( data.morphTargetDictionary !== undefined ) object.morphTargetDictionary = Object.assign( {}, data.morphTargetDictionary );
@@ -50869,6 +50875,7 @@ class ObjectLoader extends Loader {
 			if ( data.shadow.bias !== undefined ) object.shadow.bias = data.shadow.bias;
 			if ( data.shadow.normalBias !== undefined ) object.shadow.normalBias = data.shadow.normalBias;
 			if ( data.shadow.radius !== undefined ) object.shadow.radius = data.shadow.radius;
+			if ( data.shadow.autoUpdate !== undefined ) object.shadow.autoUpdate = data.shadow.autoUpdate;
 			if ( data.shadow.blurSamples !== undefined ) object.shadow.blurSamples = data.shadow.blurSamples;
 			if ( data.shadow.focus !== undefined ) object.shadow.focus = data.shadow.focus;
 			if ( data.shadow.aspect !== undefined ) object.shadow.aspect = data.shadow.aspect;
@@ -50882,6 +50889,7 @@ class ObjectLoader extends Loader {
 		if ( data.frustumCulled !== undefined ) object.frustumCulled = data.frustumCulled;
 		if ( data.renderOrder !== undefined ) object.renderOrder = data.renderOrder;
 		if ( data.static !== undefined ) object.static = data.static;
+		if ( data.count !== undefined ) object.count = data.count;
 		if ( data.userData !== undefined ) object.userData = data.userData;
 		if ( data.layers !== undefined ) object.layers.mask = data.layers;
 
