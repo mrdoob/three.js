@@ -644,7 +644,7 @@ class WebGLRenderer {
 		 */
 		this.setPixelRatio = function ( value ) {
 
-			if ( value === undefined ) return;
+			if ( value === undefined || value === _pixelRatio ) return;
 
 			_pixelRatio = value;
 
