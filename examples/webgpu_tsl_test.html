@@ -226,12 +226,12 @@
 			const names = Object.keys( cases );
 			const edits = new Map();
 
+			const hashName = decodeURIComponent( location.hash.slice( 1 ) ).replace( /_/g, ' ' );
+
 			const options = {
-				name: decodeURIComponent( location.hash.slice( 1 ) ).replace( /_/g, ' ' ),
+				name: names.find( name => name === hashName ) || names[ 0 ],
 				language: new URLSearchParams( location.search ).get( 'language' ) === 'glsl' ? 'glsl' : 'wgsl'
 			};
-
-			if ( Object.hasOwn( cases, options.name ) === false ) options.name = names[ 0 ];
 
 			//
 
