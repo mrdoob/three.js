@@ -426,9 +426,10 @@ export class WebGLNodesHandler {
 
 		}
 
+		this.renderCount ++;
 		nodeFrame.camera = camera;
 		nodeFrame.scene = targetScene;
-		nodeFrame.renderId = ++ this.renderCount;
+		nodeFrame.renderId = this.renderCount;
 
 		let sceneContext = sceneContexts.get( targetScene );
 		if ( ! sceneContext ) {
