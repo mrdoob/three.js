@@ -24,6 +24,23 @@ const isAssignableExpression = ( builder, node ) => {
 };
 
 /**
+ * Whether the given node of a stack calls a function that is not pure: the node is marked by the call
+ * of the function, or it is the call itself, e.g. the call that a function returns.
+ *
+ * @private
+ * @param {NodeBuilder} builder - The current node builder.
+ * @param {Node} node - The node of the stack.
+ * @return {boolean} Whether the node calls a function that is not pure.
+ */
+const callsFunction = ( builder, node ) => {
+
+	if ( builder.getNodeProperties( node ).callsFunction === true ) return true;
+
+	return node.isShaderCallNodeInternal === true && node.isSetup( builder ) && node.isPure( builder ) === false;
+
+};
+
+/**
  * Whether the given node of a stack is dead code, see {@link Node#isDeadCode}. A node that calls a function
  * which is not pure is kept, since the function can assign values which are read, see {@link StackNode#isPure}.
  *
@@ -419,9 +436,9 @@ class StackNode extends Node {
 	 */
 	isPure( builder ) {
 
-		if ( this.outputNode && builder.getNodeProperties( this.outputNode ).callsFunction === true ) return false;
+		if ( this.outputNode && callsFunction( builder, this.outputNode ) ) return false;
 
-		return this.nodes.every( ( node ) => ( node.isVarNode === true || isAssignableExpression( builder, node ) ) && builder.getNodeProperties( node ).callsFunction !== true );
+		return this.nodes.every( ( node ) => ( node.isVarNode === true || isAssignableExpression( builder, node ) ) && callsFunction( builder, node ) === false );
 
 	}
 

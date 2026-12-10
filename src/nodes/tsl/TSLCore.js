@@ -13,11 +13,7 @@ import { warn, error } from '../../utils.js';
 
 let currentStack = null;
 
-// The functions of the TSL code: created outside of a build or by the code of a function of the TSL code, e.g. the body
-// of `Loop()`. The functions created by the setup of a node, e.g. of the materials of an effect, are not TSL code.
-const _codeFunctions = new WeakSet();
-
-// The stack of the function of the TSL code whose code is running, see StackNode#unusedCalls.
+// The stack of the function of the TSL code whose code is running, see ShaderNodeInternal#isCode and StackNode#unusedCalls.
 let currentFunctionStack = null;
 
 const _secureNodeBuilders = new WeakMap();
@@ -322,7 +318,7 @@ const ShaderNodeObject = function ( obj, altType = null ) {
 
 	if ( type === 'node' ) {
 
-		if ( obj.assignable === true && currentFunctionStack !== null && currentFunctionStack.unusedCalls !== null ) {
+		if ( currentFunctionStack !== null && currentFunctionStack.unusedCalls !== null && obj.assignable === true ) {
 
 			currentFunctionStack.unusedCalls.delete( obj );
 
@@ -636,7 +632,7 @@ class ShaderCallNodeInternal extends Node {
 			const jsFunc = shaderNode.jsFunc;
 
 			const previousFunctionStack = currentFunctionStack;
-			currentFunctionStack = _codeFunctions.has( shaderNode ) ? currentStack : null;
+			currentFunctionStack = shaderNode.isCode === true ? currentStack : null;
 
 			const outputNode = hasParameters || jsFunc.length > 1 ? jsFunc( inputs, secureNodeBuilder ) : jsFunc( secureNodeBuilder );
 
@@ -688,14 +684,19 @@ class ShaderCallNodeInternal extends Node {
 	}
 
 	/**
-	 * Whether the called function is pure, see {@link StackNode#isPure}.
+	 * Whether the called function is pure, see {@link StackNode#isPure}. The code of the function
+	 * is analyzed the first time, after the setup of the call.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {boolean} Whether the called function is pure.
 	 */
 	isPure( builder ) {
 
-		return this.getOutputNode( builder ).isPure( builder );
+		const properties = builder.getNodeProperties( this );
+
+		if ( properties.pure === undefined ) properties.pure = this.getOutputNode( builder ).isPure( builder );
+
+		return properties.pure;
 
 	}
 
@@ -750,24 +751,12 @@ class ShaderCallNodeInternal extends Node {
 
 			const subBuildInitialized = builder.getSubBuildProperty( 'initialized', this );
 
-			const stack = builder.getActiveStack();
-
 			if ( properties[ subBuildInitialized ] !== true ) {
 
 				properties[ subBuildInitialized ] = true;
 
 				properties[ subBuildOutput ] = this.getOutputNode( builder );
 				properties[ subBuildOutput ].build( builder );
-
-				// a function that is not pure can assign values which are read, so its call is not pure, see StackNode#isPure().
-				// The body of a block, e.g. a branch of `If()`, has no output, the call of a function without output is not pure
-				// if it is the output of the stack
-
-				if ( ( outputNode.outputNode || ( stack !== undefined && stack.outputNode === this ) ) && outputNode.isPure( builder ) === false ) {
-
-					properties.callsFunction = true;
-
-				}
 
 				// If the shaderNode has subBuilds, add them to the chaining nodes
 				// so they can be built later in the build process.
@@ -793,9 +782,12 @@ class ShaderCallNodeInternal extends Node {
 
 			}
 
-			// the node of the stack that calls an inline function that is not pure is not dead code
+			// a function that is not pure can assign values which are read, so the node of the stack that calls it is not
+			// dead code, see StackNode#isPure(). The body of a block, e.g. a branch of `If()`, has no output
 
-			if ( properties.callsFunction === true && this.shaderNode.layout === null && stack !== undefined && stack._currentNode !== null ) {
+			const stack = builder.getActiveStack();
+
+			if ( stack !== undefined && stack._currentNode !== null && this.shaderNode.layout === null && outputNode.outputNode && this.isPure( builder ) === false ) {
 
 				builder.getNodeProperties( stack._currentNode ).callsFunction = true;
 
@@ -956,7 +948,9 @@ class ShaderNodeInternal extends Node {
 
 		this.once = false;
 
-		if ( currentStack === null || currentStack === currentFunctionStack ) _codeFunctions.add( this );
+		// Whether the function is TSL code: created outside of a build or by the code of a function of the TSL code, e.g. the body
+		// of `Loop()`. The functions created by the setup of a node, e.g. of the materials of an effect, are not TSL code.
+		this.isCode = currentStack === null || currentStack === currentFunctionStack;
 
 	}
 
@@ -1412,9 +1406,9 @@ export function Stack( node ) {
 
 		// a function call of the code of a function is not used until its value is used, see StackNode#unusedCalls
 
-		const isCall = node.isShaderCallNodeInternal === true || node.isFunctionCallNode === true;
+		const isCodeNode = currentStack === currentFunctionStack && node.assignable === true;
 
-		if ( isCall && node.assignable === true && currentStack === currentFunctionStack ) {
+		if ( isCodeNode && ( node.isShaderCallNodeInternal === true || node.isFunctionCallNode === true ) ) {
 
 			if ( currentStack.unusedCalls === null ) currentStack.unusedCalls = new Set();
 
