@@ -19,7 +19,7 @@ const isAssignableExpression = ( builder, node ) => {
 
 	const data = builder.getDataFromNode( node );
 
-	return data.forceDeclaration !== true && data.assign !== true;
+	return data.forceDeclaration !== true && data.assign !== true && data.statement !== true;
 
 };
 
@@ -101,6 +101,15 @@ class StackNode extends Node {
 		 * @default null
 		 */
 		this.parent = parent;
+
+		/**
+		 * The function calls of the code of this stack whose values are not used yet, e.g. `fn()`.
+		 * A call is used when it is converted by `nodeObject()`, e.g. as parameter of another node.
+		 * The call of a function that is not pure is a statement, otherwise it is dead code.
+		 *
+		 * @type {Set<Node>}
+		 */
+		this.unusedCalls = new Set();
 
 		/**
 		 * The current conditional node.
@@ -402,11 +411,14 @@ class StackNode extends Node {
 	/**
 	 * Whether the nodes of this stack only declare variables and compute values, e.g. the body of a function
 	 * which does not assign a value or call a function that is not pure.
+	 * The output can be the call itself, e.g. of a function with layout.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {boolean} Whether the stack is pure.
 	 */
 	isPure( builder ) {
+
+		if ( this.outputNode && builder.getNodeProperties( this.outputNode ).callsFunction === true ) return false;
 
 		return this.nodes.every( ( node ) => ( node.isVarNode === true || isAssignableExpression( builder, node ) ) && builder.getNodeProperties( node ).callsFunction !== true );
 
@@ -506,6 +518,10 @@ class StackNode extends Node {
 
 			}
 
+			// the calls whose values are not used are set up after the nodes that use the other ones
+
+			if ( buildStage === 'setup' ) this._setupUnusedCalls( builder );
+
 		}
 
 		if ( ! this.outputNode ) {
@@ -553,6 +569,27 @@ class StackNode extends Node {
 				this._buildNode( builder, node, this );
 
 			}
+
+		}
+
+	}
+
+	/**
+	 * Sets up the function calls of the code of this stack whose values are not used, see {@link StackNode#unusedCalls}.
+	 * The call of a function that is not pure is a statement, since it can assign values, otherwise it is dead code.
+	 *
+	 * @private
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	_setupUnusedCalls( builder ) {
+
+		for ( const node of this.unusedCalls ) {
+
+			if ( node.isSetup( builder ) ) continue;
+
+			this._buildNode( builder, node );
+
+			if ( node.isPure( builder ) === false ) builder.getDataFromNode( node ).statement = true;
 
 		}
 

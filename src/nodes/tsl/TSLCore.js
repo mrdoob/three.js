@@ -13,6 +13,13 @@ import { warn, error } from '../../utils.js';
 
 let currentStack = null;
 
+// The functions of the TSL code: created outside of a build or by the code of a function of the TSL code, e.g. the body
+// of `Loop()`. The functions created by the setup of a node, e.g. of the materials of an effect, are not TSL code.
+const _codeFunctions = new WeakSet();
+
+// The stack of the function of the TSL code whose code is running, see StackNode#unusedCalls.
+let currentFunctionStack = null;
+
 const _secureNodeBuilders = new WeakMap();
 
 const NodeElements = new Map();
@@ -314,6 +321,8 @@ const ShaderNodeObject = function ( obj, altType = null ) {
 	const type = getValueType( obj );
 
 	if ( type === 'node' ) {
+
+		if ( obj.assignable === true && currentStack !== null ) currentStack.unusedCalls.delete( obj );
 
 		return obj;
 
@@ -621,7 +630,13 @@ class ShaderCallNodeInternal extends Node {
 			const hasParameters = Array.isArray( rawInputs ) ? rawInputs.length > 0 : rawInputs !== null;
 
 			const jsFunc = shaderNode.jsFunc;
+
+			const previousFunctionStack = currentFunctionStack;
+			currentFunctionStack = _codeFunctions.has( shaderNode ) ? currentStack : null;
+
 			const outputNode = hasParameters || jsFunc.length > 1 ? jsFunc( inputs, secureNodeBuilder ) : jsFunc( secureNodeBuilder );
+
+			currentFunctionStack = previousFunctionStack;
 
 			result = nodeObject( outputNode );
 
@@ -665,6 +680,30 @@ class ShaderCallNodeInternal extends Node {
 	isDeadCode( builder ) {
 
 		return this.getOutputNode( builder ).isDeadCode( builder );
+
+	}
+
+	/**
+	 * Whether the called function is pure, see {@link StackNode#isPure}.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the called function is pure.
+	 */
+	isPure( builder ) {
+
+		return this.getOutputNode( builder ).isPure( builder );
+
+	}
+
+	/**
+	 * Whether this call has been set up in the current build.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether this call has been set up.
+	 */
+	isSetup( builder ) {
+
+		return builder.getNodeProperties( this )[ builder.getSubBuildProperty( 'initialized', this ) ] === true;
 
 	}
 
@@ -738,14 +777,17 @@ class ShaderCallNodeInternal extends Node {
 
 			}
 
-			// a function that is not pure can assign values which are read, so the node of the stack that calls it is not
-			// dead code, see StackNode#isPure(). The body of a block, e.g. a branch of `If()`, has no output
+			// a function that is not pure can assign values which are read, so its call is not pure, and the node of the stack
+			// that calls an inline function is not dead code, see StackNode#isPure(). The body of a block, e.g. a branch of
+			// `If()`, has no output, the call of a function without output is not pure if it is the output of the stack
 
 			const stack = builder.getActiveStack();
 
-			if ( stack !== undefined && stack._currentNode !== null && outputNode.outputNode && outputNode.isPure( builder ) === false ) {
+			if ( ( outputNode.outputNode || ( stack !== undefined && stack.outputNode === this ) ) && outputNode.isPure( builder ) === false ) {
 
-				builder.getNodeProperties( stack._currentNode ).callsFunction = true;
+				builder.getNodeProperties( this ).callsFunction = true;
+
+				if ( this.shaderNode.layout === null && stack !== undefined && stack._currentNode !== null ) builder.getNodeProperties( stack._currentNode ).callsFunction = true;
 
 			}
 
@@ -903,6 +945,8 @@ class ShaderNodeInternal extends Node {
 		this.global = true;
 
 		this.once = false;
+
+		if ( currentStack === null || currentStack === currentFunctionStack ) _codeFunctions.add( this );
 
 	}
 
@@ -1354,7 +1398,21 @@ export const Switch = ( ...params ) => currentStack.Switch( ...params );
  */
 export function Stack( node ) {
 
-	if ( currentStack ) currentStack.addToStack( node );
+	if ( currentStack ) {
+
+		// a function call of the code of a function is not used until its value is used, see StackNode#unusedCalls
+
+		const isCall = node.isShaderCallNodeInternal === true || node.isFunctionCallNode === true;
+
+		if ( isCall && node.assignable === true && currentStack === currentFunctionStack ) {
+
+			currentStack.unusedCalls.add( node );
+
+		}
+
+		currentStack.addToStack( node );
+
+	}
 
 	return node;
 
