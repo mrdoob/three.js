@@ -1431,7 +1431,11 @@ export const cases = {
 
 	'function': () => {
 
-		const square = Fn( ( { value } ) => value.mul( value ), { value: 'float', return: 'float' } );
+		const square = Fn( ( { value } ) => {
+
+			return value.mul( value );
+
+		}, { value: 'float', return: 'float' } );
 
 		return square( float( 3 ) );
 
@@ -1638,7 +1642,12 @@ export const cases = {
 
 	'layout inside loop': () => Fn( () => {
 
-		const square = Fn( ( [ value ] ) => value.mul( value ), { value: 'float', return: 'float' } );
+		const square = Fn( ( [ value ] ) => {
+
+			return value.mul( value );
+
+		}, { value: 'float', return: 'float' } );
+
 		const total = float( 0 ).toVar();
 
 		Loop( 3, ( { i } ) => {
@@ -1655,9 +1664,23 @@ export const cases = {
 
 	'layout nested calls': () => {
 
-		const square = Fn( ( [ value ] ) => value.mul( value ), { value: 'float', return: 'float' } );
-		const sumOfSquares = Fn( ( [ a, b ] ) => square( a ).add( square( b ) ), { a: 'float', b: 'float', return: 'float' } );
-		const lengthSquared = Fn( ( [ v ] ) => sumOfSquares( v.x, v.y ), { v: 'vec2', return: 'float' } );
+		const square = Fn( ( [ value ] ) => {
+
+			return value.mul( value );
+
+		}, { value: 'float', return: 'float' } );
+
+		const sumOfSquares = Fn( ( [ a, b ] ) => {
+
+			return square( a ).add( square( b ) );
+
+		}, { a: 'float', b: 'float', return: 'float' } );
+
+		const lengthSquared = Fn( ( [ v ] ) => {
+
+			return sumOfSquares( v.x, v.y );
+
+		}, { v: 'vec2', return: 'float' } );
 
 		return lengthSquared( uv() ).add( sumOfSquares( 1, 2 ) ).add( square( 3 ) );
 
@@ -1665,9 +1688,23 @@ export const cases = {
 
 	'layout shared include': () => {
 
-		const half = Fn( ( [ value ] ) => value.mul( 0.5 ), { value: 'float', return: 'float' } );
-		const left = Fn( ( [ value ] ) => half( value ).add( half( value.add( 1 ) ) ), { value: 'float', return: 'float' } );
-		const right = Fn( ( [ value ] ) => half( value ).sub( 1 ), { value: 'float', return: 'float' } );
+		const half = Fn( ( [ value ] ) => {
+
+			return value.mul( 0.5 );
+
+		}, { value: 'float', return: 'float' } );
+
+		const left = Fn( ( [ value ] ) => {
+
+			return half( value ).add( half( value.add( 1 ) ) );
+
+		}, { value: 'float', return: 'float' } );
+
+		const right = Fn( ( [ value ] ) => {
+
+			return half( value ).sub( 1 );
+
+		}, { value: 'float', return: 'float' } );
 
 		return left( uv().x ).add( right( uv().y ) );
 
@@ -1675,7 +1712,11 @@ export const cases = {
 
 	'layout called twice': () => {
 
-		const scale = Fn( ( [ value, factor ] ) => value.mul( factor ), { value: 'vec2', factor: 'float', return: 'vec2' } );
+		const scale = Fn( ( [ value, factor ] ) => {
+
+			return value.mul( factor );
+
+		}, { value: 'vec2', factor: 'float', return: 'vec2' } );
 
 		return scale( uv(), 2 ).add( scale( uv().yx, 0.5 ) );
 
@@ -1685,7 +1726,11 @@ export const cases = {
 
 	'layout input conversion': () => {
 
-		const lengthOf = Fn( ( [ v ] ) => v.length(), { v: 'vec3', return: 'float' } );
+		const lengthOf = Fn( ( [ v ] ) => {
+
+			return v.length();
+
+		}, { v: 'vec3', return: 'float' } );
 
 		return lengthOf( float( 2 ) ).add( lengthOf( vec4( 1, 2, 3, 4 ) ) ).add( lengthOf( int( 1 ) ) );
 
@@ -1695,7 +1740,11 @@ export const cases = {
 
 	'layout default parameter': () => {
 
-		const scale = Fn( ( [ value, factor = float( 2 ) ] ) => value.mul( factor ), { value: 'float', factor: 'float', return: 'float' } );
+		const scale = Fn( ( [ value, factor = float( 2 ) ] ) => {
+
+			return value.mul( factor );
+
+		}, { value: 'float', factor: 'float', return: 'float' } );
 
 		return scale( uv().x ).add( scale( uv().y, 3 ) );
 
@@ -1703,7 +1752,11 @@ export const cases = {
 
 	'layout default object parameter': () => {
 
-		const scale = Fn( ( { value, factor = float( 2 ) } ) => value.mul( factor ), { value: 'float', factor: 'float', return: 'float' } );
+		const scale = Fn( ( { value, factor = float( 2 ) } ) => {
+
+			return value.mul( factor );
+
+		}, { value: 'float', factor: 'float', return: 'float' } );
 
 		return scale( { value: uv().x } ).add( scale( { value: uv().y, factor: 3 } ) );
 
@@ -1713,7 +1766,11 @@ export const cases = {
 
 	'layout default builtin value': () => {
 
-		const offsetUV = Fn( ( [ coord = uv(), offset = vec2( 0.5 ) ] ) => coord.add( offset ), { coord: 'vec2', offset: 'vec2', return: 'vec2' } );
+		const offsetUV = Fn( ( [ coord = uv(), offset = vec2( 0.5 ) ] ) => {
+
+			return coord.add( offset );
+
+		}, { coord: 'vec2', offset: 'vec2', return: 'vec2' } );
 
 		return offsetUV().add( offsetUV( vec2( 1 ) ) );
 
@@ -1724,7 +1781,11 @@ export const cases = {
 	'layout default shared variable': () => {
 
 		const sharedWeights = Fn( () => vec3( 0.2, 0.7, 0.1 ) ).once()().toVar( 'sharedWeights' );
-		const weighted = Fn( ( [ value, weights = sharedWeights ] ) => value.dot( weights ), { value: 'vec3', weights: 'vec3', return: 'float' } );
+		const weighted = Fn( ( [ value, weights = sharedWeights ] ) => {
+
+			return value.dot( weights );
+
+		}, { value: 'vec3', weights: 'vec3', return: 'float' } );
 
 		return weighted( vec3( uv(), 1 ) ).add( weighted( vec3( 1 ) ) );
 
@@ -1735,7 +1796,11 @@ export const cases = {
 
 	'layout default depends on parameter': () => {
 
-		const average = Fn( ( [ a, b = a.mul( 2 ) ] ) => a.add( b ).mul( 0.5 ), { a: 'float', b: 'float', return: 'float' } );
+		const average = Fn( ( [ a, b = a.mul( 2 ) ] ) => {
+
+			return a.add( b ).mul( 0.5 );
+
+		}, { a: 'float', b: 'float', return: 'float' } );
 
 		return average( uv().x ).add( average( uv().x, 1 ) );
 
@@ -1745,7 +1810,11 @@ export const cases = {
 
 	'layout default missing middle': () => {
 
-		const weightedSum = Fn( ( [ a, weight = float( 0.5 ), b ] ) => a.add( b ).mul( weight ), { a: 'float', weight: 'float', b: 'float', return: 'float' } );
+		const weightedSum = Fn( ( [ a, weight = float( 0.5 ), b ] ) => {
+
+			return a.add( b ).mul( weight );
+
+		}, { a: 'float', weight: 'float', b: 'float', return: 'float' } );
 
 		return weightedSum( uv().x, undefined, uv().y );
 
@@ -1755,7 +1824,11 @@ export const cases = {
 
 	'layout default null': () => {
 
-		const scale = Fn( ( [ value, factor = null ] ) => factor === null ? value : value.mul( factor ), { value: 'float', factor: 'float', return: 'float' } );
+		const scale = Fn( ( [ value, factor = null ] ) => {
+
+			return factor === null ? value : value.mul( factor );
+
+		}, { value: 'float', factor: 'float', return: 'float' } );
 
 		return scale( uv().x ).add( scale( uv().x, 3 ) );
 
@@ -1765,7 +1838,11 @@ export const cases = {
 
 	'layout once default parameter': () => {
 
-		const scale = Fn( ( [ value, factor = float( 2 ) ] ) => value.mul( factor ), { value: 'float', factor: 'float', return: 'float' } ).once();
+		const scale = Fn( ( [ value, factor = float( 2 ) ] ) => {
+
+			return value.mul( factor );
+
+		}, { value: 'float', factor: 'float', return: 'float' } ).once();
 
 		return scale( uv().x );
 
@@ -1782,8 +1859,16 @@ export const cases = {
 	'layout overloading color': () => {
 
 		const brightness = overloadingFn( [
-			Fn( ( [ value ] ) => value, { value: 'float', return: 'float' } ),
-			Fn( ( [ value ] ) => value.x.add( value.y ).add( value.z ).div( 3 ), { value: 'vec3', return: 'float' } )
+			Fn( ( [ value ] ) => {
+
+				return value;
+
+			}, { value: 'float', return: 'float' } ),
+			Fn( ( [ value ] ) => {
+
+				return value.x.add( value.y ).add( value.z ).div( 3 );
+
+			}, { value: 'vec3', return: 'float' } )
 		] );
 
 		return brightness( color( 0xff8800 ) );
