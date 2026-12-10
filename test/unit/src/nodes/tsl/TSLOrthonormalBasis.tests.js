@@ -6,7 +6,9 @@ import { gpuFuzzTest, gpuTest } from './gpu-test-utils.js';
 // Asserts that tangent, bitangent and normal form a right-handed orthonormal basis.
 function assertOrthonormal( assert, normal, message ) {
 
-	const [ tangent, bitangent ] = orthonormalBasis( normal );
+	const TBN = orthonormalBasis( normal );
+	const tangent = TBN[ 0 ];
+	const bitangent = TBN[ 1 ];
 
 	assert.closeAbs( vec4( length( tangent ), length( bitangent ), dot( tangent, normal ), dot( bitangent, normal ) ), vec4( 1, 1, 0, 0 ), 1e-5, `${ message }: unit length and perpendicular to the normal` );
 	assert.closeAbs( vec4( cross( tangent, bitangent ), dot( tangent, bitangent ) ), vec4( normal, 0 ), 1e-5, `${ message }: perpendicular and right-handed` );
@@ -35,7 +37,9 @@ export default QUnit.module( 'Nodes', () => {
 
 				for ( const [ n, t, b ] of frames ) {
 
-					const [ tangent, bitangent ] = orthonormalBasis( vec3( ...n ) );
+					const TBN = orthonormalBasis( vec3( ...n ) );
+					const tangent = TBN[ 0 ];
+					const bitangent = TBN[ 1 ];
 
 					assert.closeAbs( tangent, vec3( ...t ), 1e-5, `tangent of (${ n.map( ( v ) => v.toFixed( 4 ) ) })` );
 					assert.closeAbs( bitangent, vec3( ...b ), 1e-5, `bitangent of (${ n.map( ( v ) => v.toFixed( 4 ) ) })` );

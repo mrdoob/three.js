@@ -723,7 +723,9 @@ class RayTracedRadiosity {
 
 			const origin = position.add( faceNormal.mul( this._biasNode ) ).toVar();
 
-			const [ tangent, bitangent ] = orthonormalBasis( normal );
+			const TBN = orthonormalBasis( normal ).toConst();
+			const tangent = TBN[ 0 ];
+			const bitangent = TBN[ 1 ];
 
 			// the low-discrepancy sequences continue over the samples, with one of nine random offsets per
 			// pixel, which decorrelates neighbouring pixels but keeps the rays of a workgroup coherent

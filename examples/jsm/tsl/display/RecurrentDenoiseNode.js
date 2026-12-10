@@ -604,9 +604,9 @@ class RecurrentDenoiseNode extends Node {
 
 				} else {
 
-					const [ Tv, Bv ] = orthonormalBasis( viewNormal );
-					T.assign( Tv );
-					B.assign( Bv );
+					const TBN = orthonormalBasis( viewNormal ).toConst();
+					T.assign( TBN[ 0 ] );
+					B.assign( TBN[ 1 ] );
 
 				}
 

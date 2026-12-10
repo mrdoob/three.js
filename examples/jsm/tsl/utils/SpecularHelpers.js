@@ -170,7 +170,9 @@ const ggxReflectionSampleWithReflectance = Fn( ( [ N, V, roughness, f0, f90, Xi 
 	const ay = a.toVar();
 
 	// TBN from view-space normal
-	const [ T, B ] = orthonormalBasis( N );
+	const TBN = orthonormalBasis( N ).toConst();
+	const T = TBN[ 0 ];
+	const B = TBN[ 1 ];
 
 	// transform V to LOCAL frame (N = +Z)
 	const Vlocal = vec3( dot( T, V ), dot( B, V ), dot( N, V ) ).toVar();
