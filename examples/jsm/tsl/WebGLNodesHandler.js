@@ -248,6 +248,17 @@ class RendererProxy {
 
 	setRenderObjectFunction() {}
 
+	setPixelRatio( value ) {
+
+		// WebGLRenderer resizes the canvas and viewport even if the value has not changed
+		if ( this._renderer.getPixelRatio() !== value ) {
+
+			this._renderer.setPixelRatio( value );
+
+		}
+
+	}
+
 	getCanvasTarget() {
 
 		return null;
