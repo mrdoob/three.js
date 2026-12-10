@@ -119,6 +119,7 @@ export * from './loaders/PVRLoader.js';
 export * from './loaders/RGBELoader.js';
 export * from './loaders/SPLATLoader.js';
 export * from './loaders/SPZLoader.js';
+export * from './loaders/LCC2Loader.js';
 export * from './loaders/UltraHDRLoader.js';
 export * from './loaders/STLLoader.js';
 export * from './loaders/SVGLoader.js';
