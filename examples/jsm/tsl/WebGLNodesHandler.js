@@ -256,12 +256,6 @@ class RendererProxy {
 
 	}
 
-	getCacheKey() {
-
-		return this.toneMapping + this.outputColorSpace;
-
-	}
-
 }
 
 /**
@@ -351,12 +345,11 @@ export class WebGLNodesHandler {
 
 		this.customProgramCacheKeyCallback = function () {
 
-			const { renderStack, renderer, nodeFrame } = self;
+			const { renderStack, nodeFrame } = self;
 			const sceneHash = renderStack[ renderStack.length - 1 ].sceneContext.getCacheKey();
 			const materialHash = this.constructor.prototype.customProgramCacheKey.call( this );
-			const rendererHash = renderer.getCacheKey();
 
-			return materialHash + sceneHash + rendererHash + getObjectHash( nodeFrame.object );
+			return materialHash + sceneHash + getObjectHash( nodeFrame.object );
 
 		};
 
