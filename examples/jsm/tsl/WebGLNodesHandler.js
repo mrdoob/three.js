@@ -238,6 +238,16 @@ class RendererProxy {
 
 	}
 
+	setMRT() {}
+
+	getRenderObjectFunction() {
+
+		return null;
+
+	}
+
+	setRenderObjectFunction() {}
+
 	getCanvasTarget() {
 
 		return null;
@@ -332,8 +342,8 @@ export class WebGLNodesHandler {
 				if ( programs && programs.has( currentProgram ) ) {
 
 					// update the nodes for the current object
-					const { updateNodes } = programs.get( currentProgram );
-					self.updateNodes( updateNodes );
+					const { builder } = programs.get( currentProgram );
+					self.updateNodes( builder );
 
 				}
 
@@ -388,16 +398,16 @@ export class WebGLNodesHandler {
 				uniformsGroups: this.collectUniformsGroups( builder ),
 				uniforms: uniforms,
 				uniformsList: generateUniformsList( program, uniforms ),
-				updateNodes: builder.updateNodes,
+				builder: builder,
 			} );
 
 		}
 
-		const { uniformsGroups, uniforms, uniformsList, updateNodes } = programs.get( program );
+		const { uniformsGroups, uniforms, uniformsList, builder } = programs.get( program );
 		material.uniformsGroups = uniformsGroups;
 		materialProperties.uniforms = uniforms;
 		materialProperties.uniformsList = uniformsList;
-		this.updateNodes( updateNodes );
+		this.updateNodes( builder );
 
 	}
 
@@ -505,7 +515,7 @@ export class WebGLNodesHandler {
 		// set up callbacks for uniforms and node updates
 		material._latestBuilder = builder;
 		material.addEventListener( 'dispose', onDisposeMaterialCallback );
-		this.updateNodes( builder.updateNodes );
+		this.updateNodes( builder );
 
 	}
 
@@ -592,14 +602,45 @@ export class WebGLNodesHandler {
 
 	}
 
-	updateNodes( updateNodes ) {
+	updateNodes( builder ) {
+
+		const { nodeFrame } = this;
+		const { material, object } = nodeFrame;
+		nodeFrame.renderId ++;
+
+		// update nodes before render
+		for ( const node of builder.updateBeforeNodes ) {
+
+			nodeFrame.updateBeforeNode( node );
+
+		}
+
+		// reset node frame settings to account for any intermediate renders
+		nodeFrame.material = material;
+		nodeFrame.object = object;
 
 		// update nodes for render
-		const { nodeFrame } = this;
-		nodeFrame.renderId ++;
-		for ( const node of updateNodes ) {
+		for ( const node of builder.updateNodes ) {
 
 			nodeFrame.updateNode( node );
+
+		}
+
+	}
+
+	updateNodesAfter( material, object ) {
+
+		const { nodeFrame, programCache, renderer } = this;
+		const { currentProgram } = renderer.properties.get( material );
+		const { builder } = programCache.get( material ).get( currentProgram );
+
+		nodeFrame.material = material;
+		nodeFrame.object = object;
+
+		// update nodes after render
+		for ( const node of builder.updateAfterNodes ) {
+
+			nodeFrame.updateAfterNode( node );
 
 		}
 
