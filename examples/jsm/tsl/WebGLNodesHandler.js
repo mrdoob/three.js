@@ -101,26 +101,9 @@ class NodeBuilderState {
 
 		this.vertexShader = builder.vertexShader;
 		this.fragmentShader = builder.fragmentShader;
-		this.bufferAttributes = builder.bufferAttributes;
-		this.uniforms = [];
-		this.uniformGroups = builder.uniformGroups;
-		this.uniformBufferNames = new Map();
+		this.nodeAttributes = builder.getAttributesArray();
+		this.bindings = builder.getBindings();
 		this.updateNodes = builder.updateNodes;
-
-		for ( const shaderStage of [ 'vertex', 'fragment' ] ) {
-
-			for ( const uniform of builder.uniforms[ shaderStage ] ) {
-
-				this.uniforms.push( uniform );
-				if ( uniform.type === 'buffer' ) {
-
-					this.uniformBufferNames.set( uniform, builder.getUniformBufferName( uniform, shaderStage ) );
-
-				}
-
-			}
-
-		}
 
 	}
 
@@ -549,9 +532,9 @@ export class WebGLNodesHandler {
 		// TODO: this may cause issues if the material / geometry is used in multiple places
 
 		// add instancing attributes
-		nodeBuilderState.bufferAttributes.forEach( v => {
+		nodeBuilderState.nodeAttributes.forEach( v => {
 
-			geometry.setAttribute( v.name, v.node.attribute );
+			if ( v.node ) geometry.setAttribute( v.name, v.node.attribute );
 
 		} );
 
@@ -580,10 +563,14 @@ export class WebGLNodesHandler {
 			...UniformsUtils.clone( UniformsLib.lights )
 		};
 
-		// init uniforms
-		for ( const uniform of nodeBuilderState.uniforms ) {
+		// init textures
+		for ( const binding of nodeBuilderState.bindings.flatMap( group => group.bindings ) ) {
 
-			parameters.uniforms[ uniform.name ] = uniform.node;
+			if ( binding.isSampledTexture ) {
+
+				parameters.uniforms[ binding.name ] = binding.textureNode;
+
+			}
 
 		}
 
@@ -591,27 +578,20 @@ export class WebGLNodesHandler {
 
 	collectUniformsGroups( nodeBuilderState ) {
 
-		// create UniformsGroups for regular grouped uniforms
+		// create UniformsGroups for the grouped and buffer uniforms
 		const uniformsGroups = [];
-		for ( const key in nodeBuilderState.uniformGroups ) {
+		for ( const binding of nodeBuilderState.bindings.flatMap( group => group.bindings ) ) {
 
-			const { uniforms } = nodeBuilderState.uniformGroups[ key ];
-			const group = new UniformsGroup();
-			group.name = key;
-			group.uniforms = uniforms.map( node => node.nodeUniform );
-			uniformsGroups.push( group );
+			if ( binding.isNodeUniformsGroup || binding.isNodeUniformBuffer ) {
+
+				const group = new UniformsGroup();
+				group.name = binding.name;
+				group.uniforms = binding.isNodeUniformsGroup ? binding.uniforms.map( uniform => uniform.nodeUniform ) : [ binding.nodeUniform ];
+				uniformsGroups.push( group );
+
+			}
 
 		}
-
-		// buffer uniforms are all nested in groups
-		nodeBuilderState.uniformBufferNames.forEach( ( name, uniform ) => {
-
-			const group = new UniformsGroup();
-			group.name = name;
-			group.uniforms = [ uniform ];
-			uniformsGroups.push( group );
-
-		} );
 
 		return uniformsGroups;
 
