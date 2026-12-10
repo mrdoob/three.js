@@ -342,8 +342,7 @@ export class WebGLNodesHandler {
 				if ( programs && programs.has( currentProgram ) ) {
 
 					// update the nodes for the current object
-					const { builder } = programs.get( currentProgram );
-					self.updateNodes( builder );
+					self.updateNodes( programs.get( currentProgram ) );
 
 				}
 
@@ -398,16 +397,18 @@ export class WebGLNodesHandler {
 				uniformsGroups: this.collectUniformsGroups( builder ),
 				uniforms: uniforms,
 				uniformsList: generateUniformsList( program, uniforms ),
-				builder: builder,
+				updateNodes: builder.updateNodes,
+				updateBeforeNodes: builder.updateBeforeNodes,
+				updateAfterNodes: builder.updateAfterNodes,
 			} );
 
 		}
 
-		const { uniformsGroups, uniforms, uniformsList, builder } = programs.get( program );
+		const { uniformsGroups, uniforms, uniformsList } = programs.get( program );
 		material.uniformsGroups = uniformsGroups;
 		materialProperties.uniforms = uniforms;
 		materialProperties.uniformsList = uniformsList;
-		this.updateNodes( builder );
+		this.updateNodes( programs.get( program ) );
 
 	}
 
@@ -602,14 +603,14 @@ export class WebGLNodesHandler {
 
 	}
 
-	updateNodes( builder ) {
+	updateNodes( { updateBeforeNodes, updateNodes } ) {
 
 		const { nodeFrame } = this;
 		const { material, object } = nodeFrame;
 		nodeFrame.renderId ++;
 
 		// update nodes before render
-		for ( const node of builder.updateBeforeNodes ) {
+		for ( const node of updateBeforeNodes ) {
 
 			nodeFrame.updateBeforeNode( node );
 
@@ -620,7 +621,7 @@ export class WebGLNodesHandler {
 		nodeFrame.object = object;
 
 		// update nodes for render
-		for ( const node of builder.updateNodes ) {
+		for ( const node of updateNodes ) {
 
 			nodeFrame.updateNode( node );
 
@@ -632,13 +633,13 @@ export class WebGLNodesHandler {
 
 		const { nodeFrame, programCache, renderer } = this;
 		const { currentProgram } = renderer.properties.get( material );
-		const { builder } = programCache.get( material ).get( currentProgram );
+		const { updateAfterNodes } = programCache.get( material ).get( currentProgram );
 
 		nodeFrame.material = material;
 		nodeFrame.object = object;
 
 		// update nodes after render
-		for ( const node of builder.updateAfterNodes ) {
+		for ( const node of updateAfterNodes ) {
 
 			nodeFrame.updateAfterNode( node );
 
