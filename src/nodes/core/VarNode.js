@@ -32,6 +32,12 @@ class VarNode extends Node {
 
 		super();
 
+		if ( addressSpace !== null && addressSpace !== 'private' ) {
+
+			throw new Error( `THREE.TSL: Address space "${ addressSpace }" is not supported by ".toVar()".` );
+
+		}
+
 		/**
 		 * The node for which a variable should be created.
 		 *
