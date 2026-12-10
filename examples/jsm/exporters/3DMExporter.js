@@ -30,7 +30,7 @@ const _m3 = /*@__PURE__*/ new Matrix3();
  *
  * ```js
  * const exporter = new Rhino3dmExporter();
- * exporter.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0-beta.1/' );
+ * exporter.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0/' );
  * const data = await exporter.parseAsync( scene );
  * ```
  *

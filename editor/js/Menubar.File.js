@@ -241,7 +241,7 @@ function MenubarFile( editor ) {
 		const { Rhino3dmExporter } = await import( 'three/addons/exporters/3DMExporter.js' );
 
 		const exporter = new Rhino3dmExporter();
-		exporter.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0-beta.1/' );
+		exporter.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0/' );
 
 		saveArrayBuffer( await exporter.parseAsync( editor.scene, { rotateFromYUp: true } ), 'model.3dm' );
 

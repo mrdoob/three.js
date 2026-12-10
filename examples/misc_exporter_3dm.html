@@ -242,7 +242,7 @@
 			async function exportTo3dm() {
 
 				const exporter = new Rhino3dmExporter();
-				exporter.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0-beta.1/' );
+				exporter.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0/' );
 
 				const result = await exporter.parseAsync( scene, { version: params.version, rotateFromYUp: params.rotateFromYUp } );
 				saveArrayBuffer( result, 'scene.3dm' );
