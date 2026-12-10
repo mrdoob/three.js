@@ -60,6 +60,16 @@ export default QUnit.module( 'Addons', () => {
 
 			QUnit.test( 'node updates', ( assert ) => {
 
+				const canvas = document.createElement( 'canvas' );
+				const context = canvas.getContext( 'webgl2' );
+
+				if ( context === null ) {
+
+					assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+					return;
+
+				}
+
 				const calls = [];
 				const material = new MeshBasicNodeMaterial();
 				material.colorNode = Fn( () => {
@@ -85,7 +95,7 @@ export default QUnit.module( 'Addons', () => {
 
 				}
 
-				const renderer = new WebGLRenderer();
+				const renderer = new WebGLRenderer( { canvas, context } );
 				renderer.setNodesHandler( new WebGLNodesHandler() );
 
 				// the first render builds the material
@@ -104,6 +114,16 @@ export default QUnit.module( 'Addons', () => {
 
 			QUnit.test( 'nodes that render', ( assert ) => {
 
+				const canvas = document.createElement( 'canvas' );
+				const context = canvas.getContext( 'webgl2' );
+
+				if ( context === null ) {
+
+					assert.ok( true, 'SKIPPED: WebGL2 is not available in this environment.' );
+					return;
+
+				}
+
 				const material = new MeshBasicNodeMaterial();
 				material.colorNode = rtt( vec4( 0, 1, 0, 1 ), 16, 16 );
 
@@ -113,7 +133,7 @@ export default QUnit.module( 'Addons', () => {
 				const camera = new PerspectiveCamera();
 				camera.position.z = 1;
 
-				const renderer = new WebGLRenderer();
+				const renderer = new WebGLRenderer( { canvas, context } );
 				renderer.setNodesHandler( new WebGLNodesHandler() );
 
 				const renderTarget = new WebGLRenderTarget( 1, 1 );
