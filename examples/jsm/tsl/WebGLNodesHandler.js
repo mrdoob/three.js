@@ -301,10 +301,10 @@ export class WebGLNodesHandler {
 
 		};
 
-		this.getOutputCallback = function ( outputNode ) {
+		this.getOutputCallback = function ( outputNode, parameters ) {
 
 			// apply tone mapping and color spaces to the output
-			const { outputColorSpace, toneMapping } = self.renderer;
+			const { outputColorSpace, toneMapping } = parameters;
 			outputNode = outputNode.toneMapping( toneMapping );
 			outputNode = workingToColorSpace( outputNode, outputColorSpace );
 
@@ -491,7 +491,7 @@ export class WebGLNodesHandler {
 		builder.fogNode = fogNode;
 		builder.environmentNode = environmentNode;
 		builder.lightsNode = lightsNode;
-		builder.context.getOutput = getOutputCallback;
+		builder.context.getOutput = outputNode => getOutputCallback( outputNode, parameters );
 		builder.build();
 
 		// update the shader parameters and geometry for program creation and rendering
