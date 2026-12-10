@@ -393,9 +393,8 @@ export class WebGLNodesHandler {
 			const objectHash = getObjectHash( object );
 			if ( this.prevObjectHash !== objectHash ) {
 
-				// "needsUpdate" has no effect on NodeMaterialInstance
 				this.prevObjectHash = objectHash;
-				renderer.properties.get( this ).__version = - 1;
+				this.needsUpdate = true;
 
 			}
 
