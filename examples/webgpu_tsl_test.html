@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - tsl test</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - tsl test">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_tsl_test.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_tsl_test.jpg">
+		<style>
+			:root {
+				--background: #111;
+				--panel: #161616;
+				--border: #242424;
+				--text: #b8b8b8;
+				--muted: #6a6a6a;
+				--accent: #049ef4;
+			}
+
+			html, body {
+				margin: 0;
+				height: 100%;
+				overflow: hidden;
+				background: var( --background );
+				color: var( --text );
+				font: 13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+			}
+
+			body { display: flex; }
+
+			/* sidebar */
+
+			#sidebar {
+				flex: none;
+				width: 300px;
+				display: flex;
+				flex-direction: column;
+				background: var( --panel );
+				border-right: 1px solid var( --border );
+			}
+
+			#sidebar header {
+				flex: none;
+				display: flex;
+				align-items: center;
+				height: 44px;
+				padding: 0 8px;
+				margin-bottom: 8px;
+				border-bottom: 1px solid var( --border );
+			}
+
+			#filter {
+				box-sizing: border-box;
+				width: 100%;
+				height: 30px;
+				padding: 0 10px;
+				border: 1px solid var( --border );
+				border-radius: 6px;
+				outline: none;
+				background: var( --background );
+				color: #eee;
+				font: inherit;
+			}
+
+			#filter:focus { border-color: var( --accent ); }
+
+			#list {
+				flex: 1;
+				overflow-y: auto;
+				margin: 0;
+				padding: 0 8px 12px;
+				list-style: none;
+			}
+
+			#list li {
+				padding: 5px 10px;
+				border-radius: 5px;
+				cursor: pointer;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+
+			#list li:hover { background: #1f1f1f; color: #ddd; }
+			#list li.selected { background: rgba( 4, 158, 244, 0.15 ); color: #fff; }
+			#list li.edited::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 8px; border-radius: 50%; background: var( --accent ); vertical-align: middle; }
+
+			#list::-webkit-scrollbar { width: 8px; }
+			#list::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 4px; }
+
+			/* panes */
+
+			main { flex: 1; display: flex; min-width: 0; }
+
+			.pane { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+			.pane + .pane { border-left: 1px solid var( --border ); }
+
+			.pane header {
+				flex: none;
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				height: 44px;
+				padding: 0 16px;
+				border-bottom: 1px solid var( --border );
+			}
+
+			.label {
+				font-size: 11px;
+				font-weight: 600;
+				letter-spacing: 0.08em;
+				color: var( --muted );
+			}
+
+			#title {
+				flex: 1;
+				text-align: right;
+				color: var( --muted );
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+
+			#reset {
+				padding: 4px 10px;
+				border: 1px solid var( --border );
+				border-radius: 5px;
+				background: none;
+				color: var( --text );
+				font: inherit;
+				font-size: 12px;
+				cursor: pointer;
+			}
+
+			#reset:hover { border-color: var( --accent ); color: #fff; }
+
+			.languages {
+				display: flex;
+				margin-left: auto;
+				padding: 2px;
+				border-radius: 6px;
+				background: var( --background );
+				border: 1px solid var( --border );
+			}
+
+			.languages button {
+				padding: 3px 12px;
+				border: none;
+				border-radius: 4px;
+				background: none;
+				color: var( --muted );
+				font: inherit;
+				font-size: 12px;
+				font-weight: 600;
+				cursor: pointer;
+			}
+
+			.languages button.active { background: #2a2a2a; color: #fff; }
+
+			.editor { flex: 1; min-height: 0; }
+		</style>
+	</head>
+
+	<body>
+
+		<aside id="sidebar">
+			<header>
+				<input id="filter" placeholder="Search" spellcheck="false">
+			</header>
+			<ul id="list"></ul>
+		</aside>
+
+		<main>
+			<section class="pane">
+				<header>
+					<span class="label">TSL</span>
+					<span id="title"></span>
+					<button id="reset" hidden>Reset</button>
+				</header>
+				<div id="source" class="editor"></div>
+			</section>
+			<section class="pane">
+				<header>
+					<span class="label">OUTPUT</span>
+					<div class="languages">
+						<button data-language="wgsl">WGSL</button>
+						<button data-language="glsl">GLSL</button>
+					</div>
+				</header>
+				<div id="result" class="editor"></div>
+			</section>
+		</main>
+
+		<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs/loader.js"></script>
+
+		<script type="module">
+
+			import * as THREE from '../src/Three.WebGPU.js';
+			import * as TSL from '../src/Three.TSL.js';
+
+			import { cases } from '../test/unit/tsl/cases.js';
+			import { generateCode } from '../test/unit/tsl/code.js';
+
+			const casesSource = ( await ( await fetch( '../test/unit/tsl/cases.js' ) ).text() ).replace( /\r\n/g, '\n' ).split( '\n' );
+
+			// the scope of an edited case
+
+			const scope = {};
+
+			for ( const module of [ THREE, TSL ] ) {
+
+				for ( const key of Object.keys( module ) ) {
+
+					if ( /^[A-Za-z_$][\w$]*$/.test( key ) ) scope[ key ] = module[ key ];
+
+				}
+
+			}
+
+			const scopeNames = Object.keys( scope );
+			const scopeValues = Object.values( scope );
+
+			// state
+
+			const names = Object.keys( cases );
+			const edits = new Map();
+
+			const hashName = decodeURIComponent( location.hash.slice( 1 ) ).replace( /_/g, ' ' );
+
+			const options = {
+				name: names.find( name => name === hashName ) || names[ 0 ],
+				language: new URLSearchParams( location.search ).get( 'language' ) === 'glsl' ? 'glsl' : 'wgsl'
+			};
+
+			//
+
+			function getSource( name ) {
+
+				if ( edits.has( name ) ) return edits.get( name );
+
+				// the comments above the case in cases.js
+
+				const comments = [];
+
+				for ( let i = casesSource.findIndex( line => line.startsWith( `\t'${ name }':` ) ) - 1; i >= 0 && casesSource[ i ].startsWith( '\t//' ); i -- ) {
+
+					comments.unshift( casesSource[ i ].slice( 1 ) );
+
+				}
+
+				// the code of the case without the indentation of cases.js
+
+				const lines = cases[ name ].toString().split( '\n' );
+				const indent = line => line.match( /^\t*/ )[ 0 ].length;
+				const indents = lines.slice( 1 ).filter( line => line.trim() !== '' ).map( indent );
+				const min = indents.length > 0 ? Math.min( ...indents ) : 0;
+
+				const code = [ lines[ 0 ], ...lines.slice( 1 ).map( line => line.slice( Math.min( min, indent( line ) ) ) ) ];
+
+				return [ ...comments, ...code ].join( '\n' );
+
+			}
+
+			function compile( name, language ) {
+
+				const messages = [];
+				const { warn, error } = console;
+
+				console.warn = ( ...args ) => messages.push( '// warning: ' + args.join( ' ' ) );
+				console.error = ( ...args ) => messages.push( '// error: ' + args.join( ' ' ) );
+
+				try {
+
+					let createNode = cases[ name ];
+
+					if ( edits.has( name ) ) {
+
+						const value = new Function( ...scopeNames, `'use strict';\nreturn (\n${ edits.get( name ) }\n);` )( ...scopeValues );
+
+						createNode = typeof value === 'function' ? value : () => value;
+
+					}
+
+					const code = generateCode( createNode, language );
+
+					return messages.length > 0 ? messages.join( '\n' ) + '\n\n' + code : code;
+
+				} catch ( e ) {
+
+					return messages.concat( '// ' + e.message ).join( '\n' ) + '\n';
+
+				} finally {
+
+					console.warn = warn;
+					console.error = error;
+
+				}
+
+			}
+
+			// list
+
+			const list = document.getElementById( 'list' );
+			const filter = document.getElementById( 'filter' );
+			const items = new Map();
+
+			for ( const name of names ) {
+
+				const item = document.createElement( 'li' );
+				item.textContent = name;
+				item.title = name;
+				item.addEventListener( 'click', () => select( name ) );
+
+				list.appendChild( item );
+				items.set( name, item );
+
+			}
+
+			filter.addEventListener( 'input', () => {
+
+				const text = filter.value.toLowerCase();
+
+				for ( const [ name, item ] of items ) item.hidden = name.toLowerCase().includes( text ) === false;
+
+			} );
+
+			// editors
+
+			window.require.config( { paths: { 'vs': 'https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs' } } );
+
+			const monaco = await new Promise( resolve => window.require( [ 'vs/editor/editor.main' ], () => resolve( window.monaco ) ) );
+
+			monaco.editor.defineTheme( 'tsl', {
+				base: 'vs-dark',
+				inherit: true,
+				rules: [],
+				colors: {
+					'editor.background': '#111111',
+					'editor.lineHighlightBackground': '#181818',
+					'editor.lineHighlightBorder': '#00000000',
+					'editorLineNumber.foreground': '#3a3a3a',
+					'editorLineNumber.activeForeground': '#6a6a6a',
+					'editorIndentGuide.background1': '#1e1e1e',
+					'editorIndentGuide.activeBackground1': '#2c2c2c',
+					'scrollbarSlider.background': '#2a2a2a80'
+				}
+			} );
+
+			const editorOptions = {
+				theme: 'tsl',
+				automaticLayout: true,
+				fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+				fontSize: 13,
+				lineHeight: 21,
+				padding: { top: 16, bottom: 16 },
+				minimap: { enabled: false },
+				folding: false,
+				glyphMargin: false,
+				lineDecorationsWidth: 16,
+				overviewRulerLanes: 0,
+				overviewRulerBorder: false,
+				hideCursorInOverviewRuler: true,
+				scrollBeyondLastLine: false,
+				scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
+				tabSize: 4,
+				insertSpaces: false,
+				wordWrap: 'on'
+			};
+
+			const source = monaco.editor.create( document.getElementById( 'source' ), { ...editorOptions, language: 'javascript' } );
+			const result = monaco.editor.create( document.getElementById( 'result' ), { ...editorOptions, readOnly: true, renderLineHighlight: 'none', domReadOnly: true } );
+
+			const title = document.getElementById( 'title' );
+			const reset = document.getElementById( 'reset' );
+			const languageButtons = document.querySelectorAll( '.languages button' );
+
+			function showResult() {
+
+				for ( const button of languageButtons ) button.classList.toggle( 'active', button.dataset.language === options.language );
+
+				result.setValue( compile( options.name, options.language ) );
+				monaco.editor.setModelLanguage( result.getModel(), options.language === 'wgsl' ? 'wgsl' : 'c' );
+
+				items.get( options.name ).classList.toggle( 'edited', edits.has( options.name ) );
+				reset.hidden = edits.has( options.name ) === false;
+
+			}
+
+			let updatingSource = false;
+
+			function select( name ) {
+
+				items.get( options.name ).classList.remove( 'selected' );
+				items.get( name ).classList.add( 'selected' );
+				items.get( name ).scrollIntoView( { block: 'nearest' } );
+
+				options.name = name;
+				history.replaceState( null, '', location.search + '#' + encodeURIComponent( name.replace( / /g, '_' ) ) );
+
+				title.textContent = name;
+
+				updatingSource = true;
+				source.setValue( getSource( name ) );
+				updatingSource = false;
+
+				showResult();
+
+			}
+
+			let timeout = null;
+
+			source.getModel().onDidChangeContent( () => {
+
+				if ( updatingSource ) return;
+
+				const name = options.name;
+				const value = source.getValue();
+
+				clearTimeout( timeout );
+
+				timeout = setTimeout( () => {
+
+					edits.set( name, value );
+					items.get( name ).classList.add( 'edited' );
+
+					if ( name === options.name ) showResult();
+
+				}, 300 );
+
+			} );
+
+			reset.addEventListener( 'click', () => {
+
+				edits.delete( options.name );
+				select( options.name );
+
+			} );
+
+			for ( const button of languageButtons ) {
+
+				button.addEventListener( 'click', () => {
+
+					options.language = button.dataset.language;
+					showResult();
+
+				} );
+
+			}
+
+			select( options.name );
+			items.get( options.name ).scrollIntoView( { block: 'center' } );
+
+		</script>
+
+	</body>
+</html>

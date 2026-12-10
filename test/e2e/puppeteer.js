@@ -38,6 +38,7 @@ const exceptionList = [
 	'webgpu_tsl_editor',
 	'webgpu_tsl_graph',
 	'webgpu_tsl_noise_smoothing',
+	'webgpu_tsl_test',
 	'webxr_vr_video',
 	'webgpu_rendertarget_2d-array_3d',
 	'webgpu_volume_fire',
