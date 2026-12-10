@@ -107,9 +107,10 @@ class StackNode extends Node {
 		 * A call is used when it is converted by `nodeObject()`, e.g. as parameter of another node.
 		 * The call of a function that is not pure is a statement, otherwise it is dead code.
 		 *
-		 * @type {Set<Node>}
+		 * @type {?Set<Node>}
+		 * @default null
 		 */
-		this.unusedCalls = new Set();
+		this.unusedCalls = null;
 
 		/**
 		 * The current conditional node.
@@ -520,7 +521,7 @@ class StackNode extends Node {
 
 			// the calls whose values are not used are set up after the nodes that use the other ones
 
-			if ( buildStage === 'setup' ) this._setupUnusedCalls( builder );
+			if ( buildStage === 'setup' && this.unusedCalls !== null ) this._setupUnusedCalls( builder );
 
 		}
 

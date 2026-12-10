@@ -322,7 +322,11 @@ const ShaderNodeObject = function ( obj, altType = null ) {
 
 	if ( type === 'node' ) {
 
-		if ( obj.assignable === true && currentStack !== null ) currentStack.unusedCalls.delete( obj );
+		if ( obj.assignable === true && currentFunctionStack !== null && currentFunctionStack.unusedCalls !== null ) {
+
+			currentFunctionStack.unusedCalls.delete( obj );
+
+		}
 
 		return obj;
 
@@ -746,12 +750,24 @@ class ShaderCallNodeInternal extends Node {
 
 			const subBuildInitialized = builder.getSubBuildProperty( 'initialized', this );
 
+			const stack = builder.getActiveStack();
+
 			if ( properties[ subBuildInitialized ] !== true ) {
 
 				properties[ subBuildInitialized ] = true;
 
 				properties[ subBuildOutput ] = this.getOutputNode( builder );
 				properties[ subBuildOutput ].build( builder );
+
+				// a function that is not pure can assign values which are read, so its call is not pure, see StackNode#isPure().
+				// The body of a block, e.g. a branch of `If()`, has no output, the call of a function without output is not pure
+				// if it is the output of the stack
+
+				if ( ( outputNode.outputNode || ( stack !== undefined && stack.outputNode === this ) ) && outputNode.isPure( builder ) === false ) {
+
+					properties.callsFunction = true;
+
+				}
 
 				// If the shaderNode has subBuilds, add them to the chaining nodes
 				// so they can be built later in the build process.
@@ -777,17 +793,11 @@ class ShaderCallNodeInternal extends Node {
 
 			}
 
-			// a function that is not pure can assign values which are read, so its call is not pure, and the node of the stack
-			// that calls an inline function is not dead code, see StackNode#isPure(). The body of a block, e.g. a branch of
-			// `If()`, has no output, the call of a function without output is not pure if it is the output of the stack
+			// the node of the stack that calls an inline function that is not pure is not dead code
 
-			const stack = builder.getActiveStack();
+			if ( properties.callsFunction === true && this.shaderNode.layout === null && stack !== undefined && stack._currentNode !== null ) {
 
-			if ( ( outputNode.outputNode || ( stack !== undefined && stack.outputNode === this ) ) && outputNode.isPure( builder ) === false ) {
-
-				builder.getNodeProperties( this ).callsFunction = true;
-
-				if ( this.shaderNode.layout === null && stack !== undefined && stack._currentNode !== null ) builder.getNodeProperties( stack._currentNode ).callsFunction = true;
+				builder.getNodeProperties( stack._currentNode ).callsFunction = true;
 
 			}
 
@@ -1405,6 +1415,8 @@ export function Stack( node ) {
 		const isCall = node.isShaderCallNodeInternal === true || node.isFunctionCallNode === true;
 
 		if ( isCall && node.assignable === true && currentStack === currentFunctionStack ) {
+
+			if ( currentStack.unusedCalls === null ) currentStack.unusedCalls = new Set();
 
 			currentStack.unusedCalls.add( node );
 
