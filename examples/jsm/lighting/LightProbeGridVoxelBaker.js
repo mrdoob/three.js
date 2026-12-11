@@ -26,7 +26,6 @@ import {
 	If,
 	Loop,
 	abs,
-	array,
 	clamp,
 	cos,
 	cubeTexture,
@@ -34,7 +33,6 @@ import {
 	float,
 	floor,
 	fract,
-	getShIrradianceAt,
 	hash,
 	int,
 	ivec2,
@@ -53,7 +51,7 @@ import {
 	vec4
 } from 'three/tsl';
 
-import { ATLAS_PADDING } from '../tsl/lighting/LightProbeGridNode.js';
+import { ATLAS_PADDING, evaluateGridIrradiance } from '../tsl/lighting/LightProbeGridNode.js';
 
 const IMAGE_SAMPLE_SIZE = 64;
 const DILATION_PASSES = 12;
@@ -449,7 +447,7 @@ class LightProbeGridVoxelBaker {
 		this._skyScene = new Scene();
 		const skyCubeTexture = this._skyTarget.texture;
 
-		// Evaluate L2 SH irradiance directly from LightProbeGrid's 3D atlas (matching LightProbeGridNode)
+		// Evaluate L2 SH irradiance directly from LightProbeGrid's 3D atlas
 		const evaluateBounceIrradiance = Fn( ( [ pos, normal ] ) => {
 
 			const range = u.pMax.sub( u.pMin );
@@ -457,29 +455,7 @@ class LightProbeGridVoxelBaker {
 			const halfTexel = vec3( 0.5 ).div( u.pDims );
 			const uvw = clamp( samplePos.sub( u.pMin ).div( range ), halfTexel, halfTexel.oneMinus() ).toConst();
 
-			const nzF = u.pDims.z;
-			const paddedSlices = nzF.add( 2.0 * ATLAS_PADDING );
-			const atlasDepth = paddedSlices.mul( 7.0 );
-			const uvZBase = uvw.z.mul( nzF ).add( ATLAS_PADDING );
-
-			const slice = ( t ) => gridAtlas.sample( vec3( uvw.xy, uvZBase.add( paddedSlices.mul( t ) ).div( atlasDepth ) ) ).level( 0 );
-
-			const s0 = slice( 0 ), s1 = slice( 1 ), s2 = slice( 2 ), s3 = slice( 3 );
-			const s4 = slice( 4 ), s5 = slice( 5 ), s6 = slice( 6 );
-
-			const sh = array( [
-				s0.xyz,
-				vec3( s0.w, s1.xy ),
-				vec3( s1.zw, s2.x ),
-				s2.yzw,
-				s3.xyz,
-				vec3( s3.w, s4.xy ),
-				vec3( s4.zw, s5.x ),
-				s5.yzw,
-				s6.xyz
-			] );
-
-			return getShIrradianceAt( normal, sh ).max( vec3( 0.0 ) );
+			return evaluateGridIrradiance( gridAtlas, uvw, u.pDims, normal );
 
 		} );
 
