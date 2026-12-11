@@ -431,7 +431,7 @@ class Inspector extends RendererInspector {
 	 * For example, `Clipping+settings.planeX.constant=0.35` sets the `constant`
 	 * control in `planeX`. Keys and values use standard URL search parameter encoding.
 	 *
-	 * Booleans use `true` or `false` and colors use decimal RGB integers.
+	 * Booleans use `true` or `false` and colors use hexadecimal RGB, such as `ff8800`.
 	 * Select controls use option labels for named choices and option values for arrays.
 	 *
 	 * @return {string} The URL with the current parameter values in its query string.

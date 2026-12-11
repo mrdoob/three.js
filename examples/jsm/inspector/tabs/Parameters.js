@@ -4,22 +4,28 @@ import { Item } from '../ui/Item.js';
 import { createValueSpan, info, showTooltip, hideTooltip } from '../ui/utils.js';
 import { ValueString, ValueNumber, ValueSlider, ValueSelect, ValueCheckbox, ValueColor, ValueButton } from '../ui/Values.js';
 
-function getShareValue( value, editor ) {
+function getShareValue( editor, value ) {
 
-	if ( editor instanceof ValueSelect && ! Array.isArray( editor.options ) ) {
+	const options = editor.options;
 
-		return Object.keys( editor.options ).find( ( label ) => editor.options[ label ] === value );
-
-	}
-
-	if ( editor instanceof ValueColor ) {
-
-		if ( value?.isColor ) value = value.getHex();
-		if ( typeof value === 'string' ) value = parseInt( value.replace( /^#/, '' ), 16 );
-
-	}
+	if ( editor instanceof ValueSelect && ! Array.isArray( options ) ) return Object.keys( options ).find( ( label ) => options[ label ] === value );
+	if ( editor instanceof ValueColor ) return editor._getColorHex( value ).slice( 1 );
 
 	return String( value );
+
+}
+
+function parseShareValue( editor, value ) {
+
+	const options = editor.options;
+
+	if ( editor instanceof ValueSelect ) return Array.isArray( options ) ? options.find( ( option ) => String( option ) === value ) : Object.hasOwn( options, value ) ? options[ value ] : undefined;
+	if ( editor instanceof ValueColor ) return /^[0-9a-f]{6}$/i.test( value ) ? '#' + value : undefined;
+	if ( editor instanceof ValueCheckbox ) return value === 'true';
+	if ( editor instanceof ValueString ) return value;
+
+	const number = Number( value );
+	return value !== '' && Number.isFinite( number ) ? number : undefined;
 
 }
 
@@ -179,30 +185,11 @@ class ParametersGroup {
 			queueMicrotask( () => {
 
 				const value = search.get( this._getShareKey( subItem.data[ 0 ].title ) );
-				const current = object[ property ];
 
-				if ( value === null || value === getShareValue( current, editor ) ) return;
+				if ( value === null || value === getShareValue( editor, object[ property ] ) ) return;
 
-				if ( editor instanceof ValueSelect ) {
-
-					const options = editor.options;
-					const key = Array.isArray( options ) ? options.findIndex( ( option ) => String( option ) === value ) : value;
-					if ( Object.hasOwn( options, key ) ) editor.setValue( options[ key ] );
-
-				} else if ( editor instanceof ValueColor || typeof current === 'number' ) {
-
-					const number = Number( value );
-					if ( value !== '' && Number.isFinite( number ) ) editor.setValue( number );
-
-				} else if ( typeof current === 'boolean' ) {
-
-					if ( value === 'true' || value === 'false' ) editor.setValue( value === 'true' );
-
-				} else {
-
-					editor.setValue( value );
-
-				}
+				const parsed = parseShareValue( editor, value );
+				if ( parsed !== undefined ) editor.setValue( parsed );
 
 			} );
 
@@ -530,7 +517,7 @@ class Parameters extends Tab {
 
 				if ( editor instanceof ValueButton ) continue;
 
-				const value = getShareValue( object[ key ], editor );
+				const value = getShareValue( editor, object[ key ] );
 				if ( value !== undefined ) url.searchParams.set( group._getShareKey( subItem.data[ 0 ].title ), value );
 
 			}
