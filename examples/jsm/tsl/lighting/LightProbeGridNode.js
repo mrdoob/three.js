@@ -12,14 +12,15 @@ export const ATLAS_PADDING = 1;
  * each end to prevent color bleeding when the hardware trilinear filter reads
  * across a sub-volume boundary.
  *
- * @private
+ * @tsl
+ * @function
  * @param {Texture3DNode} atlas - The atlas texture node.
  * @param {Node<vec3>} uvw - The probe-grid sample coordinate (texel centers).
  * @param {Node<vec3>} res - The probe resolution.
  * @param {Node<vec3>} normal - The world-space normal.
  * @return {Node<vec3>} The non-negative irradiance.
  */
-function evaluateGridIrradiance( atlas, uvw, res, normal ) {
+export function evaluateGridIrradiance( atlas, uvw, res, normal ) {
 
 	const nz = res.z;
 	const paddedSlices = nz.add( 2.0 * ATLAS_PADDING );
