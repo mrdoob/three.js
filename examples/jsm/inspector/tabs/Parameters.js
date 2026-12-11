@@ -495,6 +495,7 @@ class Parameters extends Tab {
 
 		this.groups = [];
 		this.shareParams = options.shareable ? new URLSearchParams( window.location.search ) : null;
+		this._shareTooltipTimeout = null;
 
 	}
 
@@ -507,9 +508,10 @@ class Parameters extends Tab {
 
 			const button = document.createElement( 'button' );
 			button.type = 'button';
-			button.textContent = 'Share';
+			button.title = 'Share';
+			button.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M6 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /><path d="M18 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /><path d="M18 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /><path d="M8.7 10.7l6.6 -3.4" /><path d="M8.7 13.3l6.6 3.4" /></svg>';
 			button.className = 'console-copy-button parameters-share-button';
-			button.addEventListener( 'click', () => this._share() );
+			button.addEventListener( 'click', () => this._share( button ) );
 			group.paramList.itemRow.appendChild( button );
 
 		}
@@ -539,18 +541,52 @@ class Parameters extends Tab {
 
 	}
 
-	async _share() {
+	async _share( button ) {
+
+		let message;
 
 		try {
 
 			await navigator.clipboard.writeText( this.getShareURL() );
-			window.alert( 'Settings URL copied to clipboard.' );
+			message = 'Settings URL copied to clipboard';
 
 		} catch {
 
-			window.alert( 'Could not copy the settings URL.' );
+			message = 'Could not copy the settings URL';
 
 		}
+
+		const container = button.closest( '.three-inspector' ) || document.body;
+		let tooltip = container.querySelector( '.three-inspector-info-tooltip' );
+
+		if ( ! tooltip ) {
+
+			tooltip = document.createElement( 'div' );
+			tooltip.className = 'info-tooltip three-inspector-info-tooltip';
+			container.appendChild( tooltip );
+
+		}
+
+		tooltip.textContent = message;
+
+		const rect = button.getBoundingClientRect();
+		const margin = 8;
+		const half = tooltip.getBoundingClientRect().width / 2;
+		const center = Math.max( margin + half, Math.min( window.innerWidth - margin - half, rect.left + rect.width / 2 ) );
+
+		tooltip.style.left = center + 'px';
+		tooltip.style.top = ( rect.top - 8 ) + 'px';
+		tooltip.style.opacity = '1';
+		tooltip.style.visibility = 'visible';
+
+		clearTimeout( this._shareTooltipTimeout );
+
+		this._shareTooltipTimeout = setTimeout( () => {
+
+			tooltip.style.opacity = '0';
+			tooltip.style.visibility = 'hidden';
+
+		}, 3000 );
 
 	}
 

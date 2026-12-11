@@ -1100,8 +1100,16 @@ export class Style {
 		grid-template-columns: minmax(0, 1fr) auto;
 	}
 
-	.parameters-share-button {
+	.parameters .parameters-share-button {
 		margin-left: auto;
+		padding: 2px;
+		height: auto;
+		color: var(--color-green);
+	}
+
+	.parameters .parameters-share-button:hover {
+		color: var(--color-green);
+		filter: brightness(1.3);
 	}
 
 	.list-item-wrapper {
