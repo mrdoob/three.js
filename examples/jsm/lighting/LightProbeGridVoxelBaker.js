@@ -356,7 +356,8 @@ class LightProbeGridVoxelBaker {
 		/**
 		 * World-space points in open air, as `[ x, y, z ]`. When set, only the
 		 * probes in air that can be reached from a seed are traced; the others are
-		 * filled in from their neighbors. Read when voxelizing.
+		 * filled in from their neighbors. Read by
+		 * {@link LightProbeGridVoxelBaker#updateProbeValidity}.
 		 *
 		 * @type {?Array<Array<number>>}
 		 * @default null
@@ -1162,7 +1163,7 @@ class LightProbeGridVoxelBaker {
 
 		}
 
-		this._updateProbeValidity();
+		this.updateProbeValidity();
 		this.voxelTexture.needsUpdate = true;
 		this.stats.triangles = triangleCount;
 
@@ -1222,13 +1223,20 @@ class LightProbeGridVoxelBaker {
 
 		}
 
-		this._updateProbeValidity();
+		this.updateProbeValidity();
 		this.voxelTexture.needsUpdate = true;
 		this.stats.triangles = 0;
 
 	}
 
-	_updateProbeValidity() {
+	/**
+	 * Updates which probes are in open air from the voxels and the seeds: those are
+	 * traced, the others are filled in from their neighbors. `voxelizeScene()` and
+	 * `voxelizeBoxes()` call it; call it after editing {@link LightProbeGridVoxelBaker#voxels}
+	 * or {@link LightProbeGridVoxelBaker#seeds}. For the rays to see edited voxels
+	 * too, set `voxelTexture.needsUpdate` to `true`.
+	 */
+	updateProbeValidity() {
 
 		const u = this._uniforms;
 		const { x: vx, y: vy, z: vz } = u.vDims.value;
