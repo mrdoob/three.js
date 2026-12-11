@@ -1,7 +1,7 @@
 import { Tab } from '../ui/Tab.js';
 import { List } from '../ui/List.js';
 import { Item } from '../ui/Item.js';
-import { createValueSpan, info } from '../ui/utils.js';
+import { createValueSpan, info, showTooltip, hideTooltip } from '../ui/utils.js';
 import { ValueString, ValueNumber, ValueSlider, ValueSelect, ValueCheckbox, ValueColor, ValueButton } from '../ui/Values.js';
 
 function getShareValue( value, editor ) {
@@ -543,12 +543,11 @@ class Parameters extends Tab {
 
 	async _share( button ) {
 
-		let message;
+		let message = 'Settings URL copied to clipboard';
 
 		try {
 
 			await navigator.clipboard.writeText( this.getShareURL() );
-			message = 'Settings URL copied to clipboard';
 
 		} catch {
 
@@ -556,37 +555,10 @@ class Parameters extends Tab {
 
 		}
 
-		const container = button.closest( '.three-inspector' ) || document.body;
-		let tooltip = container.querySelector( '.three-inspector-info-tooltip' );
-
-		if ( ! tooltip ) {
-
-			tooltip = document.createElement( 'div' );
-			tooltip.className = 'info-tooltip three-inspector-info-tooltip';
-			container.appendChild( tooltip );
-
-		}
-
-		tooltip.textContent = message;
-
-		const rect = button.getBoundingClientRect();
-		const margin = 8;
-		const half = tooltip.getBoundingClientRect().width / 2;
-		const center = Math.max( margin + half, Math.min( window.innerWidth - margin - half, rect.left + rect.width / 2 ) );
-
-		tooltip.style.left = center + 'px';
-		tooltip.style.top = ( rect.top - 8 ) + 'px';
-		tooltip.style.opacity = '1';
-		tooltip.style.visibility = 'visible';
+		showTooltip( button, message );
 
 		clearTimeout( this._shareTooltipTimeout );
-
-		this._shareTooltipTimeout = setTimeout( () => {
-
-			tooltip.style.opacity = '0';
-			tooltip.style.visibility = 'hidden';
-
-		}, 3000 );
+		this._shareTooltipTimeout = setTimeout( () => hideTooltip( button ), 3000 );
 
 	}
 
