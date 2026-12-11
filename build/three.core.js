@@ -11990,7 +11990,7 @@ const _m1$1 = /*@__PURE__*/ new Matrix4();
 const _target = /*@__PURE__*/ new Vector3();
 
 const _position$4 = /*@__PURE__*/ new Vector3();
-const _scale$3 = /*@__PURE__*/ new Vector3();
+const _scale$4 = /*@__PURE__*/ new Vector3();
 const _quaternion$3 = /*@__PURE__*/ new Quaternion();
 
 const _xAxis = /*@__PURE__*/ new Vector3( 1, 0, 0 );
@@ -13010,7 +13010,7 @@ class Object3D extends EventDispatcher {
 
 		this.updateWorldMatrix( true, false );
 
-		this.matrixWorld.decompose( _position$4, target, _scale$3 );
+		this.matrixWorld.decompose( _position$4, target, _scale$4 );
 
 		return target;
 
@@ -13333,6 +13333,7 @@ class Object3D extends EventDispatcher {
 		object.renderOrder = this.renderOrder;
 		object.static = this.static;
 		object.matrixAutoUpdate = this.matrixAutoUpdate;
+		object.matrixWorldAutoUpdate = this.matrixWorldAutoUpdate;
 
 		if ( Object.keys( this.userData ).length > 0 ) object.userData = this.userData;
 
@@ -47165,6 +47166,7 @@ class LightShadow {
 		object.bias = this.bias;
 		object.normalBias = this.normalBias;
 		object.radius = this.radius;
+		object.autoUpdate = this.autoUpdate;
 		object.blurSamples = this.blurSamples;
 		object.mapSize = this.mapSize.toArray();
 		object.mapType = this.mapType;
@@ -47180,7 +47182,7 @@ class LightShadow {
 
 const _position$2 = /*@__PURE__*/ new Vector3();
 const _quaternion$2 = /*@__PURE__*/ new Quaternion();
-const _scale$2 = /*@__PURE__*/ new Vector3();
+const _scale$3 = /*@__PURE__*/ new Vector3();
 
 /**
  * Abstract base class for cameras. This class should always be inherited
@@ -47289,15 +47291,15 @@ class Camera extends Object3D {
 
 		// exclude scale from view matrix to be glTF conform
 
-		this.matrixWorld.decompose( _position$2, _quaternion$2, _scale$2 );
+		this.matrixWorld.decompose( _position$2, _quaternion$2, _scale$3 );
 
-		if ( _scale$2.x === 1 && _scale$2.y === 1 && _scale$2.z === 1 ) {
+		if ( _scale$3.x === 1 && _scale$3.y === 1 && _scale$3.z === 1 ) {
 
 			this.matrixWorldInverse.copy( this.matrixWorld ).invert();
 
 		} else {
 
-			this.matrixWorldInverse.compose( _position$2, _quaternion$2, _scale$2.set( 1, 1, 1 ) ).invert();
+			this.matrixWorldInverse.compose( _position$2, _quaternion$2, _scale$3.set( 1, 1, 1 ) ).invert();
 
 		}
 
@@ -47309,15 +47311,15 @@ class Camera extends Object3D {
 
 		// exclude scale from view matrix to be glTF conform
 
-		this.matrixWorld.decompose( _position$2, _quaternion$2, _scale$2 );
+		this.matrixWorld.decompose( _position$2, _quaternion$2, _scale$3 );
 
-		if ( _scale$2.x === 1 && _scale$2.y === 1 && _scale$2.z === 1 ) {
+		if ( _scale$3.x === 1 && _scale$3.y === 1 && _scale$3.z === 1 ) {
 
 			this.matrixWorldInverse.copy( this.matrixWorld ).invert();
 
 		} else {
 
-			this.matrixWorldInverse.compose( _position$2, _quaternion$2, _scale$2.set( 1, 1, 1 ) ).invert();
+			this.matrixWorldInverse.compose( _position$2, _quaternion$2, _scale$3.set( 1, 1, 1 ) ).invert();
 
 		}
 
@@ -48585,6 +48587,48 @@ class AmbientLight extends Light {
 
 }
 
+const _scale$2 = /*@__PURE__*/ new Vector3();
+
+/**
+ * Represents the shadow configuration of rect area lights. The shadow map is rendered from
+ * the center of the light, surfaces outside the shadow camera's field of view are not shadowed.
+ *
+ * @augments LightShadow
+ */
+class RectAreaLightShadow extends LightShadow {
+
+	/**
+	 * Constructs a new rect area light shadow.
+	 */
+	constructor() {
+
+		super( new PerspectiveCamera( 120, 1, 0.5, 500 ) );
+
+		/**
+		 * This flag can be used for type testing.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 * @default true
+		 */
+		this.isRectAreaLightShadow = true;
+
+	}
+
+	updateMatrices( light ) {
+
+		const camera = this.camera;
+
+		// the light emits along its negative z axis, like the camera looks
+		light.matrixWorld.decompose( camera.position, camera.quaternion, _scale$2 );
+		camera.updateMatrixWorld();
+
+		this._updateMatrix( camera, this.matrix, this._frustum );
+
+	}
+
+}
+
 /**
  * This class emits light uniformly across the face a rectangular plane.
  * This light type can be used to simulate light sources such as bright
@@ -48592,7 +48636,7 @@ class AmbientLight extends Light {
  *
  * Important Notes:
  *
- * - There is no shadow support.
+ * - Shadows are only supported with `WebGPURenderer`.
  * - Only PBR materials are supported.
  * - You have to include `RectAreaLightUniformsLib` (`WebGLRenderer`) or `RectAreaLightTexturesLib` (`WebGPURenderer`)
  * into your app and init the uniforms/textures.
@@ -48651,6 +48695,13 @@ class RectAreaLight extends Light {
 		 */
 		this.height = height;
 
+		/**
+		 * This property holds the light's shadow configuration.
+		 *
+		 * @type {RectAreaLightShadow}
+		 */
+		this.shadow = new RectAreaLightShadow();
+
 	}
 
 	/**
@@ -48673,12 +48724,22 @@ class RectAreaLight extends Light {
 
 	}
 
+	dispose() {
+
+		super.dispose();
+
+		this.shadow.dispose();
+
+	}
+
 	copy( source, recursive ) {
 
 		super.copy( source, recursive );
 
 		this.width = source.width;
 		this.height = source.height;
+
+		this.shadow = source.shadow.clone();
 
 		return this;
 
@@ -48690,6 +48751,8 @@ class RectAreaLight extends Light {
 
 		data.object.width = this.width;
 		data.object.height = this.height;
+
+		data.object.shadow = this.shadow.toJSON();
 
 		return data;
 
@@ -50855,6 +50918,8 @@ class ObjectLoader extends Loader {
 
 		}
 
+		if ( data.matrixWorldAutoUpdate !== undefined ) object.matrixWorldAutoUpdate = data.matrixWorldAutoUpdate;
+
 		if ( data.up !== undefined ) object.up.fromArray( data.up );
 
 		if ( data.morphTargetDictionary !== undefined ) object.morphTargetDictionary = Object.assign( {}, data.morphTargetDictionary );
@@ -50869,6 +50934,7 @@ class ObjectLoader extends Loader {
 			if ( data.shadow.bias !== undefined ) object.shadow.bias = data.shadow.bias;
 			if ( data.shadow.normalBias !== undefined ) object.shadow.normalBias = data.shadow.normalBias;
 			if ( data.shadow.radius !== undefined ) object.shadow.radius = data.shadow.radius;
+			if ( data.shadow.autoUpdate !== undefined ) object.shadow.autoUpdate = data.shadow.autoUpdate;
 			if ( data.shadow.blurSamples !== undefined ) object.shadow.blurSamples = data.shadow.blurSamples;
 			if ( data.shadow.focus !== undefined ) object.shadow.focus = data.shadow.focus;
 			if ( data.shadow.aspect !== undefined ) object.shadow.aspect = data.shadow.aspect;
