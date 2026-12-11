@@ -475,7 +475,7 @@ class ParametersGroup {
 
 }
 
-class ParametersBase extends Tab {
+class Parameters extends Tab {
 
 	constructor( options = {} ) {
 
@@ -494,6 +494,7 @@ class ParametersBase extends Tab {
 		this.paramList = paramList;
 
 		this.groups = [];
+		this.shareParams = options.shareable ? new URLSearchParams( window.location.search ) : null;
 
 	}
 
@@ -502,28 +503,7 @@ class ParametersBase extends Tab {
 		const group = new ParametersGroup( this, name );
 
 		this.paramList.add( group.paramList );
-
-		return group;
-
-	}
-
-}
-
-class Parameters extends ParametersBase {
-
-	constructor( options = {} ) {
-
-		super( options );
-
-		this.shareParams = new URLSearchParams( window.location.search );
-
-	}
-
-	createGroup( name ) {
-
-		const group = super.createGroup( name );
-
-		if ( this.paramList.children.length === 1 ) {
+		if ( this.shareParams !== null && this.paramList.children.length === 1 ) {
 
 			const button = document.createElement( 'button' );
 			button.type = 'button';
@@ -576,4 +556,4 @@ class Parameters extends ParametersBase {
 
 }
 
-export { Parameters, ParametersBase };
+export { Parameters };

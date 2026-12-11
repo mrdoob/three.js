@@ -1,4 +1,4 @@
-import { ParametersBase } from './Parameters.js';
+import { Parameters } from './Parameters.js';
 import { WebGPURenderer, WebGLBackend, Node } from 'three/webgpu';
 import { getItem, setItem } from '../Storage.js';
 
@@ -87,7 +87,7 @@ _loadState();
 
 //
 
-class Settings extends ParametersBase {
+class Settings extends Parameters {
 
 	constructor() {
 
