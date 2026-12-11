@@ -1932,6 +1932,339 @@ fn fn0 ( map : texture_2d<f32>, map_sampler : sampler, coord : vec2<f32> ) -> ve
 
 fn0( nodeUniform0, nodeUniform0_sampler, nodeVarying0 )
 
+// global variable assigned in layout
+
+var<private> value : f32;
+
+fn fn0 (  ) -> f32 {
+
+	value = 4.0;
+
+	return 0.0;
+
+}
+
+value = 0.0;
+
+( fn0(  ) + value )
+
+// global variable created outside of function
+
+var<private> value : f32;
+
+fn fn0 ( amount : f32 ) -> f32 {
+
+	value = ( value + amount );
+
+	return value;
+
+}
+
+var result : f32;
+
+value = 3.0;
+result = fn0( 5.0 );
+
+( result + value )
+
+// global variable without stack
+
+var<private> value : f32;
+
+fn fn0 (  ) -> f32 {
+
+	value = ( value + 1.0 );
+
+	return value;
+
+}
+
+value = 3.0;
+
+( fn0(  ) + value )
+
+// global variable keeps state between calls
+
+var<private> counter : u32;
+
+fn fn0 (  ) -> u32 {
+
+	counter = ( counter + 1u );
+
+	return counter;
+
+}
+
+counter = 0u;
+
+f32( ( ( fn0(  ) + fn0(  ) ) + fn0(  ) ) )
+
+// global variable read before call
+
+var<private> value : f32;
+
+fn fn0 (  ) -> f32 {
+
+	value = ( value + 10.0 );
+
+	return value;
+
+}
+
+var double : f32;
+var result : f32;
+
+value = 1.0;
+double = ( value * 2.0 );
+result = fn0(  );
+
+( ( double + result ) + value )
+
+// global variable in nested layouts
+
+var<private> counter : u32;
+
+fn fn0 (  ) -> u32 {
+
+	counter = ( counter + 1u );
+
+	return counter;
+
+}
+
+fn fn1 (  ) -> u32 {
+
+	return ( fn0(  ) + fn0(  ) );
+
+}
+
+counter = 0u;
+
+f32( ( fn1(  ) + fn1(  ) ) )
+
+// global variable in loop of layout
+
+var<private> step : f32;
+
+fn fn0 (  ) -> f32 {
+
+	var total : f32;
+
+	total = 0.0;
+
+	for ( var i : i32 = 0; i < 3; i ++ ) {
+
+		total = ( total + step );
+
+	}
+
+	return total;
+
+}
+
+step = nodeVarying0.x;
+
+fn0(  )
+
+// global variable declared in layout
+
+var<private> value : f32;
+
+fn fn0 (  ) -> f32 {
+
+	value = ( value + 1.0 );
+
+	return value;
+
+}
+
+fn fn1 (  ) -> f32 {
+
+	value = 5.0;
+
+	return fn0(  );
+
+}
+
+( fn1(  ) + fn1(  ) )
+
+// global variable unnamed
+
+var<private> privateVar0 : f32;
+
+fn fn0 (  ) -> f32 {
+
+	var nodeVar0 : f32;
+
+	nodeVar0 = 2.0;
+
+	return ( privateVar0 + nodeVar0 );
+
+}
+
+privateVar0 = 7.0;
+
+fn0(  )
+
+// global variable in isolate
+
+var<private> value : f32;
+
+fn fn0 (  ) -> f32 {
+
+	return ( value * 2.0 );
+
+}
+
+value = nodeVarying0.x;
+
+( fn0(  ) + value )
+
+// private variable
+
+var<private> state : f32;
+
+state = 1.0;
+state = ( state + nodeVarying0.x );
+
+state
+
+// private variable declared in layout
+
+var<private> value : f32;
+
+fn fn0 (  ) -> f32 {
+
+	return value;
+
+}
+
+fn fn1 (  ) -> f32 {
+
+	value = 5.0;
+
+	return fn0(  );
+
+}
+
+( fn1(  ) + fn1(  ) )
+
+// private variable in loop
+
+var<private> sum : f32;
+
+sum = 0.0;
+
+for ( var i : i32 = 0; i < 4; i ++ ) {
+
+	sum = ( sum + f32( i ) );
+
+}
+
+sum
+
+// private variable shared by layouts
+
+var<private> value : f32;
+
+fn fn0 (  )  {
+
+	value = 2.0;
+
+}
+
+fn fn1 (  ) -> f32 {
+
+	return ( value * 3.0 );
+
+}
+
+value = 0.0;
+
+fn0(  );
+
+fn1(  )
+
+// private variable unnamed
+
+var<private> privateVar0 : f32;
+
+fn fn0 (  ) -> f32 {
+
+	return privateVar0;
+
+}
+
+privateVar0 = 1.0;
+
+( fn0(  ) + privateVar0 )
+
+// layout without return value
+
+var<private> value : f32;
+
+fn fn0 (  ) -> f32 {
+
+	return value;
+
+}
+
+fn fn1 ( newValue : f32 )  {
+
+	value = newValue;
+
+}
+
+var before : f32;
+
+value = 1.0;
+before = fn0(  );
+
+fn1( 7.0 );
+
+( before + fn0(  ) )
+
+// layout without return value in loop
+
+var<private> total : f32;
+
+fn fn0 ( value : f32 )  {
+
+	total = ( total + value );
+
+}
+
+total = 0.0;
+
+for ( var i : i32 = 0; i < 4; i ++ ) {
+
+	fn0( ( f32( i ) + 1.0 ) );
+
+}
+
+total
+
+// layout random state
+
+var<private> randomState : u32;
+
+fn fn0 (  ) -> f32 {
+
+	randomState = ( ( randomState * 1664525u ) + 1013904223u );
+
+	return ( f32( ( randomState >> 24u ) ) / 255.0 );
+
+}
+
+var a : f32;
+var b : f32;
+
+randomState = 12345u;
+a = fn0(  );
+b = fn0(  );
+
+vec2<f32>( a, b )
+
 // deferred texture sample
 
 var nodeVar0 : vec4<f32>;

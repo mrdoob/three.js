@@ -21,7 +21,10 @@ export function generateCode( createNode, language ) {
 
 	const flow = builder.flowStagesNode( createNode() );
 
+	const globalVars = builder.getVars( 'fragment', true ); // variables in module scope
+
 	return normalizeCode( [
+		globalVars && globalVars + '\n',
 		builder.getCodes( 'fragment' ),
 		flow.vars.replace( /^\t/gm, '' ),
 		flow.code.replace( /^\t/gm, '' ),

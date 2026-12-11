@@ -1958,6 +1958,355 @@ export const cases = {
 
 	},
 
+	// A variable is global for the function with layout that uses it without declaring it: it is declared
+	// in module scope and assigned where it is declared, so the function and its caller share the variable.
+
+	'global variable assigned in layout': () => Fn( () => {
+
+		const value = float( 0 ).toVar( 'value' );
+
+		const setValue = Fn( () => {
+
+			value.assign( 4 );
+
+			return float( 0 );
+
+		}, { return: 'float' } );
+
+		return setValue().add( value );
+
+	} )(),
+
+	// A variable created outside of the functions is assigned before the node that calls the function.
+
+	'global variable created outside of function': () => {
+
+		const value = float( 3 ).toVar( 'value' );
+
+		const addValue = Fn( ( [ amount ] ) => {
+
+			value.addAssign( amount );
+
+			return value;
+
+		}, { amount: 'float', return: 'float' } );
+
+		return Fn( () => {
+
+			const result = addValue( 5 ).toVar( 'result' );
+
+			return result.add( value );
+
+		} )();
+
+	},
+
+	// The caller has no stack where the variable could be declared, it is assigned where it is first used.
+
+	'global variable without stack': () => {
+
+		const value = float( 3 ).toVar( 'value' );
+
+		const addValue = Fn( () => {
+
+			value.addAssign( 1 );
+
+			return value;
+
+		}, { return: 'float' } );
+
+		return addValue().add( value );
+
+	},
+
+	'global variable keeps state between calls': () => Fn( () => {
+
+		const counter = uint( 0 ).toVar( 'counter' );
+
+		const next = Fn( () => {
+
+			counter.addAssign( 1 );
+
+			return counter;
+
+		}, { return: 'uint' } );
+
+		return float( next().add( next() ).add( next() ) );
+
+	} )(),
+
+	// The caller reads the variable before and after the call.
+
+	'global variable read before call': () => Fn( () => {
+
+		const value = float( 1 ).toVar( 'value' );
+		const double = value.mul( 2 ).toVar( 'double' );
+
+		const addValue = Fn( () => {
+
+			value.addAssign( 10 );
+
+			return value;
+
+		}, { return: 'float' } );
+
+		const result = addValue().toVar( 'result' );
+
+		return double.add( result ).add( value );
+
+	} )(),
+
+	'global variable in nested layouts': () => Fn( () => {
+
+		const counter = uint( 0 ).toVar( 'counter' );
+
+		const next = Fn( () => {
+
+			counter.addAssign( 1 );
+
+			return counter;
+
+		}, { return: 'uint' } );
+
+		const nextPair = Fn( () => {
+
+			return next().add( next() );
+
+		}, { return: 'uint' } );
+
+		return float( nextPair().add( nextPair() ) );
+
+	} )(),
+
+	'global variable in loop of layout': () => Fn( () => {
+
+		const step = uv().x.toVar( 'step' );
+
+		const sumSteps = Fn( () => {
+
+			const total = float( 0 ).toVar( 'total' );
+
+			Loop( 3, () => {
+
+				total.addAssign( step );
+
+			} );
+
+			return total;
+
+		}, { return: 'float' } );
+
+		return sumSteps();
+
+	} )(),
+
+	// A variable declared in a function with layout is global for the functions that it calls.
+
+	'global variable declared in layout': () => {
+
+		const outer = Fn( () => {
+
+			const value = float( 5 ).toVar( 'value' );
+
+			const addValue = Fn( () => {
+
+				value.addAssign( 1 );
+
+				return value;
+
+			}, { return: 'float' } );
+
+			return addValue();
+
+		}, { return: 'float' } );
+
+		return outer().add( outer() );
+
+	},
+
+	// The generated name of a global variable differs from the ones of the variables of the functions.
+
+	'global variable unnamed': () => Fn( () => {
+
+		const state = float( 7 ).toVar();
+
+		const read = Fn( () => {
+
+			const local = float( 2 ).toVar();
+
+			return state.add( local );
+
+		}, { return: 'float' } );
+
+		return read();
+
+	} )(),
+
+	// The cache of the flow changes in the function and in its caller, the variable is the same.
+
+	'global variable in isolate': () => Fn( () => {
+
+		const value = uv().x.toVar( 'value' );
+
+		const read = Fn( () => {
+
+			return value.mul( 2 ).isolate();
+
+		}, { return: 'float' } );
+
+		return read().add( value.isolate() );
+
+	} )(),
+
+	// A variable with an address space is declared in module scope, also if no function uses it.
+
+	'private variable': () => Fn( () => {
+
+		const state = float( 1 ).toVar( 'state', 'private' );
+
+		state.addAssign( uv().x );
+
+		return state;
+
+	} )(),
+
+	'private variable declared in layout': () => {
+
+		const outer = Fn( () => {
+
+			const value = float( 5 ).toVar( 'value', 'private' );
+
+			const read = Fn( () => {
+
+				return value;
+
+			}, { return: 'float' } );
+
+			return read();
+
+		}, { return: 'float' } );
+
+		return outer().add( outer() );
+
+	},
+
+	'private variable in loop': () => Fn( () => {
+
+		const sum = float( 0 ).toVar( 'sum', 'private' );
+
+		Loop( 4, ( { i } ) => {
+
+			sum.addAssign( float( i ) );
+
+		} );
+
+		return sum;
+
+	} )(),
+
+	'private variable shared by layouts': () => Fn( () => {
+
+		const value = float( 0 ).toVar( 'value', 'private' );
+
+		const write = Fn( () => {
+
+			value.assign( 2 );
+
+		}, { return: 'void' } );
+
+		const read = Fn( () => {
+
+			return value.mul( 3 );
+
+		}, { return: 'float' } );
+
+		write();
+
+		return read();
+
+	} )(),
+
+	'private variable unnamed': () => Fn( () => {
+
+		const value = float( 1 ).toVar( null, 'private' );
+
+		const read = Fn( () => {
+
+			return value;
+
+		}, { return: 'float' } );
+
+		return read().add( value );
+
+	} )(),
+
+	// A function with layout and without a return value is called as a statement.
+
+	'layout without return value': () => Fn( () => {
+
+		const value = float( 1 ).toVar( 'value' );
+
+		const setValue = Fn( ( [ newValue ] ) => {
+
+			value.assign( newValue );
+
+		}, { newValue: 'float', return: 'void' } );
+
+		const getValue = Fn( () => {
+
+			return value;
+
+		}, { return: 'float' } );
+
+		const before = getValue().toVar( 'before' );
+
+		setValue( 7 );
+
+		return before.add( getValue() );
+
+	} )(),
+
+	'layout without return value in loop': () => Fn( () => {
+
+		const total = float( 0 ).toVar( 'total' );
+
+		const accumulate = Fn( ( [ value ] ) => {
+
+			total.addAssign( value );
+
+		}, { value: 'float', return: 'void' } );
+
+		Loop( 4, ( { i } ) => {
+
+			accumulate( float( i ).add( 1 ) );
+
+		} );
+
+		return total;
+
+	} )(),
+
+	// The state of a random number generator is shared with the function that advances it.
+
+	'layout random state': () => Fn( () => {
+
+		const state = uint( 12345 ).toVar( 'randomState' );
+
+		const random = Fn( () => {
+
+			state.assign( state.mul( uint( 1664525 ) ).add( uint( 1013904223 ) ) );
+
+			return float( state.shiftRight( uint( 24 ) ) ).div( 255 );
+
+		}, { return: 'float' } );
+
+		const a = random().toVar( 'a' );
+		const b = random().toVar( 'b' );
+
+		return vec2( a, b );
+
+	} )(),
+
 	// Texture methods of a function return are resolved in the build, like the methods of the texture itself.
 
 	'deferred texture sample': () => {

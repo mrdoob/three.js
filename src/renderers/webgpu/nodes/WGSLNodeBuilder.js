@@ -2175,27 +2175,29 @@ ${ flowData.code }
 	 * Returns the variables of the given shader stage as a WGSL string.
 	 *
 	 * @param {string} shaderStage - The shader stage.
-	 * @param {boolean} [global=false] - Whether to declare the variables in module scope (`var<private>`) or not.
+	 * @param {boolean} [global=false] - Whether to return the variables declared in module scope (e.g. `var<private>`) or the ones declared in the function.
 	 * @return {string} The WGSL snippet that defines the variables.
 	 */
 	getVars( shaderStage, global = false ) {
-
-		let qualifier = '';
-
-		if ( global ) {
-
-			qualifier = '<private>';
-
-		}
 
 		const snippets = [];
 		const vars = this.vars[ shaderStage ];
 
 		if ( vars !== undefined ) {
 
+			// a variable with an address space is declared in module scope, the other ones of the main function also if allowed, see BarrierNode
+
+			const defaultAddressSpace = global && this.allowGlobalVariables ? 'private' : null;
+
 			for ( const variable of vars ) {
 
-				snippets.push( `${ this.getVar( variable.type, variable.name, variable.count, qualifier ) };` );
+				const addressSpace = variable.addressSpace || defaultAddressSpace;
+
+				if ( ( addressSpace !== null ) === global ) {
+
+					snippets.push( `${ this.getVar( variable.type, variable.name, variable.count, global ? `<${ addressSpace }>` : '' ) };` );
+
+				}
 
 			}
 
@@ -2538,7 +2540,8 @@ ${ flowData.code }
 			stageData.attributes = this.getAttributes( shaderStage );
 			stageData.varyings = this.getVaryings( shaderStage );
 			stageData.structs = this.getStructs( shaderStage );
-			stageData.vars = this.getVars( shaderStage, allowGlobal );
+			stageData.vars = this.getVars( shaderStage, true );
+			stageData.localVars = allowGlobal ? '' : this.getVars( shaderStage );
 			stageData.codes = this.getCodes( shaderStage );
 			stageData.directives = this.getDirectives( shaderStage );
 			stageData.scopedArrays = this.getScopedArrays( shaderStage );
@@ -2901,7 +2904,7 @@ ${ shaderData.structs }
 ${ shaderData.uniforms }
 
 // vars
-${ this.allowGlobalVariables ? shaderData.vars : '' }
+${ shaderData.vars }
 
 // codes
 ${ shaderData.codes }
@@ -2910,7 +2913,7 @@ ${ shaderData.codes }
 fn main( ${ shaderData.attributes } ) {
 
 	// local vars
-	${ this.allowGlobalVariables ? '' : shaderData.vars }
+	${ shaderData.localVars }
 
 	// system
 	instanceIndex = globalId.x
