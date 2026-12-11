@@ -68,7 +68,6 @@
 				document.body.appendChild( renderer.domElement );
 
 				camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 1, 1000 );
-				camera.position.set( 0, 5, - 15 );
 
 				scene = new THREE.Scene();
 
@@ -110,6 +109,10 @@
 				const meshKnot = new THREE.Mesh( geoKnot, matKnot );
 				meshKnot.position.set( 0, 5.5, 0 );
 				scene.add( meshKnot );
+
+				const elevation = THREE.MathUtils.degToRad( 15 );
+				const distance = 30;
+				camera.position.set( 0, Math.sin( elevation ) * distance, - Math.cos( elevation ) * distance ).add( meshKnot.position );
 
 				const controls = new OrbitControls( camera, renderer.domElement );
 				controls.target.copy( meshKnot.position );
