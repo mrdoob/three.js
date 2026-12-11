@@ -20,7 +20,7 @@
 			</div>
 
 			<small>
-				Rectangular area lights based on <a href="https://doi.org/10.1145/2897824.2925895" target="_blank" rel="noopener">Linearly Transformed Cosines (LTC)</a>, by <a href="https://github.com/abelnation" target="_blank" rel="noopener">abelnation</a>.
+				Rect area light by <a href="https://github.com/abelnation" target="_blank" rel="noopener">abelnation</a>.
 			</small>
 		</div>
 
@@ -45,7 +45,7 @@
 			import { RectAreaLightHelper } from 'three/addons/helpers/RectAreaLightHelper.js';
 			import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 
-			import { checker, uniform, uv } from 'three/tsl';
+			import { checker, uv } from 'three/tsl';
 
 			let renderer, scene, camera;
 			let rectLight1, rectLight2, rectLight3;
@@ -67,30 +67,34 @@
 				document.body.appendChild( renderer.domElement );
 
 				camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 1, 1000 );
+				camera.position.set( 0, 5, - 15 );
 
 				scene = new THREE.Scene();
 
 				rectLight1 = new THREE.RectAreaLight( 0xff0000, 5, 4, 10 );
-				rectLight1.position.set( - 7, 6, 5 );
+				rectLight1.position.set( - 5, 6, 5 );
 				scene.add( rectLight1 );
 
-				rectLight2 = new THREE.RectAreaLight( 0xffffff, 5, 8, 8 );
+				rectLight2 = new THREE.RectAreaLight( 0xffffff, 5, 4, 10 );
 				rectLight2.position.set( 0, 6, 5 );
 
-				const map = new THREE.TextureLoader().load( 'textures/uv_grid_opengl.jpg', ( texture ) => {
+				new THREE.TextureLoader().load( 'textures/uv_grid_opengl.jpg', ( map ) => {
 
-					rectLight2.map = texture;
+					map.colorSpace = THREE.SRGBColorSpace;
+					rectLight2.map = map;
+
+					const geometry = new THREE.PlaneGeometry( rectLight2.width, rectLight2.height );
+					const material = new THREE.MeshBasicMaterial( { map } );
+					const lightMesh = new THREE.Mesh( geometry, material );
+					lightMesh.rotation.y = Math.PI;
+					rectLight2.add( lightMesh );
+
 					scene.add( rectLight2 );
 
 				} );
-				map.colorSpace = THREE.SRGBColorSpace;
-
-				const lightMesh = new THREE.Mesh( new THREE.PlaneGeometry( 8, 8 ), new THREE.MeshBasicMaterial( { map } ) );
-				lightMesh.rotation.y = Math.PI;
-				rectLight2.add( lightMesh );
 
 				rectLight3 = new THREE.RectAreaLight( 0x0000ff, 5, 4, 10 );
-				rectLight3.position.set( 7, 6, 5 );
+				rectLight3.position.set( 5, 6, 5 );
 				scene.add( rectLight3 );
 
 				scene.add( new RectAreaLightHelper( rectLight1 ) );
@@ -98,8 +102,7 @@
 
 				const geoFloor = new THREE.BoxGeometry( 2000, 0.1, 2000 );
 				const matStdFloor = new THREE.MeshStandardNodeMaterial( { color: 0x444444 } );
-				const roughness = uniform( 0.4 );
-				matStdFloor.roughnessNode = checker( uv().mul( 400 ) ).mul( roughness );
+				matStdFloor.roughnessNode = checker( uv().mul( 400 ) );
 				const mshStdFloor = new THREE.Mesh( geoFloor, matStdFloor );
 				scene.add( mshStdFloor );
 
@@ -109,16 +112,9 @@
 				meshKnot.position.set( 0, 5.5, 0 );
 				scene.add( meshKnot );
 
-				const elevation = THREE.MathUtils.degToRad( 15 );
-				const distance = 30;
-				camera.position.set( 0, Math.sin( elevation ) * distance, - Math.cos( elevation ) * distance ).add( meshKnot.position );
-
 				const controls = new OrbitControls( camera, renderer.domElement );
 				controls.target.copy( meshKnot.position );
 				controls.update();
-
-				const gui = renderer.inspector.createParameters( 'Settings' );
-				gui.add( roughness, 'value', 0, 1 ).name( 'roughness' );
 
 				//
 
