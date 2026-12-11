@@ -1096,6 +1096,14 @@ export class Style {
 		min-height: 21px;
 	}
 
+	.parameters .list-item-row:has(> .parameters-share-button) {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.parameters-share-button {
+		margin-left: auto;
+	}
+
 	.list-item-wrapper {
 		margin-top: 2px;
 		margin-bottom: 2px;

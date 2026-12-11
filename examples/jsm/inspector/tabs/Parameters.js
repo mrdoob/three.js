@@ -4,6 +4,25 @@ import { Item } from '../ui/Item.js';
 import { createValueSpan, info } from '../ui/utils.js';
 import { ValueString, ValueNumber, ValueSlider, ValueSelect, ValueCheckbox, ValueColor, ValueButton } from '../ui/Values.js';
 
+function getShareValue( value, editor ) {
+
+	if ( editor instanceof ValueSelect && ! Array.isArray( editor.options ) ) {
+
+		return Object.keys( editor.options ).find( ( label ) => editor.options[ label ] === value );
+
+	}
+
+	if ( editor instanceof ValueColor ) {
+
+		if ( value?.isColor ) value = value.getHex();
+		if ( typeof value === 'string' ) value = parseInt( value.replace( /^#/, '' ), 16 );
+
+	}
+
+	return String( value );
+
+}
+
 class ParametersGroup {
 
 	constructor( parameters, name ) {
@@ -14,6 +33,7 @@ class ParametersGroup {
 		this.paramList.setCollapsible( true );
 
 		this.objects = [];
+		parameters.groups.push( this );
 
 	}
 
@@ -150,6 +170,55 @@ class ParametersGroup {
 
 
 		this._registerParameter( object, property, editor, subItem );
+
+		const search = this.parameters.shareParams;
+
+		if ( search?.size ) {
+
+			// Let the example finish configuring the group and control before restoring it.
+			queueMicrotask( () => {
+
+				const value = search.get( this._getShareKey( property ) );
+				const current = object[ property ];
+
+				if ( value === null || value === getShareValue( current, editor ) ) return;
+
+				if ( editor instanceof ValueSelect ) {
+
+					const options = editor.options;
+					const key = Array.isArray( options ) ? options.findIndex( ( option ) => String( option ) === value ) : value;
+					if ( Object.hasOwn( options, key ) ) editor.setValue( options[ key ] );
+
+				} else if ( editor instanceof ValueColor || typeof current === 'number' ) {
+
+					const number = Number( value );
+					if ( value !== '' && Number.isFinite( number ) ) editor.setValue( number );
+
+				} else if ( typeof current === 'boolean' ) {
+
+					if ( value === 'true' || value === 'false' ) editor.setValue( value === 'true' );
+
+				} else {
+
+					editor.setValue( value );
+
+				}
+
+			} );
+
+		}
+
+	}
+
+	_getShareKey( property ) {
+
+		for ( let item = this.paramList; item instanceof Item; item = item.parent ) {
+
+			property = item.getValue( 0 ) + '.' + property;
+
+		}
+
+		return 'inspector.' + property;
 
 	}
 
@@ -425,6 +494,7 @@ class Parameters extends Tab {
 		this.paramList = paramList;
 
 		this.groups = [];
+		this.shareParams = options.shareable ? new URLSearchParams( window.location.search ) : null;
 
 	}
 
@@ -433,9 +503,48 @@ class Parameters extends Tab {
 		const group = new ParametersGroup( this, name );
 
 		this.paramList.add( group.paramList );
-		this.groups.push( group );
+		if ( this.shareParams !== null && this.paramList.children.length === 1 ) {
+
+			const button = document.createElement( 'button' );
+			button.type = 'button';
+			button.textContent = 'Share';
+			button.className = 'console-copy-button parameters-share-button';
+			button.addEventListener( 'click', () => this._share() );
+			group.paramList.itemRow.appendChild( button );
+
+		}
 
 		return group;
+
+	}
+
+	async _share() {
+
+		const url = new URL( window.location.href );
+
+		for ( const group of this.groups ) {
+
+			for ( const { object, key, editor } of group.objects ) {
+
+				if ( editor instanceof ValueButton ) continue;
+
+				const value = getShareValue( object[ key ], editor );
+				if ( value !== undefined ) url.searchParams.set( group._getShareKey( key ), value );
+
+			}
+
+		}
+
+		try {
+
+			await navigator.clipboard.writeText( url.href );
+			window.alert( 'Settings URL copied to clipboard.' );
+
+		} catch {
+
+			window.alert( 'Could not copy the settings URL.' );
+
+		}
 
 	}
 
