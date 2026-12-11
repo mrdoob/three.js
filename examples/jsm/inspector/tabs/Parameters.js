@@ -212,13 +212,16 @@ class ParametersGroup {
 
 	_getShareKey( property ) {
 
-		for ( let item = this.paramList; item instanceof Item; item = item.parent ) {
+		let item = this.paramList;
+
+		while ( item.parent instanceof Item ) {
 
 			property = item.getValue( 0 ) + '.' + property;
+			item = item.parent;
 
 		}
 
-		return 'inspector.' + property;
+		return item.getValue( 0 ) + '/' + property;
 
 	}
 
@@ -536,6 +539,9 @@ class Parameters extends Tab {
 		}
 
 		try {
+
+			// Keep the group separator readable in query keys.
+			url.search = url.search.replace( /[?&][^&=]*=/g, ( key ) => key.replaceAll( '%2F', '/' ) );
 
 			await navigator.clipboard.writeText( url.href );
 			window.alert( 'Settings URL copied to clipboard.' );
