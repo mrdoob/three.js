@@ -7,16 +7,24 @@ import { Vector2 } from '../../math/Vector2.js';
 import { Vector3 } from '../../math/Vector3.js';
 import { Vector4 } from '../../math/Vector4.js';
 import { WebXRController } from '../webxr/WebXRController.js';
-import { AddEquation, BackSide, CustomBlending, DepthFormat, DepthStencilFormat, FrontSide, RGBAFormat, UnsignedByteType, UnsignedInt248Type, UnsignedIntType, ZeroFactor, LinearFilter } from '../../constants.js';
+import {
+	BackSide,
+	DepthFormat,
+	DepthStencilFormat,
+	RGBAFormat,
+	UnsignedByteType,
+	UnsignedInt248Type,
+	UnsignedIntType,
+	LinearFilter
+} from '../../constants.js';
 import { DepthTexture } from '../../textures/DepthTexture.js';
 import { XRRenderTarget } from './XRRenderTarget.js';
 import { CylinderGeometry } from '../../geometries/CylinderGeometry.js';
-import { PlaneGeometry } from '../../geometries/PlaneGeometry.js';
-import { MeshBasicMaterial } from '../../materials/MeshBasicMaterial.js';
-import { Mesh } from '../../objects/Mesh.js';
 import { warn, warnOnce } from '../../utils.js';
 import { renderOutput } from '../../nodes/display/RenderOutputNode.js';
 import { RenderTarget } from '../../core/RenderTarget.js';
+import { Group } from '../../objects/Group.js';
+import { createMesh, createSphereMesh, createPlaneMesh, createBlendLayerMaterial, toggleBlendLayerRender, UVMapFactors, updateOrPrepend, positionQuad } from './XRLayerUtils.js';
 import { context } from '../../nodes/core/ContextNode.js';
 
 const _contextNodeLib = /*@__PURE__*/ new WeakMap();
@@ -362,6 +370,15 @@ class XRManager extends EventDispatcher {
 		this._webgpuBinding = null;
 
 		/**
+		 * A reference to the current WebGL or WebGPU XR binding.
+		 *
+		 * @private
+		 * @type {?XRWebGLBinding | ?XRGPUBinding}
+		 * @default null
+		 */
+		this._binding = null;
+
+		/**
 		 * A reference to the current XR projection layer.
 		 *
 		 * @private
@@ -419,6 +436,22 @@ class XRManager extends EventDispatcher {
 		 * @readonly
 		 */
 		this._useMultiview = false;
+
+		/**
+		 * Stores params and video elements for equirect layers.
+		 * When swapping to WebGL XR fallback copy the layers to the new renderer.
+		 *
+		 * @type {Array<Object>}
+		 */
+		this.mediaLayers = [];
+
+		/**
+		 * Stores the created equrect layers for updating render state.
+		 *
+		 * @private
+		 * @type {Array<XREquirectLayer>}
+		 */
+		this._createdMediaLayers = [];
 
 	}
 
@@ -644,6 +677,7 @@ class XRManager extends EventDispatcher {
 		if ( this._glBinding === null && this._supportsGlBinding ) {
 
 			this._glBinding = new XRWebGLBinding( this._session, this._gl );
+			this._binding = this._glBinding;
 
 		}
 
@@ -719,6 +753,7 @@ class XRManager extends EventDispatcher {
 		if ( this._webgpuBinding === null && this._supportsWebGPUBinding ) {
 
 			this._webgpuBinding = new globalThis.XRGPUBinding( this._session, this._renderer.backend.device );
+			this._binding = this._webgpuBinding;
 
 		}
 
@@ -786,8 +821,6 @@ class XRManager extends EventDispatcher {
 
 		this._glProjLayer = glProjLayer;
 
-		session.updateRenderState( { layers: [ glProjLayer ] } );
-
 		this._referenceSpace = await session.requestReferenceSpace( this.getReferenceSpaceType() );
 
 		const supplyDepth = requestDepth && glProjLayer.ignoreDepthValues === false;
@@ -836,6 +869,9 @@ class XRManager extends EventDispatcher {
 		}
 
 		this._useMultiview = false;
+
+		//init projection and native layers
+		this._initLayers( session, glProjLayer );
 
 	}
 
@@ -946,6 +982,196 @@ class XRManager extends EventDispatcher {
 	}
 
 	/**
+	 * Sets up params for a Quad native video layer.
+	 * Creates meshes for 2D layers in mono or stereo
+	 *
+	 * @param {VideoTexture} texture The video texture
+	 * @param {('default'|'mono'|'stereo'|'stereo-left-right'|'stereo-top-bottom')} [layout='stereo'] The layout to use either mono/steree/stereo-left-right/stereo-top-bottom. The default layout is stereo which creates a stereo-top-bottom layout.
+	 * @param {number} [width = 1] The width in meter units.
+	 * @param {number} [height = 1] The quad layer height in meter units.
+	 * @param {Vector3} translation - The position/translation of the layer plane in world units. Native layer Z is 2 units more required than non layer planes.
+	 * @param {Object} [quaternion = {}] A transform quaternion param for the layer.
+	 * @param {Object} [params = {}] Extra params for the layer to add but not needed.
+	 * @param {number} [updateAtIndex = -1] If set update and replace the current layer in an XR session at the specified index.
+	 * @returns {Group} Returns a group of a mono or stereo mesh
+	 */
+	createQuadMediaLayer( texture, layout = 'mono', width = 1, height = 1, translation, quaternion, params = {}, updateAtIndex = - 1 ) {
+
+		return this.createMediaLayer( texture, layout, quaternion, false, params, 0, 0, 0, updateAtIndex, width, height, translation );
+
+	}
+
+	/**
+	 * Sets up params for an Equirect native video layer.
+	 * Creates meshes for 2D layers in mono or stereo
+	 *
+	 * @param {VideoTexture} texture The video texture
+	 * @param {('default'|'mono'|'stereo'|'stereo-left-right'|'stereo-top-bottom')} [layout='stereo'] The layout to use either mono/steree/stereo-left-right/stereo-top-bottom. The default layout is stereo which creates a stereo-top-bottom layout.
+	 * @param {Object} [quaternion = {}] A transform quaternion param for the layer.
+	 * @param {boolean} [is180 = false] If it's a 180 video.
+	 * @param {Object} [params = {}] Extra params for the layer to add but not needed.
+	 * @param {number} [radius = 500] The SphereGeometry radius.
+	 * @param {number} [widthSegments = 60] The SphereGeometry width segments.
+	 * @param {number} [heightSegments = 40] The SphereGeometry height segments.
+	 * @param {number} [updateAtIndex = -1] If set update and replace the current layer in an XR session at the specified index.
+	 * @param {number} [quadWidth = 0] The width in meter units. Tf the width is set it will enable quad media layer creation.
+	 * @param {number} [quadHeight = 0] The quad layer height in meter units.
+	 * @param {Vector3} translation - The position/translation of the layer plane in world units. Native layer Z is 2 units more required than non layer planes.
+	 * @returns {Group} Returns a group of a mono or stereo mesh
+	 */
+	createMediaLayer( texture, layout = 'stereo', quaternion = {}, is180 = false, params = {}, radius = 500, widthSegments = 60, heightSegments = 40, updateAtIndex = - 1, quadWidth = 0, quadHeight = 0, translation = {} ) {
+
+		const group = new Group(),
+			isQuad = !! quadWidth;
+
+		/**
+		 * Creates a sphere mesh for equirect layers.
+		 * @param {VideoTexture} texture The video texture
+		 * @param {number} [eyeIndex = 1] The mesh layer eye index for stereo rendering.
+		 * @param {number} [radius = 500] The SphereGeometry radius.
+		 * @param {number} [widthSegments = 60] The SphereGeometry width segments.
+		 * @param {number} [heightSegments = 40] The SphereGeometry height segments.
+		 * @param {Object} [uvFactors = null] If the UV factors is set this turns on stereo mesh transforms.
+		 * @param {boolean} [is180 = false] If it's a 180 video.
+		 * @returns { Mesh}  The mono/stereo sphere mesh.
+		 */
+		const createMediaSphere = ( texture, eyeIndex = 1, radius, widthSegments, heightSegments, uvFactors = null, is180 = false, material = null ) => {
+
+			const mesh = createSphereMesh( texture, eyeIndex, radius, widthSegments, heightSegments, uvFactors, is180, material );
+
+			return mesh;
+
+		};
+
+		/**
+		 * Creates a quad layer plane mesh.
+		 * @param {VideoTexture} texture The video texture
+		 * @param {number} [eyeIndex = 1] The mesh layer eye index for stereo rendering.
+		 * @param {number} [quadWidth = 0] The quad layer width in meter units.
+	 	 * @param {number} [quadHeight = 0] The quad layer height in meter units.
+		 * @param {Vector3} translation - The position/translation of the layer plane in world units. Native layer Z is 2 units more required than non layer planes.
+		 * @param {Object} [quaternion={}] A transform quaternion param for the layer.
+		 * @param {Object} [uvFactors = null] If the UV factors is set this turns on stereo mesh transforms.
+		 * @returns { Mesh}  The mono/stereo plane quad mesh.
+		 */
+		const createMediaPlane = ( texture, eyeIndex = 0, quadWidth = 1, quadHeight = 1, translation = {}, quaternion = {}, uvFactors = null, material = null ) => {
+
+			const mesh = createPlaneMesh( texture, eyeIndex, quadWidth, quadHeight, translation, quaternion, uvFactors, material );
+
+			return mesh;
+
+		};
+
+		/**
+		 * Creates a sphere mesh if quad layer widths isn't set. Or create a quad layer plane.
+		 * @param {number} [eyeIndex = 1] The mesh layer eye index for stereo rendering.
+		 * @param {Object} [uvFactors = null] If the UV factors is set this turns on stereo mesh transforms.
+		 * @returns { Mesh}  The mono/stereo plane quad or sphere mesh.
+		 */
+		const createMediaMesh = ( eyeIndex = 0, uvFactors = null, material = null ) => {
+
+			if ( ! isQuad ) {
+
+				return createMediaSphere( texture, eyeIndex, radius, widthSegments, heightSegments, uvFactors, is180, material );
+
+			} else {
+
+				return createMediaPlane( texture, eyeIndex, quadWidth, quadHeight, translation, quaternion, uvFactors, material );
+
+			}
+
+		};
+
+		let mesh;
+
+		switch ( layout ) {
+
+			case 'mono':
+
+				mesh = createMediaMesh();
+				group.add( mesh );
+
+				break;
+			case 'stereo':
+			default:
+
+				if ( layout === 'stereo' ) layout = 'stereo-top-bottom';
+
+				//get the uv factors for the layout
+				const uvFactors = UVMapFactors[ layout ];
+
+				mesh = createMediaMesh( 1, uvFactors );
+				group.add( mesh );
+
+				//for efficiency use the first material for the second eye material
+				mesh = createMediaMesh( 2, uvFactors, mesh.material );
+				group.add( mesh );
+
+				break;
+
+		}
+
+		if ( this._supportsLayers ) {
+
+			let centralHorizontalAngle = Math.PI * ( is180 ? 1 : 2 ),
+				mediaLayerMethod = 'createEquirectLayer';
+
+			//change the media layer creation method to quad if set.
+			if ( isQuad ) {
+
+				//set the quad layer plane width and height.
+				//diovide the units of the quad native layer by half to match world units.
+				params.width = quadWidth / 2;
+				params.height = quadHeight / 2;
+
+				centralHorizontalAngle = 0;
+				mediaLayerMethod = 'createQuadLayer';
+
+			}
+
+			const layer = {
+				type: 'media',
+				texture: texture,
+				group: group,
+				blendMaterial: createBlendLayerMaterial(),
+				translation: translation,
+				quaternion: quaternion,
+				mediaLayerMethod: mediaLayerMethod,
+				isStatic: false,
+				params: {
+					layout: layout,
+					centralHorizontalAngle: centralHorizontalAngle,
+					...params
+				}
+
+			};
+
+			updateOrPrepend( updateAtIndex, this.mediaLayers, layer );
+
+			if ( this._session !== null ) {
+
+				layer.xrlayer = this._createXRLayer( layer );
+
+				updateOrPrepend( updateAtIndex, this._createdMediaLayers, layer.xrlayer );
+
+				//enable current blend layer group
+				toggleBlendLayerRender( layer, true );
+
+				const xrlayers = [ ...this._session.renderState.layers ];
+
+				updateOrPrepend( updateAtIndex, xrlayers, layer.xrlayer );
+
+				this._session.updateRenderState( { layers: xrlayers } );
+
+			}
+
+		}
+
+		return group;
+
+	}
+
+	/**
 	 * This method can be used in XR applications to create a quadratic layer that presents a separate
 	 * rendered scene.
 	 *
@@ -959,11 +1185,11 @@ class XRManager extends EventDispatcher {
 	 * the default animation loop, this method can be used to update/transform 3D object in the layer's scene.
 	 * @param {Object} [attributes={}] - Allows to configure the layer's render target.
 	 * @param {number} [attributes.samples] - The scene MSAA sample count. Defaults to the renderer's sample count.
+	 * @param {boolean} isStatic - Configure WebGPU layer is static.
 	 * @return {Mesh} A mesh representing the quadratic XR layer. This mesh should be added to the XR scene.
 	 */
-	createQuadLayer( width, height, translation, quaternion, pixelwidth, pixelheight, rendercall, attributes = {} ) {
+	createQuadLayer( width, height, translation, quaternion, pixelwidth, pixelheight, rendercall, attributes = {}, isStatic = false ) {
 
-		const geometry = new PlaneGeometry( width, height );
 		const renderTarget = new XRRenderTarget(
 			pixelwidth,
 			pixelheight,
@@ -991,13 +1217,11 @@ class XRManager extends EventDispatcher {
 				storeMultisampledStencilBuffer: false
 			} );
 
-		const material = new MeshBasicMaterial( { color: 0xffffff, side: FrontSide } );
-		material.map = renderTarget.texture;
-		material.map.offset.y = 1;
-		material.map.repeat.y = - 1;
-		const plane = new Mesh( geometry, material );
-		plane.position.copy( translation );
-		plane.quaternion.copy( quaternion );
+		renderTarget._autoAllocateDepthBuffer = true;
+
+		const plane = createPlaneMesh( renderTarget.texture, 0, width, height, translation, quaternion );
+		plane.material.map.offset.y = 1;
+		plane.material.map.repeat.y = - 1;
 
 		const layer = {
 			type: 'quad',
@@ -1009,25 +1233,22 @@ class XRManager extends EventDispatcher {
 			pixelheight: pixelheight,
 			samples: renderTarget.samples,
 			plane: plane,
-			material: material,
+			material: plane.material,
 			rendercall: rendercall,
+			isStatic,
 			renderTarget: renderTarget };
 
 		this._layers.push( layer );
 
 		if ( this._session !== null ) {
 
-			layer.plane.material = new MeshBasicMaterial( { color: 0xffffff, side: FrontSide } );
-			layer.plane.material.blending = CustomBlending;
-			layer.plane.material.blendEquation = AddEquation;
-			layer.plane.material.blendSrc = ZeroFactor;
-			layer.plane.material.blendDst = ZeroFactor;
+			layer.plane.material = createBlendLayerMaterial();
 
 			layer.xrlayer = this._createXRLayer( layer );
 
 			const xrlayers = this._session.renderState.layers;
 			xrlayers.unshift( layer.xrlayer );
-			this._session.updateRenderState( { layers: xrlayers } );
+			this._session.updateRenderState( { layers: [ ...this._createdMediaLayers, ...xrlayers ] } );
 
 		} else {
 
@@ -1054,9 +1275,10 @@ class XRManager extends EventDispatcher {
 	 * the default animation loop, this method can be used to update/transform 3D object in the layer's scene.
 	 * @param {Object} [attributes={}] - Allows to configure the layer's render target.
 	 * @param {number} [attributes.samples] - The scene MSAA sample count. Defaults to the renderer's sample count.
+	 * @param {boolean} isStatic - Configure WebGPU layer is static.
 	 * @return {Mesh} A mesh representing the cylindrical XR layer. This mesh should be added to the XR scene.
 	 */
-	createCylinderLayer( radius, centralAngle, aspectratio, translation, quaternion, pixelwidth, pixelheight, rendercall, attributes = {} ) {
+	createCylinderLayer( radius, centralAngle, aspectratio, translation, quaternion, pixelwidth, pixelheight, rendercall, attributes = {}, isStatic = false ) {
 
 		const geometry = new CylinderGeometry( radius, radius, radius * centralAngle / aspectratio, 64, 64, true, Math.PI - centralAngle / 2, centralAngle );
 		const renderTarget = new XRRenderTarget(
@@ -1086,13 +1308,13 @@ class XRManager extends EventDispatcher {
 				storeMultisampledStencilBuffer: false
 			} );
 
-		const material = new MeshBasicMaterial( { color: 0xffffff, side: BackSide } );
-		material.map = renderTarget.texture;
-		material.map.offset.y = 1;
-		material.map.repeat.y = - 1;
-		const plane = new Mesh( geometry, material );
-		plane.position.copy( translation );
-		plane.quaternion.copy( quaternion );
+		renderTarget._autoAllocateDepthBuffer = true;
+
+		const plane = createMesh( renderTarget.texture, geometry );
+		plane.material.side = BackSide;
+		plane.material.map.offset.y = 1;
+		plane.material.map.repeat.y = - 1;
+		positionQuad( plane, translation, quaternion );
 
 		const layer = {
 			type: 'cylinder',
@@ -1105,25 +1327,23 @@ class XRManager extends EventDispatcher {
 			pixelheight: pixelheight,
 			samples: renderTarget.samples,
 			plane: plane,
-			material: material,
+			material: plane.material,
+			blendSide: BackSide,
 			rendercall: rendercall,
+			isStatic,
 			renderTarget: renderTarget };
 
 		this._layers.push( layer );
 
 		if ( this._session !== null ) {
 
-			layer.plane.material = new MeshBasicMaterial( { color: 0xffffff, side: BackSide } );
-			layer.plane.material.blending = CustomBlending;
-			layer.plane.material.blendEquation = AddEquation;
-			layer.plane.material.blendSrc = ZeroFactor;
-			layer.plane.material.blendDst = ZeroFactor;
+			layer.plane.material = createBlendLayerMaterial( layer.blendSide );
 
 			layer.xrlayer = this._createXRLayer( layer );
 
 			const xrlayers = this._session.renderState.layers;
 			xrlayers.unshift( layer.xrlayer );
-			this._session.updateRenderState( { layers: xrlayers } );
+			this._session.updateRenderState( { layers: [ ...this._createdMediaLayers, ...xrlayers ] } );
 
 		} else {
 
@@ -1169,7 +1389,7 @@ class XRManager extends EventDispatcher {
 
 				layer.xrlayer.transform = new XRRigidTransform( layer.plane.getWorldPosition( translationObject ), layer.plane.getWorldQuaternion( quaternionObject ) );
 
-				const glSubImage = this._glBinding.getSubImage( layer.xrlayer, this._xrFrame );
+				const glSubImage = this._binding.getSubImage( layer.xrlayer, this._xrFrame );
 				renderer.backend.setXRRenderTargetTextures(
 					layer.renderTarget,
 					glSubImage.colorTexture,
@@ -1225,6 +1445,57 @@ class XRManager extends EventDispatcher {
 
 	}
 
+	/**
+	 * Init the WebGL/WebGPU session layers
+	 *
+	 * @param {XRSession} session - The XR session.
+	 * @param {XRProjectionLayer} projectionLayer - The WebGL/WebGPU XR projection layer.
+	 * @private
+	 */
+	_initLayers( session, projectionLayer ) {
+
+		const layersArray = [ projectionLayer ];
+
+		this._sessionUsesLayers = session.enabledFeatures.includes( 'layers' );
+
+		if ( this._sessionUsesLayers ) {
+
+			// switch layers to native
+			for ( const layer of this._layers ) {
+
+				// change material so it "punches" out a hole to show the XR Layer.
+				layer.plane.material = createBlendLayerMaterial( layer.blendSide );
+
+				layer.xrlayer = this._createXRLayer( layer );
+
+				layersArray.unshift( layer.xrlayer );
+
+			}
+
+			//Creates the equirect or quad media layers on session creation
+			if ( this.mediaLayers.length ) {
+
+				this._createdMediaLayers = this.mediaLayers.map( layer => {
+
+					layer.xrlayer = this._createXRLayer( layer );
+					return layer.xrlayer;
+
+				} );
+
+				//disable 2D media mesh layers to be replaced with native media layers
+				for ( const mediaLayer of this.mediaLayers ) {
+
+					toggleBlendLayerRender( mediaLayer, true );
+
+				}
+
+			}
+
+		}
+
+		session.updateRenderState( { layers: [ ...this._createdMediaLayers, ...layersArray ] } );
+
+	}
 
 	/**
 	 * Returns the current XR session.
@@ -1319,8 +1590,6 @@ class XRManager extends EventDispatcher {
 
 				this._glBinding = this.getBinding();
 				const glProjLayer = this._glBinding.createProjectionLayer( projectionlayerInit );
-				const layersArray = [ glProjLayer ];
-
 				this._glProjLayer = glProjLayer;
 
 				renderer.setPixelRatio( 1 );
@@ -1350,32 +1619,10 @@ class XRManager extends EventDispatcher {
 
 				this._xrRenderTarget._hasExternalTextures = true;
 				this._xrRenderTarget.depth = this._useMultiview ? 2 : 1;
-
-				this._sessionUsesLayers = session.enabledFeatures.includes( 'layers' );
-
 				this._referenceSpace = await session.requestReferenceSpace( this.getReferenceSpaceType() );
 
-				if ( this._sessionUsesLayers ) {
-
-					// switch layers to native
-					for ( const layer of this._layers ) {
-
-						// change material so it "punches" out a hole to show the XR Layer.
-						layer.plane.material = new MeshBasicMaterial( { color: 0xffffff, side: layer.type === 'cylinder' ? BackSide : FrontSide } );
-						layer.plane.material.blending = CustomBlending;
-						layer.plane.material.blendEquation = AddEquation;
-						layer.plane.material.blendSrc = ZeroFactor;
-						layer.plane.material.blendDst = ZeroFactor;
-
-						layer.xrlayer = this._createXRLayer( layer );
-
-						layersArray.unshift( layer.xrlayer );
-
-					}
-
-				}
-
-				session.updateRenderState( { layers: layersArray } );
+				//init projection and native layers
+				this._initLayers( session, glProjLayer );
 
 			} else {
 
@@ -1693,6 +1940,13 @@ function onSessionEnd() {
 
 		}
 
+		//reenable 2D media mesh layers on session end
+		for ( const mediaLayer of this.mediaLayers ) {
+
+			toggleBlendLayerRender( mediaLayer, false );
+
+		}
+
 	}
 
 	//
@@ -1796,21 +2050,52 @@ function onInputSourcesChange( event ) {
 // Creation method for native WebXR layers
 function createXRLayer( layer ) {
 
+	const binding = this._binding;
+
+	let layerInit = {};
+
+	//add webgpu layer specific params
+	if ( this._webgpuBinding ) {
+
+		layerInit = {
+			colorFormat: this._webgpuBinding.getPreferredColorFormat(),
+			isStatic: layer.isStatic
+		};
+
+	}
+
 	if ( layer.type === 'quad' ) {
 
-		return this._glBinding.createQuadLayer( {
+		return binding.createQuadLayer( {
 			transform: new XRRigidTransform( layer.translation, layer.quaternion ),
 			width: layer.width / 2,
 			height: layer.height / 2,
 			space: this._referenceSpace,
 			viewPixelWidth: layer.pixelwidth,
 			viewPixelHeight: layer.pixelheight,
-			clearOnAccess: false
+			clearOnAccess: false,
+			...layerInit
 		} );
+
+	} else if ( /media/.test( layer.type ) ) {
+
+		const mediaBinding = new XRMediaBinding( this._session );
+
+		return mediaBinding[ layer.mediaLayerMethod ](
+			layer.texture.image,
+			{
+				space: this._referenceSpace,
+				transform: new XRRigidTransform(
+					layer.translation,
+					layer.quaternion
+				),
+				...layer.params,
+				...layerInit
+			} );
 
 	} else {
 
-		return this._glBinding.createCylinderLayer( {
+		return binding.createCylinderLayer( {
 			transform: new XRRigidTransform( layer.translation, layer.quaternion ),
 			radius: layer.radius,
 			centralAngle: layer.centralAngle,
@@ -1818,7 +2103,8 @@ function createXRLayer( layer ) {
 			space: this._referenceSpace,
 			viewPixelWidth: layer.pixelwidth,
 			viewPixelHeight: layer.pixelheight,
-			clearOnAccess: false
+			clearOnAccess: false,
+			...layerInit
 		} );
 
 	}
