@@ -891,6 +891,26 @@ class LightProbeGridVoxelBaker {
 	}
 
 	/**
+	 * How far the bake has got, from `0` to `1`: the share of the probe layers of
+	 * all its passes that are traced. `0` before the first bake and `1` once it is
+	 * done.
+	 *
+	 * @type {number}
+	 * @readonly
+	 */
+	get progress() {
+
+		if ( this.state === 'idle' ) return 0;
+		if ( this.state === 'done' ) return 1;
+
+		const layers = this.grid.resolution.y;
+		const passes = Math.max( 0, Math.round( this.bounces ) ) + 1;
+
+		return Math.min( 1, ( this._pass * layers + this._layer ) / ( passes * layers ) );
+
+	}
+
+	/**
 	 * Synchronizes probe and voxel grid bounds with the target `LightProbeGrid`.
 	 */
 	updateBounds() {
