@@ -63,6 +63,7 @@
 				renderer.setPixelRatio( window.devicePixelRatio );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				renderer.setAnimationLoop( animation );
+				renderer.shadowMap.enabled = true;
 				renderer.inspector = new Inspector();
 				document.body.appendChild( renderer.domElement );
 
@@ -73,14 +74,17 @@
 
 				rectLight1 = new THREE.RectAreaLight( 0xff0000, 5, 4, 10 );
 				rectLight1.position.set( - 5, 6, 5 );
+				rectLight1.castShadow = true;
 				scene.add( rectLight1 );
 
 				rectLight2 = new THREE.RectAreaLight( 0x00ff00, 5, 4, 10 );
 				rectLight2.position.set( 0, 6, 5 );
+				rectLight2.castShadow = true;
 				scene.add( rectLight2 );
 
 				rectLight3 = new THREE.RectAreaLight( 0x0000ff, 5, 4, 10 );
 				rectLight3.position.set( 5, 6, 5 );
+				rectLight3.castShadow = true;
 				scene.add( rectLight3 );
 
 				scene.add( new RectAreaLightHelper( rectLight1 ) );
@@ -91,12 +95,15 @@
 				const matStdFloor = new THREE.MeshStandardNodeMaterial( { color: 0x444444 } );
 				matStdFloor.roughnessNode = checker( uv().mul( 400 ) );
 				const mshStdFloor = new THREE.Mesh( geoFloor, matStdFloor );
+				mshStdFloor.receiveShadow = true;
 				scene.add( mshStdFloor );
 
 				const geoKnot = new THREE.TorusKnotGeometry( 1.5, 0.5, 200, 16 );
 				const matKnot = new THREE.MeshStandardMaterial( { color: 0xffffff, roughness: 0, metalness: 0 } );
 				const meshKnot = new THREE.Mesh( geoKnot, matKnot );
 				meshKnot.position.set( 0, 5.5, 0 );
+				meshKnot.castShadow = true;
+				meshKnot.receiveShadow = true;
 				scene.add( meshKnot );
 
 				const controls = new OrbitControls( camera, renderer.domElement );
