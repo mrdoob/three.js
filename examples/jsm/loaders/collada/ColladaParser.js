@@ -147,6 +147,8 @@ class ColladaParser {
 		this.library = library;
 		this.collada = collada;
 
+		this.prepareNodes( collada );
+
 		this.parseLibrary( collada, 'library_animations', 'animation', this.parseAnimation.bind( this ) );
 		this.parseLibrary( collada, 'library_animation_clips', 'animation_clip', this.parseAnimationClip.bind( this ) );
 		this.parseLibrary( collada, 'library_controllers', 'controller', this.parseController.bind( this ) );
@@ -1957,8 +1959,6 @@ class ColladaParser {
 			name: xml.getAttribute( 'name' ),
 			children: []
 		};
-
-		this.prepareNodes( xml );
 
 		const elements = getElementsByTagName( xml, 'node' );
 

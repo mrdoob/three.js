@@ -17,7 +17,7 @@ import { LineSegmentsGeometry } from './LineSegmentsGeometry.js';
  * ```
  *
  * @augments LineSegmentsGeometry
- * @three_import import { LineLineGeometry2 } from 'three/addons/lines/LineGeometry.js';
+ * @three_import import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
  */
 class LineGeometry extends LineSegmentsGeometry {
 

@@ -77,7 +77,17 @@ class InstancedMesh extends Mesh {
 		this.morphTexture = null;
 
 		/**
-		 * The number of instances.
+		 * A texture holding the morph target weights of the previous frame.
+		 * Required for computing velocity.
+		 *
+		 * @type {?DataTexture}
+		 * @default null
+		 */
+		this.previousMorphTexture = null;
+
+		/**
+		 * The number of instances to render. It can be lowered at runtime but must not
+		 * exceed the instance count passed to the constructor.
 		 *
 		 * @type {number}
 		 */
@@ -409,6 +419,13 @@ class InstancedMesh extends Mesh {
 
 			this.morphTexture.dispose();
 			this.morphTexture = null;
+
+		}
+
+		if ( this.previousMorphTexture !== null ) {
+
+			this.previousMorphTexture.dispose();
+			this.previousMorphTexture = null;
 
 		}
 

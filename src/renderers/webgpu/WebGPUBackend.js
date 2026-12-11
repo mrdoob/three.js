@@ -63,10 +63,10 @@ class WebGPUBackend extends Backend {
 	 * @property {boolean} [depth=true] - Whether the default framebuffer should have a depth buffer or not.
 	 * @property {boolean} [stencil=false] - Whether the default framebuffer should have a stencil buffer or not.
 	 * @property {boolean} [antialias=false] - Whether MSAA as the default anti-aliasing should be enabled or not.
-	 * @property {number} [samples=0] - When `antialias` is `true`, `4` samples are used by default. Set this parameter to any other integer value than 0 to overwrite the default.
+	 * @property {number} [samples=0] - When `antialias` is `true`, `4` samples are used by default. Only `4` samples are supported (higher values are clamped to `4`).
 	 * @property {boolean} [forceWebGL=false] - If set to `true`, the renderer uses a WebGL 2 backend no matter if WebGPU is supported or not.
 	 * @property {string} [powerPreference=undefined] - The power preference.
-	 * @property {Object} [requiredLimits=undefined] - Specifies the limits that are required by the device request. The request will fail if the adapter cannot provide these limits.
+	 * @property {Object} [requiredLimits={}] - Specifies the limits that are required by the device request. The request will fail if the adapter cannot provide these limits.
 	 * @property {GPUDevice} [device=undefined] - If there is an existing GPU device on app level, it can be passed to the renderer as a parameter.
 	 * @property {number} [outputType=undefined] - Texture type for output to canvas. By default, device's preferred format is used; other formats may incur overhead.
 	 */
@@ -293,8 +293,6 @@ class WebGPUBackend extends Backend {
 
 		this.device = device;
 
-		this.updateSize();
-
 	}
 
 	/**
@@ -302,9 +300,10 @@ class WebGPUBackend extends Backend {
 	 *
 	 * @param {RenderTarget} renderTarget - The render target to register the textures for.
 	 * @param {GPUTexture} colorTexture - The shared XR color GPUTexture.
-	 * @param {?Array<Object>} [viewDescriptors=null] - Optional view descriptors, one per XR view.
+	 * @param {?Array<Object>} [viewDescriptors=null] - Optional view descriptors, one per XR view. Used for both the color and depth textures.
+	 * @param {?GPUTexture} [depthTexture=null] - Optional shared XR depth-stencil GPUTexture.
 	 */
-	setXRRenderTargetTextures( renderTarget, colorTexture, viewDescriptors = null ) {
+	setXRRenderTargetTextures( renderTarget, colorTexture, viewDescriptors = null, depthTexture = null ) {
 
 		// Update the external XR texture without replacing the cached MSAA attachments.
 		const textureData = this.get( renderTarget.texture );
@@ -314,6 +313,18 @@ class WebGPUBackend extends Backend {
 		textureData.externalTexture = true;
 		textureData.xrViewDescriptors = viewDescriptors;
 		textureData.initialized = true;
+
+		if ( depthTexture !== null && renderTarget.depthTexture !== null ) {
+
+			const depthTextureData = this.get( renderTarget.depthTexture );
+
+			depthTextureData.xrDepthTexture = depthTexture;
+			depthTextureData.xrViewDescriptors = viewDescriptors;
+			depthTextureData.externalTexture = true;
+			depthTextureData.format = depthTexture.format;
+			depthTextureData.initialized = true;
+
+		}
 
 	}
 
@@ -817,8 +828,18 @@ class WebGPUBackend extends Backend {
 				}
 
 				const depthStencilAttachment = new GPURenderPassDepthStencilAttachment();
-				const msaaDepthTexture = depthTextureData.msaaTextures?.[ renderContext.activeCubeFace ];
-				depthStencilAttachment.view = msaaDepthTexture !== undefined ? msaaDepthTexture.createView() : depthTextureData.texture.createView( _viewDescriptor );
+
+				if ( depthTextureData.xrDepthTexture ) {
+
+					depthStencilAttachment.view = depthTextureData.xrDepthTexture.createView( depthTextureData.xrViewDescriptors[ renderContext.activeCubeFace ] );
+
+				} else {
+
+					const msaaDepthTexture = depthTextureData.msaaTextures?.[ renderContext.activeCubeFace ];
+					depthStencilAttachment.view = msaaDepthTexture !== undefined ? msaaDepthTexture.createView() : depthTextureData.texture.createView( _viewDescriptor );
+
+				}
+
 				descriptorBase.depthStencilAttachment = depthStencilAttachment;
 
 				_viewDescriptor.reset();
@@ -1087,9 +1108,18 @@ class WebGPUBackend extends Backend {
 			// The layer descriptors hold views of the depth texture, which can be recreated (dispose, resize)
 			// or belong to another render target, since render contexts are shared by attachment state.
 
-			const depthTextureGPU = this.get( renderContext.depthTexture ).texture;
+			const depthTextureData = this.get( renderContext.depthTexture );
+			const depthTextureGPU = depthTextureData.texture;
+			let hasExternalDepth = false;
 
-			if ( ! renderContextData.layerDescriptors || renderContextData.layerDescriptors.length !== cameras.length || renderContextData.layerDepthTexture !== depthTextureGPU ) {
+			if ( depthTextureData.xrDepthTexture ) {
+
+				hasExternalDepth = true;
+				if ( depthTextureData.viewCache ) depthTextureData.viewCache.length = 0;
+
+			}
+
+			if ( hasExternalDepth === true || ! renderContextData.layerDescriptors || renderContextData.layerDescriptors.length !== cameras.length || renderContextData.layerDepthTexture !== depthTextureGPU ) {
 
 				this._createArrayCameraLayerDescriptors( renderContext, renderContextData, descriptor, cameras );
 				renderContextData.layerDepthTexture = depthTextureGPU;
@@ -1268,23 +1298,31 @@ class WebGPUBackend extends Backend {
 
 				if ( ! depthTextureData.viewCache[ layerIndex ] ) {
 
-					const msaaTexture = depthTextureData.msaaTextures?.[ layerIndex ];
+					if ( depthTextureData.xrDepthTexture ) {
 
-					if ( msaaTexture !== undefined ) {
-
-						depthTextureData.viewCache[ layerIndex ] = msaaTexture.createView();
+						depthTextureData.viewCache[ layerIndex ] = depthTextureData.xrDepthTexture.createView( depthTextureData.xrViewDescriptors[ layerIndex ] );
 
 					} else {
 
-						_viewDescriptor.dimension = GPUTextureViewDimension.TwoD;
-						_viewDescriptor.baseArrayLayer = i;
-						_viewDescriptor.arrayLayerCount = 1;
+						const msaaTexture = depthTextureData.msaaTextures?.[ layerIndex ];
 
-						depthTextureData.viewCache[ layerIndex ] = depthTextureData.texture.createView( _viewDescriptor );
+						if ( msaaTexture !== undefined ) {
+
+							depthTextureData.viewCache[ layerIndex ] = msaaTexture.createView();
+
+						} else {
+
+							_viewDescriptor.dimension = GPUTextureViewDimension.TwoD;
+							_viewDescriptor.baseArrayLayer = i;
+							_viewDescriptor.arrayLayerCount = 1;
+
+							depthTextureData.viewCache[ layerIndex ] = depthTextureData.texture.createView( _viewDescriptor );
+
+						}
+
+						_viewDescriptor.reset();
 
 					}
-
-					_viewDescriptor.reset();
 
 				}
 
@@ -1921,7 +1959,11 @@ class WebGPUBackend extends Backend {
 
 		// pipeline
 
-		const pipelineGPU = this.get( pipeline ).pipeline;
+		const pipelineData = this.get( pipeline );
+
+		if ( pipelineData.error === true ) return;
+
+		const pipelineGPU = pipelineData.pipeline;
 
 		if ( groupGPU.currentPipeline !== pipelineGPU ) {
 
@@ -2249,7 +2291,6 @@ class WebGPUBackend extends Backend {
 		const pipelineData = this.get( pipeline );
 		const pipelineGPU = pipelineData.pipeline;
 
-		// Skip if pipeline has error
 		if ( pipelineData.error === true ) return;
 
 		const drawParams = renderObject.getDrawParameters();
@@ -2543,7 +2584,6 @@ class WebGPUBackend extends Backend {
 	 * as a placeholder until the actual texture is ready for usage.
 	 *
 	 * @param {Texture} texture - The texture to create a default texture for.
-	 * @return {boolean} Whether the sampler has been updated or not.
 	 */
 	createDefaultTexture( texture ) {
 
@@ -3013,7 +3053,12 @@ class WebGPUBackend extends Backend {
 	 */
 	updateSize() {
 
-		this.delete( this.renderer.getCanvasTarget() );
+		// the context configuration does not depend on the canvas size, so only the descriptor is reset
+
+		const canvasData = this.get( this.renderer.getCanvasTarget() );
+
+		delete canvasData.descriptor;
+		delete canvasData.samples;
 
 	}
 

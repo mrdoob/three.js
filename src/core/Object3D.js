@@ -325,7 +325,7 @@ class Object3D extends EventDispatcher {
 		/**
 		 * This value allows the default rendering order of scene graph objects to be
 		 * overridden although opaque and transparent objects remain sorted independently.
-		 * When this property is set for an instance of {@link Group},all descendants
+		 * When this property is set for an instance of {@link Group}, all descendants
 		 * objects will be sorted and rendered together. Sorting is from lowest to highest
 		 * render order.
 		 *
@@ -343,7 +343,7 @@ class Object3D extends EventDispatcher {
 
 		/**
 		 * Custom depth material to be used when rendering to the depth map. Can only be used
-		 * in context of meshes. When shadow-casting with a {@link DirectionalLight} or {@link SpotLight},
+		 * in context of meshes, lines and points. When shadow-casting with a {@link DirectionalLight} or {@link SpotLight},
 		 * if you are modifying vertex positions in the vertex shader you must specify a custom depth
 		 * material for proper shadows.
 		 *
@@ -367,8 +367,10 @@ class Object3D extends EventDispatcher {
 		/**
 		 * Whether the 3D object is supposed to be static or not. If set to `true`, it means
 		 * the 3D object is not going to be changed after the first render. This includes
-		 * geometry and material settings. A static 3D object can be processed by the renderer
-		 * slightly faster since certain state checks can be bypassed.
+		 * world transform, geometry, and material settings. A static 3D object can be processed
+		 * by the renderer slightly faster since certain state checks can be bypassed.
+		 *
+		 * The flag is not implicitly applied to children.
 		 *
 		 * Only relevant in context of {@link WebGPURenderer}.
 		 *
@@ -425,6 +427,8 @@ class Object3D extends EventDispatcher {
 
 	/**
 	 * A callback that is executed immediately before a 3D object is rendered.
+	 * Only invoked for renderable 3D objects like meshes, lines, points or sprites, and for
+	 * the scene passed to `render()` (with different arguments).
 	 *
 	 * @param {Renderer|WebGLRenderer} renderer - The renderer.
 	 * @param {Object3D} scene - The scene.
@@ -437,6 +441,8 @@ class Object3D extends EventDispatcher {
 
 	/**
 	 * A callback that is executed immediately after a 3D object is rendered.
+	 * Only invoked for renderable 3D objects like meshes, lines, points or sprites, and for
+	 * the scene passed to `render()` (with different arguments).
 	 *
 	 * @param {Renderer|WebGLRenderer} renderer - The renderer.
 	 * @param {Object3D} scene - The scene.
@@ -557,7 +563,9 @@ class Object3D extends EventDispatcher {
 	}
 
 	/**
-	 * Rotates the 3D object along an axis in world space.
+	 * Rotates the 3D object along an axis in world space. The method assumes the
+	 * 3D object has no rotated parent; otherwise the axis is interpreted in the
+	 * parent's space.
 	 *
 	 * @param {Vector3} axis - The (normalized) axis vector.
 	 * @param {number} angle - The angle in radians.
@@ -671,6 +679,7 @@ class Object3D extends EventDispatcher {
 
 	/**
 	 * Converts the given vector from this 3D object's local space to world space.
+	 * The vector is interpreted as a position, so the translation is applied as well.
 	 *
 	 * @param {Vector3} vector - The vector to convert.
 	 * @return {Vector3} The converted vector.
@@ -684,7 +693,8 @@ class Object3D extends EventDispatcher {
 	}
 
 	/**
-	 * Converts the given vector from this 3D object's world space to local space.
+	 * Converts the given vector from world space to this 3D object's local space.
+	 * The vector is interpreted as a position, so the translation is applied as well.
 	 *
 	 * @param {Vector3} vector - The vector to convert.
 	 * @return {Vector3} The converted vector.
@@ -983,7 +993,7 @@ class Object3D extends EventDispatcher {
 	 *
 	 * @param {string} name - The name of the property.
 	 * @param {any} value - The value.
-	 * @param {Array<Object3D>} result - The method stores the result in this array.
+	 * @param {Array<Object3D>} [result=[]] - The method stores the result in this array.
 	 * @return {Array<Object3D>} The found 3D objects.
 	 */
 	getObjectsByProperty( name, value, result = [] ) {
@@ -1017,7 +1027,7 @@ class Object3D extends EventDispatcher {
 	}
 
 	/**
-	 * Returns a Quaternion representing the position of the 3D object in world space.
+	 * Returns a Quaternion representing the rotation of the 3D object in world space.
 	 *
 	 * @param {Quaternion} target - The target Quaternion the result is stored to.
 	 * @return {Quaternion} The 3D object's rotation in world space.
@@ -1349,6 +1359,7 @@ class Object3D extends EventDispatcher {
 		object.renderOrder = this.renderOrder;
 		object.static = this.static;
 		object.matrixAutoUpdate = this.matrixAutoUpdate;
+		object.matrixWorldAutoUpdate = this.matrixWorldAutoUpdate;
 
 		if ( Object.keys( this.userData ).length > 0 ) object.userData = this.userData;
 
@@ -1363,12 +1374,14 @@ class Object3D extends EventDispatcher {
 
 		// object specific properties
 
+		if ( this.isMesh ) object.count = this.count;
+
 		if ( this.isInstancedMesh ) {
 
 			object.type = 'InstancedMesh';
-			object.count = this.count;
 			object.instanceMatrix = this.instanceMatrix.toJSON();
 			if ( this.instanceColor !== null ) object.instanceColor = this.instanceColor.toJSON();
+			if ( this.morphTexture !== null ) object.morphTexture = this.morphTexture.toJSON( meta );
 
 		}
 

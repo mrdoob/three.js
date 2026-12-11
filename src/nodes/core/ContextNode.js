@@ -70,13 +70,14 @@ class ContextNode extends Node {
 	}
 
 	/**
-	 * This method is overwritten to ensure it returns the reference to {@link ContextNode#node}.
+	 * This method is overwritten to ensure it returns whether {@link ContextNode#node} is dead code.
 	 *
-	 * @return {Node} A reference to {@link ContextNode#node}.
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the node is dead code.
 	 */
-	getScope() {
+	isDeadCode( builder ) {
 
-		return this.node.getScope();
+		return this.node.isDeadCode( builder );
 
 	}
 
@@ -93,23 +94,22 @@ class ContextNode extends Node {
 	}
 
 	/**
-	 * Gathers the context data from all parent context nodes.
+	 * Gathers the context data from this node and the context nodes it wraps.
 	 *
 	 * @return {Object} The gathered context data.
 	 */
 	getFlowContextData() {
 
 		let data = {};
+		let node = this;
 
-		this.traverse( ( node ) => {
+		while ( node !== null && node.isContextNode === true ) {
 
-			if ( node.isContextNode === true ) {
+			data = mergeContext( data, node.value );
 
-				data = mergeContext( data, node.value );
+			node = node.node;
 
-			}
-
-		} );
+		}
 
 		return data;
 
@@ -229,17 +229,8 @@ export function builtinShadowContext( shadowNode, light, node = null ) {
 
 	return context( node, {
 
-		getShadow: ( { light: shadowLight, shadowColorNode } ) => {
-
-			if ( light === shadowLight ) {
-
-				return shadowColorNode.mul( shadowNode );
-
-			}
-
-			return shadowColorNode;
-
-		}
+		shadow: shadowNode,
+		shadowLight: light
 
 	} );
 
@@ -258,57 +249,51 @@ export function builtinAOContext( aoNode, node = null ) {
 
 	return context( node, {
 
-		getAO: ( inputNode, { material } ) => {
-
-			if ( material.transparent === true ) return inputNode;
-
-			return inputNode !== null ? inputNode.mul( aoNode ) : aoNode;
-
-		}
+		ao: aoNode
 
 	} );
 
 }
 
 /**
- * TSL function for defining a built-in global illumination context for a given node. The AO node
- * modulates the indirect lighting of the materials, the GI node is added to their irradiance
- * without being modulated by the AO since it already accounts for occlusion.
+ * TSL function for defining a built-in indirect diffuse context for a given node. The node holds
+ * irradiance in RGB and coverage in alpha, e.g. global illumination. The materials add the irradiance
+ * as is, without applying occlusion, and scale their own occluded irradiance by one minus the coverage.
+ * The context skips materials with `transparent` enabled.
  *
  * @tsl
  * @function
- * @param {Node<float>} aoNode - The ambient occlusion value node to apply.
- * @param {Node<vec3>} giNode - The indirect diffuse irradiance node to add.
+ * @param {Node<vec4>} diffuseNode - The indirect diffuse irradiance and coverage node to apply.
  * @param {Node} [node=null] - The node whose context should be modified.
  * @returns {ContextNode}
  */
-export function builtinGIContext( aoNode, giNode, node = null ) {
-
-	// the lighting models multiply the whole indirect diffuse term by the AO, which would occlude
-	// the GI a second time. Dividing the GI by the AO cancels that out so only the environment
-	// lighting is modulated.
-
-	const ao = aoNode.max( 1e-3 );
+export function builtinIndirectDiffuseContext( diffuseNode, node = null ) {
 
 	return context( node, {
 
-		getAO: ( inputNode, { material } ) => {
+		indirectDiffuse: diffuseNode
 
-			if ( material.transparent === true ) return inputNode;
+	} );
 
-			return inputNode !== null ? inputNode.mul( ao ) : ao;
+}
 
-		},
+/**
+ * TSL function for defining a built-in indirect specular context for a given node. The node holds
+ * radiance in RGB and coverage in alpha, e.g. screen space reflections. The materials add the radiance
+ * as is and scale their own radiance by one minus the coverage, then shade the sum with their BRDF.
+ * The context skips materials with `transparent` enabled.
+ *
+ * @tsl
+ * @function
+ * @param {Node<vec4>} specularNode - The indirect specular radiance and coverage node to apply.
+ * @param {Node} [node=null] - The node whose context should be modified.
+ * @returns {ContextNode}
+ */
+export function builtinIndirectSpecularContext( specularNode, node = null ) {
 
-		getGI: ( inputNode, { material } ) => {
+	return context( node, {
 
-			if ( material.transparent === true ) return inputNode;
-
-			const gi = giNode.div( ao );
-
-			return inputNode !== null ? inputNode.add( gi ) : gi;
-
-		}
+		indirectSpecular: specularNode
 
 	} );
 
@@ -338,4 +323,5 @@ addMethodChaining( 'uniformFlow', uniformFlow );
 addMethodChaining( 'setName', setName );
 addMethodChaining( 'builtinShadowContext', ( node, shadowNode, light ) => builtinShadowContext( shadowNode, light, node ) );
 addMethodChaining( 'builtinAOContext', ( node, aoValue ) => builtinAOContext( aoValue, node ) );
-addMethodChaining( 'builtinGIContext', ( node, aoValue, giValue ) => builtinGIContext( aoValue, giValue, node ) );
+addMethodChaining( 'builtinIndirectDiffuseContext', ( node, diffuseValue ) => builtinIndirectDiffuseContext( diffuseValue, node ) );
+addMethodChaining( 'builtinIndirectSpecularContext', ( node, specularValue ) => builtinIndirectSpecularContext( specularValue, node ) );

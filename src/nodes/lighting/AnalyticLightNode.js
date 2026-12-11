@@ -230,9 +230,11 @@ class AnalyticLightNode extends LightingNode {
 
 		//
 
-		if ( builder.context.getShadow ) {
+		const { shadow: contextShadowNode, shadowLight } = builder.context;
 
-			shadowColorNode = builder.context.getShadow( this, builder );
+		if ( contextShadowNode && shadowLight === this.light ) {
+
+			shadowColorNode = shadowColorNode.mul( contextShadowNode );
 
 		}
 

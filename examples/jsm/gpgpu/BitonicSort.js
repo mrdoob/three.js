@@ -63,20 +63,13 @@ export const getBitonicDisperseIndices = /*@__PURE__*/ Fn( ( [ index, swapSpan ]
 export class BitonicSort {
 
 	/**
-	 * Constructs a new light probe helper.
+	 * Constructs a Bitonic Sort helper class.
 	 *
-	 * @param {Renderer} renderer - The current scene's renderer.
 	 * @param {StorageBufferNode} dataBuffer - The data buffer to sort.
 	 * @param {Object} [options={}] - Options that modify the bitonic sort.
+	 * @param {number} [options.workgroupSize=64] - The workgroup size of the compute shaders executed during the sort.
 	 */
-	constructor( renderer, dataBuffer, options = {} ) {
-
-		/**
-		 * A reference to the renderer.
-		 *
-		 * @type {Renderer}
-		 */
-		this.renderer = renderer;
+	constructor( dataBuffer, { workgroupSize = 64 } = {} ) {
 
 		/**
 		 * A reference to the StorageBufferNode holding the data that will be sorted  .
@@ -105,7 +98,7 @@ export class BitonicSort {
 		 *
 		 * @type {StorageBufferNode}
 		*/
-		this.workgroupSize = options.workgroupSize ? Math.min( this.dispatchSize, options.workgroupSize ) : Math.min( this.dispatchSize, 64 );
+		this.workgroupSize = Math.min( this.dispatchSize, workgroupSize );
 
 		/**
 		 * A node representing a workgroup scoped buffer that holds locally sorted elements.
@@ -351,7 +344,7 @@ export class BitonicSort {
 			const idx = getBitonicDisperseIndices( instanceIndex, currentSwapSpan );
 			this._globalCompareAndSwapTSL( idx.x, idx.y, readBuffer, writeBuffer );
 
-		} )().compute( this.dispatchSize, [ this.workgroupSize ] );
+		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'Bitonic Sort / Global Disperse' );
 
 		return fnDef;
 
@@ -376,7 +369,7 @@ export class BitonicSort {
 			const idx = getBitonicFlipIndices( instanceIndex, currentSwapSpan );
 			this._globalCompareAndSwapTSL( idx.x, idx.y, readBuffer, writeBuffer );
 
-		} )().compute( this.dispatchSize, [ this.workgroupSize ] );
+		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'Bitonic Sort / Global Flip' );
 
 		return fnDef;
 
@@ -446,7 +439,7 @@ export class BitonicSort {
 			dataBuffer.element( localOffset.add( localID1 ) ).assign( localStorage.element( localID1 ) );
 			dataBuffer.element( localOffset.add( localID2 ) ).assign( localStorage.element( localID2 ) );
 
-		} )().compute( this.dispatchSize, [ this.workgroupSize ] );
+		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'Bitonic Sort / Local Sort' );
 
 		return fnDef;
 
@@ -498,7 +491,7 @@ export class BitonicSort {
 			readWriteBuffer.element( localOffset.add( localID1 ) ).assign( localStorage.element( localID1 ) );
 			readWriteBuffer.element( localOffset.add( localID2 ) ).assign( localStorage.element( localID2 ) );
 
-		} )().compute( this.dispatchSize, [ this.workgroupSize ] );
+		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'Bitonic Sort / Local Disperse' );
 
 		return fnDef;
 
@@ -524,7 +517,7 @@ export class BitonicSort {
 			currentSwapSpan.assign( 2 );
 			maxSwapSpan.assign( 2 );
 
-		} )().compute( 1 );
+		} )().compute( 1 ).setName( 'Bitonic Sort / Reset' );
 
 		return fnDef;
 
@@ -546,7 +539,7 @@ export class BitonicSort {
 
 			dataBuffer.element( instanceIndex ).assign( tempBuffer.element( instanceIndex ) );
 
-		} )().compute( this.count, [ this.workgroupSize ] );
+		} )().compute( this.count, [ this.workgroupSize ] ).setName( 'Bitonic Sort / Copy Result' );
 
 		return fnDef;
 
@@ -599,7 +592,7 @@ export class BitonicSort {
 
 			} );
 
-		} )().compute( 1 );
+		} )().compute( 1 ).setName( 'Bitonic Sort / Advance Step' );
 
 		return fnDef;
 

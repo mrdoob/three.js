@@ -282,6 +282,7 @@ import './src/nodes/lighting/EnvironmentNode.tests.js';
 
 //src/nodes/tsl
 import './src/nodes/tsl/TSLCore.tests.js';
+import './src/nodes/tsl/TSLFnLayout.tests.js';
 import './src/nodes/tsl/GPUTest.tests.js';
 import './src/nodes/tsl/TSLConditionalSelect.tests.js';
 import './src/nodes/tsl/GPUAtomicsStorage.tests.js';
@@ -296,6 +297,7 @@ import './src/nodes/tsl/TSLFaceForward.tests.js';
 import './src/nodes/tsl/TSLGainPcurve.tests.js';
 import './src/nodes/tsl/TSLRotate.tests.js';
 import './src/nodes/tsl/TSLSinc.tests.js';
+import './src/nodes/tsl/TSLOrthonormalBasis.tests.js';
 import './src/nodes/tsl/TSLBRDF.tests.js';
 import './src/nodes/tsl/TSLDepthConversion.tests.js';
 import './src/nodes/tsl/TSLColorSpaceConversion.tests.js';

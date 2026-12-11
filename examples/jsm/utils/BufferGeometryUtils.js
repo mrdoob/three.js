@@ -2,6 +2,7 @@ import {
 	BufferAttribute,
 	BufferGeometry,
 	Float32BufferAttribute,
+	FloatType,
 	InstancedBufferAttribute,
 	InterleavedBuffer,
 	InterleavedBufferAttribute,
@@ -409,8 +410,10 @@ function mergeAttributes( attributes ) {
 
 		}
 
-		if ( gpuType === - 1 ) gpuType = attribute.gpuType;
-		if ( gpuType !== attribute.gpuType ) {
+		const attributeGpuType = attribute.isInterleavedBufferAttribute ? FloatType : attribute.gpuType;
+
+		if ( gpuType === - 1 ) gpuType = attributeGpuType;
+		if ( gpuType !== attributeGpuType ) {
 
 			console.error( 'THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.gpuType must be consistent across matching attributes.' );
 			return null;
@@ -470,7 +473,7 @@ function mergeAttributes( attributes ) {
  */
 function deepCloneAttribute( attribute ) {
 
-	if ( attribute.isInstancedInterleavedBufferAttribute || attribute.isInterleavedBufferAttribute ) {
+	if ( attribute.isInterleavedBufferAttribute ) {
 
 		return deinterleaveAttribute( attribute );
 
@@ -569,9 +572,9 @@ function deinterleaveAttribute( attribute ) {
 
 	const array = new cons( count * itemSize );
 	let newAttribute;
-	if ( attribute.isInstancedInterleavedBufferAttribute ) {
+	if ( attribute.data.isInstancedInterleavedBuffer ) {
 
-		newAttribute = new InstancedBufferAttribute( array, itemSize, normalized, attribute.meshPerAttribute );
+		newAttribute = new InstancedBufferAttribute( array, itemSize, normalized, attribute.data.meshPerAttribute );
 
 	} else {
 
@@ -1101,7 +1104,7 @@ function computeMorphedAttributes( object ) {
 				group = groups[ i ];
 
 				start = Math.max( group.start, drawRange.start );
-				end = Math.min( ( group.start + group.count ), ( drawRange.start + drawRange.count ) );
+				end = Math.min( index.count, Math.min( ( group.start + group.count ), ( drawRange.start + drawRange.count ) ) );
 
 				for ( j = start, jl = end; j < jl; j += 3 ) {
 
@@ -1183,7 +1186,7 @@ function computeMorphedAttributes( object ) {
 				group = groups[ i ];
 
 				start = Math.max( group.start, drawRange.start );
-				end = Math.min( ( group.start + group.count ), ( drawRange.start + drawRange.count ) );
+				end = Math.min( positionAttribute.count, Math.min( ( group.start + group.count ), ( drawRange.start + drawRange.count ) ) );
 
 				for ( j = start, jl = end; j < jl; j += 3 ) {
 
@@ -1387,9 +1390,12 @@ function mergeGroups( geometry ) {
  *
  * @param {BufferGeometry} geometry - The geometry to modify.
  * @param {number} [creaseAngle=Math.PI/3] - The crease angle in radians.
+ * @param {number} [tolerance=1e-4] - The tolerance value.
  * @return {BufferGeometry} - The updated geometry
  */
-function toCreasedNormals( geometry, creaseAngle = Math.PI / 3 /* 60 degrees */ ) {
+function toCreasedNormals( geometry, creaseAngle = Math.PI / 3 /* 60 degrees */, tolerance = 1e-4 ) {
+
+	tolerance = Math.max( tolerance, Number.EPSILON );
 
 	// BufferGeometry.toNonIndexed() warns if the geometry is non-indexed
 	// and returns the original geometry
@@ -1419,7 +1425,7 @@ function toCreasedNormals( geometry, creaseAngle = Math.PI / 3 /* 60 degrees */ 
 	}
 
 	const creaseDot = Math.cos( creaseAngle );
-	const hashMultiplier = ( 1 + 1e-10 ) * 1e2;
+	const hashMultiplier = ( 1 + 1e-10 ) / tolerance;
 	const faceCount = vertexCount / 3;
 
 	// compute the normal of each face

@@ -1,17 +1,20 @@
 import {
 	BackSide,
 	BoxGeometry,
+	Color,
 	LinearFilter,
 	LinearMipmapLinearFilter,
 	Mesh,
+	Node,
 	RedFormat,
 	RepeatWrapping,
 	Vector3,
 	Vector4,
-	NodeMaterial
+	NodeMaterial,
+	warnOnce
 } from 'three/webgpu';
 
-import { Fn, float, floor, fract, vec2, vec3, abs, acos, add, mul, clamp, dot, exp, inverseSqrt, max, min, mix, modelViewProjection, normalize, positionWorld, smoothstep, sqrt, sub, varyingProperty, vec4, uniform, cameraPosition, time, If, Loop, rtt, uv, log2 } from 'three/tsl';
+import { Fn, float, floor, fract, vec2, vec3, abs, acos, add, mul, clamp, dot, exp, inverseSqrt, max, min, mix, modelViewProjection, nodeObject, normalize, positionWorld, smoothstep, sqrt, sub, vec4, uniform, cameraPosition, time, If, Loop, rtt, uv, log2, varying } from 'three/tsl';
 
 // The cloud noise is baked into a texture of NOISE_SIZE texels that tiles over NOISE_CELLS noise cells.
 const NOISE_SIZE = 512;
@@ -19,6 +22,23 @@ const NOISE_CELLS = 32;
 const OCTAVE_LEVEL = 1.0566; // log2( 2.08 ), the mipmap step between noise octaves
 
 const _viewport = /*@__PURE__*/ new Vector4();
+
+// warns when the deprecated uniform is set, reads stay silent for the renderer
+function deprecateValue( uniform, message ) {
+
+	let value = uniform.value;
+
+	Object.defineProperty( uniform, 'value', {
+		get: () => value,
+		set: ( newValue ) => {
+
+			warnOnce( message );
+			value = newValue;
+
+		}
+	} );
+
+}
 
 // gradient at a lattice corner, wrapped so the texture tiles; sinless hash so every GPU produces the same clouds
 const gradient = /*@__PURE__*/ Fn( ( [ i ] ) => {
@@ -47,54 +67,52 @@ const noise = /*@__PURE__*/ Fn( ( [ p ] ) => {
 }, { p: 'vec2', return: 'float' } );
 
 /**
- * Represents a skydome for scene backgrounds. Based on [A Practical Analytic Model for Daylight](https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight)
- * aka The Preetham Model, the de facto standard for analytical skydomes.
- *
- * Note that this class can only be used with {@link WebGPURenderer}.
- * When using {@link WebGLRenderer}, use {@link Sky}.
- *
- * More references:
- *
- * - {@link http://simonwallner.at/project/atmospheric-scattering/}
- * - {@link http://blenderartists.org/forum/showthread.php?245954-preethams-sky-impementation-HDR}
+ * The sky in a given direction, as drawn by {@link SkyMesh}. It can be sampled by direction on its own, for example to
+ * render an environment map.
  *
  * ```js
- * const sky = new SkyMesh();
- * sky.scale.setScalar( 10000 );
- * scene.add( sky );
+ * const skyNode = sky( directionNode );
+ * skyNode.sunPosition.value.copy( sunDirection );
+ * material.colorNode = skyNode;
  * ```
  *
- * It can be useful to hide the sun disc when generating an environment map to avoid artifacts
- *
- * ```js
- * // disable before rendering environment map
- * sky.showSunDisc.value = false;
- * // ...
- * // re-enable before scene sky box rendering
- * sky.showSunDisc.value = true;
- * ```
- *
- * @augments Mesh
- * @three_import import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
+ * @augments Node
+ * @three_import import { sky } from 'three/addons/objects/SkyMesh.js';
  */
-class SkyMesh extends Mesh {
+class SkyNode extends Node {
+
+	static get type() {
+
+		return 'SkyNode';
+
+	}
 
 	/**
-	 * Constructs a new skydome.
+	 * Constructs a new sky node.
+	 *
+	 * @param {Node<vec3>} directionNode - The direction to sample the sky in.
 	 */
-	constructor() {
+	constructor( directionNode ) {
 
-		const material = new NodeMaterial();
+		super( 'vec4' );
 
-		super( new BoxGeometry( 1, 1, 1 ), material );
+		/**
+		 * The direction to sample the sky in.
+		 *
+		 * @type {Node<vec3>}
+		 */
+		this.directionNode = directionNode;
 
 		/**
 		 * The atmospheric turbidity which controls the amount of haze.
 		 * Higher values produce a hazier sky.
 		 *
 		 * @type {UniformNode<float>}
+		 * @deprecated since r188. Multiply {@link SkyMesh#mieCoefficient} by turbidity / 2 instead.
 		 */
 		this.turbidity = uniform( 2 );
+
+		deprecateValue( this.turbidity, 'SkyNode: "turbidity" has been deprecated. Multiply "mieCoefficient" by turbidity / 2 instead.' ); // @deprecated r188
 
 		/**
 		 * The strength of Rayleigh scattering by air molecules
@@ -124,11 +142,65 @@ class SkyMesh extends Mesh {
 		this.mieDirectionalG = uniform( 0.8 );
 
 		/**
+		 * How much more directional Mie scattering is for blue than for red.
+		 * Blue uses {@link SkyMesh#mieDirectionalG} plus this value, red uses
+		 * it minus this value. Dust grains like those on Mars scatter blue
+		 * into a tighter halo around the sun, which turns sunsets blue.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.mieDirectionalGSpread = uniform( 0 );
+
+		/**
+		 * The color of Mie scattering which defines the spectrum of
+		 * the haze around the sun and along the horizon. The default
+		 * value represents the atmosphere of Earth.
+		 *
+		 * @type {UniformNode<vec3>}
+		 */
+		this.mieColor = uniform( new Color( 0.451084, 0.681483, 1.0 ) );
+
+		/**
+		 * The albedo of aerosol particles, the part of the light they scatter
+		 * instead of absorbing. White particles absorb nothing, like the haze
+		 * on Earth. Tinted particles, like the dust on Mars, give the haze
+		 * their color.
+		 *
+		 * @type {UniformNode<vec3>}
+		 */
+		this.mieAlbedo = uniform( new Color( 1, 1, 1 ) );
+
+		/**
+		 * The strength of atmospheric absorption. Higher values remove
+		 * more of {@link SkyMesh#absorptionColor} from the sunlight and
+		 * tint the sky in the complementary color.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.absorptionScale = uniform( 1 );
+
+		/**
+		 * The wavelengths absorbed by the atmosphere along the path of
+		 * the sunlight. The default value represents the ozone layer
+		 * of Earth.
+		 *
+		 * @type {UniformNode<vec3>}
+		 */
+		this.absorptionColor = uniform( new Color( 0.3125, 1.0, 0.04375 ) );
+
+		/**
 		 * The sun position uniform.
 		 *
 		 * @type {UniformNode<vec3>}
 		 */
 		this.sunPosition = uniform( new Vector3() );
+
+		/**
+		 * The size of the sun disc relative to the sun seen from Earth.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.sunSize = uniform( 1 );
 
 		/**
 		 * The cloud scale uniform.
@@ -172,110 +244,16 @@ class SkyMesh extends Mesh {
 		 */
 		this.showSunDisc = uniform( 1 );
 
-		/**
-		 * This flag can be used for type testing.
-		 *
-		 * @type {boolean}
-		 * @readonly
-		 * @default true
-		 * @deprecated Use isSkyMesh instead.
-		 */
-		this.isSky = true; // @deprecated, r182
-
-		/**
-		 * This flag can be used for type testing.
-		 *
-		 * @type {boolean}
-		 * @readonly
-		 * @default true
-		 */
-		this.isSkyMesh = true;
-
-		// Varyings
-
-		const vSunDirection = varyingProperty( 'vec3' );
-		const vSunE = varyingProperty( 'vec3' );
-		const vSunFex = varyingProperty( 'vec3' );
-		const vBetaR = varyingProperty( 'vec3' );
-		const vBetaM = varyingProperty( 'vec3' );
-
-		const vertexNode = /*@__PURE__*/ Fn( ( builder ) => {
-
-			// wavelength of used primaries, according to preetham
-			// const lambda = vec3( 680E-9, 550E-9, 450E-9 );
-			// this pre-calculation replaces older TotalRayleigh(vec3 lambda) function:
-			// (8.0 * pow(pi, 3.0) * pow(pow(n, 2.0) - 1.0, 2.0) * (6.0 + 3.0 * pn)) / (3.0 * N * pow(lambda, vec3(4.0)) * (6.0 - 7.0 * pn))
-			const totalRayleigh = vec3( 5.804542996261093E-6, 1.3562911419845635E-5, 3.0265902468824876E-5 );
-
-			// mie stuff
-			// K coefficient for the primaries
-			// const v = float( 4.0 );
-			// const K = vec3( 0.686, 0.678, 0.666 );
-			// MieConst = pi * pow( ( 2.0 * pi ) / lambda, vec3( v - 2.0 ) ) * K
-			const MieConst = vec3( 1.8399918514433978E14, 2.7798023919660528E14, 4.0790479543861094E14 );
-
-			// earth shadow hack
-			// cutoffAngle = pi / 1.95;
-			const cutoffAngle = float( 1.6110731556870734 );
-			const steepness = float( 1.5 );
-			const EE = float( 1000.0 );
-
-			// varying sun position
-
-			const sunDirection = normalize( this.sunPosition );
-			vSunDirection.assign( sunDirection );
-
-			// varying sun intensity
-
-			const angle = sunDirection.y;
-			const zenithAngleCos = clamp( angle, - 1, 1 );
-			const sunIntensity = EE.mul( max( 0.0, float( 1.0 ).sub( exp( cutoffAngle.sub( acos( zenithAngleCos ) ).div( steepness ).negate() ) ) ) );
-
-			// stratospheric ozone (Chappuis band) absorption along incoming sun path
-			const sunCos = max( 0.0, angle );
-			const sunOzoneAirMass = float( 1.0 ).div( sqrt( sunCos.mul( sunCos ).add( 0.004 ) ) );
-			vSunE.assign( exp( vec3( 0.005, 0.016, 0.0007 ).mul( sunOzoneAirMass ).negate() ).mul( sunIntensity ) );
-
-			// sun fade
-
-			const sunfade = float( 1.0 ).sub( clamp( float( 1.0 ).sub( exp( sunDirection.y ) ), 0, 1 ) );
-
-			// varying vBetaR
-
-			const rayleighCoefficient = max( 0.0, this.rayleigh.sub( float( 1.0 ).sub( sunfade ) ) );
-			const betaR = totalRayleigh.mul( rayleighCoefficient );
-
-			// extinction (absorption + out scattering)
-			// rayleigh coefficients
-			vBetaR.assign( betaR );
-
-			// varying vBetaM
-
-			const c = float( 0.2 ).mul( this.turbidity ).mul( 10E-18 );
-			const totalMie = float( 0.434 ).mul( c ).mul( MieConst );
-			const betaM = totalMie.mul( this.mieCoefficient );
-
-			vBetaM.assign( betaM );
-
-			// sun-path transmittance through lower troposphere to cloud altitude (~2km)
-
-			const sunCloudCos = max( 0.0, angle.add( 0.03 ) );
-			const sunCloudAirMass = float( 2.0 ).div( sunCloudCos.add( sqrt( sunCloudCos.mul( sunCloudCos ).add( 0.012 ) ) ) );
-			vSunFex.assign( exp( betaR.mul( 4600.0 ).add( betaM.mul( 190.0 ) ).mul( sunCloudAirMass ).negate() ) );
-
-			// position
-
-			const position = modelViewProjection;
-			position.z.assign( builder.renderer.reversedDepthBuffer === true ? 0 : position.w ); // set z to camera.far
-
-			return position;
-
-		} )();
-
 		// The clouds read their gradient noise from a tiling, mipmapped texture. It is
 		// rendered once on the GPU, the first time the sky is drawn.
 
-		const noiseTexture = rtt( noise( uv().mul( NOISE_CELLS ) ), NOISE_SIZE, NOISE_SIZE, {
+		/**
+		 * The node holding the baked cloud noise.
+		 *
+		 * @private
+		 * @type {RTTNode}
+		 */
+		this._noiseTexture = rtt( noise( uv().mul( NOISE_CELLS ) ), NOISE_SIZE, NOISE_SIZE, {
 			format: RedFormat,
 			depthBuffer: false,
 			generateMipmaps: true,
@@ -286,13 +264,11 @@ class SkyMesh extends Mesh {
 			autoUpdate: false
 		} );
 
-		/**
-		 * The node holding the baked cloud noise.
-		 *
-		 * @private
-		 * @type {RTTNode}
-		 */
-		this._noiseTexture = noiseTexture;
+	}
+
+	setup() {
+
+		const noiseTexture = this._noiseTexture;
 
 		// the angle covered by one pixel at the centre of the view, and the view direction,
 		// to pick the mipmap level of the cloud noise
@@ -309,13 +285,86 @@ class SkyMesh extends Mesh {
 		const viewDirection = new Vector3( 0, 0, - 1 );
 		const cameraDirection = uniform( viewDirection ).onRenderUpdate( ( { camera } ) => viewDirection.setFromMatrixColumn( camera.matrixWorld, 2 ).negate() );
 
-		const colorNode = /*@__PURE__*/ Fn( () => {
+		const colorNode = Fn( () => {
+
+			//
+			// vertex stage
+			//
+
+			// wavelength of used primaries, according to preetham
+			// const lambda = vec3( 680E-9, 550E-9, 450E-9 );
+			// this pre-calculation replaces older TotalRayleigh(vec3 lambda) function:
+			// (8.0 * pow(pi, 3.0) * pow(pow(n, 2.0) - 1.0, 2.0) * (6.0 + 3.0 * pn)) / (3.0 * N * pow(lambda, vec3(4.0)) * (6.0 - 7.0 * pn))
+			const totalRayleigh = vec3( 5.804542996261093E-6, 1.3562911419845635E-5, 3.0265902468824876E-5 );
+
+			// mie stuff
+			// K coefficient for the primaries
+			// const v = float( 4.0 );
+			// const K = vec3( 0.686, 0.678, 0.666 );
+			// MieConst = pi * pow( ( 2.0 * pi ) / lambda, vec3( v - 2.0 ) ) * K
+			const MieConst = float( 4.0790479543861094E14 );
+
+			// earth shadow hack
+			// cutoffAngle = pi / 1.95;
+			const cutoffAngle = float( 1.6110731556870734 );
+			const steepness = float( 1.5 );
+			const EE = float( 1000.0 );
+
+			// varying sun position
+
+			const sunDirection = normalize( this.sunPosition );
+			const vSunDirection = varying( sunDirection );
+
+			// varying sun intensity
+
+			const angle = sunDirection.y;
+			const zenithAngleCos = clamp( angle, - 1, 1 );
+			const sunIntensity = EE.mul( max( 0.0, float( 1.0 ).sub( exp( cutoffAngle.sub( acos( zenithAngleCos ) ).div( steepness ).negate() ) ) ) );
+
+			// stratospheric ozone (Chappuis band) absorption along incoming sun path
+			const sunCos = max( 0.0, angle );
+			const sunOzoneAirMass = float( 1.0 ).div( sqrt( sunCos.mul( sunCos ).add( 0.004 ) ) );
+			const ozoneExtinction = this.absorptionColor.mul( this.absorptionScale.mul( 0.016 ) );
+			const vSunE = varying( exp( ozoneExtinction.mul( sunOzoneAirMass ).negate() ).mul( sunIntensity ) );
+
+			// sun fade
+
+			const sunfade = float( 1.0 ).sub( clamp( float( 1.0 ).sub( exp( sunDirection.y ) ), 0, 1 ) );
+
+			// varying vBetaR
+
+			const rayleighCoefficient = max( 0.0, this.rayleigh.sub( float( 1.0 ).sub( sunfade ) ) );
+			const betaR = totalRayleigh.mul( rayleighCoefficient );
+
+			// extinction (absorption + out scattering)
+			// rayleigh coefficients
+			const vBetaR = varying( betaR );
+
+			// varying vBetaM, the aerosols scatter mieAlbedo of the light they extinguish
+
+			const concentration = float( 0.2 ).mul( this.turbidity ).mul( 10E-18 );
+			const totalMie = float( 0.434 ).mul( concentration ).mul( MieConst );
+			const betaMExt = totalMie.mul( this.mieCoefficient ).mul( this.mieColor );
+			const betaM = betaMExt.mul( this.mieAlbedo );
+
+			const vBetaM = varying( betaM );
+			const vBetaMExt = varying( betaMExt );
+
+			// sun-path transmittance through lower troposphere to cloud altitude (~2km)
+
+			const sunCloudCos = max( 0.0, angle.add( 0.03 ) );
+			const sunCloudAirMass = float( 2.0 ).div( sunCloudCos.add( sqrt( sunCloudCos.mul( sunCloudCos ).add( 0.012 ) ) ) );
+			const vSunFex = varying( exp( betaR.mul( 4600.0 ).add( betaMExt.mul( 190.0 ) ).mul( sunCloudAirMass ).negate() ) );
+
+			//
+			// fragment stage
+			//
 
 			// optical length at zenith for molecules
 			const rayleighZenithLength = float( 8.4E3 );
 			const mieZenithLength = float( 1.25E3 );
-			// 66 arc seconds -> degrees, and the cosine of that
-			const sunAngularDiameterCos = float( 0.9999566769464484 );
+			// angular radius of the sun disc in radians
+			const sunAngularRadius = float( 0.009308389071322325 );
 
 			// 3.0 / ( 16.0 * pi )
 			const THREE_OVER_SIXTEENPI = float( 0.05968310365946075 );
@@ -324,7 +373,7 @@ class SkyMesh extends Mesh {
 
 			//
 
-			const direction = normalize( positionWorld.sub( cameraPosition ) );
+			const direction = normalize( this.directionNode );
 
 			// optical length (rational Kasten-Young air mass fit, <0.06% error on [0, 1])
 			const cosZenith = max( 0.0, direction.y );
@@ -333,7 +382,7 @@ class SkyMesh extends Mesh {
 			const sM = mieZenithLength.mul( inverse );
 
 			// combined extinction factor
-			const Fex = exp( mul( vBetaR, sR ).add( mul( vBetaM, sM ) ).negate() );
+			const Fex = exp( mul( vBetaR, sR ).add( mul( vBetaMExt, sM ) ).negate() );
 
 			// in scattering
 			const cosTheta = dot( direction, vSunDirection );
@@ -347,12 +396,14 @@ class SkyMesh extends Mesh {
 
 			// betaMTheta
 
-			const g2 = this.mieDirectionalG.mul( this.mieDirectionalG );
-			const invSqrt = inverseSqrt( max( 1e-4, float( 1.0 ).sub( float( 2.0 ).mul( this.mieDirectionalG ).mul( cosTheta ) ).add( g2 ) ) );
+			// shorter wavelengths can scatter more strongly forward
+			const g = clamp( this.mieDirectionalG.add( this.mieDirectionalGSpread.mul( vec3( - 1.0, 0.0, 1.0 ) ) ), - 0.99, 0.99 );
+			const g2 = g.mul( g );
+			const invSqrt = inverseSqrt( max( vec3( 1e-4 ), float( 1.0 ).sub( float( 2.0 ).mul( g ).mul( cosTheta ) ).add( g2 ) ) );
 			const mPhase = ONE_OVER_FOURPI.mul( float( 1.0 ).sub( g2 ) ).mul( invSqrt.mul( invSqrt ).mul( invSqrt ) ).mul( smoothstep( - 0.06, 0.0, direction.y ) );
 			const betaMTheta = vBetaM.mul( mPhase );
 
-			const betaScatOverExt = add( betaRTheta, betaMTheta ).div( add( vBetaR, vBetaM ) );
+			const betaScatOverExt = add( betaRTheta, betaMTheta ).div( add( vBetaR, vBetaMExt ) );
 			const LinBase = max( vec3( 0.0 ), vSunE.mul( betaScatOverExt ).mul( sub( 1.0, Fex ) ) );
 			const Lin = LinBase.mul( sqrt( LinBase ) ).toVar();
 			const sunHorizon = clamp( sub( 1.0, vSunDirection.y ), 0.0, 1.0 );
@@ -365,7 +416,9 @@ class SkyMesh extends Mesh {
 
 			// composition + solar disc with photospheric limb darkening: a linear law per channel
 			// ( u ~ 0.54, 0.62, 0.73 ), normalized so the disc keeps its average color
-			const mu2 = clamp( cosTheta.sub( sunAngularDiameterCos ).mul( 23082.0 ), 0.0, 1.0 );
+			// small angles: 1 - cos( x ) = x * x / 2
+			const sunRadius = sunAngularRadius.mul( this.sunSize );
+			const mu2 = clamp( sub( 1.0, sub( 1.0, cosTheta ).mul( 2.0 ).div( sunRadius.mul( sunRadius ) ) ), 0.0, 1.0 );
 			const mu = sqrt( mu2 );
 			const sundisc = smoothstep( 0.0, 0.1, mu2 ).mul( vec3( 0.561, 0.479, 0.3568 ).add( vec3( 0.6585, 0.7815, 0.9648 ).mul( mu ) ) ).mul( this.showSunDisc ).mul( smoothstep( - 0.002, 0.002, direction.y ) );
 			const sundiscColor = min( vSunE.mul( Fex ), 80.0 ).mul( 760.0 ).mul( sundisc );
@@ -580,7 +633,7 @@ class SkyMesh extends Mesh {
 									// Attenuate overhead sky ambient through column above hEff to shade flat cloud bases
 									const dayFactor = max( smoothstep( - 0.1, 0.02, vSunDirection.y ), 0.03 );
 									const sunColor = vSunE.mul( vSunFex ).mul( mix( 0.011, 0.028, smoothstep( 0.0, 0.5, vSunDirection.y ) ) );
-									const ambientScat = vBetaR.mul( THREE_OVER_SIXTEENPI.mul( 1.5 ) ).add( vBetaM.mul( ONE_OVER_FOURPI ) ).div( add( vBetaR, vBetaM ) );
+									const ambientScat = vBetaR.mul( THREE_OVER_SIXTEENPI.mul( 1.5 ) ).add( vBetaM.mul( ONE_OVER_FOURPI ) ).div( add( vBetaR, vBetaMExt ) );
 									const ambientBase = max( vec3( 0.0 ), vSunE.mul( ambientScat ).mul( sub( 1.0, Fex ) ) );
 									const skyAmbientTop = ambientBase.mul( sqrt( ambientBase ) ).mul( 0.04 ).add( vec3( 0.0, 0.0003, 0.00075 ) );
 
@@ -591,7 +644,7 @@ class SkyMesh extends Mesh {
 
 									// Composite through sub-cloud airlight while occluding solar disc and nightsky behind clouds
 									const airFraction = mix( 0.35, 0.08, this.cloudElevation );
-									const cloudOpticalDepth = dot( mul( vBetaR, sR ).mul( airFraction ).add( mul( vBetaM, sM ).mul( min( 1.0, airFraction.mul( 2.5 ) ) ) ), vec3( 0.2126, 0.7152, 0.0722 ) );
+									const cloudOpticalDepth = dot( mul( vBetaR, sR ).mul( airFraction ).add( mul( vBetaMExt, sM ).mul( min( 1.0, airFraction.mul( 2.5 ) ) ) ), vec3( 0.2126, 0.7152, 0.0722 ) );
 									const cloudTransmittance = exp( cloudOpticalDepth.negate() );
 									const aerialCloud = mix( skyInscatter, cloudColor, cloudTransmittance );
 									texColor.assign( mix( texColor, aerialCloud, alpha ) );
@@ -612,12 +665,7 @@ class SkyMesh extends Mesh {
 
 		} )();
 
-		material.side = BackSide;
-		material.depthWrite = false;
-		material.fog = false;
-
-		material.vertexNode = vertexNode;
-		material.colorNode = colorNode;
+		return colorNode;
 
 	}
 
@@ -627,13 +675,264 @@ class SkyMesh extends Mesh {
 	 */
 	dispose() {
 
-		this.geometry.dispose();
-		this.material.dispose();
-
 		this._noiseTexture.dispose();
+
+		super.dispose();
 
 	}
 
 }
 
-export { SkyMesh };
+/**
+ * Represents a skydome for scene backgrounds. Based on [A Practical Analytic Model for Daylight](https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight)
+ * aka The Preetham Model, the de facto standard for analytical skydomes.
+ *
+ * Note that this class can only be used with {@link WebGPURenderer}.
+ * When using {@link WebGLRenderer}, use {@link Sky}.
+ *
+ * More references:
+ *
+ * - {@link http://simonwallner.at/project/atmospheric-scattering/}
+ * - {@link http://blenderartists.org/forum/showthread.php?245954-preethams-sky-impementation-HDR}
+ *
+ * ```js
+ * const sky = new SkyMesh();
+ * sky.scale.setScalar( 10000 );
+ * scene.add( sky );
+ * ```
+ *
+ * It can be useful to hide the sun disc when generating an environment map to avoid artifacts
+ *
+ * ```js
+ * // disable before rendering environment map
+ * sky.showSunDisc.value = false;
+ * // ...
+ * // re-enable before scene sky box rendering
+ * sky.showSunDisc.value = true;
+ * ```
+ *
+ * @augments Mesh
+ * @three_import import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
+ */
+class SkyMesh extends Mesh {
+
+	/**
+	 * Constructs a new skydome.
+	 */
+	constructor() {
+
+		const material = new NodeMaterial();
+
+		super( new BoxGeometry( 1, 1, 1 ), material );
+
+		/**
+		 * The sky drawn by the skydome, in the view direction. Its uniforms are also available on the skydome.
+		 *
+		 * @type {SkyNode}
+		 */
+		this.skyNode = new SkyNode( positionWorld.sub( cameraPosition ) );
+
+		/**
+		 * The atmospheric turbidity which controls the amount of haze.
+		 * Higher values produce a hazier sky.
+		 *
+		 * @type {UniformNode<float>}
+		 * @deprecated since r188. Multiply {@link SkyMesh#mieCoefficient} by turbidity / 2 instead.
+		 */
+		this.turbidity = this.skyNode.turbidity;
+
+		/**
+		 * The strength of Rayleigh scattering by air molecules
+		 * which is responsible for the blue color of the sky.
+		 * Higher values produce a brighter sky.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.rayleigh = this.skyNode.rayleigh;
+
+		/**
+		 * The strength of Mie scattering by aerosol particles
+		 * which controls the intensity of the glow around the sun.
+		 * Higher values produce a brighter glow.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.mieCoefficient = this.skyNode.mieCoefficient;
+
+		/**
+		 * The directionality of Mie scattering which controls
+		 * the size of the glow around the sun. Values closer to `1`
+		 * produce a smaller and more concentrated halo.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.mieDirectionalG = this.skyNode.mieDirectionalG;
+
+		/**
+		 * How much more directional Mie scattering is for blue than for red.
+		 * Blue uses {@link SkyMesh#mieDirectionalG} plus this value, red uses
+		 * it minus this value. Dust grains like those on Mars scatter blue
+		 * into a tighter halo around the sun, which turns sunsets blue.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.mieDirectionalGSpread = this.skyNode.mieDirectionalGSpread;
+
+		/**
+		 * The color of Mie scattering which defines the spectrum of
+		 * the haze around the sun and along the horizon. The default
+		 * value represents the atmosphere of Earth.
+		 *
+		 * @type {UniformNode<vec3>}
+		 */
+		this.mieColor = this.skyNode.mieColor;
+
+		/**
+		 * The albedo of aerosol particles, the part of the light they scatter
+		 * instead of absorbing. White particles absorb nothing, like the haze
+		 * on Earth. Tinted particles, like the dust on Mars, give the haze
+		 * their color.
+		 *
+		 * @type {UniformNode<vec3>}
+		 */
+		this.mieAlbedo = this.skyNode.mieAlbedo;
+
+		/**
+		 * The strength of atmospheric absorption. Higher values remove
+		 * more of {@link SkyMesh#absorptionColor} from the sunlight and
+		 * tint the sky in the complementary color.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.absorptionScale = this.skyNode.absorptionScale;
+
+		/**
+		 * The wavelengths absorbed by the atmosphere along the path of
+		 * the sunlight. The default value represents the ozone layer
+		 * of Earth.
+		 *
+		 * @type {UniformNode<vec3>}
+		 */
+		this.absorptionColor = this.skyNode.absorptionColor;
+
+		/**
+		 * The sun position uniform.
+		 *
+		 * @type {UniformNode<vec3>}
+		 */
+		this.sunPosition = this.skyNode.sunPosition;
+
+		/**
+		 * The size of the sun disc relative to the sun seen from Earth.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.sunSize = this.skyNode.sunSize;
+
+		/**
+		 * The cloud scale uniform.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.cloudScale = this.skyNode.cloudScale;
+
+		/**
+		 * The cloud speed uniform.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.cloudSpeed = this.skyNode.cloudSpeed;
+
+		/**
+		 * The cloud coverage uniform.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.cloudCoverage = this.skyNode.cloudCoverage;
+
+		/**
+		 * The cloud density uniform.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.cloudDensity = this.skyNode.cloudDensity;
+
+		/**
+		 * The cloud elevation uniform.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.cloudElevation = this.skyNode.cloudElevation;
+
+		/**
+		 * Whether to render the solar disc.
+		 *
+		 * @type {UniformNode<float>}
+		 */
+		this.showSunDisc = this.skyNode.showSunDisc;
+
+		/**
+		 * This flag can be used for type testing.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 * @default true
+		 * @deprecated Use isSkyMesh instead.
+		 */
+		this.isSky = true; // @deprecated, r182
+
+		/**
+		 * This flag can be used for type testing.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 * @default true
+		 */
+		this.isSkyMesh = true;
+
+		const vertexNode = Fn( ( builder ) => {
+
+			const position = modelViewProjection;
+			position.z.assign( builder.renderer.reversedDepthBuffer === true ? 0 : position.w ); // set z to camera.far
+
+			return position;
+
+		} )();
+
+		material.side = BackSide;
+		material.depthWrite = false;
+		material.fog = false;
+
+		material.vertexNode = vertexNode;
+		material.colorNode = this.skyNode;
+
+	}
+
+	/**
+	 * Frees the GPU-related resources allocated by this instance. Call this
+	 * method whenever the sky is no longer used in your app.
+	 */
+	dispose() {
+
+		super.dispose();
+
+		this.geometry.dispose();
+		this.material.dispose();
+
+		this.skyNode.dispose();
+
+	}
+
+}
+
+/**
+ * TSL function that creates a sky node, sampling the sky in the given direction.
+ *
+ * @tsl
+ * @function
+ * @param {Node<vec3>} directionNode - The direction to sample the sky in.
+ * @returns {SkyNode}
+ */
+const sky = ( directionNode ) => new SkyNode( nodeObject( directionNode ) );
+
+export { SkyMesh, SkyNode, sky };
