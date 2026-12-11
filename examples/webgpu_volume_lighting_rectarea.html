@@ -123,8 +123,7 @@
 
 				scene = new THREE.Scene();
 
-				camera = new THREE.PerspectiveCamera( 60, window.innerWidth / window.innerHeight, 0.1, 250 );
-				camera.position.set( 0, 5, - 15 );
+				camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 0.1, 250 );
 
 				// Volumetric Fog Area
 
@@ -162,25 +161,24 @@
 
 				rectLight1 = new THREE.RectAreaLight( 0xff0000, 5, 4, 10 );
 				rectLight1.layers.enable( LAYER_VOLUMETRIC_LIGHTING );
-				rectLight1.position.set( - 5, 6, 5 );
+				rectLight1.position.set( - 7, 6, 5 );
 				scene.add( rectLight1 );
 
-				rectLight2 = new THREE.RectAreaLight( 0x00ff00, 5, 4, 10 );
+				rectLight2 = new THREE.RectAreaLight( 0xffffff, 5, 8, 8 );
 				rectLight2.layers.enable( LAYER_VOLUMETRIC_LIGHTING );
 				rectLight2.position.set( 0, 6, 5 );
-				scene.add( rectLight2 );
 
 				rectLight3 = new THREE.RectAreaLight( 0x0000ff, 5, 4, 10 );
 				rectLight3.layers.enable( LAYER_VOLUMETRIC_LIGHTING );
-				rectLight3.position.set( 5, 6, 5 );
+				rectLight3.position.set( 7, 6, 5 );
 				scene.add( rectLight3 );
 
 				//
 
-				const createRectLightMesh = ( rectLight ) => {
+				const createRectLightMesh = ( rectLight, map = null ) => {
 
-					const geometry = new THREE.PlaneGeometry( 4, 10 );
-					const frontMaterial = new THREE.MeshBasicMaterial( { color: rectLight.color, side: THREE.BackSide } );
+					const geometry = new THREE.PlaneGeometry( rectLight.width, rectLight.height );
+					const frontMaterial = new THREE.MeshBasicMaterial( { color: rectLight.color, map } );
 					const backMaterial = new THREE.MeshStandardMaterial( { color: 0x111111 } );
 
 					const backSide = new THREE.Mesh( geometry, backMaterial );
@@ -188,6 +186,7 @@
 
 					const frontSide = new THREE.Mesh( geometry, frontMaterial );
 					frontSide.position.set( 0, 0, .01 );
+					frontSide.rotation.y = Math.PI;
 
 					rectLight.add( backSide );
 					rectLight.add( frontSide );
@@ -195,14 +194,22 @@
 				};
 
 				createRectLightMesh( rectLight1 );
-				createRectLightMesh( rectLight2 );
 				createRectLightMesh( rectLight3 );
+
+				new THREE.TextureLoader().load( 'textures/uv_grid_opengl.jpg', ( map ) => {
+
+					map.colorSpace = THREE.SRGBColorSpace;
+					rectLight2.map = map;
+					createRectLightMesh( rectLight2, map );
+					scene.add( rectLight2 );
+
+				} );
 
 				//
 
 				const geoFloor = new THREE.BoxGeometry( 2000, 0.1, 2000 );
 				const matStdFloor = new THREE.MeshStandardNodeMaterial( { color: 0x444444 } );
-				matStdFloor.roughnessNode = checker( uv().mul( 400 ) );
+				matStdFloor.roughnessNode = checker( uv().mul( 400 ) ).mul( 0.4 );
 				const mshStdFloor = new THREE.Mesh( geoFloor, matStdFloor );
 				scene.add( mshStdFloor );
 
@@ -211,6 +218,10 @@
 				const meshKnot = new THREE.Mesh( geoKnot, matKnot );
 				meshKnot.position.set( 0, 5.5, 0 );
 				scene.add( meshKnot );
+
+				const elevation = THREE.MathUtils.degToRad( 15 );
+				const distance = 30;
+				camera.position.set( 0, Math.sin( elevation ) * distance, - Math.cos( elevation ) * distance ).add( meshKnot.position );
 
 				const controls = new OrbitControls( camera, renderer.domElement );
 				controls.minDistance = 5;

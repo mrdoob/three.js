@@ -712,8 +712,11 @@ class PhysicalLightingModel extends LightingModel {
 			if ( ! map ) return LTC_Evaluate( data );
 
 			const ltc = LTC_Evaluate_Textured( data ).toVar();
+			const level = maxLevel.add( ltc.z ).toVar();
 
-			return map.sample( ltc.xy ).level( maxLevel.add( ltc.z ) ).rgb.mul( ltc.w );
+			// Box mipmaps need a coarser level to approximate the Gaussian filter.
+			// Fade in the bias above level zero to preserve sharp reflections.
+			return map.sample( ltc.xy ).level( level.add( level.clamp( 0, 1 ).mul( 1.25 ) ) ).rgb.mul( ltc.w );
 
 		};
 

@@ -68,7 +68,7 @@ class RectAreaLight extends Light {
 
 		/**
 		 * A texture that modulates the light's color. Only supported by `WebGPURenderer`.
-		 * Should be prefiltered with `prefilterRectAreaLightMap()`.
+		 * Use mipmaps with trilinear filtering for roughness-dependent blur.
 		 *
 		 * @type {?Texture}
 		 * @default null

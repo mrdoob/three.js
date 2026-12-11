@@ -44,7 +44,6 @@
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { RectAreaLightHelper } from 'three/addons/helpers/RectAreaLightHelper.js';
 			import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
-			import { prefilterRectAreaLightMap } from 'three/addons/lights/RectAreaLightMapPrefilter.js';
 
 			import { checker, uniform, uv } from 'three/tsl';
 
@@ -77,11 +76,11 @@
 
 				rectLight2 = new THREE.RectAreaLight( 0xffffff, 5, 8, 8 );
 				rectLight2.position.set( 0, 6, 5 );
-				scene.add( rectLight2 );
 
-				const map = new THREE.TextureLoader().load( 'textures/uv_grid_opengl.jpg', () => {
+				const map = new THREE.TextureLoader().load( 'textures/uv_grid_opengl.jpg', ( texture ) => {
 
-					rectLight2.map = prefilterRectAreaLightMap( map );
+					rectLight2.map = texture;
+					scene.add( rectLight2 );
 
 				} );
 				map.colorSpace = THREE.SRGBColorSpace;
