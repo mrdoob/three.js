@@ -5,6 +5,7 @@ import { Data3DTexture } from '../../../src/textures/Data3DTexture.js';
 import { LinearFilter, NearestFilter } from '../../../src/constants.js';
 import { Color } from '../../../src/math/Color.js';
 import StorageBufferAttribute from '../../../src/renderers/common/StorageBufferAttribute.js';
+import { glslFn, wgslFn } from '../../../src/nodes/code/FunctionNode.js';
 
 // Create a fresh graph for every test and backend.
 export const cases = {
@@ -778,6 +779,460 @@ export const cases = {
 		return result;
 
 	} )(),
+
+	// A call whose value is not used is a statement, e.g. `fn()`, with or without return value. The statement is generated where it
+	// is called, unless the function is pure: it does not assign values that are read, so the call is dead code.
+
+	'inline call assigns caller variable': () => Fn( () => {
+
+		const res = vec4( 1, 0, 0, 1 ).toVar( 'res' );
+
+		Fn( () => res.y.addAssign( 1 ) )();
+
+		return res;
+
+	} )(),
+
+	'inline call without return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		Fn( () => {
+
+			res.addAssign( 1 );
+
+		} )();
+
+		return res;
+
+	} )(),
+
+	'inline call declared without return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		Fn( () => {
+
+			res.addAssign( 1 );
+
+		}, 'void' )();
+
+		return res;
+
+	} )(),
+
+	'inline call with unread return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		Fn( () => {
+
+			res.addAssign( 1 );
+
+			return res.mul( 2 );
+
+		} )();
+
+		return res;
+
+	} )(),
+
+	'inline call with assigned return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+		const value = float( 0 ).toVar( 'value' );
+
+		value.assign( Fn( () => {
+
+			res.addAssign( 1 );
+
+			return res.mul( 2 );
+
+		} )() );
+
+		return value.add( res );
+
+	} )(),
+
+	'inline call of pure function assigned': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+		const value = float( 0 ).toVar( 'value' );
+
+		value.assign( Fn( () => res.mul( 2 ) )() );
+
+		return value;
+
+	} )(),
+
+	'inline call twice': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		const increment = Fn( () => {
+
+			res.addAssign( 1 );
+
+		} );
+
+		increment();
+		increment();
+
+		return res;
+
+	} )(),
+
+	'inline call in loop': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		Loop( 3, () => {
+
+			Fn( () => {
+
+				res.addAssign( 1 );
+
+			} )();
+
+		} );
+
+		return res;
+
+	} )(),
+
+	'inline call in conditional': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		If( res.greaterThan( 0.5 ), () => {
+
+			Fn( () => {
+
+				res.addAssign( 1 );
+
+			} )();
+
+		} );
+
+		return res;
+
+	} )(),
+
+	'inline call inside inline call': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		const increment = Fn( () => {
+
+			res.addAssign( 1 );
+
+		} );
+
+		Fn( () => {
+
+			increment();
+
+		} )();
+
+		return res;
+
+	} )(),
+
+	'inline call returns inline call': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		const increment = Fn( () => res.addAssign( 1 ) );
+
+		Fn( () => increment() )();
+
+		return res;
+
+	} )(),
+
+	'inline call returns inline call without return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		const increment = Fn( () => {
+
+			res.addAssign( 1 );
+
+		} );
+
+		Fn( () => increment() )();
+
+		return res;
+
+	} )(),
+
+	'inline call returns inline call with return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		const increment = Fn( () => {
+
+			res.addAssign( 1 );
+
+			return 123;
+
+		} );
+
+		Fn( () => increment() )();
+
+		return res;
+
+	} )(),
+
+	'inline call writes storage': () => {
+
+		const values = storage( new StorageBufferAttribute( new Float32Array( 4 ), 1 ), 'float' );
+
+		return Fn( () => {
+
+			Fn( () => {
+
+				values.element( 0 ).assign( 1 );
+
+			} )();
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	// A call used by another build, e.g. by a compute node, is not a statement of the function that creates it.
+
+	'inline call used by compute': () => {
+
+		const values = storage( new StorageBufferAttribute( new Float32Array( 4 ), 1 ), 'float' );
+
+		return Fn( () => {
+
+			Fn( () => {
+
+				values.element( 0 ).assign( 1 );
+
+			} )().compute( 1 );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	// The call of a function whose value is not used is dead code if the function does not change any value that is read.
+
+	'dead code removes inline call of pure function': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		Fn( () => res.mul( 2 ) )();
+
+		return res;
+
+	} )(),
+
+	'dead code removes inline call that assigns unread variable': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+		const unread = float( 0 ).toVar( 'unread' );
+
+		Fn( () => {
+
+			unread.assign( 3 );
+
+		} )();
+
+		return res;
+
+	} )(),
+
+	// The calls of functions with layout follow the same rules, a function with layout is pure if it does not assign values.
+
+	'layout call without return value': () => {
+
+		const values = storage( new StorageBufferAttribute( new Float32Array( 4 ), 1 ), 'float' );
+
+		const write = Fn( ( [ value ] ) => {
+
+			values.element( 0 ).assign( value );
+
+		}, { value: 'float', return: 'void' } );
+
+		return Fn( () => {
+
+			write( uv().x );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	'layout call without return value in loop': () => {
+
+		const values = storage( new StorageBufferAttribute( new Float32Array( 4 ), 1 ), 'float' );
+
+		const accumulate = Fn( ( [ value ] ) => {
+
+			values.element( 0 ).addAssign( value );
+
+		}, { value: 'float', return: 'void' } );
+
+		return Fn( () => {
+
+			Loop( 2, ( { i } ) => {
+
+				accumulate( float( i ) );
+
+			} );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	'layout call with unread return value': () => {
+
+		const values = storage( new StorageBufferAttribute( new Float32Array( 4 ), 1 ), 'float' );
+
+		const write = Fn( () => {
+
+			values.element( 0 ).assign( 1 );
+
+			return float( 0 );
+
+		}, { return: 'float' } );
+
+		return Fn( () => {
+
+			write();
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	'dead code removes layout call of pure function': () => {
+
+		const square = Fn( ( [ value ] ) => {
+
+			return value.mul( value );
+
+		}, { value: 'float', return: 'float' } );
+
+		return Fn( () => {
+
+			square( uv().x );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	'dead code removes layout call of pure function assigned to unread variable': () => {
+
+		const square = Fn( ( [ value ] ) => {
+
+			return value.mul( value );
+
+		}, { value: 'float', return: 'float' } );
+
+		return Fn( () => {
+
+			const unread = float( 0 ).toVar( 'unread' );
+
+			unread.assign( square( uv().x ) );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	// The code of a native function is not analyzed, so the call of a native function whose value is not used is a statement.
+
+	'native call without return value': ( language ) => {
+
+		const increment = language === 'wgsl'
+			? wgslFn( 'fn increment( value : ptr<function, f32> ) -> void { *value = *value + 1.0; }' )
+			: glslFn( 'void increment( inout float value ) { value = value + 1.0; }' );
+
+		return Fn( () => {
+
+			const res = uv().x.toVar( 'res' );
+
+			increment( res );
+
+			return res;
+
+		} )();
+
+	},
+
+	'native call without return value in loop': ( language ) => {
+
+		const increment = language === 'wgsl'
+			? wgslFn( 'fn increment( value : ptr<function, f32> ) -> void { *value = *value + 1.0; }' )
+			: glslFn( 'void increment( inout float value ) { value = value + 1.0; }' );
+
+		return Fn( () => {
+
+			const res = uv().x.toVar( 'res' );
+
+			Loop( 2, () => {
+
+				increment( res );
+
+			} );
+
+			return res;
+
+		} )();
+
+	},
+
+	'native call with unread return value': ( language ) => {
+
+		const twice = language === 'wgsl'
+			? wgslFn( 'fn twice( value : f32 ) -> f32 { return value * 2.0; }' )
+			: glslFn( 'float twice( float value ) { return value * 2.0; }' );
+
+		return Fn( () => {
+
+			const res = uv().x.toVar( 'res' );
+
+			twice( res );
+
+			return res;
+
+		} )();
+
+	},
+
+	'native call assigned': ( language ) => {
+
+		const twice = language === 'wgsl'
+			? wgslFn( 'fn twice( value : f32 ) -> f32 { return value * 2.0; }' )
+			: glslFn( 'float twice( float value ) { return value * 2.0; }' );
+
+		return Fn( () => {
+
+			const res = uv().x.toVar( 'res' );
+			const value = float( 0 ).toVar( 'value' );
+
+			value.assign( twice( res ) );
+
+			return value;
+
+		} )();
+
+	},
 
 	'function inline reuse': () => Fn( () => {
 

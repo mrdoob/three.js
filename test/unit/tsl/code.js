@@ -19,7 +19,7 @@ export function generateCode( createNode, language ) {
 	const builder = new builders[ language ]( { geometry }, renderer );
 	builder.setShaderStage( 'fragment' );
 
-	const flow = builder.flowStagesNode( createNode() );
+	const flow = builder.flowStagesNode( createNode( language ) );
 
 	return normalizeCode( [
 		builder.getCodes( 'fragment' ),
