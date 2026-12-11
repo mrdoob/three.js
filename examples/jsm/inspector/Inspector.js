@@ -428,8 +428,8 @@ class Inspector extends RendererInspector {
 	 *
 	 * Query keys join group names, folder names, and control names with dots.
 	 * Controls use their display name when set, or their internal property name.
-	 * For example, `Clipping.planeX.constant=0.35` sets the `constant` control in
-	 * `planeX`. Keys and values use standard URL search parameter encoding.
+	 * For example, `Clipping+settings.planeX.constant=0.35` sets the `constant`
+	 * control in `planeX`. Keys and values use standard URL search parameter encoding.
 	 *
 	 * Booleans use `true` or `false` and colors use decimal RGB integers.
 	 * Select controls use option labels for named choices and option values for arrays.
