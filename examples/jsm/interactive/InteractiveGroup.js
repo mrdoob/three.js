@@ -84,6 +84,13 @@ class InteractiveGroup extends Group {
 
 		event.stopPropagation();
 
+		if ( event.type === 'pointerleave' ) {
+
+			this._updateHovered( this.element, null );
+			return;
+
+		}
+
 		const rect = this.element.getBoundingClientRect();
 
 		_pointer.x = ( event.clientX - rect.left ) / rect.width * 2 - 1;
@@ -176,6 +183,7 @@ class InteractiveGroup extends Group {
 		this.element.addEventListener( 'pointerdown', this._onPointerEvent );
 		this.element.addEventListener( 'pointerup', this._onPointerEvent );
 		this.element.addEventListener( 'pointermove', this._onPointerEvent );
+		this.element.addEventListener( 'pointerleave', this._onPointerEvent );
 		this.element.addEventListener( 'mousedown', this._onPointerEvent );
 		this.element.addEventListener( 'mouseup', this._onPointerEvent );
 		this.element.addEventListener( 'mousemove', this._onPointerEvent );
@@ -193,10 +201,14 @@ class InteractiveGroup extends Group {
 			this.element.removeEventListener( 'pointerdown', this._onPointerEvent );
 			this.element.removeEventListener( 'pointerup', this._onPointerEvent );
 			this.element.removeEventListener( 'pointermove', this._onPointerEvent );
+			this.element.removeEventListener( 'pointerleave', this._onPointerEvent );
 			this.element.removeEventListener( 'mousedown', this._onPointerEvent );
 			this.element.removeEventListener( 'mouseup', this._onPointerEvent );
 			this.element.removeEventListener( 'mousemove', this._onPointerEvent );
 			this.element.removeEventListener( 'click', this._onPointerEvent );
+
+			this._updateHovered( this.element, null );
+			this._hovered.delete( this.element );
 
 		}
 
@@ -230,6 +242,9 @@ class InteractiveGroup extends Group {
 			controller.removeEventListener( 'selectstart', this._onXRControllerEvent );
 			controller.removeEventListener( 'selectend', this._onXRControllerEvent );
 
+			this._updateHovered( controller, null );
+			this._hovered.delete( controller );
+
 		}
 
 	}
@@ -246,8 +261,6 @@ class InteractiveGroup extends Group {
 		this.element = null;
 
 		this.controllers = [];
-
-		this._hovered.clear();
 
 	}
 
