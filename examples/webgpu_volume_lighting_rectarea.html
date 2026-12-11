@@ -165,9 +165,10 @@
 				rectLight1.position.set( - 5, 6, 5 );
 				scene.add( rectLight1 );
 
-				rectLight2 = new THREE.RectAreaLight( 0xffffff, 5, 4, 10 );
+				rectLight2 = new THREE.RectAreaLight( 0x00ff00, 5, 4, 10 );
 				rectLight2.layers.enable( LAYER_VOLUMETRIC_LIGHTING );
 				rectLight2.position.set( 0, 6, 5 );
+				scene.add( rectLight2 );
 
 				rectLight3 = new THREE.RectAreaLight( 0x0000ff, 5, 4, 10 );
 				rectLight3.layers.enable( LAYER_VOLUMETRIC_LIGHTING );
@@ -179,7 +180,7 @@
 				const createRectLightMesh = ( rectLight ) => {
 
 					const geometry = new THREE.PlaneGeometry( 4, 10 );
-					const frontMaterial = new THREE.MeshBasicMaterial( { color: rectLight.color, map: rectLight.map } );
+					const frontMaterial = new THREE.MeshBasicMaterial( { color: rectLight.color, side: THREE.BackSide } );
 					const backMaterial = new THREE.MeshStandardMaterial( { color: 0x111111 } );
 
 					const backSide = new THREE.Mesh( geometry, backMaterial );
@@ -187,7 +188,6 @@
 
 					const frontSide = new THREE.Mesh( geometry, frontMaterial );
 					frontSide.position.set( 0, 0, .01 );
-					frontSide.rotation.y = Math.PI;
 
 					rectLight.add( backSide );
 					rectLight.add( frontSide );
@@ -195,16 +195,8 @@
 				};
 
 				createRectLightMesh( rectLight1 );
+				createRectLightMesh( rectLight2 );
 				createRectLightMesh( rectLight3 );
-
-				new THREE.TextureLoader().load( 'textures/uv_grid_opengl.jpg', ( map ) => {
-
-					map.colorSpace = THREE.SRGBColorSpace;
-					rectLight2.map = map;
-					createRectLightMesh( rectLight2 );
-					scene.add( rectLight2 );
-
-				} );
 
 				//
 
