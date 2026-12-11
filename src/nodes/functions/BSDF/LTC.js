@@ -87,8 +87,7 @@ function evaluateRectArea( { N, V, P, mInv, p0, p1, p2, p3 }, mode ) {
 		};
 
 		// Project the rectangle onto the sphere.
-		const offset0 = transform( p0 );
-		const origin = textured ? offset0.toVar() : offset0;
+		const origin = transform( p0 ).toVar();
 		const coords0 = origin.normalize().toVar();
 		const coords1 = transform( p1 ).normalize().toVar();
 		const coords2 = transform( p2 ).normalize().toVar();
