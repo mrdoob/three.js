@@ -49,8 +49,11 @@
 			let camera, scene, renderer, renderPipeline, timer, controls, knot;
 
 			const params = {
+				light: 'Directional',
 				mode: 'RTSS',
 				angle: 2,
+				radius: 0.2,
+				pcfRadius: 3,
 				temporalAccumulation: true,
 				animate: true
 			};
@@ -84,18 +87,43 @@
 
 				scene.add( new THREE.HemisphereLight( 0xbfd4e6, 0x9a8f80, 1.2 ) );
 
-				const light = new THREE.DirectionalLight( 0xfff1dd, 4 );
-				light.position.set( 8, 14, 6 );
-				light.castShadow = true;
-				light.shadow.mapSize.setScalar( 2048 );
-				light.shadow.camera.left = light.shadow.camera.bottom = - 12;
-				light.shadow.camera.right = light.shadow.camera.top = 12;
-				light.shadow.camera.near = 1;
-				light.shadow.camera.far = 40;
-				light.shadow.bias = - 0.0005;
-				light.shadow.normalBias = 0.02;
-				light.shadow.radius = 3;
-				scene.add( light );
+				const directionalLight = new THREE.DirectionalLight( 0xfff1dd, 4 );
+				directionalLight.position.set( 8, 14, 6 );
+				directionalLight.shadow.camera.left = directionalLight.shadow.camera.bottom = - 12;
+				directionalLight.shadow.camera.right = directionalLight.shadow.camera.top = 12;
+				directionalLight.shadow.camera.near = 1;
+				directionalLight.shadow.bias = - 0.0005;
+
+				// above the scene
+
+				const spotLight = new THREE.SpotLight( 0xfff1dd, 1200, 0, 0.75, 0.4 );
+				spotLight.position.set( 5, 14, 7 );
+				spotLight.shadow.camera.near = 4;
+				spotLight.shadow.bias = - 0.0002;
+
+				// close to the ground
+
+				const pointLight = new THREE.PointLight( 0xfff1dd, 120 );
+				pointLight.position.set( - 2, 3.5, 3 );
+				pointLight.shadow.camera.near = 0.5;
+				pointLight.shadow.bias = - 0.0005;
+
+				const lights = { Directional: directionalLight, Spot: spotLight, Point: pointLight };
+
+				for ( const light of Object.values( lights ) ) {
+
+					light.castShadow = true;
+					light.shadow.mapSize.setScalar( 2048 );
+					light.shadow.camera.far = 40;
+					light.shadow.normalBias = 0.02;
+					scene.add( light );
+
+				}
+
+				// shows the size of the spot and point light
+
+				const bulb = new THREE.Mesh( new THREE.SphereGeometry( 1, 32, 16 ), new THREE.MeshBasicMaterial( { color: 0xfff1dd } ) );
+				scene.add( bulb );
 
 				// scene
 
@@ -157,16 +185,17 @@
 
 				// uniforms of a shadow filter are not observed per object, so they are updated per render
 				const angle = uniform( 0 ).setGroup( renderGroup );
+				const radius = uniform( 0 ).setGroup( renderGroup );
 				const rays = uniform( 2, 'int' ).setGroup( renderGroup );
 				const steps = uniform( 8, 'int' ).setGroup( renderGroup );
 
-				const rtssFilter = rtssShadowFilter( { angle, rays, steps } );
+				const rtssFilter = rtssShadowFilter( { angle, radius, rays, steps } );
 
 				const blockerSamples = uniform( 8, 'int' ).setGroup( renderGroup );
 				const filterSamples = uniform( 8, 'int' ).setGroup( renderGroup );
 				const maxRadius = uniform( 64 ).setGroup( renderGroup );
 
-				const pcssFilter = pcssShadowFilter( { angle, blockerSamples, filterSamples, maxRadius } );
+				const pcssFilter = pcssShadowFilter( { angle, radius, blockerSamples, filterSamples, maxRadius } );
 
 				// postprocessing
 
@@ -182,43 +211,61 @@
 				// gui
 
 				const gui = renderer.inspector.createParameters( 'Settings' );
+				gui.add( params, 'light', Object.keys( lights ) ).name( 'Light Type' ).onChange( updateMode );
 				gui.add( params, 'mode', [ 'RTSS', 'PCSS', 'PCF' ] ).name( 'Filter Type' ).onChange( updateMode );
 				gui.add( params, 'temporalAccumulation' ).name( 'TRAA' ).onChange( updateTemporalAccumulation );
 				gui.add( params, 'animate' ).name( 'Animate' );
 
 				const folder = gui.addFolder( 'Shadow Filter' );
-				const angleControl = folder.add( params, 'angle', 0.1, 5 ).name( 'Penumbra Angle' ).onChange( updateAngle );
+				const angleControl = folder.add( params, 'angle', 0.1, 5 ).name( 'Penumbra Angle' ).onChange( updateSize );
+				const radiusControl = folder.add( params, 'radius', 0.02, 1 ).name( 'Light Radius' ).onChange( updateSize );
 
 				// only the controls of the active filter are shown
 				const filterControls = {
 					RTSS: [
-						angleControl,
 						folder.add( rays, 'value', [ 1, 2, 4, 8, 16, 32, 64 ] ).name( 'Rays / Pixel' ),
 						folder.add( steps, 'value', 2, 32, 1 ).name( 'Ray Steps' )
 					],
 					PCSS: [
-						angleControl,
 						folder.add( blockerSamples, 'value', 1, 64, 1 ).name( 'Blocker Samples' ),
 						folder.add( filterSamples, 'value', 1, 64, 1 ).name( 'Filter Samples' ),
 						folder.add( maxRadius, 'value', 1, 128, 1 ).name( 'Max Radius' )
 					],
 					PCF: [
-						folder.add( light.shadow, 'radius', 0, 10 ).name( 'Radius' )
+						folder.add( params, 'pcfRadius', 0, 10 ).name( 'Radius' ).onChange( updateSize )
 					]
 				};
 
-				function updateAngle() {
+				function updateSize() {
 
 					angle.value = THREE.MathUtils.degToRad( params.angle );
+					radius.value = params.radius;
+					bulb.scale.setScalar( params.radius );
+
+					for ( const light of Object.values( lights ) ) light.shadow.radius = params.pcfRadius;
 
 				}
 
 				function updateMode() {
 
-					for ( const control of Object.values( filterControls ).flat() ) control.hide();
+					const softShadows = params.mode !== 'PCF';
+					const directional = params.light === 'Directional';
+
+					for ( const control of [ angleControl, radiusControl, ...Object.values( filterControls ).flat() ] ) control.hide();
 					for ( const control of filterControls[ params.mode ] ) control.show();
 
-					light.shadow.filterNode = { RTSS: rtssFilter, PCSS: pcssFilter, PCF: null }[ params.mode ];
+					if ( softShadows ) ( directional ? angleControl : radiusControl ).show();
+
+					for ( const [ name, light ] of Object.entries( lights ) ) {
+
+						light.visible = name === params.light;
+						light.shadow.filterNode = { RTSS: rtssFilter, PCSS: pcssFilter, PCF: null }[ params.mode ];
+
+					}
+
+					bulb.visible = ! directional;
+					bulb.position.copy( lights[ params.light ].position );
+
 					renderer.shadowMap.type = params.mode === 'RTSS' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
 					for ( const material of Object.values( materials ) ) material.needsUpdate = true;
 
@@ -239,7 +286,7 @@
 
 				}
 
-				updateAngle();
+				updateSize();
 				updateMode();
 
 				window.addEventListener( 'resize', onWindowResize );
