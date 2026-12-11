@@ -426,11 +426,10 @@ class Inspector extends RendererInspector {
 	/**
 	 * Returns a shareable URL for the current example parameter values.
 	 *
-	 * Each query key has the form `Group/property` or `Group/folder.property`,
-	 * using the group's name and the internal property name. For example,
-	 * `Clipping/planeX.constant=0.35` sets the `constant` property in `planeX`.
-	 * Keys and values use URL search parameter encoding, with slashes kept
-	 * readable in keys.
+	 * Query keys join group names, folder names, and control names with dots.
+	 * Controls use their display name when set, or their internal property name.
+	 * For example, `Clipping.planeX.constant=0.35` sets the `constant` control in
+	 * `planeX`. Keys and values use standard URL search parameter encoding.
 	 *
 	 * Booleans use `true` or `false` and colors use decimal RGB integers.
 	 * Select controls use option labels for named choices and option values for arrays.

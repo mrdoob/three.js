@@ -178,7 +178,7 @@ class ParametersGroup {
 			// Let the example finish configuring the group and control before restoring it.
 			queueMicrotask( () => {
 
-				const value = search.get( this._getShareKey( property ) );
+				const value = search.get( this._getShareKey( subItem.data[ 0 ].title ) );
 				const current = object[ property ];
 
 				if ( value === null || value === getShareValue( current, editor ) ) return;
@@ -212,16 +212,13 @@ class ParametersGroup {
 
 	_getShareKey( property ) {
 
-		let item = this.paramList;
-
-		while ( item.parent instanceof Item ) {
+		for ( let item = this.paramList; item instanceof Item; item = item.parent ) {
 
 			property = item.getValue( 0 ) + '.' + property;
-			item = item.parent;
 
 		}
 
-		return item.getValue( 0 ) + '/' + property;
+		return property;
 
 	}
 
@@ -527,19 +524,16 @@ class Parameters extends Tab {
 
 		for ( const group of this.groups ) {
 
-			for ( const { object, key, editor } of group.objects ) {
+			for ( const { object, key, editor, subItem } of group.objects ) {
 
 				if ( editor instanceof ValueButton ) continue;
 
 				const value = getShareValue( object[ key ], editor );
-				if ( value !== undefined ) url.searchParams.set( group._getShareKey( key ), value );
+				if ( value !== undefined ) url.searchParams.set( group._getShareKey( subItem.data[ 0 ].title ), value );
 
 			}
 
 		}
-
-		// Keep the group separator readable in query keys.
-		url.search = url.search.replace( /[?&][^&=]*=/g, ( key ) => key.replaceAll( '%2F', '/' ) );
 
 		return url.href;
 
