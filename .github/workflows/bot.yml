@@ -43,7 +43,7 @@ jobs:
         with:
           mode: labels
           cache-path: .agentscan-cache
-          allowed-users: "HEOJUNFO"
+          allowed-users: "HEOJUNFO,bhouston"
           trusted-author-associations: "member,owner,collaborator"
           label-mixed: "Bot: Maybe"
           label-automation: "Bot: Likely"
