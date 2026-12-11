@@ -423,6 +423,17 @@ class Inspector extends RendererInspector {
 
 	}
 
+	/**
+	 * Returns a shareable URL for the current example parameter values.
+	 *
+	 * @return {string} The URL with the current parameter values in its query string.
+	 */
+	getParametersURL() {
+
+		return this.parameters.getShareURL();
+
+	}
+
 	getStatsData( cid ) {
 
 		let data = this.statsData.get( cid );

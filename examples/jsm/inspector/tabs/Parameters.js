@@ -521,7 +521,7 @@ class Parameters extends Tab {
 
 	}
 
-	async _share() {
+	getShareURL() {
 
 		const url = new URL( window.location.href );
 
@@ -538,12 +538,18 @@ class Parameters extends Tab {
 
 		}
 
+		// Keep the group separator readable in query keys.
+		url.search = url.search.replace( /[?&][^&=]*=/g, ( key ) => key.replaceAll( '%2F', '/' ) );
+
+		return url.href;
+
+	}
+
+	async _share() {
+
 		try {
 
-			// Keep the group separator readable in query keys.
-			url.search = url.search.replace( /[?&][^&=]*=/g, ( key ) => key.replaceAll( '%2F', '/' ) );
-
-			await navigator.clipboard.writeText( url.href );
+			await navigator.clipboard.writeText( this.getShareURL() );
 			window.alert( 'Settings URL copied to clipboard.' );
 
 		} catch {
