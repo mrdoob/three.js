@@ -24,11 +24,16 @@ let _zstd;
 // of their decode functions can be precomputed once.
 const SCALE_LUT = new Float32Array( 256 );
 const COLOR_LUT = new Uint8ClampedArray( 256 );
+// The color decode without the byte clamp, about [-0.44, 1.44].
+const BASE_COLOR_LUT = new Float32Array( 256 );
 
 for ( let i = 0; i < 256; i ++ ) {
 
+	const color = ( i / 255 - 0.5 ) * SPZ_COLOR_SCALE + 0.5;
+
 	SCALE_LUT[ i ] = Math.exp( i / 16 - 10 );
-	COLOR_LUT[ i ] = ( ( i / 255 - 0.5 ) * SPZ_COLOR_SCALE + 0.5 ) * 255;
+	COLOR_LUT[ i ] = color * 255;
+	BASE_COLOR_LUT[ i ] = color;
 
 }
 
@@ -54,7 +59,9 @@ const _quaternion = [ 0, 0, 0, 0 ];
  * `GaussianSplat`. Higher-order spherical harmonics are exposed as optional
  * `sphericalHarmonics1` through `sphericalHarmonics3` packed uint32 geometry
  * attributes (`SH_BAND_WORDS[ degree ]` words per splat). Coefficients use the
- * clamped-byte encoding `( value - 128 ) / 128`, four bytes per word.
+ * clamped-byte encoding `( value - 128 ) / 128`, four bytes per word. Files
+ * with spherical harmonics also get a float `baseColor` attribute: the RGB of
+ * `color` before it is clamped to `[0, 1]`.
  *
  * ```js
  * const loader = new SPZLoader();
@@ -454,6 +461,11 @@ function parseSPZAttributes( {
 	const colorBytes = new Uint8ClampedArray( count * 4 );
 	const sphericalHarmonicsBands = {};
 
+	// The bands are added to the base color, so it must not be clamped first.
+	if ( shDegree > 0 ) sphericalHarmonicsBands.baseColors = new Float32Array( count * 3 );
+
+	const baseColors = sphericalHarmonicsBands.baseColors;
+
 	readCenters( positions, centers, 0, count, version, fractionalBits );
 
 	// The hot loop below avoids per-splat DataView reads by indexing into an
@@ -492,6 +504,14 @@ function parseSPZAttributes( {
 		colorBytes[ i4 + 1 ] = COLOR_LUT[ colors[ i3 + 1 ] ];
 		colorBytes[ i4 + 2 ] = COLOR_LUT[ colors[ i3 + 2 ] ];
 		colorBytes[ i4 + 3 ] = alphas[ i ];
+
+		if ( baseColors !== undefined ) {
+
+			baseColors[ i3 ] = BASE_COLOR_LUT[ colors[ i3 ] ];
+			baseColors[ i3 + 1 ] = BASE_COLOR_LUT[ colors[ i3 + 1 ] ];
+			baseColors[ i3 + 2 ] = BASE_COLOR_LUT[ colors[ i3 + 2 ] ];
+
+		}
 
 	}
 

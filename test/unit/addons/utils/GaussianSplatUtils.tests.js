@@ -131,6 +131,37 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
+			QUnit.test( 'creates Gaussian splat geometry with an unclamped base color attribute', ( assert ) => {
+
+				const baseColors = new Float32Array( [ - 0.25, 0.5, 1.5 ] );
+				const data = createGaussianSplatGeometry(
+					new Float32Array( [ 1, 2, 3 ] ),
+					new Float32Array( [ 4, 0, 0, 9, 0, 16 ] ),
+					new Uint8Array( [ 0, 128, 255, 128 ] ),
+					{ baseColors }
+				);
+				const baseColor = data.getAttribute( 'baseColor' );
+
+				assert.strictEqual( baseColor.itemSize, 3, 'item size' );
+				assert.strictEqual( baseColor.array, baseColors, 'reuses the buffer' );
+
+				for ( const invalid of [ new Float32Array( 4 ), new Uint8Array( 3 ) ] ) {
+
+					assert.throws( () => {
+
+						createGaussianSplatGeometry(
+							new Float32Array( [ 1, 2, 3 ] ),
+							new Float32Array( [ 4, 0, 0, 9, 0, 16 ] ),
+							new Uint8Array( [ 0, 128, 255, 128 ] ),
+							{ baseColors: invalid }
+						);
+
+					}, /baseColors must be a Float32Array/, `rejects ${ invalid.constructor.name } of length ${ invalid.length }` );
+
+				}
+
+			} );
+
 		} );
 
 	} );
