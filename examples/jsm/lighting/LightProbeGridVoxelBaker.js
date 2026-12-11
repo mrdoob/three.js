@@ -274,6 +274,12 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
  * - Procedural TSL `colorNode` shaders and `metalnessMap` are not evaluated by `voxelizeScene()`.
  * - `voxelizeScene()` ignores vertex colors, instance colors and `geometry.drawRange`, voxelizes
  * skinned and morphed meshes in their rest pose, and does not support `BatchedMesh`.
+ * - A voxel that a triangle passes through is solid, so geometry thinner than a voxel (window
+ * tracery, railings, foliage) blocks light as a wall of voxels would. Leave it out with the
+ * `exclude` option of `voxelizeScene()` where that matters.
+ *
+ * The sky capture, the rays' radiance and the SH coefficients are kept in half floats, so
+ * values beyond 65504 cannot be stored.
  *
  * @three_import import { LightProbeGridVoxelBaker } from 'three/addons/lighting/LightProbeGridVoxelBaker.js';
  */
@@ -354,7 +360,9 @@ class LightProbeGridVoxelBaker {
 		/**
 		 * World-space points in open air, as `[ x, y, z ]`. When set, only the
 		 * probes in air that can be reached from a seed are traced; the others are
-		 * filled in from their neighbors. Read by
+		 * filled in from their neighbors. The air is followed from voxel to voxel,
+		 * so this tells the inside of a space from the outside only where the
+		 * voxels close it: an opening one voxel wide lets it through. Read by
 		 * {@link LightProbeGridVoxelBaker#updateProbeValidity}.
 		 *
 		 * @type {?Array<Array<number>>}
@@ -382,7 +390,11 @@ class LightProbeGridVoxelBaker {
 
 		/**
 		 * The RGBA8 voxel data: `sqrt`-encoded linear albedo in RGB and
-		 * occupancy (0 or 255) in A.
+		 * occupancy (0 or 255) in A. The voxels run along x, then y, then z, as
+		 * the texels of {@link LightProbeGridVoxelBaker#voxelTexture}, with one
+		 * voxel of margin round the grid's bounds. They may be edited in place:
+		 * call {@link LightProbeGridVoxelBaker#updateProbeValidity} afterwards
+		 * and set `voxelTexture.needsUpdate` to `true`.
 		 *
 		 * @type {Uint8Array}
 		 * @readonly
