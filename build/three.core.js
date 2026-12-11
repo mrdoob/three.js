@@ -55840,6 +55840,8 @@ class AnimationAction {
 	_setEndings( atStart, atEnd, pingPong ) {
 
 		const settings = this._interpolantSettings;
+		const endingStart = settings.endingStart;
+		const endingEnd = settings.endingEnd;
 
 		if ( pingPong ) {
 
@@ -55867,6 +55869,20 @@ class AnimationAction {
 			} else {
 
 				settings.endingEnd = WrapAroundEnding;
+
+			}
+
+		}
+
+		// invalidate cache when endings change
+
+		if ( settings.endingStart !== endingStart || settings.endingEnd !== endingEnd ) {
+
+			const interpolants = this._interpolants;
+
+			for ( let i = 0, n = interpolants.length; i !== n; ++ i ) {
+
+				interpolants[ i ]._cachedIndex = 0;
 
 			}
 
@@ -56619,6 +56635,7 @@ class AnimationMixer extends EventDispatcher {
 		for ( let i = 0; i < this._actions.length; i ++ ) {
 
 			this._actions[ i ].time = 0; // Zero out time attribute for all associated AnimationAction objects.
+			this._actions[ i ]._loopCount = -1; // Reset previous loops so the given time is counted from the start.
 
 		}
 
