@@ -530,11 +530,28 @@ class Parameters extends Tab {
 
 	async _share( button ) {
 
+		const url = this.getShareURL();
+
+		if ( navigator.share && window.matchMedia( '(pointer: coarse)' ).matches ) {
+
+			try {
+
+				await navigator.share( { url } );
+				return;
+
+			} catch ( error ) {
+
+				if ( error.name === 'AbortError' ) return;
+
+			}
+
+		}
+
 		let message = 'Settings URL copied to clipboard';
 
 		try {
 
-			await navigator.clipboard.writeText( this.getShareURL() );
+			await navigator.clipboard.writeText( url );
 
 		} catch {
 
