@@ -735,13 +735,13 @@ function mergeVertices( geometry, tolerance = 1e-4 ) {
 
 	}
 
-	// deduplicate via open-addressed hash table (slots hold source index + 1, 0 means empty)
+	// deduplicate via open-addressed hash table (0xffffffff means empty)
 	let tableSize = 1;
 	while ( tableSize < sourceCount * 2 ) tableSize <<= 1;
 	const tableMask = tableSize - 1;
-	const table = new Int32Array( tableSize );
+	const table = new Uint32Array( tableSize ).fill( 0xffffffff );
 
-	const remap = new Int32Array( sourceCount );
+	const remap = new Uint32Array( sourceCount ).fill( 0xffffffff );
 	const sourceIndicesAll = new Uint32Array( sourceCount );
 	const newIndices = new Uint32Array( vertexCount );
 	let nextIndex = 0;
@@ -751,7 +751,7 @@ function mergeVertices( geometry, tolerance = 1e-4 ) {
 		const index = indices ? indices.getX( i ) : i;
 		let merged = remap[ index ];
 
-		if ( merged === 0 ) {
+		if ( merged === 0xffffffff ) {
 
 			const base = index * stride;
 			let hash = 0x811c9dc5 | 0;
@@ -759,26 +759,33 @@ function mergeVertices( geometry, tolerance = 1e-4 ) {
 			for ( let k = 0; k < stride; k ++ ) {
 
 				_hashFloat64[ 0 ] = quantized[ base + k ];
-				hash = ( Math.imul( hash, 0x9e3779b1 ) + ( _hashInt32[ 0 ] ^ _hashInt32[ 1 ] ) ) | 0;
+				hash ^= _hashInt32[ 0 ] ^ _hashInt32[ 1 ];
+				hash = Math.imul( hash, 0x9e3779b1 );
+				hash ^= hash >>> 16;
 
 			}
 
-			let slot = ( Math.imul( hash ^ ( hash >>> 16 ), 0x85ebca6b ) >>> 13 ) & tableMask;
+			hash = Math.imul( hash, 0x85ebca6b );
+			hash ^= hash >>> 13;
+			hash = Math.imul( hash, 0xc2b2ae35 );
+			hash ^= hash >>> 16;
+
+			let slot = hash & tableMask;
 
 			while ( true ) {
 
 				const entry = table[ slot ];
 
-				if ( entry === 0 ) {
+				if ( entry === 0xffffffff ) {
 
 					sourceIndicesAll[ nextIndex ] = index;
-					merged = ++ nextIndex;
-					table[ slot ] = index + 1;
+					merged = nextIndex ++;
+					table[ slot ] = index;
 					break;
 
 				}
 
-				const otherBase = ( entry - 1 ) * stride;
+				const otherBase = entry * stride;
 				let match = true;
 
 				for ( let k = 0; k < stride; k ++ ) {
@@ -794,7 +801,7 @@ function mergeVertices( geometry, tolerance = 1e-4 ) {
 
 				if ( match ) {
 
-					merged = remap[ entry - 1 ];
+					merged = remap[ entry ];
 					break;
 
 				}
@@ -807,7 +814,7 @@ function mergeVertices( geometry, tolerance = 1e-4 ) {
 
 		}
 
-		newIndices[ i ] = merged - 1;
+		newIndices[ i ] = merged;
 
 	}
 
