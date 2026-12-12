@@ -616,20 +616,21 @@ function getEntryKey( receiveShadow, instanced, instanceColor, farMaterial, impo
  * @param {Node<uint>} boneBase - The offset of the bone matrices of its skeleton in the skeleton pool, in vec4 elements.
  * @param {Node<vec4>} skinIndex - The bone indices of the vertex.
  * @param {Node<vec4>} skinWeight - The bone weights of the vertex.
+ * @param {boolean} [previous=false] - Whether to use the previous inverse bind matrix for motion vectors.
  * @return {Node<mat4>} The skinning matrix.
  */
-function getSkinMatrix( { node, bones }, slot, boneBase, skinIndex, skinWeight ) {
+function getSkinMatrix( { node, bones, stride }, slot, boneBase, skinIndex, skinWeight, previous = false ) {
 
 	const matrixIn = ( buffer, first ) => mat4( buffer.element( first ), buffer.element( first.add( 1 ) ), buffer.element( first.add( 2 ) ), buffer.element( first.add( 3 ) ) );
 	const boneAt = ( index ) => matrixIn( bones, boneBase.add( uint( index ).mul( 4 ) ) );
-	const first = uint( slot ).mul( 8 );
+	const first = uint( slot ).mul( stride );
 
 	const skinMatrix = boneAt( skinIndex.x ).mul( skinWeight.x )
 		.add( boneAt( skinIndex.y ).mul( skinWeight.y ) )
 		.add( boneAt( skinIndex.z ).mul( skinWeight.z ) )
 		.add( boneAt( skinIndex.w ).mul( skinWeight.w ) );
 
-	return matrixIn( node, first.add( 4 ) ).mul( skinMatrix ).mul( matrixIn( node, first ) );
+	return matrixIn( node, first.add( previous ? 8 : 4 ) ).mul( skinMatrix ).mul( matrixIn( node, first ) );
 
 }
 
@@ -2524,6 +2525,7 @@ class MeshletSkeletonPool {
 		this.used = 0;
 		this.retired = [];
 		this.skeletons = new WeakMap();
+		this.bindMatrices = new WeakMap();
 
 	}
 
@@ -2588,6 +2590,35 @@ class MeshletSkeletonPool {
 		this.previousOffsets.set( skeleton, offset );
 
 		return offset;
+
+	}
+
+	/**
+	 * The inverse bind matrix follows the world matrix in attached mode. Keep it
+	 * per mesh, as meshes sharing the same skeleton may have different bindings.
+	 *
+	 * @param {SkinnedMesh} mesh - The mesh.
+	 * @param {number} frame - The current frame.
+	 * @return {Matrix4} The previous inverse bind matrix.
+	 */
+	previousBindMatrixInverse( mesh, frame ) {
+
+		let data = this.bindMatrices.get( mesh );
+
+		if ( data === undefined ) {
+
+			data = { frame, current: mesh.bindMatrixInverse.clone(), previous: mesh.bindMatrixInverse.clone() };
+			this.bindMatrices.set( mesh, data );
+
+		} else if ( data.frame !== frame ) {
+
+			data.previous.copy( data.frame === frame - 1 ? data.current : mesh.bindMatrixInverse );
+			data.current.copy( mesh.bindMatrixInverse );
+			data.frame = frame;
+
+		}
+
+		return data.previous;
 
 	}
 
@@ -3283,7 +3314,8 @@ class MeshletBatch {
 
 		} else if ( skinned === true ) {
 
-			const stride = 8;
+			// Leave room for the previous inverse bind matrix when rendering velocity.
+			const stride = history ? 12 : 8;
 			const array = new Float32Array( capacity * stride * 4 );
 			const attribute = createAttribute( array, 4 );
 
@@ -3542,7 +3574,7 @@ class MeshletBatch {
 
 					if ( builder.needsPreviousData() ) {
 
-						const previousSkinned = getSkinMatrix( this.skinNodes, instance, uint( skinData.w ), skinIndex, skinWeight );
+						const previousSkinned = getSkinMatrix( this.skinNodes, instance, uint( skinData.w ), skinIndex, skinWeight, true );
 
 						positionPrevious.assign( previousSkinned.mul( vec4( positionPrevious, 1.0 ) ).xyz );
 
@@ -3919,11 +3951,17 @@ class MeshletBatch {
 	 * the previous positions of its vertices when the batch keeps the previous transforms (motion vectors).
 	 *
 	 * @param {SkinnedMesh} mesh - The skinned mesh.
+	 * @param {number} slot - The slot of the mesh in the batch.
 	 * @return {number} The offset in vec4 elements.
 	 */
-	writePreviousSkin( mesh ) {
+	writePreviousSkin( mesh, slot ) {
 
-		return this.skeletons.previousOffset( mesh.skeleton, this.renderer.info.frame );
+		const frame = this.renderer.info.frame;
+		const { array, stride } = this.skinNodes;
+
+		array.set( this.skeletons.previousBindMatrixInverse( mesh, frame ).elements, ( slot * stride + 8 ) * 4 );
+
+		return this.skeletons.previousOffset( mesh.skeleton, frame );
 
 	}
 
@@ -3958,6 +3996,8 @@ class MeshletBatch {
 
 			let slot = 0;
 			let skinnedSlots = 0;
+
+			const velocityPass = this.skinned === true && this.history === true && this.renderer.getMRT()?.has( 'velocity' ) === true;
 
 			for ( let o = 0; o < objects.length; o ++ ) {
 
@@ -4141,7 +4181,7 @@ class MeshletBatch {
 
 						const base = this.writeSkin( mesh, slot );
 						const margin = Math.fround( this.skeletons.margin( mesh, mesh.geometry, this.renderer.info.frame ) );
-						const previousBase = this.history === true ? this.writePreviousSkin( mesh ) : base;
+						const previousBase = velocityPass ? this.writePreviousSkin( mesh, slot ) : base;
 
 						if ( instanceDataArray[ index + 1 ] !== base || instanceDataArray[ index + 2 ] !== margin || instanceDataArray[ index + 3 ] !== previousBase ) {
 

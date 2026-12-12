@@ -182,6 +182,7 @@ export default QUnit.module( 'Addons', () => {
 					library: { getMaterialNodeClass: () => MeshStandardNodeMaterial },
 					shadowMap: { type: 0 },
 					getRenderTarget: () => null,
+					getMRT: () => null,
 					getDrawingBufferSize: ( target ) => target.set( 800, 600 ),
 					getRenderObjectFunction: () => null,
 					contextNode: { getFlowContextData: () => ( {} ) }
@@ -218,6 +219,7 @@ export default QUnit.module( 'Addons', () => {
 				const offset = pool.offsets.get( mesh.skeleton );
 
 				assert.notStrictEqual( offset, undefined, 'its skeleton is in the skeleton pool' );
+				assert.strictEqual( pool.getData( mesh.skeleton ).previous, null, 'a color pass does not keep a second copy of the bones' );
 				assert.deepEqual( Array.from( pool.array.subarray( offset * 4, offset * 4 + 48 ) ), Array.from( mesh.skeleton.boneMatrices ), 'with the bone matrices of the current pose' );
 
 				pipeline.dispose();
@@ -317,6 +319,28 @@ export default QUnit.module( 'Addons', () => {
 				assert.strictEqual( pool.previousOffset( mesh.skeleton, 7 ), pool.offset( mesh.skeleton, 7 ), 'not drawn in the frame before: no motion' );
 
 				pool.dispose();
+
+			} );
+
+			QUnit.test( 'a moving mesh uses the inverse bind matrix of the previous pose for velocity', ( assert ) => {
+
+				const pool = new MeshletSkeletonPool();
+				const { mesh } = createLimb();
+				mesh.updateMatrixWorld( true );
+				const before = mesh.bindMatrixInverse.clone();
+
+				assert.ok( pool.previousBindMatrixInverse( mesh, 1 ).equals( before ) );
+
+				mesh.position.x += 2;
+				mesh.updateMatrixWorld( true );
+				assert.notOk( mesh.bindMatrixInverse.equals( before ) );
+				assert.ok( pool.previousBindMatrixInverse( mesh, 2 ).equals( before ) );
+				assert.ok( pool.previousBindMatrixInverse( mesh, 2 ).equals( before ), 'repeated pass' );
+				assert.ok( pool.previousBindMatrixInverse( mesh, 4 ).equals( mesh.bindMatrixInverse ), 'gap in history' );
+
+				pool.dispose();
+				mesh.geometry.dispose();
+				mesh.material.dispose();
 
 			} );
 
