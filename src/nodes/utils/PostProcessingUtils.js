@@ -6,7 +6,7 @@ import { WebGPUCoordinateSystem } from '../../constants.js';
 
 /**
  * Returns `true` if the given depth value belongs to the background, i.e. the cleared
- * far plane. Takes the renderer's reversed depth buffer into account.
+ * far plane.
  *
  * @tsl
  * @function
@@ -18,6 +18,22 @@ export const isBackgroundDepth = /*@__PURE__*/ Fn( ( [ depth ], builder ) => {
 	return builder.renderer.reversedDepthBuffer === true ? depth.lessThanEqual( 0.0 ) : depth.greaterThanEqual( 1.0 );
 
 } );
+
+/**
+ * Returns `true` if the given depth value is in front of the reference depth value, i.e. closer
+ * to the camera.
+ *
+ * @tsl
+ * @function
+ * @param {Node<float>} depth - The depth value.
+ * @param {Node<float>} referenceDepth - The reference depth value.
+ * @return {Node<bool>} Whether the depth value is in front of the reference depth value.
+ */
+export const isDepthInFront = /*@__PURE__*/ Fn( ( [ depth, referenceDepth ], builder ) => {
+
+	return builder.renderer.reversedDepthBuffer === true ? depth.greaterThan( referenceDepth ) : depth.lessThan( referenceDepth );
+
+}, { depth: 'float', referenceDepth: 'float', return: 'bool' } );
 
 /**
  * Computes a position in view space based on a fragment's screen position expressed as uv coordinates, the fragments
@@ -85,6 +101,27 @@ export const getScreenPositionFromClip = /*@__PURE__*/ Fn( ( [ clipPosition ] ) 
 }, { clipPosition: 'vec4', return: 'vec2' } );
 
 /**
+ * Computes a screen position expressed as uv coordinates and the depth value based on a fragment's
+ * position in view space and the camera's projection matrix. The inverse of {@link getViewPosition}.
+ *
+ * @tsl
+ * @function
+ * @param {Node<vec3>} viewPosition - The fragments position in view space.
+ * @param {Node<mat4>} projectionMatrix - The camera's projection matrix.
+ * @return {Node<vec3>} The screen position expressed as uv coordinates (xy) and the depth value (z).
+ */
+export const getScreenPositionAndDepth = /*@__PURE__*/ Fn( ( [ viewPosition, projectionMatrix ], builder ) => {
+
+	const clipPosition = projectionMatrix.mul( vec4( viewPosition, 1.0 ) ).toConst();
+	const depth = clipPosition.z.div( clipPosition.w );
+
+	const { coordinateSystem, reversedDepthBuffer } = builder.renderer;
+
+	return vec3( getScreenPositionFromClip( clipPosition ), coordinateSystem === WebGPUCoordinateSystem || reversedDepthBuffer === true ? depth : depth.mul( 0.5 ).add( 0.5 ) );
+
+}, { viewPosition: 'vec3', projectionMatrix: 'mat4', return: 'vec3' } );
+
+/**
  * Computes a normal vector based on depth data. Can be used as a fallback when no normal render
  * target is available or if flat surface normals are required.
  *
@@ -145,6 +182,21 @@ export const interleavedGradientNoise = /*@__PURE__*/ Fn( ( [ position ] ) => {
 	return fract( float( 52.9829189 ).mul( fract( dot( position, vec2( 0.06711056, 0.00583715 ) ) ) ) );
 
 }, { position: 'vec2', return: 'float' } );
+
+/**
+ * Clamps the given color to the finite range of half float render targets
+ * so NaN, negative and infinite values can't enter them.
+ *
+ * @tsl
+ * @function
+ * @param {Node<vec4>} color - The color to clamp.
+ * @return {Node<vec4>} The clamped color.
+ */
+export const safeClamp = /*@__PURE__*/ Fn( ( [ color ] ) => {
+
+	return color.clamp( 0, 65504 );
+
+}, { color: 'vec4', return: 'vec4' } );
 
 /**
  * Vogel disk sampling for uniform circular distribution.

@@ -2654,7 +2654,7 @@ function isPowerOfTwo( value ) {
  */
 function ceilPowerOfTwo( value ) {
 
-	return Math.pow( 2, Math.ceil( Math.log( value ) / Math.LN2 ) );
+	return Math.pow( 2, Math.ceil( Math.log2( value ) ) );
 
 }
 
@@ -2666,7 +2666,7 @@ function ceilPowerOfTwo( value ) {
  */
 function floorPowerOfTwo( value ) {
 
-	return Math.pow( 2, Math.floor( Math.log( value ) / Math.LN2 ) );
+	return Math.pow( 2, Math.floor( Math.log2( value ) ) );
 
 }
 
@@ -2786,7 +2786,7 @@ function getNormalizationScale( array ) {
  */
 function denormalize( value, array ) {
 
-	if ( array.constructor === Float32Array ) return value;
+	if ( array.constructor === Float32Array || ( typeof Float16Array !== 'undefined' && array.constructor === Float16Array ) ) return value;
 
 	const scale = getNormalizationScale( array );
 
@@ -2805,7 +2805,7 @@ function denormalize( value, array ) {
  */
 function normalize( value, array ) {
 
-	if ( array.constructor === Float32Array ) return value;
+	if ( array.constructor === Float32Array || ( typeof Float16Array !== 'undefined' && array.constructor === Float16Array ) ) return value;
 
 	const scale = getNormalizationScale( array );
 
@@ -7591,7 +7591,7 @@ class Texture extends EventDispatcher {
 		 * @type {number}
 		 * @default 4
 		 */
-		this.unpackAlignment = 4;	// valid values: 1, 2, 4, 8 (see http://www.khronos.org/opengles/sdk/docs/man/xhtml/glPixelStorei.xml)
+		this.unpackAlignment = 4;	// valid values: 1, 2, 4, 8 (see https://registry.khronos.org/OpenGL-Refpages/es3.0/html/glPixelStorei.xhtml)
 
 		/**
 		 * Textures containing color data should be annotated with `SRGBColorSpace` or `LinearSRGBColorSpace`.
@@ -12341,8 +12341,10 @@ class Object3D extends EventDispatcher {
 		/**
 		 * Whether the 3D object is supposed to be static or not. If set to `true`, it means
 		 * the 3D object is not going to be changed after the first render. This includes
-		 * geometry and material settings. A static 3D object can be processed by the renderer
-		 * slightly faster since certain state checks can be bypassed.
+		 * world transform, geometry, and material settings. A static 3D object can be processed
+		 * by the renderer slightly faster since certain state checks can be bypassed.
+		 *
+		 * The flag is not implicitly applied to children.
 		 *
 		 * Only relevant in context of {@link WebGPURenderer}.
 		 *
@@ -13331,6 +13333,7 @@ class Object3D extends EventDispatcher {
 		object.renderOrder = this.renderOrder;
 		object.static = this.static;
 		object.matrixAutoUpdate = this.matrixAutoUpdate;
+		object.matrixWorldAutoUpdate = this.matrixWorldAutoUpdate;
 
 		if ( Object.keys( this.userData ).length > 0 ) object.userData = this.userData;
 
@@ -13345,12 +13348,14 @@ class Object3D extends EventDispatcher {
 
 		// object specific properties
 
+		if ( this.isMesh ) object.count = this.count;
+
 		if ( this.isInstancedMesh ) {
 
 			object.type = 'InstancedMesh';
-			object.count = this.count;
 			object.instanceMatrix = this.instanceMatrix.toJSON();
 			if ( this.instanceColor !== null ) object.instanceColor = this.instanceColor.toJSON();
+			if ( this.morphTexture !== null ) object.morphTexture = this.morphTexture.toJSON( meta );
 
 		}
 
@@ -16486,6 +16491,8 @@ class Box3 {
 	 */
 	intersectsSphere( sphere ) {
 
+		if ( sphere.isEmpty() ) return false;
+
 		// Find the point on the AABB closest to the sphere center.
 		this.clampPoint( sphere.center, _vector$b );
 
@@ -17931,7 +17938,7 @@ class Sphere {
 	 */
 	containsPoint( point ) {
 
-		return ( point.distanceToSquared( this.center ) <= ( this.radius * this.radius ) );
+		return ( this.radius >= 0 ) && ( point.distanceToSquared( this.center ) <= ( this.radius * this.radius ) );
 
 	}
 
@@ -17956,6 +17963,8 @@ class Sphere {
 	 * @return {boolean} Whether this sphere intersects with the given one or not.
 	 */
 	intersectsSphere( sphere ) {
+
+		if ( this.isEmpty() || sphere.isEmpty() ) return false;
 
 		const radiusSum = this.radius + sphere.radius;
 
@@ -21907,7 +21916,7 @@ class Material extends EventDispatcher {
 
 		if ( json.transmission !== undefined ) this.transmission = json.transmission;
 		if ( json.thickness !== undefined ) this.thickness = json.thickness;
-		if ( json.attenuationDistance !== undefined ) this.attenuationDistance = json.attenuationDistance;
+		if ( json.attenuationDistance !== undefined ) this.attenuationDistance = ( json.attenuationDistance === null ) ? Infinity : json.attenuationDistance;
 		if ( json.attenuationColor !== undefined && this.attenuationColor !== undefined ) this.attenuationColor.setHex( json.attenuationColor );
 		if ( json.anisotropy !== undefined ) this.anisotropy = json.anisotropy;
 		if ( json.anisotropyRotation !== undefined ) this.anisotropyRotation = json.anisotropyRotation;
@@ -22569,6 +22578,7 @@ class Sprite extends Object3D {
 		const data = super.toJSON( meta );
 
 		data.object.center = this.center.toArray();
+		data.object.count = this.count;
 
 		return data;
 
@@ -25427,6 +25437,15 @@ class InstancedMesh extends Mesh {
 		this.morphTexture = null;
 
 		/**
+		 * A texture holding the morph target weights of the previous frame.
+		 * Required for computing velocity.
+		 *
+		 * @type {?DataTexture}
+		 * @default null
+		 */
+		this.previousMorphTexture = null;
+
+		/**
 		 * The number of instances to render. It can be lowered at runtime but must not
 		 * exceed the instance count passed to the constructor.
 		 *
@@ -25760,6 +25779,13 @@ class InstancedMesh extends Mesh {
 
 			this.morphTexture.dispose();
 			this.morphTexture = null;
+
+		}
+
+		if ( this.previousMorphTexture !== null ) {
+
+			this.previousMorphTexture.dispose();
+			this.previousMorphTexture = null;
 
 		}
 
@@ -26564,16 +26590,18 @@ class BatchedMesh extends Mesh {
 		this._mergedDrawInstanceCounts = new Int32Array( maxInstanceCount );
 		this._mergedDrawCount = 0;
 
-		// Local matrix per geometry by using data texture
+		// Local matrix and color per geometry by using data texture
 		this._matricesTexture = null;
-		this._indirectTexture = null;
 		this._colorsTexture = null;
+
+		// instance id per draw, written by the per-camera culling and sorting
+		this._indirectTexture = this._createIndirectTexture();
+		this._indirectTextures = []; // indirect textures of nested renders, only needed for WebGPU
 
 		// previous frame matrices for motion vectors, created by the renderer
 		this._previousMatricesTexture = null;
 
 		this._initMatricesTexture();
-		this._initIndirectTexture();
 
 	}
 
@@ -26625,6 +26653,44 @@ class BatchedMesh extends Mesh {
 
 	}
 
+	/**
+	 * Returns the indirect texture for the given call depth of the renderer. Nested renders
+	 * write their draw order into their own texture since, with the WebGPU backend, the draws
+	 * of the outer render are executed when its pass is submitted.
+	 *
+	 * @private
+	 * @param {number} callDepth - The call depth of the renderer.
+	 * @return {DataTexture} The indirect texture.
+	 */
+	_getIndirectTexture( callDepth ) {
+
+		if ( callDepth === 0 ) return this._indirectTexture;
+
+		const indirectTextures = this._indirectTextures;
+
+		let indirectTexture = indirectTextures[ callDepth - 1 ];
+
+		if ( indirectTexture === undefined ) {
+
+			indirectTexture = this._createIndirectTexture();
+			indirectTextures[ callDepth - 1 ] = indirectTexture;
+
+		}
+
+		return indirectTexture;
+
+	}
+
+	_createIndirectTexture() {
+
+		let size = Math.sqrt( this._maxInstanceCount );
+		size = Math.ceil( size );
+
+		const indirectArray = new Uint32Array( size * size );
+		return new DataTexture( indirectArray, size, size, RedIntegerFormat, UnsignedIntType );
+
+	}
+
 	_initMatricesTexture() {
 
 		// layout (1 matrix = 4 pixels)
@@ -26642,18 +26708,6 @@ class BatchedMesh extends Mesh {
 		const matricesTexture = new DataTexture( matricesArray, size, size, RGBAFormat, FloatType );
 
 		this._matricesTexture = matricesTexture;
-
-	}
-
-	_initIndirectTexture() {
-
-		let size = Math.sqrt( this._maxInstanceCount );
-		size = Math.ceil( size );
-
-		const indirectArray = new Uint32Array( size * size );
-		const indirectTexture = new DataTexture( indirectArray, size, size, RedIntegerFormat, UnsignedIntType );
-
-		this._indirectTexture = indirectTexture;
 
 	}
 
@@ -27599,8 +27653,10 @@ class BatchedMesh extends Mesh {
 		const colorsTexture = this._colorsTexture;
 
 		indirectTexture.dispose();
-		this._initIndirectTexture();
+		this._indirectTexture = this._createIndirectTexture();
 		copyArrayContents( indirectTexture.image.data, this._indirectTexture.image.data );
+
+		this._disposeIndirectTextures();
 
 		matricesTexture.dispose();
 		this._initMatricesTexture();
@@ -27846,6 +27902,20 @@ class BatchedMesh extends Mesh {
 
 		}
 
+		this._disposeIndirectTextures();
+
+	}
+
+	_disposeIndirectTextures() {
+
+		for ( const texture of this._indirectTextures ) {
+
+			if ( texture !== undefined ) texture.dispose();
+
+		}
+
+		this._indirectTextures = [];
+
 	}
 
 	/**
@@ -27857,8 +27927,9 @@ class BatchedMesh extends Mesh {
 	 * @param {BufferGeometry} geometry - The batch's geometry.
 	 * @param {Material} material - The material of the next draw.
 	 * @param {('multiDraw'|'merged')} [drawFormat='multiDraw'] - The format of the draw parameters.
+	 * @param {DataTexture} [indirectTexture=this._indirectTexture] - The indirect texture of the next draw.
 	 */
-	_updateDrawParameters( camera, geometry, material, drawFormat = 'multiDraw' ) {
+	_updateDrawParameters( camera, geometry, material, drawFormat = 'multiDraw', indirectTexture = this._indirectTexture ) {
 
 		// if visibility has not changed and frustum culling and object sorting is not required
 		// then skip iterating over all items
@@ -27893,7 +27964,6 @@ class BatchedMesh extends Mesh {
 		const mergedDrawInstanceCounts = this._mergedDrawInstanceCounts;
 		const geometryInfoList = this._geometryInfo;
 		const perObjectFrustumCulled = this.perObjectFrustumCulled;
-		const indirectTexture = this._indirectTexture;
 		const indirectArray = indirectTexture.image.data;
 
 		const frustum = camera.isArrayCamera ? _frustumArray : _frustum;
@@ -35420,17 +35490,17 @@ class ExtrudeGeometry extends BufferGeometry {
 
 				vertices = vertices.reverse();
 
-				// Maybe we should also check if holes are in the opposite direction, just to be safe ...
+			}
 
-				for ( let h = 0, hl = holes.length; h < hl; h ++ ) {
+			// Holes must wind opposite to the shape, whatever direction the shape was drawn in
 
-					const ahole = holes[ h ];
+			for ( let h = 0, hl = holes.length; h < hl; h ++ ) {
 
-					if ( ShapeUtils.isClockWise( ahole ) ) {
+				const ahole = holes[ h ];
 
-						holes[ h ] = ahole.reverse();
+				if ( ShapeUtils.isClockWise( ahole ) ) {
 
-					}
+					holes[ h ] = ahole.reverse();
 
 				}
 
@@ -37705,10 +37775,28 @@ class TubeGeometry extends BufferGeometry {
 
 		const frames = path.computeFrenetFrames( tubularSegments, closed );
 
-		// expose internals
-
+		/**
+		 * The tangents of the Frenet frames along the path.
+		 *
+		 * @type {Array<Vector3>}
+		 * @readonly
+		 */
 		this.tangents = frames.tangents;
+
+		/**
+		 * The normals of the Frenet frames along the path.
+		 *
+		 * @type {Array<Vector3>}
+		 * @readonly
+		 */
 		this.normals = frames.normals;
+
+		/**
+		 * The binormals of the Frenet frames along the path.
+		 *
+		 * @type {Array<Vector3>}
+		 * @readonly
+		 */
 		this.binormals = frames.binormals;
 
 		// helper variables
@@ -37851,6 +37939,10 @@ class TubeGeometry extends BufferGeometry {
 		super.copy( source );
 
 		this.parameters = Object.assign( {}, source.parameters );
+
+		this.tangents = source.tangents;
+		this.normals = source.normals;
+		this.binormals = source.binormals;
 
 		return this;
 
@@ -47076,6 +47168,7 @@ class LightShadow {
 		object.bias = this.bias;
 		object.normalBias = this.normalBias;
 		object.radius = this.radius;
+		object.autoUpdate = this.autoUpdate;
 		object.blurSamples = this.blurSamples;
 		object.mapSize = this.mapSize.toArray();
 		object.mapType = this.mapType;
@@ -49630,7 +49723,11 @@ class BufferGeometryLoader extends Loader {
 
 				const group = groups[ i ];
 
-				geometry.addGroup( group.start, group.count, group.materialIndex );
+				// a group count of Infinity is serialized as null
+
+				const count = ( group.count === null ) ? Infinity : group.count;
+
+				geometry.addGroup( group.start, count, group.materialIndex );
 
 			}
 
@@ -50596,6 +50693,7 @@ class ObjectLoader extends Loader {
 				object = new InstancedMesh( geometry, material, count );
 				object.instanceMatrix = new InstancedBufferAttribute( new Float32Array( instanceMatrix.array ), 16 );
 				if ( instanceColor !== undefined ) object.instanceColor = new InstancedBufferAttribute( new Float32Array( instanceColor.array ), instanceColor.itemSize );
+				if ( data.morphTexture !== undefined ) object.morphTexture = getTexture( data.morphTexture.uuid );
 
 				break;
 
@@ -50761,6 +50859,8 @@ class ObjectLoader extends Loader {
 
 		}
 
+		if ( data.matrixWorldAutoUpdate !== undefined ) object.matrixWorldAutoUpdate = data.matrixWorldAutoUpdate;
+
 		if ( data.up !== undefined ) object.up.fromArray( data.up );
 
 		if ( data.morphTargetDictionary !== undefined ) object.morphTargetDictionary = Object.assign( {}, data.morphTargetDictionary );
@@ -50775,6 +50875,7 @@ class ObjectLoader extends Loader {
 			if ( data.shadow.bias !== undefined ) object.shadow.bias = data.shadow.bias;
 			if ( data.shadow.normalBias !== undefined ) object.shadow.normalBias = data.shadow.normalBias;
 			if ( data.shadow.radius !== undefined ) object.shadow.radius = data.shadow.radius;
+			if ( data.shadow.autoUpdate !== undefined ) object.shadow.autoUpdate = data.shadow.autoUpdate;
 			if ( data.shadow.blurSamples !== undefined ) object.shadow.blurSamples = data.shadow.blurSamples;
 			if ( data.shadow.focus !== undefined ) object.shadow.focus = data.shadow.focus;
 			if ( data.shadow.aspect !== undefined ) object.shadow.aspect = data.shadow.aspect;
@@ -50788,6 +50889,7 @@ class ObjectLoader extends Loader {
 		if ( data.frustumCulled !== undefined ) object.frustumCulled = data.frustumCulled;
 		if ( data.renderOrder !== undefined ) object.renderOrder = data.renderOrder;
 		if ( data.static !== undefined ) object.static = data.static;
+		if ( data.count !== undefined ) object.count = data.count;
 		if ( data.userData !== undefined ) object.userData = data.userData;
 		if ( data.layers !== undefined ) object.layers.mask = data.layers;
 
@@ -55738,6 +55840,8 @@ class AnimationAction {
 	_setEndings( atStart, atEnd, pingPong ) {
 
 		const settings = this._interpolantSettings;
+		const endingStart = settings.endingStart;
+		const endingEnd = settings.endingEnd;
 
 		if ( pingPong ) {
 
@@ -55765,6 +55869,20 @@ class AnimationAction {
 			} else {
 
 				settings.endingEnd = WrapAroundEnding;
+
+			}
+
+		}
+
+		// invalidate cache when endings change
+
+		if ( settings.endingStart !== endingStart || settings.endingEnd !== endingEnd ) {
+
+			const interpolants = this._interpolants;
+
+			for ( let i = 0, n = interpolants.length; i !== n; ++ i ) {
+
+				interpolants[ i ]._cachedIndex = 0;
 
 			}
 
@@ -56517,6 +56635,7 @@ class AnimationMixer extends EventDispatcher {
 		for ( let i = 0; i < this._actions.length; i ++ ) {
 
 			this._actions[ i ].time = 0; // Zero out time attribute for all associated AnimationAction objects.
+			this._actions[ i ]._loopCount = -1; // Reset previous loops so the given time is counted from the start.
 
 		}
 

@@ -1,5 +1,6 @@
 import { BackSide, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, FloatType, HalfFloatType, Mesh, MeshLambertNodeMaterial, NearestFilter, NoBlending, NodeMaterial, OneFactor, OrthographicCamera, QuadMesh, RedFormat, RGFormat, RendererUtils, RenderTarget, Scene, Vector2, warnOnce } from 'three/webgpu';
 import { Fn, If, Loop, attribute, float, ivec2, lights, luminance, modelViewMatrix, mrt, normalViewGeometry, normalWorldGeometry, output, positionLocal, positionWorld, round, screenCoordinate, texture, textureLoad, uniform, uv, vec2, vec4 } from 'three/tsl';
+import { halton } from '../math/Halton.js';
 
 // half float sums keep their rounding error small up to this many samples, and their weights are scaled
 // down so a sum of this many samples of an irradiance of up to about 4000 stays below the largest half float
@@ -183,7 +184,9 @@ class LightMapper {
 		this._textureNodes = {};
 
 		this._scene = new Scene();
+		this._scene.name = 'Light Map / Accumulate';
 		this._guideScene = new Scene();
+		this._guideScene.name = 'Light Map / Guides';
 		this._camera = new OrthographicCamera();
 		this._objects = [];
 		this._jitter = uniform( new Vector2() );
@@ -251,6 +254,7 @@ class LightMapper {
 		resolveMaterial.fragmentNode = moments !== null ? mrt( { output: resolve(), variance: estimateVariance() } ) : resolve();
 
 		this._quad = new QuadMesh( resolveMaterial );
+		this._quad.name = 'Light Map / Resolve';
 
 	}
 
@@ -660,23 +664,6 @@ function computeCharts( geometry ) {
 	}
 
 	return { array, count: ids.size };
-
-}
-
-function halton( index, base ) {
-
-	let result = 0;
-	let f = 1;
-
-	while ( index > 0 ) {
-
-		f /= base;
-		result += f * ( index % base );
-		index = Math.floor( index / base );
-
-	}
-
-	return result;
 
 }
 

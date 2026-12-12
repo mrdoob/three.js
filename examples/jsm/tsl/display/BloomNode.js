@@ -1,5 +1,5 @@
 import { HalfFloatType, RenderTarget, Vector2, Vector3, Node, QuadMesh, NodeMaterial, RendererUtils, NodeUpdateType } from 'three/webgpu';
-import { nodeObject, Fn, float, uv, passTexture, uniform, Loop, texture, luminance, smoothstep, mix, vec4, uniformArray, add, int, array, context } from 'three/tsl';
+import { nodeObject, Fn, float, uv, passTexture, uniform, Loop, texture, luminance, smoothstep, mix, vec4, uniformArray, add, int, array, context, safeClamp } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -11,10 +11,12 @@ let _rendererState;
 
 const luminosityHighPass = Fn( ( { input, threshold, smoothWidth } ) => {
 
-	const v = luminance( input.rgb );
-	const alpha = smoothstep( threshold, threshold.add( smoothWidth ), v );
+	const color = safeClamp( input ).toConst();
 
-	return mix( vec4( 0 ), input, alpha );
+	const v = luminance( color.rgb ).toConst();
+	const alpha = smoothstep( threshold, threshold.add( smoothWidth ), v ).toConst();
+
+	return mix( vec4( 0 ), color, alpha );
 
 } );
 
@@ -162,7 +164,7 @@ class BloomNode extends Node {
 		 * @type {RenderTarget}
 		 */
 		this._renderTargetBright = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._renderTargetBright.texture.name = 'UnrealBloomPass.bright';
+		this._renderTargetBright.texture.name = 'Unreal Bloom / Bright';
 		this._renderTargetBright.texture.generateMipmaps = false;
 
 		//
@@ -171,14 +173,14 @@ class BloomNode extends Node {
 
 			const renderTargetHorizontal = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
 
-			renderTargetHorizontal.texture.name = 'UnrealBloomPass.h' + i;
+			renderTargetHorizontal.texture.name = 'Unreal Bloom / Horizontal ' + i;
 			renderTargetHorizontal.texture.generateMipmaps = false;
 
 			this._renderTargetsHorizontal.push( renderTargetHorizontal );
 
 			const renderTargetVertical = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
 
-			renderTargetVertical.texture.name = 'UnrealBloomPass.v' + i;
+			renderTargetVertical.texture.name = 'Unreal Bloom / Vertical ' + i;
 			renderTargetVertical.texture.generateMipmaps = false;
 
 			this._renderTargetsVertical.push( renderTargetVertical );
@@ -360,7 +362,7 @@ class BloomNode extends Node {
 
 		renderer.setRenderTarget( this._renderTargetBright );
 		_quadMesh.material = this._highPassFilterMaterial;
-		_quadMesh.name = 'Bloom [ High Pass ]';
+		_quadMesh.name = 'Bloom / High Pass';
 		_quadMesh.render( renderer );
 
 		// 2. Blur all the mips progressively
@@ -374,13 +376,13 @@ class BloomNode extends Node {
 			this._separableBlurMaterials[ i ].colorTexture.value = inputRenderTarget.texture;
 			this._separableBlurMaterials[ i ].direction.value = _BlurDirectionX;
 			renderer.setRenderTarget( this._renderTargetsHorizontal[ i ] );
-			_quadMesh.name = `Bloom [ Blur Horizontal - ${ i } ]`;
+			_quadMesh.name = `Bloom / Blur / Mip ${ i } / Horizontal`;
 			_quadMesh.render( renderer );
 
 			this._separableBlurMaterials[ i ].colorTexture.value = this._renderTargetsHorizontal[ i ].texture;
 			this._separableBlurMaterials[ i ].direction.value = _BlurDirectionY;
 			renderer.setRenderTarget( this._renderTargetsVertical[ i ] );
-			_quadMesh.name = `Bloom [ Blur Vertical - ${ i } ]`;
+			_quadMesh.name = `Bloom / Blur / Mip ${ i } / Vertical`;
 			_quadMesh.render( renderer );
 
 			inputRenderTarget = this._renderTargetsVertical[ i ];
@@ -391,7 +393,7 @@ class BloomNode extends Node {
 
 		renderer.setRenderTarget( this._renderTargetsHorizontal[ 0 ] );
 		_quadMesh.material = this._compositeMaterial;
-		_quadMesh.name = 'Bloom [ Composite ]';
+		_quadMesh.name = 'Bloom / Composite';
 		_quadMesh.render( renderer );
 
 		// restore

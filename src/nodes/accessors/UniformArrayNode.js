@@ -1,5 +1,5 @@
 import { NodeUpdateType } from '../core/constants.js';
-import { getValueType } from '../core/NodeUtils.js';
+import { getValueFromParameter, getValueType } from '../core/NodeUtils.js';
 import BufferNode from './BufferNode.js';
 
 /**
@@ -30,7 +30,7 @@ class UniformArrayNode extends BufferNode {
 	/**
 	 * Constructs a new uniform array node.
 	 *
-	 * @param {Array<any>} value - Array holding the buffer data.
+	 * @param {?Array<any>} value - Array holding the buffer data.
 	 * @param {?string} [elementType=null] - The data type of a buffer element.
 	 */
 	constructor( value, elementType = null ) {
@@ -42,7 +42,7 @@ class UniformArrayNode extends BufferNode {
 		 * hold number primitives as well as three.js objects like vectors, matrices
 		 * or colors.
 		 *
-		 * @type {Array<any>}
+		 * @type {?Array<any>}
 		 */
 		this.array = value;
 
@@ -300,8 +300,22 @@ export default UniformArrayNode;
  *
  * @tsl
  * @function
- * @param {Array<any>} values - Array-like data.
+ * @param {?Array<any>} values - Array-like data.
  * @param {?string} [nodeType] - The data type of the array elements.
  * @returns {UniformArrayNode}
  */
-export const uniformArray = ( values, nodeType ) => new UniformArrayNode( values, nodeType );
+export const uniformArray = ( values, nodeType ) => {
+
+	if ( values !== null ) {
+
+		for ( let i = 0; i < values.length; i ++ ) {
+
+			values[ i ] = getValueFromParameter( values[ i ] );
+
+		}
+
+	}
+
+	return new UniformArrayNode( values, nodeType );
+
+};

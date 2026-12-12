@@ -430,6 +430,7 @@ class ReflectorBaseNode extends Node {
 		if ( renderTarget === undefined ) {
 
 			renderTarget = new RenderTarget( 1, 1, { type: HalfFloatType, samples: this.samples } );
+			renderTarget.texture.name = 'Reflector';
 
 			if ( this.generateMipmaps === true ) {
 
@@ -590,7 +591,7 @@ class ReflectorBaseNode extends Node {
 
 		const previousName = scene.name;
 
-		scene.name = ( scene.name || 'Scene' ) + ' [ Reflector ]'; // TODO: Add bounce index
+		scene.name = ( scene.name || 'Scene' ) + ' / Reflector'; // TODO: Add bounce index
 
 		if ( needsClear ) {
 

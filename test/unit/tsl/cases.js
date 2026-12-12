@@ -5,6 +5,7 @@ import { Data3DTexture } from '../../../src/textures/Data3DTexture.js';
 import { LinearFilter, NearestFilter } from '../../../src/constants.js';
 import { Color } from '../../../src/math/Color.js';
 import StorageBufferAttribute from '../../../src/renderers/common/StorageBufferAttribute.js';
+import { glslFn, wgslFn } from '../../../src/nodes/code/FunctionNode.js';
 
 // Create a fresh graph for every test and backend.
 export const cases = {
@@ -779,6 +780,460 @@ export const cases = {
 
 	} )(),
 
+	// A call whose value is not used is a statement, e.g. `fn()`, with or without return value. The statement is generated where it
+	// is called, unless the function is pure: it does not assign values that are read, so the call is dead code.
+
+	'inline call assigns caller variable': () => Fn( () => {
+
+		const res = vec4( 1, 0, 0, 1 ).toVar( 'res' );
+
+		Fn( () => res.y.addAssign( 1 ) )();
+
+		return res;
+
+	} )(),
+
+	'inline call without return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		Fn( () => {
+
+			res.addAssign( 1 );
+
+		} )();
+
+		return res;
+
+	} )(),
+
+	'inline call declared without return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		Fn( () => {
+
+			res.addAssign( 1 );
+
+		}, 'void' )();
+
+		return res;
+
+	} )(),
+
+	'inline call with unread return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		Fn( () => {
+
+			res.addAssign( 1 );
+
+			return res.mul( 2 );
+
+		} )();
+
+		return res;
+
+	} )(),
+
+	'inline call with assigned return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+		const value = float( 0 ).toVar( 'value' );
+
+		value.assign( Fn( () => {
+
+			res.addAssign( 1 );
+
+			return res.mul( 2 );
+
+		} )() );
+
+		return value.add( res );
+
+	} )(),
+
+	'inline call of pure function assigned': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+		const value = float( 0 ).toVar( 'value' );
+
+		value.assign( Fn( () => res.mul( 2 ) )() );
+
+		return value;
+
+	} )(),
+
+	'inline call twice': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		const increment = Fn( () => {
+
+			res.addAssign( 1 );
+
+		} );
+
+		increment();
+		increment();
+
+		return res;
+
+	} )(),
+
+	'inline call in loop': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		Loop( 3, () => {
+
+			Fn( () => {
+
+				res.addAssign( 1 );
+
+			} )();
+
+		} );
+
+		return res;
+
+	} )(),
+
+	'inline call in conditional': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		If( res.greaterThan( 0.5 ), () => {
+
+			Fn( () => {
+
+				res.addAssign( 1 );
+
+			} )();
+
+		} );
+
+		return res;
+
+	} )(),
+
+	'inline call inside inline call': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		const increment = Fn( () => {
+
+			res.addAssign( 1 );
+
+		} );
+
+		Fn( () => {
+
+			increment();
+
+		} )();
+
+		return res;
+
+	} )(),
+
+	'inline call returns inline call': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		const increment = Fn( () => res.addAssign( 1 ) );
+
+		Fn( () => increment() )();
+
+		return res;
+
+	} )(),
+
+	'inline call returns inline call without return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		const increment = Fn( () => {
+
+			res.addAssign( 1 );
+
+		} );
+
+		Fn( () => increment() )();
+
+		return res;
+
+	} )(),
+
+	'inline call returns inline call with return value': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		const increment = Fn( () => {
+
+			res.addAssign( 1 );
+
+			return 123;
+
+		} );
+
+		Fn( () => increment() )();
+
+		return res;
+
+	} )(),
+
+	'inline call writes storage': () => {
+
+		const values = storage( new StorageBufferAttribute( new Float32Array( 4 ), 1 ), 'float' );
+
+		return Fn( () => {
+
+			Fn( () => {
+
+				values.element( 0 ).assign( 1 );
+
+			} )();
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	// A call used by another build, e.g. by a compute node, is not a statement of the function that creates it.
+
+	'inline call used by compute': () => {
+
+		const values = storage( new StorageBufferAttribute( new Float32Array( 4 ), 1 ), 'float' );
+
+		return Fn( () => {
+
+			Fn( () => {
+
+				values.element( 0 ).assign( 1 );
+
+			} )().compute( 1 );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	// The call of a function whose value is not used is dead code if the function does not change any value that is read.
+
+	'dead code removes inline call of pure function': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+
+		Fn( () => res.mul( 2 ) )();
+
+		return res;
+
+	} )(),
+
+	'dead code removes inline call that assigns unread variable': () => Fn( () => {
+
+		const res = uv().x.toVar( 'res' );
+		const unread = float( 0 ).toVar( 'unread' );
+
+		Fn( () => {
+
+			unread.assign( 3 );
+
+		} )();
+
+		return res;
+
+	} )(),
+
+	// The calls of functions with layout follow the same rules, a function with layout is pure if it does not assign values.
+
+	'layout call without return value': () => {
+
+		const values = storage( new StorageBufferAttribute( new Float32Array( 4 ), 1 ), 'float' );
+
+		const write = Fn( ( [ value ] ) => {
+
+			values.element( 0 ).assign( value );
+
+		}, { value: 'float', return: 'void' } );
+
+		return Fn( () => {
+
+			write( uv().x );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	'layout call without return value in loop': () => {
+
+		const values = storage( new StorageBufferAttribute( new Float32Array( 4 ), 1 ), 'float' );
+
+		const accumulate = Fn( ( [ value ] ) => {
+
+			values.element( 0 ).addAssign( value );
+
+		}, { value: 'float', return: 'void' } );
+
+		return Fn( () => {
+
+			Loop( 2, ( { i } ) => {
+
+				accumulate( float( i ) );
+
+			} );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	'layout call with unread return value': () => {
+
+		const values = storage( new StorageBufferAttribute( new Float32Array( 4 ), 1 ), 'float' );
+
+		const write = Fn( () => {
+
+			values.element( 0 ).assign( 1 );
+
+			return float( 0 );
+
+		}, { return: 'float' } );
+
+		return Fn( () => {
+
+			write();
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	'dead code removes layout call of pure function': () => {
+
+		const square = Fn( ( [ value ] ) => {
+
+			return value.mul( value );
+
+		}, { value: 'float', return: 'float' } );
+
+		return Fn( () => {
+
+			square( uv().x );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	'dead code removes layout call of pure function assigned to unread variable': () => {
+
+		const square = Fn( ( [ value ] ) => {
+
+			return value.mul( value );
+
+		}, { value: 'float', return: 'float' } );
+
+		return Fn( () => {
+
+			const unread = float( 0 ).toVar( 'unread' );
+
+			unread.assign( square( uv().x ) );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	// The code of a native function is not analyzed, so the call of a native function whose value is not used is a statement.
+
+	'native call without return value': ( language ) => {
+
+		const increment = language === 'wgsl'
+			? wgslFn( 'fn increment( value : ptr<function, f32> ) -> void { *value = *value + 1.0; }' )
+			: glslFn( 'void increment( inout float value ) { value = value + 1.0; }' );
+
+		return Fn( () => {
+
+			const res = uv().x.toVar( 'res' );
+
+			increment( res );
+
+			return res;
+
+		} )();
+
+	},
+
+	'native call without return value in loop': ( language ) => {
+
+		const increment = language === 'wgsl'
+			? wgslFn( 'fn increment( value : ptr<function, f32> ) -> void { *value = *value + 1.0; }' )
+			: glslFn( 'void increment( inout float value ) { value = value + 1.0; }' );
+
+		return Fn( () => {
+
+			const res = uv().x.toVar( 'res' );
+
+			Loop( 2, () => {
+
+				increment( res );
+
+			} );
+
+			return res;
+
+		} )();
+
+	},
+
+	'native call with unread return value': ( language ) => {
+
+		const twice = language === 'wgsl'
+			? wgslFn( 'fn twice( value : f32 ) -> f32 { return value * 2.0; }' )
+			: glslFn( 'float twice( float value ) { return value * 2.0; }' );
+
+		return Fn( () => {
+
+			const res = uv().x.toVar( 'res' );
+
+			twice( res );
+
+			return res;
+
+		} )();
+
+	},
+
+	'native call assigned': ( language ) => {
+
+		const twice = language === 'wgsl'
+			? wgslFn( 'fn twice( value : f32 ) -> f32 { return value * 2.0; }' )
+			: glslFn( 'float twice( float value ) { return value * 2.0; }' );
+
+		return Fn( () => {
+
+			const res = uv().x.toVar( 'res' );
+			const value = float( 0 ).toVar( 'value' );
+
+			value.assign( twice( res ) );
+
+			return value;
+
+		} )();
+
+	},
+
 	'function inline reuse': () => Fn( () => {
 
 		const square = Fn( ( [ value ] ) => value.mul( value ) );
@@ -1431,7 +1886,11 @@ export const cases = {
 
 	'function': () => {
 
-		const square = Fn( ( { value } ) => value.mul( value ), { value: 'float', return: 'float' } );
+		const square = Fn( ( { value } ) => {
+
+			return value.mul( value );
+
+		}, { value: 'float', return: 'float' } );
 
 		return square( float( 3 ) );
 
@@ -1638,7 +2097,12 @@ export const cases = {
 
 	'layout inside loop': () => Fn( () => {
 
-		const square = Fn( ( [ value ] ) => value.mul( value ), { value: 'float', return: 'float' } );
+		const square = Fn( ( [ value ] ) => {
+
+			return value.mul( value );
+
+		}, { value: 'float', return: 'float' } );
+
 		const total = float( 0 ).toVar();
 
 		Loop( 3, ( { i } ) => {
@@ -1655,9 +2119,23 @@ export const cases = {
 
 	'layout nested calls': () => {
 
-		const square = Fn( ( [ value ] ) => value.mul( value ), { value: 'float', return: 'float' } );
-		const sumOfSquares = Fn( ( [ a, b ] ) => square( a ).add( square( b ) ), { a: 'float', b: 'float', return: 'float' } );
-		const lengthSquared = Fn( ( [ v ] ) => sumOfSquares( v.x, v.y ), { v: 'vec2', return: 'float' } );
+		const square = Fn( ( [ value ] ) => {
+
+			return value.mul( value );
+
+		}, { value: 'float', return: 'float' } );
+
+		const sumOfSquares = Fn( ( [ a, b ] ) => {
+
+			return square( a ).add( square( b ) );
+
+		}, { a: 'float', b: 'float', return: 'float' } );
+
+		const lengthSquared = Fn( ( [ v ] ) => {
+
+			return sumOfSquares( v.x, v.y );
+
+		}, { v: 'vec2', return: 'float' } );
 
 		return lengthSquared( uv() ).add( sumOfSquares( 1, 2 ) ).add( square( 3 ) );
 
@@ -1665,9 +2143,23 @@ export const cases = {
 
 	'layout shared include': () => {
 
-		const half = Fn( ( [ value ] ) => value.mul( 0.5 ), { value: 'float', return: 'float' } );
-		const left = Fn( ( [ value ] ) => half( value ).add( half( value.add( 1 ) ) ), { value: 'float', return: 'float' } );
-		const right = Fn( ( [ value ] ) => half( value ).sub( 1 ), { value: 'float', return: 'float' } );
+		const half = Fn( ( [ value ] ) => {
+
+			return value.mul( 0.5 );
+
+		}, { value: 'float', return: 'float' } );
+
+		const left = Fn( ( [ value ] ) => {
+
+			return half( value ).add( half( value.add( 1 ) ) );
+
+		}, { value: 'float', return: 'float' } );
+
+		const right = Fn( ( [ value ] ) => {
+
+			return half( value ).sub( 1 );
+
+		}, { value: 'float', return: 'float' } );
 
 		return left( uv().x ).add( right( uv().y ) );
 
@@ -1675,7 +2167,11 @@ export const cases = {
 
 	'layout called twice': () => {
 
-		const scale = Fn( ( [ value, factor ] ) => value.mul( factor ), { value: 'vec2', factor: 'float', return: 'vec2' } );
+		const scale = Fn( ( [ value, factor ] ) => {
+
+			return value.mul( factor );
+
+		}, { value: 'vec2', factor: 'float', return: 'vec2' } );
 
 		return scale( uv(), 2 ).add( scale( uv().yx, 0.5 ) );
 
@@ -1685,7 +2181,11 @@ export const cases = {
 
 	'layout input conversion': () => {
 
-		const lengthOf = Fn( ( [ v ] ) => v.length(), { v: 'vec3', return: 'float' } );
+		const lengthOf = Fn( ( [ v ] ) => {
+
+			return v.length();
+
+		}, { v: 'vec3', return: 'float' } );
 
 		return lengthOf( float( 2 ) ).add( lengthOf( vec4( 1, 2, 3, 4 ) ) ).add( lengthOf( int( 1 ) ) );
 
@@ -1695,7 +2195,11 @@ export const cases = {
 
 	'layout default parameter': () => {
 
-		const scale = Fn( ( [ value, factor = float( 2 ) ] ) => value.mul( factor ), { value: 'float', factor: 'float', return: 'float' } );
+		const scale = Fn( ( [ value, factor = float( 2 ) ] ) => {
+
+			return value.mul( factor );
+
+		}, { value: 'float', factor: 'float', return: 'float' } );
 
 		return scale( uv().x ).add( scale( uv().y, 3 ) );
 
@@ -1703,7 +2207,11 @@ export const cases = {
 
 	'layout default object parameter': () => {
 
-		const scale = Fn( ( { value, factor = float( 2 ) } ) => value.mul( factor ), { value: 'float', factor: 'float', return: 'float' } );
+		const scale = Fn( ( { value, factor = float( 2 ) } ) => {
+
+			return value.mul( factor );
+
+		}, { value: 'float', factor: 'float', return: 'float' } );
 
 		return scale( { value: uv().x } ).add( scale( { value: uv().y, factor: 3 } ) );
 
@@ -1713,7 +2221,11 @@ export const cases = {
 
 	'layout default builtin value': () => {
 
-		const offsetUV = Fn( ( [ coord = uv(), offset = vec2( 0.5 ) ] ) => coord.add( offset ), { coord: 'vec2', offset: 'vec2', return: 'vec2' } );
+		const offsetUV = Fn( ( [ coord = uv(), offset = vec2( 0.5 ) ] ) => {
+
+			return coord.add( offset );
+
+		}, { coord: 'vec2', offset: 'vec2', return: 'vec2' } );
 
 		return offsetUV().add( offsetUV( vec2( 1 ) ) );
 
@@ -1724,7 +2236,11 @@ export const cases = {
 	'layout default shared variable': () => {
 
 		const sharedWeights = Fn( () => vec3( 0.2, 0.7, 0.1 ) ).once()().toVar( 'sharedWeights' );
-		const weighted = Fn( ( [ value, weights = sharedWeights ] ) => value.dot( weights ), { value: 'vec3', weights: 'vec3', return: 'float' } );
+		const weighted = Fn( ( [ value, weights = sharedWeights ] ) => {
+
+			return value.dot( weights );
+
+		}, { value: 'vec3', weights: 'vec3', return: 'float' } );
 
 		return weighted( vec3( uv(), 1 ) ).add( weighted( vec3( 1 ) ) );
 
@@ -1735,7 +2251,11 @@ export const cases = {
 
 	'layout default depends on parameter': () => {
 
-		const average = Fn( ( [ a, b = a.mul( 2 ) ] ) => a.add( b ).mul( 0.5 ), { a: 'float', b: 'float', return: 'float' } );
+		const average = Fn( ( [ a, b = a.mul( 2 ) ] ) => {
+
+			return a.add( b ).mul( 0.5 );
+
+		}, { a: 'float', b: 'float', return: 'float' } );
 
 		return average( uv().x ).add( average( uv().x, 1 ) );
 
@@ -1745,7 +2265,11 @@ export const cases = {
 
 	'layout default missing middle': () => {
 
-		const weightedSum = Fn( ( [ a, weight = float( 0.5 ), b ] ) => a.add( b ).mul( weight ), { a: 'float', weight: 'float', b: 'float', return: 'float' } );
+		const weightedSum = Fn( ( [ a, weight = float( 0.5 ), b ] ) => {
+
+			return a.add( b ).mul( weight );
+
+		}, { a: 'float', weight: 'float', b: 'float', return: 'float' } );
 
 		return weightedSum( uv().x, undefined, uv().y );
 
@@ -1755,7 +2279,11 @@ export const cases = {
 
 	'layout default null': () => {
 
-		const scale = Fn( ( [ value, factor = null ] ) => factor === null ? value : value.mul( factor ), { value: 'float', factor: 'float', return: 'float' } );
+		const scale = Fn( ( [ value, factor = null ] ) => {
+
+			return factor === null ? value : value.mul( factor );
+
+		}, { value: 'float', factor: 'float', return: 'float' } );
 
 		return scale( uv().x ).add( scale( uv().x, 3 ) );
 
@@ -1765,7 +2293,11 @@ export const cases = {
 
 	'layout once default parameter': () => {
 
-		const scale = Fn( ( [ value, factor = float( 2 ) ] ) => value.mul( factor ), { value: 'float', factor: 'float', return: 'float' } ).once();
+		const scale = Fn( ( [ value, factor = float( 2 ) ] ) => {
+
+			return value.mul( factor );
+
+		}, { value: 'float', factor: 'float', return: 'float' } ).once();
 
 		return scale( uv().x );
 
@@ -1782,8 +2314,16 @@ export const cases = {
 	'layout overloading color': () => {
 
 		const brightness = overloadingFn( [
-			Fn( ( [ value ] ) => value, { value: 'float', return: 'float' } ),
-			Fn( ( [ value ] ) => value.x.add( value.y ).add( value.z ).div( 3 ), { value: 'vec3', return: 'float' } )
+			Fn( ( [ value ] ) => {
+
+				return value;
+
+			}, { value: 'float', return: 'float' } ),
+			Fn( ( [ value ] ) => {
+
+				return value.x.add( value.y ).add( value.z ).div( 3 );
+
+			}, { value: 'vec3', return: 'float' } )
 		] );
 
 		return brightness( color( 0xff8800 ) );

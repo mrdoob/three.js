@@ -1189,9 +1189,11 @@ class NodeBuilder {
 		delete context.getUV;
 		delete context.getOutput;
 		delete context.getTextureLevel;
-		delete context.getAO;
-		delete context.getGI;
-		delete context.getShadow;
+		delete context.ao;
+		delete context.indirectDiffuse;
+		delete context.indirectSpecular;
+		delete context.shadow;
+		delete context.shadowLight;
 		delete context.nodeLoop;
 		delete context.nodeBlock;
 
@@ -3007,6 +3009,8 @@ class NodeBuilder {
 
 		shaderNode.layout = layout;
 
+		if ( this.currentFunctionNode !== null ) this.getDataFromNode( this.currentFunctionNode ).pure = flowData.pure;
+
 		flowData.parameters = parameters;
 
 		return flowData;
@@ -3355,6 +3359,10 @@ class NodeBuilder {
 		}
 
 		flow.vars = this.getVars( this.shaderStage );
+
+		// whether a function call only computes its value, the data of its nodes is in the cache of this flow
+
+		flow.pure = node.isShaderCallNodeInternal === true && node.isPure( this );
 
 		this.flow = previousFlow;
 		this.vars = previousVars;

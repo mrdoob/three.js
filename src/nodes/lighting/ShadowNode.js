@@ -218,6 +218,15 @@ class ShadowNode extends ShadowBaseNode {
 		this._currentTransmitted = null;
 
 		/**
+		 * The shadow filter the output node of this shadow node was set up with.
+		 *
+		 * @type {?Function}
+		 * @private
+		 * @default null
+		 */
+		this._currentFilterNode = null;
+
+		/**
 		 * This flag can be used for type testing.
 		 *
 		 * @type {boolean}
@@ -326,13 +335,20 @@ class ShadowNode extends ShadowBaseNode {
 	setupRenderTarget( shadow, builder ) {
 
 		const depthTexture = new DepthTexture( shadow.mapSize.width, shadow.mapSize.height );
-		depthTexture.name = 'ShadowDepthTexture';
+		depthTexture.name = 'Shadow / Depth';
 		depthTexture.compareFunction = builder.renderer.reversedDepthBuffer ? GreaterEqualCompare : LessEqualCompare;
 
-		const shadowMap = builder.createRenderTarget( shadow.mapSize.width, shadow.mapSize.height );
-		shadowMap.texture.name = 'ShadowMap';
-		shadowMap.texture.type = shadow.mapType;
+		const count = builder.renderer.shadowMap.transmitted === true ? 1 : 0;
+
+		const shadowMap = builder.createRenderTarget( shadow.mapSize.width, shadow.mapSize.height, { count } );
 		shadowMap.depthTexture = depthTexture;
+
+		if ( count > 0 ) {
+
+			shadowMap.texture.name = 'Shadow / Map';
+			shadowMap.texture.type = shadow.mapType;
+
+		}
 
 		return { shadowMap, depthTexture };
 
@@ -382,7 +398,7 @@ class ShadowNode extends ShadowBaseNode {
 				if ( ! shadowMap._vsmShadowMapVertical ) {
 
 					shadowMap._vsmShadowMapVertical = builder.createRenderTarget( shadow.mapSize.width, shadow.mapSize.height, { format: RGFormat, type: HalfFloatType, depth: shadowMap.depth, depthBuffer: false } );
-					shadowMap._vsmShadowMapVertical.texture.name = 'VSMVertical';
+					shadowMap._vsmShadowMapVertical.texture.name = 'Shadow / VSM Vertical';
 
 				}
 
@@ -391,7 +407,7 @@ class ShadowNode extends ShadowBaseNode {
 				if ( ! shadowMap._vsmShadowMapHorizontal ) {
 
 					shadowMap._vsmShadowMapHorizontal = builder.createRenderTarget( shadow.mapSize.width, shadow.mapSize.height, { format: RGFormat, type: HalfFloatType, depth: shadowMap.depth, depthBuffer: false } );
-					shadowMap._vsmShadowMapHorizontal.texture.name = 'VSMHorizontal';
+					shadowMap._vsmShadowMapHorizontal.texture.name = 'Shadow / VSM Horizontal';
 
 				}
 
@@ -524,7 +540,7 @@ class ShadowNode extends ShadowBaseNode {
 
 		// Shadow Output + Inspector
 
-		const inspectName = `${ this.light.type } Shadow [ ${ this.light.name || 'ID: ' + this.light.id } ]`;
+		const inspectName = `${ this.light.type } Shadow / ${ this.light.name || 'ID ' + this.light.id }`;
 
 		if ( shadowColor ) {
 
@@ -549,7 +565,7 @@ class ShadowNode extends ShadowBaseNode {
 
 			let depthNode;
 
-			if ( this.shadowMap.texture.isCubeTexture ) {
+			if ( this.shadowMap.depthTexture.isCubeTexture ) {
 
 				depthNode = cubeTexture( this.shadowMap.depthTexture, equirectDirection() ).r;
 
@@ -594,8 +610,9 @@ class ShadowNode extends ShadowBaseNode {
 
 			const currentShadowType = builder.renderer.shadowMap.type;
 			const currentTransmitted = builder.renderer.shadowMap.transmitted;
+			const currentFilterNode = this.shadow.filterNode;
 
-			if ( this._currentShadowType !== currentShadowType || this._currentTransmitted !== currentTransmitted ) {
+			if ( this._currentShadowType !== currentShadowType || this._currentTransmitted !== currentTransmitted || this._currentFilterNode !== currentFilterNode ) {
 
 				this._reset();
 				this._node = null;
@@ -611,6 +628,7 @@ class ShadowNode extends ShadowBaseNode {
 				this._node = node = this.setupShadow( builder );
 				this._currentShadowType = currentShadowType;
 				this._currentTransmitted = currentTransmitted;
+				this._currentFilterNode = currentFilterNode;
 
 			}
 
@@ -645,7 +663,7 @@ class ShadowNode extends ShadowBaseNode {
 
 		const currentSceneName = scene.name;
 
-		scene.name = `Shadow Map [ ${ light.name || 'ID: ' + light.id } ]`;
+		scene.name = `Shadow Map / ${ light.name || 'ID ' + light.id }`;
 
 		renderer.render( scene, shadow.camera );
 
@@ -753,6 +771,7 @@ class ShadowNode extends ShadowBaseNode {
 
 		this._currentShadowType = null;
 		this._currentTransmitted = null;
+		this._currentFilterNode = null;
 
 		this.disposeShadowMaterial();
 
@@ -760,6 +779,8 @@ class ShadowNode extends ShadowBaseNode {
 
 			this.shadowMap.dispose();
 			this.shadowMap = null;
+
+			this.needsUpdate = true; // cached builds refer to the disposed shadow map
 
 		}
 

@@ -8,7 +8,7 @@ import { uniform } from '../core/UniformNode.js';
 import { sub } from '../math/OperatorNode.js';
 import { renderGroup } from '../core/UniformGroupNode.js';
 
-const _objectData = new WeakMap();
+const _cameraData = new WeakMap();
 
 /**
  * A node for representing motion or velocity vectors. Foundation
@@ -102,7 +102,44 @@ class VelocityNode extends Node {
 	 */
 	update( { frameId, camera, object } ) {
 
-		const objectData = getData( object );
+		const cameraData = getData( camera, _cameraData );
+
+		if ( cameraData.frameId !== frameId ) {
+
+			cameraData.frameId = frameId;
+
+			if ( cameraData.previousProjectionMatrix === undefined ) {
+
+				cameraData.objectData = new WeakMap();
+
+				cameraData.previousProjectionMatrix = new Matrix4();
+				cameraData.previousCameraViewMatrix = new Matrix4();
+
+				cameraData.currentProjectionMatrix = new Matrix4();
+				cameraData.currentCameraViewMatrix = new Matrix4();
+
+				cameraData.previousProjectionMatrix.copy( this.projectionMatrix || camera.projectionMatrix );
+				cameraData.previousCameraViewMatrix.copy( camera.matrixWorldInverse );
+
+			} else {
+
+				cameraData.previousProjectionMatrix.copy( cameraData.currentProjectionMatrix );
+				cameraData.previousCameraViewMatrix.copy( cameraData.currentCameraViewMatrix );
+
+			}
+
+			cameraData.currentProjectionMatrix.copy( this.projectionMatrix || camera.projectionMatrix );
+			cameraData.currentCameraViewMatrix.copy( camera.matrixWorldInverse );
+
+		}
+
+		this.previousProjectionMatrix.value.copy( cameraData.previousProjectionMatrix );
+		this.previousCameraViewMatrix.value.copy( cameraData.previousCameraViewMatrix );
+		this.currentProjectionMatrix.value.copy( cameraData.currentProjectionMatrix );
+
+		//
+
+		const objectData = getData( object, cameraData.objectData );
 
 		if ( objectData.frameId !== frameId ) {
 
@@ -126,41 +163,6 @@ class VelocityNode extends Node {
 		}
 
 		this.previousModelWorldMatrix.value.copy( objectData.previousModelWorldMatrix );
-
-		//
-
-		const cameraData = getData( camera );
-
-		if ( cameraData.frameId !== frameId ) {
-
-			cameraData.frameId = frameId;
-
-			if ( cameraData.previousProjectionMatrix === undefined ) {
-
-				cameraData.previousProjectionMatrix = new Matrix4();
-				cameraData.previousCameraViewMatrix = new Matrix4();
-
-				cameraData.currentProjectionMatrix = new Matrix4();
-				cameraData.currentCameraViewMatrix = new Matrix4();
-
-				cameraData.previousProjectionMatrix.copy( this.projectionMatrix || camera.projectionMatrix );
-				cameraData.previousCameraViewMatrix.copy( camera.matrixWorldInverse );
-
-			} else {
-
-				cameraData.previousProjectionMatrix.copy( cameraData.currentProjectionMatrix );
-				cameraData.previousCameraViewMatrix.copy( cameraData.currentCameraViewMatrix );
-
-			}
-
-			cameraData.currentProjectionMatrix.copy( this.projectionMatrix || camera.projectionMatrix );
-			cameraData.currentCameraViewMatrix.copy( camera.matrixWorldInverse );
-
-			this.previousProjectionMatrix.value.copy( cameraData.previousProjectionMatrix );
-			this.previousCameraViewMatrix.value.copy( cameraData.previousCameraViewMatrix );
-			this.currentProjectionMatrix.value.copy( cameraData.currentProjectionMatrix );
-
-		}
 
 	}
 
@@ -188,18 +190,18 @@ class VelocityNode extends Node {
 
 }
 
-function getData( object ) {
+function getData( key, map ) {
 
-	let objectData = _objectData.get( object );
+	let data = map.get( key );
 
-	if ( objectData === undefined ) {
+	if ( data === undefined ) {
 
-		objectData = {};
-		_objectData.set( object, objectData );
+		data = {};
+		map.set( key, data );
 
 	}
 
-	return objectData;
+	return data;
 
 }
 
@@ -213,3 +215,12 @@ export default VelocityNode;
  * @type {VelocityNode}
  */
 export const velocity = /*@__PURE__*/ nodeImmutable( VelocityNode );
+
+/**
+ * TSL object that represents the change of the view-space depth since the previous frame.
+ * It depends on the uniforms of {@link velocity}, so it must be used together with it in the same material.
+ *
+ * @tsl
+ * @type {Node<float>}
+ */
+export const velocityViewZ = /*@__PURE__*/ modelViewMatrix.mul( positionLocal ).z.sub( velocity.previousCameraViewMatrix.mul( velocity.previousModelWorldMatrix ).mul( positionPrevious ).z ).toVarying();

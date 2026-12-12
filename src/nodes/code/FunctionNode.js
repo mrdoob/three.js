@@ -49,6 +49,20 @@ class FunctionNode extends CodeNode {
 	}
 
 	/**
+	 * Whether the function only computes its return value, so its calls are dead code if their values are not read.
+	 * The node builder analyzes the code of a TSL function with layout when it generates it, see {@link NodeBuilder#flowShaderNode},
+	 * the code of a native function is not analyzed, so it can have side effects.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the function is pure.
+	 */
+	isPure( builder ) {
+
+		return builder.getDataFromNode( this ).pure === true;
+
+	}
+
+	/**
 	 * Returns the type of this function node.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
@@ -170,7 +184,8 @@ const nativeFn = ( code, includes = [], language = '' ) => {
 
 	const functionNode = new FunctionNode( code, includes, language );
 
-	const fn = ( ...params ) => functionNode.call( ...params );
+	// a call is declared where it was created if it is assigned later, a call whose value is not used is a statement
+	const fn = ( ...params ) => functionNode.call( ...params ).toAssignable();
 
 	return nodeProxyConstructor( fn, functionNode );
 

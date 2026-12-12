@@ -194,6 +194,7 @@ function tryListen( server, port, maxAttempts = 20 ) {
 			if ( err.code === 'EADDRINUSE' && attempts < maxAttempts ) {
 
 				attempts ++;
+				server.once( 'error', onError );
 				server.listen( port + attempts );
 
 			} else {

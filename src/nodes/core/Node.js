@@ -190,8 +190,8 @@ class Node extends EventDispatcher {
 	}
 
 	/**
-	 * Whether this node is dead code, e.g. an assignment to a variable that is never read,
-	 * or a shadow that is never used. Dead code is not analyzed, generated nor updated.
+	 * Whether this node is dead code, e.g. an assignment to a variable that is never read.
+	 * Dead code is not analyzed, generated nor updated.
 	 * Nodes are not dead code by default, since they can have side effects.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
@@ -625,14 +625,20 @@ class Node extends EventDispatcher {
 	 * Can be used to traverse through the node's hierarchy.
 	 *
 	 * @param {traverseCallback} callback - A callback that is executed per node.
+	 * @param {Set<Node>} [visited=new Set()] - The nodes already visited, to avoid circular references.
 	 */
-	traverse( callback ) {
+	traverse( callback, visited = new Set() ) {
+
+		// avoid circular references
+		if ( visited.has( this ) ) return;
+
+		visited.add( this );
 
 		callback( this );
 
 		for ( const childNode of this.getChildren() ) {
 
-			childNode.traverse( callback );
+			childNode.traverse( callback, visited );
 
 		}
 

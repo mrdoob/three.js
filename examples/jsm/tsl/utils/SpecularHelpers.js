@@ -1,4 +1,4 @@
-import { EPSILON, Fn, If, PI, clamp, cos, cross, dot, equirectUV, float, log, max, mix, normalize, pow, reflect, sin, sqrt, struct, vec3 } from 'three/tsl';
+import { EPSILON, Fn, If, PI, clamp, cos, dot, equirectUV, float, log, max, mix, normalize, orthonormalBasis, pow, reflect, sin, sqrt, struct, vec3 } from 'three/tsl';
 
 /**
  * Specular / microfacet BRDF helpers: VNDF sampling, GTR distribution, Smith geometry,
@@ -170,9 +170,9 @@ const ggxReflectionSampleWithReflectance = Fn( ( [ N, V, roughness, f0, f90, Xi 
 	const ay = a.toVar();
 
 	// TBN from view-space normal
-	const up = N.z.abs().lessThan( 0.999 ).select( vec3( 0, 0, 1 ), vec3( 1, 0, 0 ) );
-	const T = cross( up, N ).normalize().toVar();
-	const B = cross( N, T ).normalize().toVar();
+	const TBN = orthonormalBasis( N ).toConst();
+	const T = TBN[ 0 ];
+	const B = TBN[ 1 ];
 
 	// transform V to LOCAL frame (N = +Z)
 	const Vlocal = vec3( dot( T, V ), dot( B, V ), dot( N, V ) ).toVar();

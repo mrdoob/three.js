@@ -1,9 +1,10 @@
-import { Break, Continue, Fn, If, Loop, abs, bool, cross, distance, div, dot, float, getScreenPosition, getViewPosition, int, luminance, max, min, mix, mul, nodeObject, normalize, passTexture, reference, reflect, sub, texture, textureSize, trunc, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth, projectionDepth, depthToViewZ } from 'three/tsl';
-import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, NodeUpdateType, QuadMesh, RenderTarget, RendererUtils, Node, Vector2, Vector3 } from 'three/webgpu';
+import { DFGLUT, EnvironmentBRDF_MultiScattering, Fn, If, cross, distance, dot, float, getViewPosition, int, luminance, max, min, mix, mul, nodeObject, normalize, outputStruct, passTexture, reference, reflect, struct, sub, texture, textureSize, trunc, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth, projectionDepth, getScreenPositionAndDepth } from 'three/tsl';
+import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, NodeUpdateType, QuadMesh, RedFormat, RenderTarget, RendererUtils, Node, Vector2, Vector3 } from 'three/webgpu';
 import { bindAnalyticNoise } from '../utils/RNoise.js';
 import { ENV_RAY_LENGTH, getSpecularDominantFactor, ggxReflectionSample } from '../utils/SpecularHelpers.js';
 import { boxBlur } from './boxBlur.js';
 import ImportanceSampledEnvironment from './ImportanceSampledEnvironment.js';
+import { traceLinear } from '../utils/traceLinear.js';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -16,19 +17,22 @@ const MAX_STEPS = 64;
  * @typedef {Object} SSRNodeOptions
  * @property {boolean} [stochastic=false] - When `false`, traces a single mirror reflection and softens roughness with a blur pass (first-generation SSR). When `true`, varies the reflection direction per pixel with stochastic GGX rays (second-generation SSR); higher quality on rough/glossy surfaces but noisier, so it expects a temporal/spatial denoiser downstream.
  * @property {Node<float>} [metalnessNode=null] - Per-pixel metalness. Drives GGX reflection sampling and, with `reflectNonMetals=false`, the non-metal early-out.
- * @property {Node<vec3>} [specularNode=null] - Stochastic mode only: material normal-incidence reflectance (F0), typically an MRT `specularColorBlended` attachment (it already includes IOR, specular intensity and metalness; raw `material.specularColor` reflects too brightly). Defaults to the metalness/base-color approximation.
- * @property {Node<float>} [specularF90Node=null] - Stochastic mode only: material grazing reflectance, typically an MRT `specularF90` attachment. Defaults to one.
+ * @property {Node<vec3>} [specularNode=null] - Material normal-incidence reflectance (F0), typically an MRT `specularColorBlended` attachment (it already includes IOR, specular intensity and metalness; raw `material.specularColor` reflects too brightly). Defaults to the metalness/base-color approximation.
+ * @property {Node<float>} [specularF90Node=null] - Material grazing reflectance, typically an MRT `specularF90` attachment. Defaults to one.
  * @property {Node<float>} [roughnessNode=null] - Per-pixel roughness. Drives GGX sampling and the blur mip selection.
  * @property {boolean} [reflectNonMetals=false] - Only used when `stochastic=false`. When `false`, non-metallic surfaces are discarded for a noticeable performance gain; set `true` to also reflect dielectrics (e.g. marble, polished wood, plastic).
  * @property {Texture} [environmentNode=null] - Equirectangular HDR environment map with CPU-side `image.data` (e.g. from RGBELoader). Not compatible with PMREM / `scene.environment` cubemaps.
  * @property {boolean} [envImportanceSampling=false] - When `true`, precomputes env-luminance CDF tables and uses MIS for environment misses. Build-time only.
  * @property {Node} [diffuseNode=null] - Scene diffuse / base color. Defaults to `vec3(1)` in the shader when omitted.
  * @property {boolean} [binaryRefine=false] - Sub-step binary-search refinement of detected hits. Compile-time constant (baked into the shader at construction).
+ * @property {boolean} [radiance=false] - Only used when `stochastic=false`. When `true`, outputs the reflected radiance premultiplied by its coverage in RGB and the coverage in alpha, without a BRDF applied. Intended for `builtinIndirectSpecularContext()`.
  * @property {Camera} [camera=null] - Camera the scene is rendered with. Inferred from the color pass when omitted.
  */
 
 /**
  * Post processing node for computing screen space reflections (SSR).
+ *
+ * The output is the reflection premultiplied by its coverage, with the coverage in alpha.
  *
  * Reference: {@link https://lettier.github.io/3d-game-shaders-for-beginners/screen-space-reflection.html}
  *
@@ -65,7 +69,8 @@ class SSRNode extends Node {
 			environmentNode = null,
 			envImportanceSampling = false,
 			diffuseNode = null,
-			binaryRefine = false
+			binaryRefine = false,
+			radiance = false
 		} = options;
 
 		let camera = options.camera ?? null;
@@ -125,7 +130,7 @@ class SSRNode extends Node {
 		this.metalnessNode = metalnessNode;
 
 		/**
-		 * Stochastic mode only: per-pixel normal-incidence reflectance (F0), typically an MRT
+		 * Per-pixel normal-incidence reflectance (F0), typically an MRT
 		 * `specularColorBlended` attachment, which already includes IOR, specular intensity and
 		 * metalness (raw `material.specularColor` reflects too brightly). When `null`, F0 is
 		 * derived from metalness and the diffuse color.
@@ -136,7 +141,7 @@ class SSRNode extends Node {
 		this.specularNode = specularNode;
 
 		/**
-		 * Stochastic mode only: per-pixel grazing reflectance (F90), typically an MRT
+		 * Per-pixel grazing reflectance (F90), typically an MRT
 		 * `specularF90` attachment. When `null`, the shader uses `1`.
 		 *
 		 * @type {?Node<float>}
@@ -162,6 +167,16 @@ class SSRNode extends Node {
 		 * @default false
 		 */
 		this._reflectNonMetals = reflectNonMetals;
+
+		/**
+		 * Only used when {@link SSRNode#stochastic} is `false`. When `true`, the node outputs the
+		 * reflected radiance premultiplied by its coverage in RGB and the coverage in alpha, without
+		 * a BRDF applied. Intended for `builtinIndirectSpecularContext()`.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.radiance = radiance;
 
 		/**
 		 * The resolution scale. Valid values are in the range
@@ -421,8 +436,15 @@ class SSRNode extends Node {
 		 * @private
 		 * @type {RenderTarget}
 		 */
-		this._ssrRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._ssrRenderTarget.texture.name = 'SSRNode.SSR';
+		this._ssrRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, count: stochastic === true ? 2 : 1 } );
+		this._ssrRenderTarget.texture.name = 'SSR / Reflections';
+
+		if ( stochastic === true ) {
+
+			this._ssrRenderTarget.textures[ 1 ].name = 'SSR / Hit Distance';
+			this._ssrRenderTarget.textures[ 1 ].format = RedFormat;
+
+		}
 
 		/**
 		 * The render target for the blurred SSR reflections.
@@ -431,7 +453,7 @@ class SSRNode extends Node {
 		 * @type {RenderTarget}
 		 */
 		this._blurRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter } );
-		this._blurRenderTarget.texture.name = 'SSRNode.Blur';
+		this._blurRenderTarget.texture.name = 'SSR / Blur';
 		this._blurRenderTarget.texture.mipmaps.push( {}, {}, {}, {}, {} );
 
 		/**
@@ -479,17 +501,21 @@ class SSRNode extends Node {
 		 */
 		this._textureNode = passTexture( this, this._ssrRenderTarget.texture );
 
-		let blurredTextureNode = null;
+		/**
+		 * The hit distance of the reflection, `null` when `stochastic` is `false`.
+		 *
+		 * @private
+		 * @type {?PassTextureNode}
+		 */
+		this._hitDistanceNode = stochastic === true ? passTexture( this, this._ssrRenderTarget.textures[ 1 ] ) : null;
 
-		if ( this.stochastic === false && this.roughnessNode !== null ) {
-
-			const mips = this._blurRenderTarget.texture.mipmaps.length - 1;
-			const r = this.roughnessNode;
-			const lod = r.mul( r ).mul( mips ).clamp( 0, mips );
-
-			blurredTextureNode = passTexture( this, this._blurRenderTarget.texture ).level( lod );
-
-		}
+		/**
+		 * Whether the blurred mips are rendered.
+		 *
+		 * @private
+		 * @type {boolean}
+		 */
+		this._blurEnabled = false;
 
 		/**
 		 * Holds the blurred SSR reflections.
@@ -497,7 +523,7 @@ class SSRNode extends Node {
 		 * @private
 		 * @type {?PassTextureNode}
 		 */
-		this._blurredTextureNode = blurredTextureNode;
+		this._blurredTextureNode = ( this.stochastic === false && this.roughnessNode !== null ) ? this.getBlurredTextureNode( this.roughnessNode ) : null;
 
 		if ( environmentNode !== null && environmentNode.isTexture === true ) {
 
@@ -649,8 +675,10 @@ class SSRNode extends Node {
 
 		if ( this._ssrFn === null ) return;
 
+		const result = this._ssrFn();
+
 		this._ssrMaterial.contextNode = context( this._sharedContext );
-		this._ssrMaterial.fragmentNode = this._ssrFn();
+		this._ssrMaterial.fragmentNode = this.stochastic === true ? outputStruct( result.get( 'color' ), result.get( 'hitDistance' ) ) : result;
 		this._ssrMaterial.needsUpdate = true;
 
 	}
@@ -663,6 +691,35 @@ class SSRNode extends Node {
 	getTextureNode() {
 
 		return ( this.stochastic === false && this.roughnessNode !== null ) ? this._blurredTextureNode : this._textureNode;
+
+	}
+
+	/**
+	 * Returns the blurred reflections at the blur level of the given roughness. Only for `stochastic=false`.
+	 *
+	 * @param {Node<float>} roughnessNode - The roughness that selects the blur level, e.g. `roughness` when sampled by a material.
+	 * @return {PassTextureNode} A texture node that represents the blurred reflections.
+	 */
+	getBlurredTextureNode( roughnessNode ) {
+
+		this._blurEnabled = true;
+
+		const mips = this._blurRenderTarget.texture.mipmaps.length - 1;
+		const lod = roughnessNode.mul( roughnessNode ).mul( mips ).clamp( 0, mips );
+
+		return passTexture( this, this._blurRenderTarget.texture ).level( lod );
+
+	}
+
+	/**
+	 * Returns the world-space hit distance of the reflection, `ENV_RAY_LENGTH` for an environment sample and 0 without a reflection.
+	 * Only available when `stochastic` is `true`.
+	 *
+	 * @return {?PassTextureNode} A texture node that represents the hit distance.
+	 */
+	getHitDistanceNode() {
+
+		return this._hitDistanceNode;
 
 	}
 
@@ -792,12 +849,12 @@ class SSRNode extends Node {
 		// ssr
 
 		renderer.setRenderTarget( ssrRenderTarget );
-		_quadMesh.name = 'SSR [ Reflections ]';
+		_quadMesh.name = 'SSR / Trace';
 		_quadMesh.render( renderer );
 
 		// blur (optional)
 
-		if ( this.stochastic === false && this.roughnessNode !== null ) {
+		if ( this._blurEnabled === true ) {
 
 			// blur mips but leave the base mip unblurred
 
@@ -807,7 +864,7 @@ class SSRNode extends Node {
 
 				this._blurSpread.value = i;
 				renderer.setRenderTarget( blurRenderTarget, 0, i );
-				_quadMesh.name = 'SSR [ Blur Level ' + i + ' ]';
+				_quadMesh.name = `SSR / Blur / Mip ${ i }`;
 				_quadMesh.render( renderer );
 
 			}
@@ -872,6 +929,8 @@ class SSRNode extends Node {
 
 		}, { uvCoord: 'vec2', borderWidth: 'float', return: 'float' } );
 
+		const outputs = struct( { color: 'vec4', hitDistance: 'float' } );
+
 		const ssr = Fn( () => {
 
 			const noise = this.stochastic === true ? sampleMarchNoise( uvNode, this._noiseIndex ) : null;
@@ -901,7 +960,7 @@ class SSRNode extends Node {
 
 			}
 
-			const roughness = float( this.roughnessNode );
+			const roughness = float( this.roughnessNode ?? 0 );
 			const glossiness = min( roughness.div( 0.25 ), 1 ).oneMinus();
 			// Only the fade-to-black miss path reads this, and that path is baked out otherwise.
 			const surfaceBorderFactor = this.screenEdgeFadeBlack ? computeScreenBorderFactor( uvPos, this.screenEdgeFade ) : null;
@@ -909,13 +968,32 @@ class SSRNode extends Node {
 
 			const V = viewIncidentDir.negate().normalize().toVar();
 
+			// The base color only feeds the metalness F0 fallback.
+			const albedo = this.specularNode === null && this.diffuseNode !== null ? this.diffuseNode.sample( uvPos ).rgb : vec3( 1 );
+			const f0 = vec3( this.specularNode ?? mix( vec3( 0.04 ), albedo, metalness ) ).toVar();
+			const f90 = float( this.specularF90Node ?? 1 ).toVar();
+
 			let viewReflectDir, finalSampleWeight, specDominantFactor;
 			let sampleEnvReflection = null;
+			const hasEnvironment = this._importanceEnvironment !== null;
 
 			if ( this.stochastic === false ) {
 
 				viewReflectDir = reflect( viewIncidentDir, viewNormal ).normalize().toVar();
-				finalSampleWeight = vec3( metalness );
+
+				if ( this.radiance === true ) {
+
+					// the material applies its BRDF
+					finalSampleWeight = float( 1 );
+
+				} else {
+
+					// directional specular albedo, the weight the material gives its environment radiance
+					const dfg = DFGLUT( { roughness, dotNV: dot( viewNormal, V ).clamp() } ).toConst();
+					finalSampleWeight = EnvironmentBRDF_MultiScattering( { specularColor: f0, specularF90: f90, dfg } ).toConst();
+
+				}
+
 				specDominantFactor = float( 1 );
 
 			} else {
@@ -924,14 +1002,12 @@ class SSRNode extends Node {
 				// mirror bias trades the unbiased GGX lobe for lower variance
 				Xi.y.assign( mix( Xi.y, 0.0, this.mirrorBias.mul( Xi.w.sqrt() ) ) );
 
-				// The base color only feeds the metalness F0 fallback.
-				const albedo = ( this.specularNode === null && this.diffuseNode !== null ? this.diffuseNode.sample( uvPos ).rgb : vec3( 1 ) ).toVar();
-				const ggxSample = ggxReflectionSample( viewNormal, V, roughness, metalness, albedo, Xi, this.specularNode, this.specularF90Node ?? 1 ).toVar();
+				const ggxSample = ggxReflectionSample( viewNormal, V, roughness, metalness, albedo, Xi, f0, f90 ).toVar();
 
 				// Sometimes the GGX sample is facing away from the surface, so we need to re-sample.
 				If( ggxSample.get( 'reflectDir' ).dot( viewNormal ).lessThan( 0 ), () => {
 
-					ggxSample.assign( ggxReflectionSample( viewNormal, V, roughness, metalness, albedo, Xi.add( Xi.mul( 7 ) ).fract(), this.specularNode, this.specularF90Node ?? 1 ) );
+					ggxSample.assign( ggxReflectionSample( viewNormal, V, roughness, metalness, albedo, Xi.add( Xi.mul( 7 ) ).fract(), f0, f90 ) );
 
 				} );
 
@@ -1002,18 +1078,23 @@ class SSRNode extends Node {
 
 				if ( this.screenEdgeFadeBlack ) {
 
-					const hitBorderFactor = computeScreenBorderFactor( uvS, this.screenEdgeFade );
+					const hitBorderFactor = computeScreenBorderFactor( uvS, this.screenEdgeFade ).toConst();
 					reflectColor.rgb.mulAssign( hitBorderFactor );
+
+					return hitBorderFactor;
 
 				} else {
 
-					const hitBorderFactor = computeScreenBorderFactor( uvS, hitBorderWidth );
+					const hitBorderFactor = computeScreenBorderFactor( uvS, hitBorderWidth ).toConst();
 
 					If( hitBorderFactor.lessThan( 1 ), () => {
 
 						reflectColor.rgb.assign( mix( sampleEnvReflection().mul( this.environmentIntensity ), reflectColor.rgb, hitBorderFactor ) );
 
 					} );
+
+					// the environment fills what the fade removes
+					return hasEnvironment ? float( 1 ) : hitBorderFactor;
 
 				}
 
@@ -1036,68 +1117,33 @@ class SSRNode extends Node {
 
 			}
 
-			const d0 = uvPos.mul( this._resolution ).xy.toVar();
-			const d1 = getScreenPosition( d1viewPosition, this._cameraProjectionMatrix ).mul( this._resolution ).toVar();
+			// the ray in UV and projected depth, where it is linear, clipped to the screen so all steps land on visible texels
 
-			// clip the ray to the screen so all steps land on visible texels
-
-			const extent = d1.sub( d0 ).toVar();
+			const origin = vec3( uvPos, depth ).toConst();
+			const rayEnd = getScreenPositionAndDepth( d1viewPosition, this._cameraProjectionMatrix ).toConst();
+			const extent = rayEnd.xy.sub( uvPos ).toConst();
 			const exitT = vec2(
-				extent.x.greaterThanEqual( 0 ).select( this._resolution.x.sub( d0.x ), d0.x ),
-				extent.y.greaterThanEqual( 0 ).select( this._resolution.y.sub( d0.y ), d0.y )
-			).div( extent.abs().max( 1e-6 ) );
-			const clipT = min( exitT.x, exitT.y ).min( 1 ).toConst();
-
-			If( clipT.lessThan( 1 ), () => {
-
-				d1.assign( d0.add( extent.mul( clipT ) ) );
-				d1viewPosition.assign( this.camera.isPerspectiveCamera
-					? mix( viewPosition.div( viewPosition.z ), d1viewPosition.div( d1viewPosition.z ), clipT ).div( mix( viewPosition.z.reciprocal(), d1viewPosition.z.reciprocal(), clipT ) )
-					: mix( viewPosition, d1viewPosition, clipT ) );
-
-			} );
-
-			const xLen = d1.x.sub( d0.x ).toVar();
-			const yLen = d1.y.sub( d0.y ).toVar();
+				extent.x.greaterThanEqual( 0 ).select( uvPos.x.oneMinus(), uvPos.x ),
+				extent.y.greaterThanEqual( 0 ).select( uvPos.y.oneMinus(), uvPos.y )
+			).div( extent.abs().max( 1e-9 ) );
+			const end = mix( origin, rayEnd, min( exitT.x, exitT.y ).min( 1 ) ).toConst();
 
 			// dominant-axis ray length in texels (used for the per-step floor below)
-			const rayLen = max( xLen.abs(), yLen.abs() ).max( 1 ).toVar();
+			const pixels = end.xy.sub( uvPos ).mul( this._resolution ).abs().toConst();
+			const rayLen = max( pixels.x, pixels.y ).max( 1 ).toVar();
 
 			// Blur traces a single mirror ray, so spend steps in proportion to the ray's screen-space
 			// length (cheap for the short rays that dominate). Scatter needs a fixed, bounded count for
 			// coherent stochastic sampling; each step then spans the whole ray as rayVec / totalStep.
 			const totalStep = int( this.stochastic === false
-				? trunc( max( abs( xLen ), abs( yLen ) ).mul( this.quality.clamp() ) ).max( int( 1 ) ).toConst()
+				? trunc( max( pixels.x, pixels.y ).mul( this.quality.clamp() ) ).max( int( 1 ) ).toConst()
 				: this.quality.clamp().mul( MAX_STEPS ).max( float( 1 ) ) ).toConst();
 
-			const xSpan = xLen.div( totalStep ).toVar();
-			const ySpan = yLen.div( totalStep ).toVar();
-
-			const stepVec = vec2( xSpan, ySpan ).toVar();
-			const invResolution = vec2( float( 1 ), float( 1 ) ).div( this._resolution ).toVar();
-			const uvPixelStepX = vec2( invResolution.x, float( 0 ) ).toVar();
+			const uvPixelStepX = vec2( this._resolution.x.reciprocal(), float( 0 ) ).toVar();
 
 			const output = vec4( 0 ).toVar();
+			const hitDistance = this.stochastic === true ? float( 0 ).toVar() : null;
 			const hit = float( 0 ).toVar();
-
-			// Reflected-ray view-space Z at ray parameter s ∈ [0,1] (linear in 1/z for perspective),
-			// hoisted so the march and refinement evaluate it identically.
-			const recipVPZ = float( 1 ).div( viewPosition.z ).toConst();
-			const recipD1VPZ = float( 1 ).div( d1viewPosition.z ).toConst();
-
-			// Camera type is known at build time, so branch at compile time rather than via a runtime select.
-			const reflectRayZAt = this.camera.isPerspectiveCamera
-				? ( sVal ) => float( 1 ).div( recipVPZ.add( sVal.mul( recipD1VPZ.sub( recipVPZ ) ) ) )
-				: ( sVal ) => viewPosition.z.add( sVal.mul( d1viewPosition.z.sub( viewPosition.z ) ) );
-
-			// view-space point on the reflected ray at s
-
-			const rayPointAt = this.camera.isPerspectiveCamera
-				? ( sVal ) => mix( viewPosition.div( viewPosition.z ), d1viewPosition.div( d1viewPosition.z ), sVal ).mul( reflectRayZAt( sVal ) )
-				: ( sVal ) => mix( viewPosition, d1viewPosition, sVal );
-
-			// Screen-space position along the ray for a given s ∈ [0,1].
-			const screenPosAt = ( sVal ) => d0.add( stepVec.mul( sVal.mul( totalStep ) ) );
 
 			// Ray parameter s ∈ [0,1] for step `idx`. Blur marches uniformly (matching the original loop:
 			// one ~texel step per iteration). Scatter uses an exponential remap `(idx/steps)^stepExponent`
@@ -1109,151 +1155,54 @@ class SSRNode extends Node {
 					idx.div( rayLen )
 				);
 
-			// Carry the hit out of the loop so refinement runs after the march, not nested inside it (a
-			// loop-inside-a-loop tripped shader-compiler bugs on some drivers). hitSLo/hitSHi bracket s.
-			const foundHit = bool( false ).toVar();
-			const hitSLo = float( 0 ).toVar();
-			const hitSHi = float( 0 ).toVar();
-			// Carry the coarse hit's UV/depth to skip a redundant fetch when refinement is off.
-			const hitUvS = vec2( 0 ).toVar();
-			const hitD = float( 0 ).toVar();
-			const previousS = float( 0 ).toVar();
-			const previousInFront = bool( true ).toVar();
-			const canRefine = bool( false ).toVar();
+			// Trace toward d1, looking for an intersection with the depth buffer.
 
-			// March from d0 toward d1, looking for an intersection with the depth buffer.
-			Loop( { start: int( 1 ), end: totalStep }, ( { i } ) => {
+			const near = this._cameraNear;
+			const far = this._cameraFar;
 
-				// Exponentially-distributed ray parameter, shared by the sample position and ray depth.
-				const s = sampleFraction( float( i ) ).toVar();
+			// view-space point on the ray at s, the ray is linear in UV and projected depth
 
-				If( s.greaterThan( 1 ), () => {
+			const rayPointAt = ( s ) => getViewPosition( mix( origin.xy, end.xy, s ), mix( origin.z, end.z, s ), this._cameraProjectionMatrixInverse );
 
-					Break();
+			// the distance of the surface at a depth from the ray and the thickness it has to be within
 
-				} );
+			const reach = ( uvS, raw ) => {
 
-				const xy = screenPosAt( s ).toVar();
+				const d = projectionDepth( raw, near, far );
+				const vP = getViewPosition( uvS, d, this._cameraProjectionMatrixInverse );
+				const minThickness = getViewPosition( uvS.add( uvPixelStepX ), d, this._cameraProjectionMatrixInverse ).x.sub( vP.x ).mul( 3 );
 
-				If( xy.x.lessThan( 0 ).or( xy.x.greaterThan( this._resolution.x ) ).or( xy.y.lessThan( 0 ) ).or( xy.y.greaterThan( this._resolution.y ) ), () => {
+				return { d, away: pointToLineDistance( vP, viewPosition, d1viewPosition ), tk: max( minThickness, this.thickness ) };
 
-					Break();
+			};
 
-				} );
+			const result = traceLinear( this.depthNode, origin, end, {
+				steps: totalStep.sub( 1 ),
+				parameter: ( index ) => sampleFraction( index.add( 1 ) ),
+				near,
+				far,
+				refine: this.binaryRefine,
+				acceptHit: ( uvS, s, raw, lastS ) => {
 
-				const uvS = xy.mul( invResolution ).toVar();
-				const rawDepth = this.depthNode.sample( uvS ).r;
-				const d = projectionDepth( rawDepth, this._cameraNear, this._cameraFar ).toVar();
-				const vZ = depthToViewZ( rawDepth, this._cameraNear, this._cameraFar, this.camera ).toVar();
+					// Gate by thickness so an occluder gap doesn't end the trace, and by the normal so the ray
+					// reflects off a surface facing it.
+					const { d, away, tk } = reach( uvS, raw );
 
-				const viewReflectRayZ = reflectRayZAt( s ).toVar();
+					// A hit that gets refined may use a wider coarse tolerance.
+					const tolerance = lastS !== undefined ? max( tk, distance( rayPointAt( lastS ), rayPointAt( s ) ) ) : tk;
 
-				// Advance the previous sample before any Continue() so rejected samples still bound the next bracket.
-				const lastS = previousS.toVar();
-				const lastInFront = previousInFront.toVar();
-				previousS.assign( s );
-				previousInFront.assign( viewReflectRayZ.greaterThan( vZ ) );
+					return isBackgroundDepth( d ).not()
+						.and( away.lessThanEqual( tolerance ) )
+						.and( dot( viewReflectDir, this.normalNode.sample( uvS ).rgb ).lessThan( 0 ) );
 
-				If( isBackgroundDepth( d ).not().and( viewReflectRayZ.lessThanEqual( vZ ) ), () => {
-
-					// Depth crossing: ray went behind the depth buffer. Gate by thickness before stopping
-					// so an occluder gap doesn't end the march prematurely.
-					const vP = getViewPosition( uvS, d, this._cameraProjectionMatrixInverse ).toVar();
-					const away = pointToLineDistance( vP, viewPosition, d1viewPosition ).toVar();
-
-					const uvNeighbor = uvS.add( uvPixelStepX ).toVar();
-					const vPNeighbor = getViewPosition( uvNeighbor, d, this._cameraProjectionMatrixInverse ).toVar();
-					const minThickness = vPNeighbor.x.sub( vP.x ).mul( 3 ).toVar();
-					// Only refinement may use a wider coarse tolerance.
-
-					const stepLength = distance( rayPointAt( lastS ), rayPointAt( s ) );
-					const tk = ( this.binaryRefine ? max( max( minThickness, this.thickness ), stepLength ) : max( minThickness, this.thickness ) ).toVar();
-
-					If( away.lessThanEqual( tk ), () => {
-
-						const vN = this.normalNode.sample( uvS ).rgb.toVar();
-
-						// the reflected ray is pointing towards the same side as the fragment's normal (current ray position),
-						// which means it wouldn't reflect off the surface. The loop continues to the next step for the next ray sample.
-						If( dot( viewReflectDir, vN ).greaterThanEqual( 0 ), () => {
-
-							Continue();
-
-						} );
-
-						if ( this.stochastic === false ) {
-
-							// this distance represents the depth of the intersection point between the reflected ray and the scene.
-							const distance = pointPlaneDistance( vP, viewPosition, viewNormal ).toVar();
-
-							// Distance exceeding limit: The reflection is potentially too far away and
-							// might not contribute significantly to the final color
-							If( distance.greaterThan( this.maxDistance ), () => {
-
-								Break();
-
-							} );
-
-						}
-
-						foundHit.assign( true );
-						hitUvS.assign( uvS );
-						hitD.assign( d );
-
-						if ( this.binaryRefine ) {
-
-							// refine only front-to-back crossings
-
-							canRefine.assign( lastInFront );
-							hitSLo.assign( lastS );
-							hitSHi.assign( s );
-
-						}
-
-						Break();
-
-
-					} );
-
-				} );
-
+				},
+				refineHit: ( uvS ) => dot( viewReflectDir, this.normalNode.sample( uvS ).rgb ).lessThan( 0 )
 			} );
 
-			If( foundHit, () => {
+			const hitUvS = result.uv;
+			const hitD = projectionDepth( result.depth, near, far ).toConst();
 
-				// Bisect the bracketed crossing toward the exact intersection. Run after the march, not
-				// nested (a loop-inside-a-loop tripped shader-compiler bugs on some drivers).
-				if ( this.binaryRefine ) {
-
-					If( canRefine, () => {
-
-						Loop( { start: int( 0 ), end: int( 8 ), type: 'int', condition: '<' }, () => {
-
-							const sMid = hitSLo.add( hitSHi ).mul( 0.5 ).toVar();
-							const uvMid = screenPosAt( sMid ).mul( invResolution ).toConst();
-							const sceneZMid = depthToViewZ( this.depthNode.sample( uvMid ).r, this._cameraNear, this._cameraFar, this.camera );
-							const frontFacing = dot( viewReflectDir, this.normalNode.sample( uvMid ).rgb ).lessThan( 0 );
-
-							If( reflectRayZAt( sMid ).lessThanEqual( sceneZMid ).and( frontFacing ), () => {
-
-								hitSHi.assign( sMid );
-
-							} ).Else( () => {
-
-								hitSLo.assign( sMid );
-
-							} );
-
-						} );
-
-						// re-fetch UV/depth at the refined `s`
-
-						hitUvS.assign( screenPosAt( hitSHi ).mul( invResolution ) );
-						hitD.assign( sampleDepth( hitUvS ) );
-
-					} );
-
-				}
+			If( result.hit, () => {
 
 				// Shade the hit, reusing the depth fetched during the march (or refinement).
 				const uvS = hitUvS;
@@ -1264,47 +1213,40 @@ class SSRNode extends Node {
 				const distancePointPlane = this.stochastic === false ? pointPlaneDistance( vP, viewPosition, viewNormal ).toVar() : float( 0 );
 				const withinRange = distancePointPlane.lessThanEqual( this.maxDistance ).toVar();
 
-				if ( this.binaryRefine ) {
-
-					// bisection can land on a depth discontinuity, so validate the refined hit
-
-					const neighbor = getViewPosition( uvS.add( uvPixelStepX ), hitD, this._cameraProjectionMatrixInverse );
-					const tk = max( neighbor.x.sub( vP.x ).mul( 3 ), this.thickness );
-					withinRange.assign( withinRange.and( isBackgroundDepth( hitD ).not() )
-						.and( pointToLineDistance( vP, viewPosition, d1viewPosition ).lessThanEqual( tk ) ) );
-
-					withinRange.assign( withinRange.and( dot( viewReflectDir, this.normalNode.sample( uvS ).rgb ).lessThan( 0 ) ) );
-
-				}
-
 				If( withinRange, () => {
-
-					const hitWorldPosition = this._cameraWorldMatrix.mul( vec4( vP, 1.0 ) ).xyz.toVar();
-					const worldDistance = distance( worldPosition, hitWorldPosition ).mul( specDominantFactor ).toVar();
 
 					const reflectColor = this.colorNode.sample( uvS ).toVar();
 
 					// Multi-bounce: add the reprojected previous-frame reflection at the hit point.
 					reflectColor.rgb.assign( reprojectHitPointHistory( uvS, reflectColor.rgb ) );
 
-					if ( this.stochastic === true ) applyHitEdgeFade( reflectColor, uvS, hitBorderWidth );
+					let coverage;
 
-					// The scatter (GGX) path bakes distance/grazing response into finalSampleWeight.
-					// The mirror/blur path is a plain reflection, so reapply upstream's squared
-					// distance attenuation and grazing Fresnel here to match its falloff.
+					if ( this.stochastic === true ) coverage = applyHitEdgeFade( reflectColor, uvS, hitBorderWidth );
+
 					let weightedColor = reflectColor.rgb.mul( finalSampleWeight );
 
 					if ( this.stochastic === false ) {
 
+						// the mirror path fades hits out toward maxDistance
 						const ratio = float( 1 ).sub( distancePointPlane.div( this.maxDistance ) ).toVar();
-						const attenuation = ratio.mul( ratio ).toVar();
-						const fresnelCoe = div( dot( viewIncidentDir, viewReflectDir ).add( 1 ), 2 ).toVar();
-						weightedColor = weightedColor.mul( attenuation.mul( fresnelCoe ) );
+						const fade = ratio.mul( ratio ).toConst();
+						weightedColor = weightedColor.mul( fade );
+
+						// the fade exceeds 1 for a hit behind the plane of the surface
+						coverage = fade.min( 1 );
 
 					}
 
 					hit.assign( 1 );
-					output.assign( vec4( weightedColor, worldDistance ) );
+					output.assign( vec4( weightedColor, coverage ) );
+
+					if ( this.stochastic === true ) {
+
+						const hitWorldPosition = this._cameraWorldMatrix.mul( vec4( vP, 1.0 ) ).xyz;
+						hitDistance.assign( distance( worldPosition, hitWorldPosition ).mul( specDominantFactor ) );
+
+					}
 
 				} );
 
@@ -1315,12 +1257,14 @@ class SSRNode extends Node {
 
 				if ( this.stochastic === true ) {
 
-					output.assign( vec4( sampleEnvReflection().mul( this.environmentIntensity ), float( ENV_RAY_LENGTH ) ) );
+					output.assign( vec4( sampleEnvReflection().mul( this.environmentIntensity ), hasEnvironment ? 1 : 0 ) );
+
+					hitDistance.assign( ENV_RAY_LENGTH );
 
 					// Misses fade by the surface pixel UV (where the reflection is being shaded).
 					if ( this.screenEdgeFadeBlack ) {
 
-						output.rgb.mulAssign( surfaceBorderFactor );
+						output.mulAssign( surfaceBorderFactor );
 
 					}
 
@@ -1334,7 +1278,9 @@ class SSRNode extends Node {
 			// scale the reflection color by the user-controlled intensity
 			output.rgb.mulAssign( this.intensity );
 
-			return output.max( 0 );
+			if ( this.stochastic === false && this.radiance === true ) output.a.mulAssign( this.intensity );
+
+			return this.stochastic === true ? outputs( output.max( 0 ), hitDistance ) : output.max( 0 );
 
 		} );
 

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - impostors</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - impostors">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_impostors.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_impostors.jpg">
+		<link rel="icon" href="data:,">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Impostors</span>
+			</div>
+			<small>
+				A field of Lucy statues of 100k triangles each, LOD objects drawn as baked impostors in the distance.<br />
+				<span id="stats"></span>
+			</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
+			import { Impostor } from 'three/addons/objects/Impostor.js';
+			import { ImpostorAtlas } from 'three/addons/utils/ImpostorAtlas.js';
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
+
+			import WebGPU from 'three/addons/capabilities/WebGPU.js';
+
+			if ( WebGPU.isAvailable() === false ) {
+
+				document.body.appendChild( WebGPU.getErrorMessage() );
+
+				throw new Error( 'No WebGPU support' );
+
+			}
+
+			const parameters = {
+				mode: 'LOD',
+				distance: 30,
+				quality: 'High'
+			};
+
+			// the views of the impostor: around the statue, rows of elevations and the texels of a view
+
+			const QUALITY = {
+				'Low': { azimuths: 4, elevations: 2, tileWidth: 64 },
+				'Medium': { azimuths: 8, elevations: 3, tileWidth: 128 },
+				'High': { azimuths: 16, elevations: 4, tileWidth: 256 }
+			};
+
+			const COUNT = 25; // statues per side
+			const SPACING = 6;
+
+			const stats = document.getElementById( 'stats' );
+
+			let renderer, scene, camera, controls, statue, atlas;
+			const lods = [];
+
+			init();
+
+			async function init() {
+
+				renderer = new THREE.WebGPURenderer( { antialias: true } );
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.toneMapping = THREE.ACESFilmicToneMapping;
+				renderer.shadowMap.enabled = true;
+				renderer.inspector = new Inspector();
+
+				const loadingScreen = new LoadingScreen( renderer );
+				loadingScreen.show();
+
+				document.body.appendChild( renderer.domElement );
+
+				scene = new THREE.Scene();
+				scene.background = new THREE.Color( 0xa8c0d8 );
+				scene.fog = new THREE.Fog( 0xa8c0d8, 65, 185 );
+
+				camera = new THREE.PerspectiveCamera( 50, window.innerWidth / window.innerHeight, 0.1, 450 );
+				camera.position.set( 0, 6, 16 );
+
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.target.set( 0, 2, 0 );
+				controls.maxPolarAngle = Math.PI * 0.48;
+				controls.update();
+
+				scene.add( new THREE.HemisphereLight( 0xdfe8ff, 0x5a5040, 1.2 ) );
+
+				const sun = new THREE.DirectionalLight( 0xfff0dd, 2.5 );
+				sun.position.set( 20, 30, 15 );
+				sun.castShadow = true;
+				sun.shadow.mapSize.setScalar( 4096 );
+				sun.shadow.camera.left = sun.shadow.camera.bottom = - 85;
+				sun.shadow.camera.right = sun.shadow.camera.top = 85;
+				sun.shadow.camera.near = - 80;
+				sun.shadow.camera.far = 140;
+				scene.add( sun );
+
+				const ground = new THREE.Mesh( new THREE.PlaneGeometry( 500, 500 ), new THREE.MeshStandardNodeMaterial( { color: 0x7d7262, roughness: 0.95 } ) );
+				ground.rotation.x = - Math.PI / 2;
+				ground.receiveShadow = true;
+				scene.add( ground );
+
+				// the statue, 3 m high, standing on the ground
+
+				const geometry = await new PLYLoader().loadAsync( 'models/ply/binary/Lucy100k.ply' );
+				geometry.computeVertexNormals();
+				geometry.computeBoundingBox();
+
+				const box = geometry.boundingBox;
+				const size = box.getSize( new THREE.Vector3() );
+
+				geometry.translate( - ( box.min.x + box.max.x ) / 2, - box.min.y, - ( box.min.z + box.max.z ) / 2 );
+				geometry.scale( 3 / size.y, 3 / size.y, 3 / size.y );
+
+				statue = new THREE.Mesh( geometry, new THREE.MeshStandardNodeMaterial( { color: 0xd8d2c4, roughness: 0.55 } ) );
+				statue.castShadow = statue.receiveShadow = true;
+
+				// a field of LOD objects: the statue near the camera, its impostor in the distance
+
+				for ( let z = 0; z < COUNT; z ++ ) {
+
+					for ( let x = 0; x < COUNT; x ++ ) {
+
+						const lod = new THREE.LOD();
+						lod.position.set( ( x - ( COUNT - 1 ) / 2 ) * SPACING, 0, ( z - ( COUNT - 1 ) / 2 ) * SPACING );
+						lod.rotation.y = Math.random() * Math.PI * 2;
+
+						lod.addLevel( statue.clone(), 0 );
+
+						scene.add( lod );
+						lods.push( lod );
+
+					}
+
+				}
+
+				createImpostor();
+
+				createGUI();
+
+				window.addEventListener( 'resize', onWindowResize );
+
+				renderer.setAnimationLoop( animate );
+
+			}
+
+			// the views of the statue, baked before they are drawn the first time, and an impostor drawing them in each LOD
+			// object
+
+			function createImpostor() {
+
+				if ( atlas !== undefined ) atlas.dispose();
+
+				const quality = QUALITY[ parameters.quality ];
+
+				atlas = new ImpostorAtlas( statue );
+				atlas.azimuths = quality.azimuths;
+				atlas.elevations = quality.elevations;
+				atlas.tileWidth = quality.tileWidth;
+
+				for ( const lod of lods ) {
+
+					if ( lod.levels.length > 1 ) lod.remove( lod.levels.pop().object );
+
+					const impostor = new Impostor( atlas );
+					impostor.castShadow = impostor.receiveShadow = true;
+
+					lod.addLevel( impostor, parameters.distance );
+
+				}
+
+				updateMode();
+
+			}
+
+			// the distance at which the impostor replaces the statue: always, never or by distance
+
+			function updateMode() {
+
+				const distance = parameters.mode === 'Impostors' ? 0 : parameters.mode === 'Statues' ? Infinity : parameters.distance;
+
+				for ( const lod of lods ) lod.levels[ 1 ].distance = distance;
+
+			}
+
+			function createGUI() {
+
+				const gui = renderer.inspector.createParameters( 'Settings' );
+
+				gui.add( parameters, 'mode', [ 'LOD', 'Statues', 'Impostors' ] ).name( 'Mode' ).onChange( updateMode );
+				gui.add( parameters, 'distance', 5, 100, 1 ).name( 'LOD distance' ).onChange( updateMode );
+				gui.add( parameters, 'quality', Object.keys( QUALITY ) ).name( 'Impostor quality' ).onChange( createImpostor );
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate() {
+
+				controls.update();
+
+				renderer.render( scene, camera );
+
+				// the impostors seen by the camera, by distance as LOD.update() selects them
+
+				let impostors = 0;
+
+				for ( const lod of lods ) if ( camera.position.distanceTo( lod.position ) / camera.zoom >= lod.levels[ 1 ].distance ) impostors ++;
+
+				stats.textContent = `${ lods.length - impostors } statues, ${ impostors } impostors`;
+
+			}
+
+		</script>
+	</body>
+</html>

@@ -37,6 +37,11 @@ let _rendererState;
  * - Medium: `sliceCount` of `3`, `stepCount` of `8`.
  * - High: `sliceCount` of `4`, `stepCount` of `12`.
  *
+ * The GI's brightness depends on the sampling parameters. A higher `stepCount` gives brighter
+ * GI, so lower `giIntensity` to compensate. This matters even more in multi-bounce setups that trace the
+ * previous frame via `reprojectedBeauty()`. In this case, the GI is fed back every frame and builds
+ * up when the intensity is too high.
+ *
  * @augments Node
  * @three_import import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
  */
@@ -294,12 +299,12 @@ class SSGINode extends Node {
 		this._ssgiRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, count: 2 } );
 
 		const aoTexture = this._ssgiRenderTarget.textures[ 0 ];
-		aoTexture.name = 'SSGI.AO';
+		aoTexture.name = 'SSGI / AO';
 		aoTexture.type = UnsignedByteType;
 		aoTexture.format = RedFormat;
 
 		const giTexture = this._ssgiRenderTarget.textures[ 1 ];
-		giTexture.name = 'SSGI.GI';
+		giTexture.name = 'SSGI / GI';
 		giTexture.type = UnsignedInt101111Type;
 		giTexture.format = RGBFormat;
 
@@ -597,7 +602,7 @@ class SSGINode extends Node {
 			const noiseOffset = spatialOffsets( screenCoordinate );
 			const noiseDirection = interleavedGradientNoise( screenCoordinate );
 			const noiseJitterIdx = this._temporalDirection.mul( 0.02 ); // Port: Add noiseJitterIdx here for slightly better noise convergence with TRAA (see #31890 for more details)
-			const initialRayStep = fract( noiseOffset.add( this._temporalOffset ) ).add( rand( uvNode.add( noiseJitterIdx ).mul( 2 ).sub( 1 ) ) );
+			const initialRayStep = fract( noiseOffset.add( this._temporalOffset ) ).add( rand( uvNode.add( noiseJitterIdx ) ).mul( 2 ).sub( 1 ) ); // SSRT3 jitter: ( rand * 2 - 1 ) in [ - 1, 1 )
 
 			const ao = float( 0 );
 			const color = vec3( 0 );
