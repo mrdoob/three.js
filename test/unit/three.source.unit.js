@@ -173,6 +173,7 @@ import './src/materials/MeshPhysicalMaterial.tests.js';
 import './src/materials/MeshStandardMaterial.tests.js';
 import './src/materials/MeshToonMaterial.tests.js';
 import './src/materials/NodeMaterialInstance.tests.js';
+import './src/materials/NodeMaterialObserver.tests.js';
 import './src/materials/PointsMaterial.tests.js';
 import './src/materials/RawShaderMaterial.tests.js';
 import './src/materials/ShaderMaterial.tests.js';
