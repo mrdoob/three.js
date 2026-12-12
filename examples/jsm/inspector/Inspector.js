@@ -34,6 +34,7 @@ class Inspector extends RendererInspector {
 
 		const parameters = new Parameters( {
 			builtin: true,
+			shareable: true,
 			icon: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M14 6m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M4 6l8 0" /><path d="M16 6l4 0" /><path d="M8 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M4 12l2 0" /><path d="M10 12l10 0" /><path d="M17 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M4 18l11 0" /><path d="M19 18l1 0" /></svg>'
 		} );
 		parameters.hide();
@@ -419,6 +420,25 @@ class Inspector extends RendererInspector {
 		}
 
 		return this.parameters.createGroup( name );
+
+	}
+
+	/**
+	 * Returns a shareable URL for the current example parameter values.
+	 *
+	 * Query keys join group names, folder names, and control names with dots.
+	 * Controls use their display name when set, or their internal property name.
+	 * For example, `Clipping+settings.planeX.constant=0.35` sets the `constant`
+	 * control in `planeX`. Keys and values use standard URL search parameter encoding.
+	 *
+	 * Booleans use `true` or `false` and colors use hexadecimal RGB, such as `ff8800`.
+	 * Select controls use option labels for named choices and option values for arrays.
+	 *
+	 * @return {string} The URL with the current parameter values in its query string.
+	 */
+	getParametersURL() {
+
+		return this.parameters.getShareURL();
 
 	}
 

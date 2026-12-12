@@ -1,8 +1,33 @@
 import { Tab } from '../ui/Tab.js';
 import { List } from '../ui/List.js';
 import { Item } from '../ui/Item.js';
-import { createValueSpan, info } from '../ui/utils.js';
+import { createValueSpan, info, showTooltip, hideTooltip } from '../ui/utils.js';
 import { ValueString, ValueNumber, ValueSlider, ValueSelect, ValueCheckbox, ValueColor, ValueButton } from '../ui/Values.js';
+
+function getShareValue( editor, value ) {
+
+	const options = editor.options;
+
+	if ( editor instanceof ValueSelect && ! Array.isArray( options ) ) return Object.keys( options ).find( ( label ) => options[ label ] === value );
+	if ( editor instanceof ValueColor ) return editor._getColorHex( value ).slice( 1 );
+
+	return String( value );
+
+}
+
+function parseShareValue( editor, value ) {
+
+	const options = editor.options;
+
+	if ( editor instanceof ValueSelect ) return Array.isArray( options ) ? options.find( ( option ) => String( option ) === value ) : Object.hasOwn( options, value ) ? options[ value ] : undefined;
+	if ( editor instanceof ValueColor ) return /^[0-9a-f]{6}$/i.test( value ) ? '#' + value : undefined;
+	if ( editor instanceof ValueCheckbox ) return value === 'true';
+	if ( editor instanceof ValueString ) return value;
+
+	const number = Number( value );
+	return value !== '' && Number.isFinite( number ) ? number : undefined;
+
+}
 
 class ParametersGroup {
 
@@ -14,6 +39,7 @@ class ParametersGroup {
 		this.paramList.setCollapsible( true );
 
 		this.objects = [];
+		parameters.groups.push( this );
 
 	}
 
@@ -150,6 +176,36 @@ class ParametersGroup {
 
 
 		this._registerParameter( object, property, editor, subItem );
+
+		const search = this.parameters.shareParams;
+
+		if ( search?.size ) {
+
+			// Let the example finish configuring the group and control before restoring it.
+			queueMicrotask( () => {
+
+				const value = search.get( this._getShareKey( subItem.data[ 0 ].title ) );
+
+				if ( value === null || value === getShareValue( editor, object[ property ] ) ) return;
+
+				const parsed = parseShareValue( editor, value );
+				if ( parsed !== undefined ) editor.setValue( parsed );
+
+			} );
+
+		}
+
+	}
+
+	_getShareKey( property ) {
+
+		for ( let item = this.paramList; item instanceof Item; item = item.parent ) {
+
+			property = item.getValue( 0 ) + '.' + property;
+
+		}
+
+		return property;
 
 	}
 
@@ -425,6 +481,8 @@ class Parameters extends Tab {
 		this.paramList = paramList;
 
 		this.groups = [];
+		this.shareParams = options.shareable ? new URLSearchParams( window.location.search ) : null;
+		this._shareTooltipTimeout = null;
 
 	}
 
@@ -433,9 +491,78 @@ class Parameters extends Tab {
 		const group = new ParametersGroup( this, name );
 
 		this.paramList.add( group.paramList );
-		this.groups.push( group );
+		if ( this.shareParams !== null && this.paramList.children.length === 1 ) {
+
+			const button = document.createElement( 'button' );
+			button.type = 'button';
+			button.title = 'Share';
+			button.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="4" cy="8" r="1.5"/><circle cx="12" cy="4" r="1.5"/><circle cx="12" cy="12" r="1.5"/><path d="M6 7L10 5M6 9L10 11" stroke-width="1.25"/></svg>';
+			button.className = 'console-copy-button parameters-share-button';
+			button.addEventListener( 'click', () => this._share( button ) );
+			group.paramList.itemRow.appendChild( button );
+
+		}
 
 		return group;
+
+	}
+
+	getShareURL() {
+
+		const url = new URL( window.location.href );
+
+		for ( const group of this.groups ) {
+
+			for ( const { object, key, editor, subItem } of group.objects ) {
+
+				if ( editor instanceof ValueButton ) continue;
+
+				const value = getShareValue( editor, object[ key ] );
+				if ( value !== undefined ) url.searchParams.set( group._getShareKey( subItem.data[ 0 ].title ), value );
+
+			}
+
+		}
+
+		return url.href;
+
+	}
+
+	async _share( button ) {
+
+		const url = this.getShareURL();
+
+		if ( navigator.share && window.matchMedia( '(pointer: coarse)' ).matches ) {
+
+			try {
+
+				await navigator.share( { url } );
+				return;
+
+			} catch ( error ) {
+
+				if ( error.name === 'AbortError' ) return;
+
+			}
+
+		}
+
+		let message = 'Settings URL copied to clipboard';
+
+		try {
+
+			await navigator.clipboard.writeText( url );
+
+		} catch {
+
+			message = 'Could not copy the settings URL';
+
+		}
+
+		showTooltip( button, message );
+
+		clearTimeout( this._shareTooltipTimeout );
+		this._shareTooltipTimeout = setTimeout( () => hideTooltip( button ), 3000 );
 
 	}
 
