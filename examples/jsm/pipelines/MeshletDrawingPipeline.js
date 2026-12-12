@@ -949,9 +949,10 @@ function isSupportedObject( object, geometry, group, allowEmpty = false ) {
 
 	if ( object.onBeforeRender !== Mesh.prototype.onBeforeRender || object.onAfterRender !== Mesh.prototype.onAfterRender ) return false;
 
-	// the rasterizer culls back faces by winding, mirrored objects would flip it
+	// Skinned draws can reverse the triangle winding per mesh in the vertex pull.
 
-	if ( object.matrixWorld.determinant() <= 0 ) return false;
+	const determinant = object.matrixWorld.determinantAffine();
+	if ( determinant === 0 || ( determinant < 0 && object.isSkinnedMesh !== true ) ) return false;
 
 	const { position, normal } = geometry.attributes;
 
@@ -3404,7 +3405,7 @@ class MeshletBatch {
 
 					if ( skinned === true ) margin = max( margin, skin.z );
 
-					cullingBounds.element( slot ).assign( vec4( margin, skinned ? skin.x : 0, 0, select( maxScale.sub( minScale ).lessThanEqual( maxScale.mul( 1e-4 ) ), maxScale, maxScale.negate() ) ) );
+					cullingBounds.element( slot ).assign( vec4( margin, skinned ? skin.x.abs() : 0, 0, select( maxScale.sub( minScale ).lessThanEqual( maxScale.mul( 1e-4 ) ), maxScale, maxScale.negate() ) ) );
 
 				} );
 
@@ -3648,11 +3649,16 @@ class MeshletBatch {
 
 		const { clusters, material, position, normal, vertexUv, hasAttribute, attribute, indexBuffer, instanceWorld, instanced, objectWorld, instanceLocal, instanceData, capacity } = shared;
 
-		const vertex = indexBuffer.element( source.triangle.mul( 3 ).add( source.corner ) );
-
-		// the object of the vertex, the fragments read it through a flat varying
+		// The object of the vertex, the fragments read it through a flat varying.
 
 		const instance = varying( source.instance, 'vMeshletInstance' );
+
+		// The regular renderer flips the front face for a mirrored world matrix. A batch
+		// can contain both windings, so swap the first and last corner on mirrored skins.
+
+		const skinData = this.skinned ? instanceData.element( instance.mul( this.instanceDataStride ) ) : null;
+		const corner = this.skinned ? select( skinData.x.lessThan( 0 ), uint( 2 ).sub( source.corner ), source.corner ) : source.corner;
+		const vertex = indexBuffer.element( source.triangle.mul( 3 ).add( corner ) );
 
 		let matrixWorld = instanceWorld.element( instance );
 		let previousMatrixWorld = this.history === true ? instanceWorld.previous( instance ) : matrixWorld;
@@ -3673,7 +3679,6 @@ class MeshletBatch {
 			// a skinned mesh: its matrices from the y of its instance data, see MeshletBatch.writeSkin()
 
 			const skin = this.skinned === true ? this.skinNodes.node : null;
-			const skinData = skin !== null ? instanceData.element( instance.mul( stride ) ) : null;
 
 			positionNode = Fn( ( builder ) => {
 
@@ -4346,7 +4351,7 @@ class MeshletBatch {
 
 					}
 
-					// a skinned mesh: its scale for LOD (x), the offset of its bones (y), the margin of its skeleton in world
+					// a skinned mesh: its signed scale for LOD and winding (x), the offset of its bones (y), the margin of its skeleton in world
 					// units (z) and, for motion vectors, the offset of its bones in the previous frame (w), see
 					// writeSkin(), writePreviousSkin() and MeshletSkeletonPool.margin()
 
@@ -4354,7 +4359,7 @@ class MeshletBatch {
 
 						const base = this.writeSkin( mesh, slot );
 						const margin = Math.fround( this.skeletons.margin( mesh, mesh.geometry, this.renderer.info.frame ) );
-						const scale = Math.fround( this.skeletons.lodScale( mesh ) );
+						const scale = Math.fround( this.skeletons.lodScale( mesh ) ) * ( mesh.matrixWorld.determinantAffine() < 0 ? - 1 : 1 );
 						const previousBase = velocityPass ? this.writePreviousSkin( mesh, slot ) : base;
 
 						// A pose can change the culling bounds even when the mesh transform is static.

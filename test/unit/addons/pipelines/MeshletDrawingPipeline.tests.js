@@ -242,6 +242,40 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
+			QUnit.test( 'skinned meshes of opposite winding share a batch', async ( assert ) => {
+
+				const { pipeline, items, draw } = await createDrawFixture();
+				const { mesh, geometry } = createLimb();
+				const copy = new SkinnedMesh( geometry, mesh.material );
+				copy.bindMode = DetachedBindMode;
+				copy.bind( mesh.skeleton, mesh.bindMatrix );
+				copy.scale.x = - 2;
+				copy.updateMatrixWorld( true );
+
+				draw( mesh, copy );
+				const [ entry ] = draw( mesh, copy );
+				assert.strictEqual( items.length, 1, 'one draw for both windings' );
+				assert.strictEqual( entry.batch.count, 2, 'both meshes use the meshlet pipeline' );
+
+				const { instanceDataArray, instanceDataStride } = entry.batch;
+				assert.strictEqual( instanceDataArray[ 0 ], 1, 'regular winding' );
+				assert.strictEqual( instanceDataArray[ instanceDataStride * 4 ], - 2, 'the sign carries winding without losing the projected scale' );
+
+				const rigid = new Mesh( geometry, mesh.material );
+				rigid.scale.x = - 1;
+				rigid.updateMatrixWorld( true );
+				copy.scale.x = 0;
+				copy.updateMatrixWorld( true );
+				draw( rigid, copy );
+				assert.ok( items.includes( rigid ), 'a mirrored rigid mesh uses the regular draw' );
+				assert.ok( items.includes( copy ), 'a singular skinned mesh uses the regular draw' );
+
+				pipeline.dispose();
+				geometry.dispose();
+				mesh.material.dispose();
+
+			} );
+
 			QUnit.test( 'skinned LOD follows the size of the posed mesh when inverse binds cancel a root scale', async ( assert ) => {
 
 				const { pipeline, draw } = await createDrawFixture();
