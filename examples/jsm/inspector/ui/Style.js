@@ -1102,14 +1102,18 @@ export class Style {
 
 	.parameters .parameters-share-button {
 		margin-left: auto;
-		padding: 2px;
-		height: auto;
-		color: var(--color-green);
+		margin-right: -6px;
+		padding: 0;
+		width: 22px;
+		height: 22px;
+		border-radius: 4px;
+		color: #ffffff;
+		background-color: rgba(0, 170, 255, 0.2);
 	}
 
 	.parameters .parameters-share-button:hover {
-		color: var(--color-green);
-		filter: brightness(1.3);
+		color: #ffffff;
+		background-color: rgba(0, 170, 255, 0.3);
 	}
 
 	.list-item-wrapper {
