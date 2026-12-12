@@ -1108,7 +1108,7 @@ export class Style {
 		height: 22px;
 		border-radius: 4px;
 		color: #ffffff;
-		background-color: rgba(0, 170, 255, 0.2);
+		background-color: rgba(0, 170, 255, 0.12);
 	}
 
 	.parameters .parameters-share-button:hover {
