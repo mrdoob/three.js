@@ -145,6 +145,28 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
+			QUnit.test( 'rigid, skinned and impostor batches remain distinct with the same layout and material', ( assert ) => {
+
+				const pipeline = new MeshletDrawingPipeline();
+				const record = { lookup: new Map(), entries: [] };
+				const clusters = { layoutKey: 'shared' };
+				const material = new MeshStandardMaterial();
+				const args = [ record, clusters, material, false, false, false, null ];
+				const rigid = pipeline._getEntry( ...args );
+				const skin = pipeline._getEntry( ...args, null, true );
+				const impostor = pipeline._getEntry( ...args, { uuid: 'atlas' } );
+
+				assert.strictEqual( record.entries.length, 3 );
+				assert.strictEqual( skin.skinned, true );
+				assert.strictEqual( rigid.skinned, false );
+				assert.strictEqual( impostor.skinned, false );
+				assert.strictEqual( pipeline._getEntry( ...args, null, true ), skin );
+
+				material.dispose();
+				pipeline.dispose();
+
+			} );
+
 			QUnit.test( 'skinned meshes are drawn with the matrices of their skeleton', async ( assert ) => {
 
 				await clusterProcessingReady;
@@ -270,6 +292,9 @@ export default QUnit.module( 'Addons', () => {
 				const { mesh, bones } = createLimb();
 				const matricesAt = ( offset ) => Array.from( pool.array.subarray( offset * 4, offset * 4 + 48 ) );
 
+				pool.offset( mesh.skeleton, 0 );
+				assert.strictEqual( pool.getData( mesh.skeleton ).previous, null, 'no history allocated without motion vectors' );
+
 				const first = pool.previousOffset( mesh.skeleton, 1 );
 				assert.strictEqual( first, pool.offset( mesh.skeleton, 1 ), 'drawn for the first time: no motion, the current matrices' );
 
@@ -285,8 +310,11 @@ export default QUnit.module( 'Addons', () => {
 				assert.deepEqual( matricesAt( current ), Array.from( mesh.skeleton.boneMatrices ), 'the current ones are this frame\'s' );
 				assert.strictEqual( pool.previousOffset( mesh.skeleton, 2 ), previous, 'written once a frame' );
 
-				pool.offset( mesh.skeleton, 5 );
-				assert.strictEqual( pool.previousOffset( mesh.skeleton, 5 ), pool.offset( mesh.skeleton, 5 ), 'not drawn in the frame before: no motion' );
+				pool.offset( mesh.skeleton, 3 );
+				assert.strictEqual( pool.previousOffset( mesh.skeleton, 4 ), pool.offset( mesh.skeleton, 4 ), 'restarting motion vectors does not use stale history' );
+
+				pool.offset( mesh.skeleton, 7 );
+				assert.strictEqual( pool.previousOffset( mesh.skeleton, 7 ), pool.offset( mesh.skeleton, 7 ), 'not drawn in the frame before: no motion' );
 
 				pool.dispose();
 

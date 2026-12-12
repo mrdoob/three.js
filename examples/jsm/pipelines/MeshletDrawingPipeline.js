@@ -2545,25 +2545,12 @@ class MeshletSkeletonPool {
 
 		skeleton.update();
 
-		// the matrices of the last frame it was drawn in, for the previous positions of its vertices (see previousOffset())
+		// A bone texture can pad the array to the next texture size.
 
-		const data = this.getData( skeleton );
-		const matrices = skeleton.boneMatrices.subarray( 0, skeleton.bones.length * 16 );
+		const matrices = skeleton.boneMatrices;
+		const length = skeleton.bones.length * 16;
 
-		if ( data.current === null || data.current.length !== matrices.length ) {
-
-			data.current = new Float32Array( matrices.length );
-			data.previous = new Float32Array( matrices.length );
-			data.currentFrame = - 1;
-
-		}
-
-		[ data.previous, data.current ] = [ data.current, data.previous ];
-		data.previousFrame = data.currentFrame;
-		data.current.set( matrices );
-		data.currentFrame = frame;
-
-		offset = this.write( matrices );
+		offset = this.write( matrices.length === length ? matrices : matrices.subarray( 0, length ) );
 		this.offsets.set( skeleton, offset );
 
 		return offset;
@@ -2572,8 +2559,8 @@ class MeshletSkeletonPool {
 
 	/**
 	 * Returns the offset in vec4 elements of the bone matrices of the skeleton in the previous frame, for the previous
-	 * positions of the vertices (motion vectors), writing them the first time in the frame. A skeleton that was not
-	 * drawn in the previous frame has no motion: its current matrices are returned.
+	 * positions of the vertices (motion vectors). If no history was requested in the previous frame, return the
+	 * current matrices for zero motion.
 	 *
 	 * @param {Skeleton} skeleton - The skeleton.
 	 * @param {number} frame - The current frame.
@@ -2589,7 +2576,15 @@ class MeshletSkeletonPool {
 
 		const data = this.getData( skeleton );
 
-		offset = data.previousFrame === frame - 1 ? this.write( data.previous ) : current;
+		// Only keep a copy for passes that use motion vectors. Read from the pool so
+		// multiple passes always see the same pose, even if the skeleton changed.
+
+		if ( data.previous === null ) data.previous = new Float32Array( skeleton.bones.length * 16 );
+
+		offset = data.previousFrame === frame - 1 && data.previousFrame >= 0 ? this.write( data.previous ) : current;
+
+		data.previous.set( this.array.subarray( current * 4, current * 4 + data.previous.length ) );
+		data.previousFrame = frame;
 		this.previousOffsets.set( skeleton, offset );
 
 		return offset;
@@ -2636,7 +2631,7 @@ class MeshletSkeletonPool {
 
 	/**
 	 * Returns the data the pool keeps per skeleton: the reach of its bones over its meshes and the sphere they bound,
-	 * see margin(), and its matrices of the last two frames it was drawn in, see previousOffset().
+	 * see margin(), and its last pose when motion vectors are enabled, see previousOffset().
 	 *
 	 * @param {Skeleton} skeleton - The skeleton.
 	 * @return {Object} The data.
@@ -2647,7 +2642,7 @@ class MeshletSkeletonPool {
 
 		if ( data === undefined || data.reach.length !== skeleton.bones.length ) {
 
-			data = { reach: new Float32Array( skeleton.bones.length ).fill( - 1 ), merged: new WeakMap(), frame: - 1, sphere: new Float32Array( 4 ), current: null, previous: null, currentFrame: - 1, previousFrame: - 1 };
+			data = { reach: new Float32Array( skeleton.bones.length ).fill( - 1 ), merged: new WeakMap(), frame: - 1, sphere: new Float32Array( 4 ), previous: null, previousFrame: - 1 };
 			this.skeletons.set( skeleton, data );
 
 		}
