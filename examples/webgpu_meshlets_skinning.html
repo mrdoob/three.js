@@ -21,8 +21,7 @@
 			</div>
 
 			<small>
-				A crowd of skinned characters from glTF, FBX and Collada files, each with its own skeleton and animation,<br />
-				culled and simplified per cluster on the GPU.<br />
+				Animated characters from glTF, FBX and Collada files with GPU culling and level of detail.<br />
 				<span id="status" role="status">Loading...</span><br />
 				<span id="stats"></span>
 			</small>
@@ -42,6 +41,7 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
+			import { fwidth, min, mix, select, smoothstep, varying, vec3, vertexIndex } from 'three/tsl';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -80,8 +80,10 @@
 			const parameters = {
 				pipeline: 'Meshlet',
 				characters: 256,
+				sharedPoses: false,
 				occlusion: true,
 				meshlets: false,
+				triangles: false,
 				lod: 1,
 				lodTransition: 0.5,
 				animate: true,
@@ -114,6 +116,58 @@
 			let crowd = null;
 			let sceneTriangles = 0;
 			const mixers = [];
+			const poses = [];
+			const materials = new WeakMap();
+
+			// The meshlet pipelines pull three vertices per triangle. Interpolate the
+			// corner weights to outline the triangles of the LOD actually drawn.
+
+			const corner = vertexIndex.mod( 3 );
+			const weights = varying( vec3( select( corner.equal( 0 ), 1, 0 ), select( corner.equal( 1 ), 1, 0 ), select( corner.equal( 2 ), 1, 0 ) ) );
+			const edge = smoothstep( vec3( 0 ), fwidth( weights ).max( 0.00001 ), weights );
+			const triangles = new THREE.MeshBasicNodeMaterial();
+			triangles.colorNode = mix( vec3( 0.01, 0.02, 0.04 ), vec3( 0.3, 0.7, 1 ), min( edge.x, min( edge.y, edge.z ) ) );
+
+			const wireframe = new THREE.MeshBasicMaterial( { color: 0x8acbff, wireframe: true } );
+
+			// Separate the cost of drawing a crowd from evaluating a full bone hierarchy for
+			// every character. Each shared pose still animates, with its own clip, phase and pace.
+
+			function sharePose( pose ) {
+
+				const character = new THREE.Group();
+
+				pose.traverse( object => {
+
+					if ( ! object.isMesh ) return;
+
+					const mesh = object.clone( false );
+					mesh.matrixAutoUpdate = false;
+
+					if ( mesh.isSkinnedMesh ) {
+
+						// The pose lives outside the scene. Its bones move in character space.
+						// The placement of each copy belongs to its parent group.
+
+						mesh.bindMode = THREE.DetachedBindMode;
+						mesh.matrix.copy( mesh.bindMatrix );
+
+					} else {
+
+						// Rigid attachments follow the animated character too.
+
+						mesh.matrix = object.matrixWorld;
+
+					}
+
+					mesh.morphTargetInfluences = object.morphTargetInfluences;
+					character.add( mesh );
+
+				} );
+
+				return character;
+
+			}
 
 			init().catch( error => {
 
@@ -139,7 +193,7 @@
 				pipelines = {
 					'Meshlet': new MeshletDrawingPipeline( options ),
 					'Visibility Buffer': new VisibilityBufferDrawingPipeline( options ),
-					'Default (slow)': renderer.drawingPipeline
+					'Default': renderer.drawingPipeline
 				};
 
 				renderer.drawingPipeline = pipelines[ parameters.pipeline ];
@@ -271,6 +325,7 @@
 				}
 
 				mixers.length = 0;
+				poses.length = 0;
 				crowd = new THREE.Group();
 
 				// a square grid around the center, each character with its own skeleton, clip, phase and pace. the
@@ -283,12 +338,18 @@
 				for ( let i = 0; i < count; i ++ ) {
 
 					const template = templates[ i % templates.length ];
-					const character = SkeletonUtils.clone( template.root );
+					// Eight animated poses per model. Consume the same random values in both
+					// modes so switching the animation workload never changes the layout.
+
+					const slot = i % ( 8 * templates.length );
+					const shared = parameters.sharedPoses;
+					const create = ! shared || poses[ slot ] === undefined;
+					const character = create ? SkeletonUtils.clone( template.root ) : poses[ slot ];
 
 					// the clone keeps the transform of its file, the group places and turns it
 
 					const group = new THREE.Group();
-					group.add( character );
+					group.add( shared ? sharePose( character ) : character );
 					group.scale.setScalar( template.scale );
 					group.position.set(
 						( i % side - ( side - 1 ) / 2 ) * SPACING + ( random() - 0.5 ) * SPACING * 0.3,
@@ -297,22 +358,33 @@
 					);
 					group.rotation.y = random() * Math.PI * 2;
 
-					const mixer = new THREE.AnimationMixer( character );
 					const clip = template.clips[ Math.floor( random() * template.clips.length ) ];
+					const phase = random();
+					const pace = 0.8 + random() * 0.4;
 
-					if ( clip !== undefined ) {
+					if ( create ) {
 
-						const action = mixer.clipAction( clip );
-						action.time = random() * clip.duration;
-						action.timeScale = 0.8 + random() * 0.4;
-						action.play();
+						const mixer = new THREE.AnimationMixer( character );
+
+						if ( clip !== undefined ) {
+
+							const action = mixer.clipAction( clip );
+							action.time = phase * clip.duration;
+							action.timeScale = pace;
+							action.play();
+
+						}
+
+						mixers.push( mixer );
+						if ( shared ) poses.push( character );
 
 					}
 
-					mixers.push( mixer );
 					crowd.add( group );
 
 				}
+
+				for ( const pose of poses ) pose.updateMatrixWorld();
 
 				scene.add( crowd );
 
@@ -339,6 +411,21 @@
 				try {
 
 					renderer.drawingPipeline = pipelines[ parameters.pipeline ];
+
+					const useMeshlets = parameters.pipeline !== 'Default';
+					const debug = useMeshlets && parameters.meshlets && ! parameters.triangles;
+					pipelines[ 'Meshlet' ].debug = pipelines[ 'Visibility Buffer' ].debug = debug;
+					renderer.toneMapping = debug || parameters.triangles ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+
+					crowd.traverse( object => {
+
+						if ( ! object.isMesh ) return;
+
+						if ( ! materials.has( object ) ) materials.set( object, object.material );
+
+						object.material = parameters.triangles ? ( useMeshlets && object.isSkinnedMesh ? triangles : wireframe ) : materials.get( object );
+
+					} );
 
 					await renderer.compileAsync( scene, camera );
 
@@ -379,7 +466,7 @@
 
 				} );
 
-				gui.add( parameters, 'lod', 1, 8, 0.5 ).name( 'LOD error (px)' ).onChange( value => {
+				const lod = gui.add( parameters, 'lod', 1, 8, 0.5 ).name( 'LOD error (px)' ).onChange( value => {
 
 					for ( const pipeline of meshletPipelines ) {
 
@@ -396,7 +483,7 @@
 
 				} );
 
-				gui.add( parameters, 'occlusion' ).name( 'Occlusion culling' ).onChange( value => {
+				const occlusion = gui.add( parameters, 'occlusion' ).name( 'Occlusion culling' ).onChange( value => {
 
 					for ( const pipeline of meshletPipelines ) pipeline.occlusionCulling = value;
 
@@ -404,12 +491,18 @@
 
 				} );
 
-				gui.add( parameters, 'meshlets' ).name( 'Show meshlets' ).onChange( value => {
+				const meshlets = gui.add( parameters, 'meshlets' ).name( 'Show meshlets' ).onChange( prepare );
 
-					for ( const pipeline of meshletPipelines ) pipeline.debug = value;
+				gui.add( parameters, 'triangles' ).name( 'Triangle edges' ).onChange( () => {
 
-					renderer.toneMapping = value ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+					updateGUI();
+					prepare();
 
+				} );
+
+				gui.add( parameters, 'sharedPoses' ).name( 'Share poses' ).onChange( () => {
+
+					createCrowd();
 					prepare();
 
 				} );
@@ -419,7 +512,11 @@
 
 				function updateGUI() {
 
-					parameters.pipeline !== 'Default (slow)' ? lodTransition.show() : lodTransition.hide();
+					const enabled = parameters.pipeline !== 'Default';
+
+					for ( const control of [ lod, lodTransition, occlusion ] ) enabled ? control.show() : control.hide();
+
+					enabled && ! parameters.triangles ? meshlets.show() : meshlets.hide();
 
 				}
 
@@ -469,6 +566,7 @@
 				if ( parameters.animate ) {
 
 					for ( const mixer of mixers ) mixer.update( delta );
+					for ( const pose of poses ) pose.updateMatrixWorld();
 
 				}
 
@@ -476,9 +574,9 @@
 
 				renderer.render( scene, camera );
 
-				let text = `${ formatCount( sceneTriangles ) } skinned triangles in the scene`;
+				let text = `${ mixers.length } animated poses | ${ formatCount( sceneTriangles ) } skinned triangles in the scene`;
 
-				if ( renderer.drawingPipeline !== pipelines[ 'Default (slow)' ] ) {
+				if ( renderer.drawingPipeline !== pipelines[ 'Default' ] ) {
 
 					const info = renderer.drawingPipeline.info;
 
