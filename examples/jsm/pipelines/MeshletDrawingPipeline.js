@@ -760,9 +760,13 @@ const _skinPlacement = new Matrix4();
 
 // the largest scale of the columns of a matrix
 
-function matrixScale( e ) {
+function matrixScale( e, i = 0 ) {
 
-	return Math.sqrt( Math.max( e[ 0 ] * e[ 0 ] + e[ 1 ] * e[ 1 ] + e[ 2 ] * e[ 2 ], e[ 4 ] * e[ 4 ] + e[ 5 ] * e[ 5 ] + e[ 6 ] * e[ 6 ], e[ 8 ] * e[ 8 ] + e[ 9 ] * e[ 9 ] + e[ 10 ] * e[ 10 ] ) );
+	return Math.sqrt( Math.max(
+		e[ i ] * e[ i ] + e[ i + 1 ] * e[ i + 1 ] + e[ i + 2 ] * e[ i + 2 ],
+		e[ i + 4 ] * e[ i + 4 ] + e[ i + 5 ] * e[ i + 5 ] + e[ i + 6 ] * e[ i + 6 ],
+		e[ i + 8 ] * e[ i + 8 ] + e[ i + 9 ] * e[ i + 9 ] + e[ i + 10 ] * e[ i + 10 ]
+	) );
 
 }
 
@@ -1363,8 +1367,11 @@ class MeshletCulling {
 
 				const bounds = instanceBounds.element( data );
 				const center = matrixWorld.mul( vec4( geometryBounds.xyz, 1.0 ) ).xyz.toVar();
-				const scale = bounds.w.abs();
-				const radius = scale.mul( geometryBounds.w ).add( bounds.x ).toVar();
+				// The culling margin is relative to the world matrix. A skinned mesh can
+				// have a different scale for its projected error, see MeshletSkeletonPool.lodScale().
+
+				const radius = bounds.w.abs().mul( geometryBounds.w ).add( bounds.x ).toVar();
+				const scale = select( flags.bitAnd( FLAG_SKINNED ).notEqual( uint( 0 ) ), bounds.y, bounds.w.abs() );
 				const cullBounds = deformBounds( center, radius );
 
 				const visible = bool( true ).toVar();
@@ -2744,7 +2751,7 @@ class MeshletSkeletonPool {
 
 		if ( data === undefined || data.reach.length !== skeleton.bones.length ) {
 
-			data = { reach: new Float32Array( skeleton.bones.length ).fill( - 1 ), merged: new WeakMap(), frame: - 1, sphere: new Float32Array( 4 ), previous: null, previousFrame: - 1 };
+			data = { reach: new Float32Array( skeleton.bones.length ).fill( - 1 ), merged: new WeakMap(), frame: - 1, sphere: new Float32Array( 4 ), scale: 0, previous: null, previousFrame: - 1 };
 			this.skeletons.set( skeleton, data );
 
 		}
@@ -2784,11 +2791,41 @@ class MeshletSkeletonPool {
 		if ( data.frame !== frame ) {
 
 			skinSphere( mesh.skeleton.bones, data.reach, data.sphere );
+
+			// The bone matrices include the inverse bind of each bone. Measure them
+			// once per pose, ignoring bones that don't contribute to any of its meshes.
+
+			data.scale = 0;
+
+			for ( let i = 0; i < data.reach.length; i ++ ) {
+
+				if ( data.reach[ i ] >= 0 ) data.scale = Math.max( data.scale, matrixScale( mesh.skeleton.boneMatrices, i * 16 ) );
+
+			}
+
 			data.frame = frame;
 
 		}
 
 		return skinMargin( mesh, geometry, data.sphere );
+
+	}
+
+	/**
+	 * Maps simplification errors in geometry units to world units after skinning. In attached
+	 * mode the mesh world matrix cancels its inverse bind, so its scale alone may be unrelated
+	 * to the rendered size, e.g. a centimetre rig with positions in metres.
+	 *
+	 * @param {SkinnedMesh} mesh - The mesh whose pose was measured by margin().
+	 * @return {number} The scale for level of detail.
+	 */
+	lodScale( mesh ) {
+
+		const scale = this.getData( mesh.skeleton ).scale * mesh.bindMatrix.getMaxScaleOnAxis();
+
+		if ( mesh.bindMode === AttachedBindMode ) return scale;
+
+		return scale * _skinPlacement.multiplyMatrices( mesh.matrixWorld, mesh.bindMatrixInverse ).getMaxScaleOnAxis();
 
 	}
 
@@ -3300,7 +3337,7 @@ class MeshletBatch {
 
 							// the index of the instance, then the bounding sphere of the geometry is the last element of the instance data
 
-							const instance = uint( instanceDataWrite.element( index.mul( stride ) ).x ).toVar();
+							const instance = skinned ? uint( 0 ) : uint( instanceDataWrite.element( index.mul( stride ) ).x ).toVar();
 							const bounds = instanceDataWrite.element( index.mul( stride ).add( stride - 1 ) );
 							const fit = createDeformation( material.positionNode, local, instance, bounds, deformation );
 
@@ -3361,11 +3398,13 @@ class MeshletBatch {
 					const maxScale = max( scaleX, max( scaleY, scaleZ ) ).toVar();
 					const minScale = min( scaleX, min( scaleY, scaleZ ) );
 
-					// a skinned mesh: the margin of its skeleton in world units, written with its bones, see MeshletSkeletonPool.margin()
+					// A skinned mesh stores its scale for LOD in place of the instance index.
 
-					if ( skinned === true ) margin = max( margin, instanceDataWrite.element( index.mul( stride ) ).z );
+					const skin = skinned ? instanceDataWrite.element( index.mul( stride ) ) : null;
 
-					cullingBounds.element( slot ).assign( vec4( margin, 0, 0, select( maxScale.sub( minScale ).lessThanEqual( maxScale.mul( 1e-4 ) ), maxScale, maxScale.negate() ) ) );
+					if ( skinned === true ) margin = max( margin, skin.z );
+
+					cullingBounds.element( slot ).assign( vec4( margin, skinned ? skin.x : 0, 0, select( maxScale.sub( minScale ).lessThanEqual( maxScale.mul( 1e-4 ) ), maxScale, maxScale.negate() ) ) );
 
 				} );
 
@@ -3629,7 +3668,7 @@ class MeshletBatch {
 
 			matrixWorld = objectWorld.element( instance );
 			previousMatrixWorld = this.history === true ? objectWorld.element( instance.add( capacity ) ) : matrixWorld;
-			instanceIndexNode = uint( instanceData.element( instance.mul( stride ) ).x );
+			if ( this.skinned === false ) instanceIndexNode = uint( instanceData.element( instance.mul( stride ) ).x );
 
 			// a skinned mesh: its matrices from the y of its instance data, see MeshletBatch.writeSkin()
 
@@ -4210,7 +4249,7 @@ class MeshletBatch {
 
 					let dataChanged = false;
 
-					if ( instanceDataArray[ index ] !== i ) {
+					if ( this.skinned === false && instanceDataArray[ index ] !== i ) {
 
 						instanceDataArray[ index ] = i;
 						dataChanged = true;
@@ -4307,7 +4346,7 @@ class MeshletBatch {
 
 					}
 
-					// a skinned mesh: its bones, the offset of its bones (y), the margin of its skeleton in world
+					// a skinned mesh: its scale for LOD (x), the offset of its bones (y), the margin of its skeleton in world
 					// units (z) and, for motion vectors, the offset of its bones in the previous frame (w), see
 					// writeSkin(), writePreviousSkin() and MeshletSkeletonPool.margin()
 
@@ -4315,12 +4354,23 @@ class MeshletBatch {
 
 						const base = this.writeSkin( mesh, slot );
 						const margin = Math.fround( this.skeletons.margin( mesh, mesh.geometry, this.renderer.info.frame ) );
+						const scale = Math.fround( this.skeletons.lodScale( mesh ) );
 						const previousBase = velocityPass ? this.writePreviousSkin( mesh, slot ) : base;
 
-						if ( instanceDataArray[ index + 1 ] !== base || instanceDataArray[ index + 2 ] !== margin || instanceDataArray[ index + 3 ] !== previousBase ) {
+						// A pose can change the culling bounds even when the mesh transform is static.
+
+						if ( instanceDataArray[ index ] !== scale || instanceDataArray[ index + 2 ] !== margin ) {
+
+							instanceDataArray[ index ] = scale;
+							instanceDataArray[ index + 2 ] = margin;
+							this.transformFrames = Math.max( this.transformFrames, 1 );
+							dataChanged = true;
+
+						}
+
+						if ( instanceDataArray[ index + 1 ] !== base || instanceDataArray[ index + 3 ] !== previousBase ) {
 
 							instanceDataArray[ index + 1 ] = base;
-							instanceDataArray[ index + 2 ] = margin;
 							instanceDataArray[ index + 3 ] = previousBase;
 							dataChanged = true;
 

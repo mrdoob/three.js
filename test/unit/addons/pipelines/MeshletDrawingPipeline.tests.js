@@ -242,6 +242,51 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
+			QUnit.test( 'skinned LOD follows the size of the posed mesh when inverse binds cancel a root scale', async ( assert ) => {
+
+				const { pipeline, draw } = await createDrawFixture();
+				const { mesh, bones, geometry } = createLimb();
+
+				// As in Michelle.glb, the root converts centimeters to meters, but the inverse
+				// binds cancel that scale and the geometry is already in meters.
+
+				mesh.scale.setScalar( 0.01 );
+				mesh.updateMatrixWorld( true );
+				mesh.skeleton.calculateInverses();
+
+				const copy = new SkinnedMesh( geometry, mesh.material );
+				copy.bindMode = DetachedBindMode;
+				copy.bind( mesh.skeleton, mesh.bindMatrix );
+				copy.scale.setScalar( 2 );
+				copy.updateMatrixWorld( true );
+
+				const [ entry ] = draw( mesh, copy );
+
+				// Dispatch the initial transform and history updates while the mesh is stationary.
+
+				for ( let i = 0; i < 3; i ++ ) {
+
+					draw( mesh, copy );
+					entry.batch.getComputeNodesBefore();
+
+				}
+
+				const scale = slot => entry.batch.instanceDataArray[ slot * entry.batch.instanceDataStride * 4 ];
+				assert.strictEqual( scale( 0 ), 1, 'the attached mesh projects at full scale' );
+				assert.strictEqual( scale( 1 ), 2, 'the detached copy also applies its placement' );
+
+				bones[ 0 ].scale.setScalar( 1.5 );
+				mesh.updateMatrixWorld( true );
+				draw( mesh, copy );
+				assert.strictEqual( scale( 0 ), 1.5, 'the scale updates when only a bone moves' );
+				assert.ok( entry.batch.getComputeNodesBefore().length > 0, 'the culling bounds are recomputed' );
+
+				pipeline.dispose();
+				geometry.dispose();
+				mesh.material.dispose();
+
+			} );
+
 			QUnit.test( 'meshes sharing a geometry animate their morph targets independently', async ( assert ) => {
 
 				const { pipeline, items, draw } = await createDrawFixture();
