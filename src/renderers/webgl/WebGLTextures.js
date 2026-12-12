@@ -1,5 +1,5 @@
 import { LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, NearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, RGBAFormat, DepthFormat, DepthStencilFormat, UnsignedIntType, FloatType, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, UnsignedByteType, NoColorSpace, LinearSRGBColorSpace, NeverCompare, AlwaysCompare, LessCompare, LessEqualCompare, EqualCompare, GreaterEqualCompare, GreaterCompare, NotEqualCompare, SRGBTransfer, LinearTransfer, UnsignedShortType, UnsignedInt248Type } from '../../constants.js';
-import { createElementNS, warn, error } from '../../utils.js';
+import { createElementNS, warn, warnOnce, error } from '../../utils.js';
 import { ColorManagement } from '../../math/ColorManagement.js';
 import { Vector2 } from '../../math/Vector2.js';
 import { getByteLength } from '../../extras/TextureUtils.js';
@@ -109,6 +109,12 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 	}
 
 	function textureNeedsGenerateMipmaps( texture ) {
+
+		if ( texture.type === FloatType && ( extensions.has( 'OES_texture_float_linear' ) === false || extensions.has( 'EXT_color_buffer_float' ) === false ) ) {
+
+			return false;
+
+		}
 
 		return texture.generateMipmaps;
 
@@ -724,11 +730,19 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	function setTextureParameters( textureType, texture ) {
 
-		if ( texture.type === FloatType && extensions.has( 'OES_texture_float_linear' ) === false &&
-			( texture.magFilter === LinearFilter || texture.magFilter === LinearMipmapNearestFilter || texture.magFilter === NearestMipmapLinearFilter || texture.magFilter === LinearMipmapLinearFilter ||
-			texture.minFilter === LinearFilter || texture.minFilter === LinearMipmapNearestFilter || texture.minFilter === NearestMipmapLinearFilter || texture.minFilter === LinearMipmapLinearFilter ) ) {
+		let magFilter = texture.magFilter;
+		let minFilter = texture.minFilter;
 
-			warn( 'WebGLRenderer: Unable to use linear filtering with floating point textures. OES_texture_float_linear not supported on this device.' );
+		if ( texture.type === FloatType && texture.format !== DepthFormat && texture.format !== DepthStencilFormat && extensions.has( 'OES_texture_float_linear' ) === false ) {
+
+			if ( magFilter !== NearestFilter || ( minFilter !== NearestFilter && minFilter !== NearestMipmapNearestFilter ) ) {
+
+				warnOnce( 'WebGLRenderer: Unable to use linear filtering with floating point textures. OES_texture_float_linear not supported on this device. Falling back to nearest filtering.' );
+
+			}
+
+			magFilter = NearestFilter;
+			minFilter = ( minFilter !== NearestFilter && minFilter !== LinearFilter && texture.mipmaps.length > 0 ) ? NearestMipmapNearestFilter : NearestFilter;
 
 		}
 
@@ -741,8 +755,8 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		}
 
-		_gl.texParameteri( textureType, _gl.TEXTURE_MAG_FILTER, filterToGL[ texture.magFilter ] );
-		_gl.texParameteri( textureType, _gl.TEXTURE_MIN_FILTER, filterToGL[ texture.minFilter ] );
+		_gl.texParameteri( textureType, _gl.TEXTURE_MAG_FILTER, filterToGL[ magFilter ] );
+		_gl.texParameteri( textureType, _gl.TEXTURE_MIN_FILTER, filterToGL[ minFilter ] );
 
 		if ( texture.compareFunction ) {
 

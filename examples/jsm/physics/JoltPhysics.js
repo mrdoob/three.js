@@ -110,7 +110,7 @@ async function JoltPhysics() {
 
 				if ( physics ) {
 
-					addMesh( child, physics.mass, physics.restitution );
+					addMesh( child, physics.mass, physics.restitution, physics.friction );
 
 				}
 
@@ -120,15 +120,15 @@ async function JoltPhysics() {
 
 	}
 
-	function addMesh( mesh, mass = 0, restitution = 0 ) {
+	function addMesh( mesh, mass = 0, restitution = 0, friction = 0.2 ) {
 
 		const shape = getShape( mesh.geometry );
 
 		if ( shape === null ) return;
 
 		const body = mesh.isInstancedMesh
-			? createInstancedBody( mesh, mass, restitution, shape )
-			: createBody( mesh.position, mesh.quaternion, mass, restitution, shape );
+			? createInstancedBody( mesh, mass, restitution, friction, shape )
+			: createBody( mesh.position, mesh.quaternion, mass, restitution, friction, shape );
 
 		if ( mass > 0 ) {
 
@@ -139,7 +139,7 @@ async function JoltPhysics() {
 
 	}
 
-	function createInstancedBody( mesh, mass, restitution, shape ) {
+	function createInstancedBody( mesh, mass, restitution, friction, shape ) {
 
 		const array = mesh.instanceMatrix.array;
 
@@ -149,7 +149,7 @@ async function JoltPhysics() {
 
 			const position = _position.fromArray( array, i * 16 + 12 );
 			const quaternion = _quaternion.setFromRotationMatrix( _matrix.fromArray( array, i * 16 ) ); // TODO Copilot did this
-			bodies.push( createBody( position, quaternion, mass, restitution, shape ) );
+			bodies.push( createBody( position, quaternion, mass, restitution, friction, shape ) );
 
 		}
 
@@ -157,7 +157,7 @@ async function JoltPhysics() {
 
 	}
 
-	function createBody( position, rotation, mass, restitution, shape ) {
+	function createBody( position, rotation, mass, restitution, friction, shape ) {
 
 		const pos = new Jolt.Vec3( position.x, position.y, position.z );
 		const rot = new Jolt.Quat( rotation.x, rotation.y, rotation.z, rotation.w );
@@ -167,6 +167,7 @@ async function JoltPhysics() {
 
 		const creationSettings = new Jolt.BodyCreationSettings( shape, pos, rot, motion, layer );
 		creationSettings.mRestitution = restitution;
+		creationSettings.mFriction = friction;
 
 		const body = bodyInterface.CreateBody( creationSettings );
 
@@ -186,13 +187,15 @@ async function JoltPhysics() {
 
 			const body = bodies[ index ];
 
+			const friction = body.GetFriction();
+
 			bodyInterface.RemoveBody( body.GetID() );
 			bodyInterface.DestroyBody( body.GetID() );
 
 			const physics = mesh.userData.physics;
 
 			const shape = body.GetShape();
-			const body2 = createBody( position, { x: 0, y: 0, z: 0, w: 1 }, physics.mass, physics.restitution, shape );
+			const body2 = createBody( position, { x: 0, y: 0, z: 0, w: 1 }, physics.mass, physics.restitution, friction, shape );
 
 			bodies[ index ] = body2;
 
@@ -291,9 +294,9 @@ async function JoltPhysics() {
 		/**
 		 * Adds the given scene to this physics simulation. Only meshes with a
 		 * `physics` object in their {@link Object3D#userData} field will be honored.
-		 * The object can be used to store the mass and restitution of the mesh. E.g.:
+		 * The object can be used to store the mass, restitution and friction of the mesh. E.g.:
 		 * ```js
-		 * box.userData.physics = { mass: 1, restitution: 0 };
+		 * box.userData.physics = { mass: 1, restitution: 0, friction: 0.5 };
 		 * ```
 		 *
 		 * @method
@@ -310,6 +313,7 @@ async function JoltPhysics() {
 		 * @param {Mesh} mesh The mesh to add.
 		 * @param {number} [mass=0] The mass in kg of the mesh.
 		 * @param {number} [restitution=0] The restitution of the mesh, usually from 0 to 1. Represents how "bouncy" objects are when they collide with each other.
+		 * @param {number} [friction=0.2] The friction of the mesh, usually from 0 to 1.
 		 */
 		addMesh: addMesh,
 

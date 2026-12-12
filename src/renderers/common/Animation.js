@@ -74,21 +74,11 @@ class Animation {
 
 			this._requestId = this._context.requestAnimationFrame( update );
 
-			this.renderer.backend.resolveTimestamps();
+			if ( this.renderer.frameAutoUpdate === true ) {
 
-			if ( this.renderer._inspector.isRunning ) {
-
-				this.renderer._inspector.finish();
+				this.updateFrame();
 
 			}
-
-			if ( this.info.autoReset === true ) this.info.reset();
-
-			this.nodes.nodeFrame.update();
-
-			this.info.frame = this.nodes.nodeFrame.frameId;
-
-			this.renderer._inspector.begin();
 
 			if ( this._animationLoop !== null ) {
 
@@ -112,6 +102,31 @@ class Animation {
 		if ( this._context !== null ) this._context.cancelAnimationFrame( this._requestId );
 
 		this._requestId = null;
+
+	}
+
+	/**
+	 * Finishes the current frame and starts a new one.
+	 *
+	 * @param {number} [deltaTime] - The delta time in seconds. If not defined, the elapsed time since the last frame update is used.
+	 */
+	updateFrame( deltaTime ) {
+
+		this.renderer.backend.resolveTimestamps();
+
+		if ( this.renderer._inspector.isRunning ) {
+
+			this.renderer._inspector.finish();
+
+		}
+
+		if ( this.info.autoReset === true ) this.info.reset();
+
+		this.nodes.nodeFrame.update( deltaTime );
+
+		this.info.frame = this.nodes.nodeFrame.frameId;
+
+		this.renderer._inspector.begin();
 
 	}
 

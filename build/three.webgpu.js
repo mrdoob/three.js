@@ -6,7 +6,7 @@
 import { Material, LineBasicMaterial, LineDashedMaterial, NoBlending, warnOnce, MeshNormalMaterial, SRGBColorSpace, CubeTexture, EquirectangularReflectionMapping, EquirectangularRefractionMapping, CubeReflectionMapping, CubeRefractionMapping, warn, AddOperation, MixOperation, MultiplyOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, BackSide, MeshStandardMaterial, MeshPhysicalMaterial, MeshToonMaterial, MeshMatcapMaterial, SpriteMaterial, PointsMaterial, Vector2, ShadowMaterial, DynamicDrawUsage, Uint32BufferAttribute, Uint16BufferAttribute, error, ByteType, UnsignedByteType, ShortType, UnsignedShortType, HalfFloatType, IntType, UnsignedIntType, FloatType, AlphaFormat, RedFormat, RedIntegerFormat, DepthFormat, DepthStencilFormat, RGFormat, RGIntegerFormat, RGBFormat, RGBIntegerFormat, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt248Type, UnsignedInt5999Type, UnsignedInt101111Type, getByteLength, DoubleSide, Vector4, DepthTexture, ColorManagement, SRGBTransfer, Vector3, Mesh, SphereGeometry, Color, Matrix2, Matrix3, Matrix4, NormalBlending, RenderTarget, LinearFilter, LinearMipmapNearestFilter, NearestMipmapLinearFilter, LinearMipmapLinearFilter, REVISION, Data3DTexture, Texture, Plane, EventDispatcher, PerspectiveCamera, ArrayCamera, PlaneGeometry, RGBAFormat, FrontSide, CustomBlending, AddEquation, ZeroFactor, CylinderGeometry, Quaternion, WebXRController, RAD2DEG, FramebufferTexture, Frustum, FrustumArray, NoToneMapping, PCFShadowMap, PCFSoftShadowMap, Scene, RenderObjectRefreshType, VSMShadowMap, yieldToMain, NoColorSpace, createCanvasElement, DataTexture, RGBAIntegerFormat, MaxEquation, MinEquation, ReverseSubtractEquation, SubtractEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcAlphaFactor, SrcColorFactor, OneFactor, CullFaceNone, CullFaceBack, CullFaceFront, MaterialBlending, MultiplyBlending, SubtractiveBlending, AdditiveBlending, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessEqualDepth, LessDepth, AlwaysDepth, NeverDepth, ReversedDepthFuncs, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, RG11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, RED_GREEN_RGTC2_Format, SIGNED_RED_GREEN_RGTC2_Format, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, NearestMipmapNearestFilter, NearestFilter, NotEqualCompare, GreaterCompare, GreaterEqualCompare, EqualCompare, LessEqualCompare, LessCompare, AlwaysCompare, NeverCompare, LinearTransfer, WebGLCoordinateSystem, Compatibility, isTypedArray, NotEqualStencilFunc, GreaterStencilFunc, GreaterEqualStencilFunc, EqualStencilFunc, LessEqualStencilFunc, LessStencilFunc, AlwaysStencilFunc, NeverStencilFunc, DecrementWrapStencilOp, IncrementWrapStencilOp, DecrementStencilOp, IncrementStencilOp, InvertStencilOp, ReplaceStencilOp, ZeroStencilOp, KeepStencilOp, WebGPUCoordinateSystem, SpotLight, PointLight, DirectionalLight, RectAreaLight, AmbientLight, HemisphereLight, LinearToneMapping, ReinhardToneMapping, CineonToneMapping, ACESFilmicToneMapping, AgXToneMapping, NeutralToneMapping, Group, Loader, FileLoader, MaterialLoader, ObjectLoader } from './three.core.js';
 export { AdditiveAnimationBlendMode, AnimationAction, AnimationClip, AnimationLoader, AnimationMixer, AnimationObjectGroup, AnimationUtils, ArcCurve, ArrowHelper, AttachedBindMode, Audio, AudioAnalyser, AudioContext, AudioListener, AudioLoader, AxesHelper, BasicDepthPacking, BasicShadowMap, BatchedMesh, BezierInterpolant, Bone, BooleanKeyframeTrack, Box2, Box3, Box3Helper, BoxGeometry, BoxHelper, BufferAttribute, BufferGeometry, BufferGeometryLoader, Cache, Camera, CameraHelper, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Clock, ColorKeyframeTrack, CompressedArrayTexture, CompressedCubeTexture, CompressedTexture, CompressedTextureLoader, ConeGeometry, Controls, CubeCamera, CubeDepthTexture, CubeTextureLoader, CubicBezierCurve, CubicBezierCurve3, CubicInterpolant, CullFaceFrontBack, Curve, CurvePath, CustomToneMapping, Cylindrical, DataArrayTexture, DataTextureLoader, DataUtils, DefaultLoadingManager, DetachedBindMode, DirectionalLightHelper, DiscreteInterpolant, DodecahedronGeometry, DynamicCopyUsage, DynamicReadUsage, EdgesGeometry, EllipseCurve, Euler, ExternalTexture, ExtrudeGeometry, Float16BufferAttribute, Float32BufferAttribute, Fog, FogExp2, GLBufferAttribute, GLSL1, GLSL3, GridHelper, HTMLTexture, HemisphereLightHelper, IcosahedronGeometry, ImageBitmapLoader, ImageLoader, ImageUtils, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, Int16BufferAttribute, Int32BufferAttribute, Int8BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Interpolant, InterpolateBezier, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InterpolationSamplingMode, InterpolationSamplingType, KeyframeTrack, LOD, LatheGeometry, Layers, Light, LightProbe, LightShadow, Line, Line3, LineCurve, LineCurve3, LineLoop, LineSegments, LinearInterpolant, LinearMipMapLinearFilter, LinearMipMapNearestFilter, LinearSRGBColorSpace, LoaderUtils, LoadingManager, LoopOnce, LoopPingPong, LoopRepeat, MOUSE, MathUtils, MeshDepthMaterial, MeshDistanceMaterial, NearestMipMapLinearFilter, NearestMipMapNearestFilter, NoNormalPacking, NormalAnimationBlendMode, NormalGAPacking, NormalRGPacking, NumberKeyframeTrack, Object3D, ObjectSpaceNormalMap, OctahedronGeometry, OrthographicCamera, Path, PlaneHelper, PointLightHelper, Points, PolarGridHelper, PolyhedronGeometry, PositionalAudio, PropertyBinding, PropertyMixer, QuadraticBezierCurve, QuadraticBezierCurve3, QuaternionKeyframeTrack, QuaternionLinearInterpolant, RGBADepthPacking, RGBDepthPacking, RGDepthPacking, RawShaderMaterial, Ray, Raycaster, RenderTarget3D, RingGeometry, ShaderMaterial, Shape, ShapeGeometry, ShapePath, ShapeUtils, Skeleton, SkeletonHelper, SkinnedMesh, Source, Sphere, Spherical, SphericalHarmonics3, SplineCurve, SpotLightHelper, Sprite, StaticCopyUsage, StaticDrawUsage, StaticReadUsage, StereoCamera, StreamCopyUsage, StreamDrawUsage, StreamReadUsage, StringKeyframeTrack, TOUCH, TangentSpaceNormalMap, TetrahedronGeometry, TextureLoader, TextureSource, TextureUtils, Timer, TimestampQuery, TorusGeometry, TorusKnotGeometry, Triangle, TriangleFanDrawMode, TriangleStripDrawMode, TrianglesDrawMode, TubeGeometry, UVMapping, Uint8BufferAttribute, Uint8ClampedBufferAttribute, Uniform, UniformsGroup, VectorKeyframeTrack, VideoFrameTexture, VideoTexture, WebGL3DRenderTarget, WebGLArrayRenderTarget, WebGLRenderTarget, WireframeGeometry, WrapAroundEnding, ZeroCurvatureEnding, ZeroSlopeEnding, getConsoleFunction, log, setConsoleFunction } from './three.core.js';
 import { NodeMaterial, float, materialLineDashOffset, materialLineScale, materialLineDashSize, materialLineGapSize, dashSize, gapSize, varying, attribute, varyingProperty, Fn, cameraProjectionMatrix, vec2, vec4, modelViewMatrix, viewport, If, positionGeometry, mix, vec3, materialLineWidth, screenDPR, uv, smoothstep, diffuseColor, viewportOpaqueMipTexture, cameraProjectionMatrixInverse, modelWorldMatrixInverse, cameraWorldMatrix, positionLocal, positionPrevious, materialOpacity, colorSpaceToWorking, packNormalToRGB, normalView, Node, cubeTexture, NodeUpdateType, CubeRenderTarget, nodeProxy, LightingNode, materialEnvRotation, materialSpecularStrength, materialReflectivity, negateOnBackSide, normalViewGeometry, materialLightMap, BRDF_Lambert, positionViewDirection, F_Schlick, specularColor, shininess, materialShininess, materialSpecular, iridescenceThickness, iridescenceIOR, metalness, Schlick_to_F0, cameraPosition, positionWorld, normalWorld, roughness, diffuseContribution, specularColorBlended, specularF90, modelWorldMatrix, cameraViewMatrix, ior, thickness, attenuationColor, attenuationDistance, dispersion, transmission, DFGLUT, EON_DirectionalAlbedo, diffuseRoughness, iridescence, EnvironmentBRDF_MultiScattering, BRDF_Sheen, sheenRoughness, sheen, clearcoatNormalView, BRDF_GGX, clearcoatRoughness, retroreflectivity, BRDF_EON, positionView, LTC_Uv, mat3, LTC_Evaluate, EnvironmentBRDF, clearcoat, pow4, Loop, length, refract, normalize, div, cameraViewport, screenSize, log2, textureBicubicLevel, log, exp, viewportMipTexture, clamp, pmremTexture, isolate, materialEnvIntensity, bentNormalView, materialMetalness, materialRoughness, getRoughness, materialIOR, materialSpecularColor, materialSpecularIntensity, min, pow2, materialDiffuseRoughness, materialClearcoat, materialClearcoatRoughness, materialSheen, materialSheenRoughness, materialRetroreflectivity, materialIridescence, materialIridescenceIOR, materialIridescenceThickness, materialAnisotropy, anisotropy, alphaT, anisotropyT, TBNViewMatrix, anisotropyB, materialTransmission, materialThickness, materialAttenuationDistance, materialAttenuationColor, materialDispersion, materialClearcoatNormal, subBuild, materialReference, matcapUV, reference$1 as reference, materialRotation, rotate, materialPointSize, viewportSize, uniform, renderGroup, property, modelRadius, viewZToOrthographicDepth, cameraFar, cameraNear, linearDepth, LTC_Evaluate_Volume, hashString, hashArray, ChainMap, Color4, backgroundIntensity, backgroundBlurriness, backgroundRotation, normalWorldGeometry, stack, getTextureType, shaderStages, mergeContext, getTypeFromLength, setCurrentStack, FunctionNode, ParameterNode, isArrayAsParameter, defaultBuildStages, getCurrentStack, texture3D, texture, AnalyticLightNode, lightTargetDirection, lightPosition, lightProjectionUV, getDistanceAttenuation, textureSize, remap, atan, lightShadowMatrix, sub, acos, saturate, max, lightViewPosition, StackTrace, textureMatrix, screenUV, reference as reference$1, fog, densityFogFactor, rangeFogFactor, builtin, LightsNode, context, renderOutput, InspectorBase, highpModelViewMatrix, highpModelNormalViewMatrix, QuadMesh, CodeNode, TextureNode, vectorComponents, NodeAccess, VarNode, ExpressionNode, PointLightNode, linearToneMapping, reinhardToneMapping, cineonToneMapping, acesFilmicToneMapping, agxToneMapping, neutralToneMapping, output, StorageBufferAttribute } from './three.nodes.js';
-export { AONode, ArrayElementNode, ArrayNode, AssignNode, AtomicFunctionNode, AttributeNode, BarrierNode, BitcastNode, BitcountNode, BlendMode, BufferAttributeNode, BufferNode, BuiltinNode, BumpMapNode, BypassNode, ClippingNode, ColorSpaceNode, ComputeBuiltinNode, ComputeNode, ConditionalNode, ConstNode, ContextNode, ConvertNode, CubeTextureNode, DebugNode, DeferredNode, EventNode, FlipNode, FrontFacingNode, FunctionCallNode, FunctionOverloadingNode, IndexNode, InputNode, InspectorNode, IrradianceNode, IsolateNode, JoinNode, LightingContextNode, LoopNode, MRTNode, MaterialNode, MaterialReferenceNode, MathNode, MaxMipLevelNode, MemberNode, ModelNode, NodeError, NodeMaterialObserver, NodeShaderStage, NodeType, NodeUtils, NormalMapNode, Object3DNode, OcclusionAwareIrradianceNode, OperatorNode, OutputStructNode, OverrideContextNode, PMREMGenerator, PMREMNode, PackFloatNode, Packed4x8IntegerNode, PassNode, PointShadowNode, PointUVNode, PropertyNode, RTTNode, RangeNode, ReferenceAttributeNode, ReferenceBaseNode, ReferenceNode, ReflectorNode, RenderOutputNode, RendererReferenceNode, RendererUtils, RotateNode, SampleNode, SetNode, ShadowBaseNode, ShadowNode, SplitNode, StackNode, StorageBufferNode, StorageInstancedBufferAttribute, StorageStructNode, StorageTexture3DNode, StorageTextureNode, StructNode, StructTypeNode, SubBuildNode, SubgroupFunctionNode, Three_Nodes as TSL, Texture3DNode, TextureSizeNode, ToneMappingNode, ToonOutlinePassNode, UniformArrayNode, UniformGroupNode, UniformNode, UnpackFloatNode, UserDataNode, VaryingNode, VelocityNode, VertexColorNode, ViewportDepthNode, ViewportDepthTextureNode, ViewportSharedTextureNode, ViewportTextureNode, WorkgroupInfoNode, defaultShaderStages } from './three.nodes.js';
+export { AONode, ArrayElementNode, ArrayNode, AssignNode, AtomicFunctionNode, AttributeNode, BarrierNode, BitcastNode, BitcountNode, BlendMode, BufferAttributeNode, BufferNode, BuiltinNode, BumpMapNode, BypassNode, ClippingNode, ColorSpaceNode, ComputeBuiltinNode, ComputeNode, ConditionalNode, ConstNode, ContextNode, ConvertNode, CubeTextureNode, DebugNode, DeferredNode, EventNode, FlipNode, FrontFacingNode, FunctionCallNode, FunctionOverloadingNode, IndexNode, InputNode, InspectorNode, IrradianceNode, IsolateNode, JoinNode, LightingContextNode, LoopNode, MRTNode, MaterialNode, MaterialReferenceNode, MathNode, MaxMipLevelNode, MemberNode, ModelNode, NodeError, NodeMaterialObserver, NodeShaderStage, NodeType, NodeUtils, NormalMapNode, Object3DNode, OperatorNode, OutputStructNode, OverrideContextNode, PMREMGenerator, PMREMNode, PackFloatNode, Packed4x8IntegerNode, PassNode, PointShadowNode, PointUVNode, PropertyNode, RTTNode, RangeNode, ReferenceAttributeNode, ReferenceBaseNode, ReferenceNode, ReflectorNode, RenderOutputNode, RendererReferenceNode, RendererUtils, RotateNode, SampleNode, SetNode, ShadowBaseNode, ShadowNode, SplitNode, StackNode, StorageBufferNode, StorageInstancedBufferAttribute, StorageStructNode, StorageTexture3DNode, StorageTextureNode, StructNode, StructTypeNode, SubBuildNode, SubgroupFunctionNode, Three_Nodes as TSL, Texture3DNode, TextureSizeNode, ToneMappingNode, ToonOutlinePassNode, UniformArrayNode, UniformGroupNode, UniformNode, UnpackFloatNode, UserDataNode, VaryingNode, VelocityNode, VertexColorNode, ViewportDepthNode, ViewportDepthTextureNode, ViewportSharedTextureNode, ViewportTextureNode, WorkgroupInfoNode, defaultShaderStages } from './three.nodes.js';
 
 /**
  * A material instance that reuses the shader of a node material with its own properties.
@@ -1695,6 +1695,31 @@ class MeshBasicNodeMaterial extends NodeMaterial {
 
 }
 
+/**
+ * Adds the RGB of an indirect source to the value, scaled down by the coverage in its alpha.
+ *
+ * @param {Node<vec3>} value - The radiance or irradiance gathered by the material.
+ * @param {?Node<vec4>} source - The indirect source, or `null` for none.
+ * @return {Node<vec3>} The combined value.
+ */
+const applyIndirectCoverage = ( value, source ) => source !== null ? value.mul( source.a.oneMinus() ).add( source.rgb ) : value;
+
+/**
+ * Returns the indirect diffuse source of the context, see `builtinIndirectDiffuseContext()`. Materials with `transparent` enabled are skipped.
+ *
+ * @param {NodeBuilder} builder - The current node builder.
+ * @return {?Node<vec4>} The indirect diffuse source, or `null` for none.
+ */
+const getIndirectDiffuseNode = ( { context, material } ) => context.indirectDiffuse && material.transparent !== true ? context.indirectDiffuse.toVar() : null;
+
+/**
+ * Returns the indirect specular source of the context, see `builtinIndirectSpecularContext()`. Materials with `transparent` enabled are skipped.
+ *
+ * @param {NodeBuilder} builder - The current node builder.
+ * @return {?Node<vec4>} The indirect specular source, or `null` for none.
+ */
+const getIndirectSpecularNode = ( { context, material } ) => context.indirectSpecular && material.transparent !== true ? context.indirectSpecular.toVar() : null;
+
 const G_BlinnPhong_Implicit = () => float( 0.25 );
 
 const D_BlinnPhong = /*@__PURE__*/ Fn( ( { dotNH } ) => {
@@ -1774,9 +1799,11 @@ class PhongLightingModel extends BasicLightingModel {
 	 */
 	indirect( builder ) {
 
-		const { ambientOcclusion, irradiance, occlusionAwareIrradiance, reflectedLight } = builder.context;
+		const { ambientOcclusion, irradiance, reflectedLight } = builder.context;
 
-		reflectedLight.indirectDiffuse.addAssign( irradiance.mul( ambientOcclusion ).add( occlusionAwareIrradiance ).mul( BRDF_Lambert( { diffuseColor } ) ) );
+		const diffuseIrradiance = applyIndirectCoverage( irradiance.mul( ambientOcclusion ), getIndirectDiffuseNode( builder ) );
+
+		reflectedLight.indirectDiffuse.addAssign( diffuseIrradiance.mul( BRDF_Lambert( { diffuseColor } ) ) );
 
 	}
 
@@ -2787,7 +2814,9 @@ class PhysicalLightingModel extends LightingModel {
 	 */
 	indirectDiffuse( builder ) {
 
-		const { ambientOcclusion, irradiance, occlusionAwareIrradiance, reflectedLight } = builder.context;
+		const { ambientOcclusion, irradiance, reflectedLight } = builder.context;
+
+		const indirectDiffuse = getIndirectDiffuseNode( builder );
 
 		// Energy reflected by the specular lobe is not available to the diffuse layer
 		const totalScattering = this.totalScatteringDielectric;
@@ -2796,7 +2825,7 @@ class PhysicalLightingModel extends LightingModel {
 			? this.eonDirectionalAlbedo.mul( metalness.oneMinus(), 1 / Math.PI )
 			: BRDF_Lambert( { diffuseColor: diffuseContribution } );
 
-		const diffuseIrradiance = irradiance.mul( multiBounceOcclusion( ambientOcclusion, diffuseContribution ) ).add( occlusionAwareIrradiance );
+		const diffuseIrradiance = applyIndirectCoverage( irradiance.mul( multiBounceOcclusion( ambientOcclusion, diffuseContribution ) ), indirectDiffuse );
 
 		const diffuse = diffuseIrradiance.mul( diffuseBRDF ).mul( totalScattering.oneMinus() ).toVar();
 
@@ -2804,7 +2833,9 @@ class PhysicalLightingModel extends LightingModel {
 
 			const sheenAlbedo = IBLSheenBRDF( { normal: normalView, viewDir: positionViewDirection, roughness: sheenRoughness } );
 
-			this.sheenSpecularIndirect.addAssign( irradiance.mul( ambientOcclusion ).add( occlusionAwareIrradiance ).mul( sheen, sheenAlbedo, 1 / Math.PI ) );
+			const sheenIrradiance = applyIndirectCoverage( irradiance.mul( ambientOcclusion ), indirectDiffuse );
+
+			this.sheenSpecularIndirect.addAssign( sheenIrradiance.mul( sheen, sheenAlbedo, 1 / Math.PI ) );
 
 			const sheenEnergyComp = sheen.r.max( sheen.g ).max( sheen.b ).mul( sheenAlbedo ).oneMinus();
 
@@ -2823,7 +2854,9 @@ class PhysicalLightingModel extends LightingModel {
 	 */
 	indirectSpecular( builder ) {
 
-		const { radiance, reflectedLight } = builder.context;
+		const { reflectedLight, radiance: environmentRadiance } = builder.context;
+
+		const radiance = applyIndirectCoverage( environmentRadiance, getIndirectSpecularNode( builder ) );
 
 		if ( this.clearcoat === true ) {
 
@@ -4119,9 +4152,11 @@ class ToonLightingModel extends LightingModel {
 	 */
 	indirect( builder ) {
 
-		const { ambientOcclusion, irradiance, occlusionAwareIrradiance, reflectedLight } = builder.context;
+		const { ambientOcclusion, irradiance, reflectedLight } = builder.context;
 
-		reflectedLight.indirectDiffuse.addAssign( irradiance.mul( ambientOcclusion ).add( occlusionAwareIrradiance ).mul( BRDF_Lambert( { diffuseColor } ) ) );
+		const diffuseIrradiance = applyIndirectCoverage( irradiance.mul( ambientOcclusion ), getIndirectDiffuseNode( builder ) );
+
+		reflectedLight.indirectDiffuse.addAssign( diffuseIrradiance.mul( BRDF_Lambert( { diffuseColor } ) ) );
 
 	}
 
@@ -5117,21 +5152,11 @@ class Animation {
 
 			this._requestId = this._context.requestAnimationFrame( update );
 
-			this.renderer.backend.resolveTimestamps();
+			if ( this.renderer.frameAutoUpdate === true ) {
 
-			if ( this.renderer._inspector.isRunning ) {
-
-				this.renderer._inspector.finish();
+				this.updateFrame();
 
 			}
-
-			if ( this.info.autoReset === true ) this.info.reset();
-
-			this.nodes.nodeFrame.update();
-
-			this.info.frame = this.nodes.nodeFrame.frameId;
-
-			this.renderer._inspector.begin();
 
 			if ( this._animationLoop !== null ) {
 
@@ -5155,6 +5180,31 @@ class Animation {
 		if ( this._context !== null ) this._context.cancelAnimationFrame( this._requestId );
 
 		this._requestId = null;
+
+	}
+
+	/**
+	 * Finishes the current frame and starts a new one.
+	 *
+	 * @param {number} [deltaTime] - The delta time in seconds. If not defined, the elapsed time since the last frame update is used.
+	 */
+	updateFrame( deltaTime ) {
+
+		this.renderer.backend.resolveTimestamps();
+
+		if ( this.renderer._inspector.isRunning ) {
+
+			this.renderer._inspector.finish();
+
+		}
+
+		if ( this.info.autoReset === true ) this.info.reset();
+
+		this.nodes.nodeFrame.update( deltaTime );
+
+		this.info.frame = this.nodes.nodeFrame.frameId;
+
+		this.renderer._inspector.begin();
 
 	}
 
@@ -7576,7 +7626,7 @@ class Info {
 	}
 
 	/**
-	 * Updates the tracked memory of a texture when its default texture is replaced with the loaded one.
+	 * Updates the tracked memory of a texture when its allocation changes.
 	 *
 	 * @param {Texture} texture
 	 * @param {Object} options - The texture's size and level information.
@@ -10484,9 +10534,10 @@ class Textures extends DataMap {
 		}
 
 		const isRenderTarget = texture.isRenderTargetTexture || texture.isDepthTexture || texture.isFramebufferTexture;
+		const isRenderTargetUpdate = isRenderTarget && textureData.initialized === true;
 		const backend = this.backend;
 
-		if ( isRenderTarget && textureData.initialized === true ) {
+		if ( isRenderTargetUpdate ) {
 
 			// it's an update
 
@@ -10583,6 +10634,8 @@ class Textures extends DataMap {
 		if ( isRenderTarget || texture.isStorageTexture === true || texture.isExternalTexture === true ) {
 
 			backend.createTexture( texture, options );
+
+			if ( isRenderTargetUpdate ) this.info.updateTexture( texture, options );
 
 			textureData.generation = texture.version;
 
@@ -13720,9 +13773,11 @@ class NodeBuilder {
 		delete context.getUV;
 		delete context.getOutput;
 		delete context.getTextureLevel;
-		delete context.getAO;
-		delete context.getGI;
-		delete context.getShadow;
+		delete context.ao;
+		delete context.indirectDiffuse;
+		delete context.indirectSpecular;
+		delete context.shadow;
+		delete context.shadowLight;
 		delete context.nodeLoop;
 		delete context.nodeBlock;
 
@@ -16949,18 +17004,29 @@ class NodeFrame {
 	}
 
 	/**
-	 * Updates the internal state of the node frame. This method is
-	 * called by the renderer in its internal animation loop.
+	 * Updates the internal state of the node frame.
+	 *
+	 * @param {number} [deltaTime] - Optional delta time in seconds.
 	 */
-	update() {
+	update( deltaTime ) {
 
 		this.frameId ++;
 
-		if ( this.lastTime === undefined ) this.lastTime = performance.now();
+		const now = performance.now();
 
-		this.deltaTime = ( performance.now() - this.lastTime ) / 1000;
+		if ( deltaTime !== undefined ) {
 
-		this.lastTime = performance.now();
+			this.deltaTime = deltaTime;
+
+		} else {
+
+			if ( this.lastTime === undefined ) this.lastTime = now;
+
+			this.deltaTime = ( now - this.lastTime ) / 1000;
+
+		}
+
+		this.lastTime = now;
 
 		this.time += this.deltaTime;
 
@@ -20134,6 +20200,15 @@ class XRManager extends EventDispatcher {
 		this._glProjLayer = null;
 
 		/**
+		 * Whether the WebGPU projection layer supplies a depth texture that the renderer uses.
+		 *
+		 * @private
+		 * @type {boolean}
+		 * @default false
+		 */
+		this._webgpuSupplyDepth = false;
+
+		/**
 		 * A reference to the current XR frame.
 		 *
 		 * @private
@@ -20522,9 +20597,21 @@ class XRManager extends EventDispatcher {
 	async _initWebGPUSession( session ) {
 
 		const webgpuBinding = this.getWebGPUBinding();
-		const glProjLayer = webgpuBinding.createProjectionLayer( {
+		const projectionLayerInit = {
 			colorFormat: webgpuBinding.getPreferredColorFormat()
-		} );
+		};
+
+		// Request depth unless the runtime reports that it does not use it.
+
+		const requestDepth = this._renderer.depth === true && webgpuBinding.usesDepthValues !== false;
+
+		if ( requestDepth ) {
+
+			projectionLayerInit.depthStencilFormat = this._renderer.stencil ? 'depth24plus-stencil8' : 'depth24plus';
+
+		}
+
+		const glProjLayer = webgpuBinding.createProjectionLayer( projectionLayerInit );
 
 		this._glProjLayer = glProjLayer;
 
@@ -20532,11 +20619,26 @@ class XRManager extends EventDispatcher {
 
 		this._referenceSpace = await session.requestReferenceSpace( this.getReferenceSpaceType() );
 
+		const supplyDepth = requestDepth && glProjLayer.ignoreDepthValues === false;
+
+		this._webgpuSupplyDepth = supplyDepth;
+
+		let depthTexture = null;
+
+		if ( supplyDepth === true ) {
+
+			const depthFormat = this._renderer.stencil ? DepthStencilFormat : DepthFormat;
+			const depthType = this._renderer.stencil ? UnsignedInt248Type : UnsignedIntType;
+			depthTexture = new DepthTexture( glProjLayer.textureWidth, glProjLayer.textureHeight, depthType, undefined, undefined, undefined, undefined, undefined, undefined, depthFormat, 2 );
+
+		}
+
 		this._xrRenderTarget = new RenderTarget( glProjLayer.textureWidth, glProjLayer.textureHeight, {
 			depth: 2,
 			minFilter: LinearFilter,
 			magFilter: LinearFilter,
 			depthBuffer: true,
+			depthTexture: depthTexture,
 			multiview: false,
 			useArrayDepthTexture: true,
 			storeMultisampledColorBuffer: false,
@@ -20546,6 +20648,15 @@ class XRManager extends EventDispatcher {
 		} );
 
 		this._xrRenderTarget.texture.isArrayTexture = true;
+
+		if ( supplyDepth === true ) {
+
+			// All attachments are external, so Textures must not create them.
+			this._xrRenderTarget.isXRRenderTarget = true;
+
+			this._xrRenderTarget._autoAllocateDepthBuffer = false;
+
+		}
 
 		if ( this._useMultiviewIfPossible === true ) {
 
@@ -20585,6 +20696,9 @@ class XRManager extends EventDispatcher {
 
 		}
 
+		// The external depth texture is not tracked by Textures.
+		if ( xrRenderTarget.depthTexture !== null && backend.has( xrRenderTarget.depthTexture ) ) backend.destroyTexture( xrRenderTarget.depthTexture );
+
 		backend.delete( xrRenderTarget );
 
 	}
@@ -20594,7 +20708,7 @@ class XRManager extends EventDispatcher {
 	 *
 	 * @private
 	 * @param {Array<XRView>} views - The XR views for the current pose.
-	 * @return {{colorTexture:?GPUTexture, viewDescriptors:Array<Object>, viewports:Array<XRViewport>}} The WebGPU XR view data.
+	 * @return {{colorTexture:?GPUTexture, viewDescriptors:Array<Object>, viewports:Array<XRViewport>, depthTexture:?GPUTexture}} The WebGPU XR view data.
 	 */
 	_getWebGPUViewData( views ) {
 
@@ -20602,8 +20716,11 @@ class XRManager extends EventDispatcher {
 		const viewData = {
 			colorTexture: null,
 			viewDescriptors: [],
-			viewports: []
+			viewports: [],
+			depthTexture: null
 		};
+
+		const supplyDepth = this._webgpuSupplyDepth;
 
 		for ( let i = 0; i < views.length; i ++ ) {
 
@@ -20620,6 +20737,12 @@ class XRManager extends EventDispatcher {
 			if ( gpuSubImage.getViewDescriptor ) {
 
 				viewData.viewDescriptors.push( gpuSubImage.getViewDescriptor() );
+
+			}
+
+			if ( supplyDepth === true && viewData.depthTexture === null && gpuSubImage.depthStencilTexture ) {
+
+				viewData.depthTexture = gpuSubImage.depthStencilTexture;
 
 			}
 
@@ -21354,6 +21477,7 @@ function onSessionEnd() {
 	this._webgpuBinding = null;
 	this._glBaseLayer = null;
 	this._glProjLayer = null;
+	this._webgpuSupplyDepth = false;
 
 	// switch layers back to emulated
 	if ( this._sessionUsesLayers === true ) {
@@ -21638,10 +21762,27 @@ function onAnimationFrame( time, frame ) {
 
 		if ( webgpuViewData !== null && webgpuViewData.colorTexture !== null ) {
 
+			// The layer size can be 0x0 until the first frame (visionOS).
+
+			const layerWidth = this._glProjLayer.textureWidth;
+			const layerHeight = this._glProjLayer.textureHeight;
+			const xrRenderTarget = this._xrRenderTarget;
+
+			if ( layerWidth > 0 && layerHeight > 0 && ( xrRenderTarget.width !== layerWidth || xrRenderTarget.height !== layerHeight ) ) {
+
+				xrRenderTarget.setSize( layerWidth, layerHeight, 2 );
+
+			}
+
+			// The sub-image viewport can be larger than the texture; foveation is applied by the runtime.
+			const viewport = webgpuViewData.viewports[ 0 ];
+			xrRenderTarget.viewport.set( viewport.x, viewport.y, viewport.width, viewport.height );
+
 			backend.setXRRenderTargetTextures(
 				this._xrRenderTarget,
 				webgpuViewData.colorTexture,
-				webgpuViewData.viewDescriptors
+				webgpuViewData.viewDescriptors,
+				webgpuViewData.depthTexture
 			);
 
 		}
@@ -21652,7 +21793,10 @@ function onAnimationFrame( time, frame ) {
 
 		if ( webgpuViewData !== null ) {
 
-			this._xrRenderTarget.samples = frameBufferTarget === null ? renderer.samples : 0;
+			// The XR depth texture is single-sample.
+			const useMSAA = frameBufferTarget === null && this._xrRenderTarget._autoAllocateDepthBuffer !== false;
+
+			this._xrRenderTarget.samples = useMSAA ? renderer.samples : 0;
 			this._xrRenderTarget.depthBuffer = frameBufferTarget === null;
 
 		}
@@ -22616,6 +22760,16 @@ class Renderer {
 		this.sortObjects = true;
 
 		/**
+		 * Whether the renderer should automatically update the frame in its internal
+		 * animation loop or not. If set to `false`, the app must call {@link Renderer#updateFrame}
+		 * once per frame, e.g. when rendering offline or rendering multiple subframes per animation frame.
+		 *
+		 * @type {boolean}
+		 * @default true
+		 */
+		this.frameAutoUpdate = true;
+
+		/**
 		 * Whether the default framebuffer should have a depth buffer or not.
 		 *
 		 * @type {boolean}
@@ -23094,6 +23248,15 @@ class Renderer {
 		this._precompilationState = null;
 
 		/**
+		 * The compute nodes being compiled by `compileComputeAsync()`, mapped to the node
+		 * version being compiled and its compilation, so later calls can wait on it.
+		 *
+		 * @private
+		 * @type {WeakMap<Node,{version:number,promise:Promise}>}
+		 */
+		this._compilingComputeNodes = new WeakMap();
+
+		/**
 		 * When an override material is in use, this property points to the current
 		 * source material during the rendering of a render object.
 		 *
@@ -23404,10 +23567,6 @@ class Renderer {
 
 			//
 
-			nodeFrame.update();
-
-			//
-
 			renderContext.depth = this.depth;
 			renderContext.stencil = this.stencil;
 
@@ -23710,9 +23869,6 @@ class Renderer {
 		const total = computeList.length;
 		let loaded = 0;
 
-		const scheduler = new CompileScheduler();
-		const compilingPipelines = new Set();
-
 		const onLoaded = () => {
 
 			loaded ++;
@@ -23724,6 +23880,49 @@ class Renderer {
 			}
 
 		};
+
+		// nodes already compiling in another call are waited on rather than compiled again
+
+		const compiling = this._compilingComputeNodes;
+		const isCompiling = ( computeNode ) => compiling.get( computeNode )?.version === computeNode.version;
+
+		const pending = computeList.filter( isCompiling ).map( ( computeNode ) => compiling.get( computeNode ).promise.then( onLoaded ) );
+		const newNodes = computeList.filter( ( computeNode ) => isCompiling( computeNode ) === false );
+
+		const promise = newNodes.length > 0 ? this._compileComputeAsync( newNodes, onLoaded ) : Promise.resolve();
+		newNodes.forEach( ( computeNode ) => compiling.set( computeNode, { version: computeNode.version, promise } ) );
+
+		try {
+
+			await Promise.all( [ promise, ...pending ] );
+
+		} finally {
+
+			// a later call may have replaced the entry with a newer version of the node
+
+			newNodes.forEach( ( computeNode ) => {
+
+				if ( compiling.get( computeNode )?.promise === promise ) compiling.delete( computeNode );
+
+			} );
+
+		}
+
+	}
+
+	/**
+	 * Compiles the given compute nodes, see `compileComputeAsync()`.
+	 *
+	 * @private
+	 * @async
+	 * @param {Array<Node>} computeList - The compute nodes.
+	 * @param {Function} onLoaded - Executed each time a compute node has been compiled.
+	 * @return {Promise} A Promise that resolves when the compile has been finished.
+	 */
+	async _compileComputeAsync( computeList, onLoaded ) {
+
+		const scheduler = new CompileScheduler();
+		const compilingPipelines = new Set();
 
 		const pipelines = this._pipelines;
 		const bindings = this._bindings;
@@ -24737,6 +24936,24 @@ class Renderer {
 	}
 
 	/**
+	 * Finishes the current frame and starts a new one. Call this method once per frame
+	 * when {@link Renderer#frameAutoUpdate} is set to `false`.
+	 *
+	 * @param {number} [deltaTime] - The delta time in seconds. If not defined, the elapsed time since the last frame update is used.
+	 */
+	updateFrame( deltaTime ) {
+
+		if ( this._initialized === false ) {
+
+			throw new Error( 'THREE.Renderer: .updateFrame() called before the backend is initialized. Use "await renderer.init();" before updating the frame.' );
+
+		}
+
+		this._animation.updateFrame( deltaTime );
+
+	}
+
+	/**
 	 * Can be used to transfer buffer data from a storage buffer attribute
 	 * from the GPU to the CPU in context of compute shaders.
 	 *
@@ -25380,7 +25597,15 @@ class Renderer {
 
 		if ( this._initPromise !== null ) {
 
-			await this.init();
+			try {
+
+				await this.init();
+
+			} catch ( _ ) {
+
+				// init() failure was already reported to its caller
+
+			}
 
 		}
 
@@ -30763,6 +30988,12 @@ class Backend {
 
 let _id$1 = 0;
 
+function ascStartSort$1( a, b ) {
+
+	return a.start - b.start;
+
+}
+
 /**
  * This module is internally used in context of compute shaders.
  * This type of shader is not natively supported in WebGL 2 and
@@ -31059,11 +31290,24 @@ class WebGLAttributeUtils {
 
 		} else {
 
+			// merge adjacent and overlapping ranges to reduce the number of bufferSubData() calls
+
+			updateRanges.sort( ascStartSort$1 );
+
 			for ( let i = 0, l = updateRanges.length; i < l; i ++ ) {
 
-				const range = updateRanges[ i ];
-				gl.bufferSubData( target, range.start * array.BYTES_PER_ELEMENT,
-					array, range.start, range.count );
+				const start = updateRanges[ i ].start;
+				let end = start + updateRanges[ i ].count;
+
+				while ( i + 1 < l && updateRanges[ i + 1 ].start <= end ) {
+
+					const range = updateRanges[ ++ i ];
+					end = Math.max( end, range.start + range.count );
+
+				}
+
+				gl.bufferSubData( target, start * array.BYTES_PER_ELEMENT,
+					array, start, end - start );
 
 			}
 
@@ -33760,14 +34004,27 @@ class WebGLTextureUtils {
 
 		}
 
-		gl.texParameteri( textureType, gl.TEXTURE_MAG_FILTER, filterToGL[ texture.magFilter ] );
-
-
 		const hasMipmaps = texture.mipmaps.length > 0;
 
-		// follow WebGPU backend mapping for texture filtering
-		const minFilter = texture.minFilter === LinearFilter && hasMipmaps ? LinearMipmapLinearFilter : texture.minFilter;
+		let magFilter = texture.magFilter;
 
+		// follow WebGPU backend mapping for texture filtering
+		let minFilter = texture.minFilter === LinearFilter && hasMipmaps ? LinearMipmapLinearFilter : texture.minFilter;
+
+		if ( texture.type === FloatType && texture.format !== DepthFormat && texture.format !== DepthStencilFormat && extensions.has( 'OES_texture_float_linear' ) === false ) {
+
+			if ( magFilter !== NearestFilter || ( minFilter !== NearestFilter && minFilter !== NearestMipmapNearestFilter ) ) {
+
+				warnOnce( 'WebGLBackend: Unable to use linear filtering with floating point textures. OES_texture_float_linear not supported on this device. Falling back to nearest filtering.' );
+
+			}
+
+			magFilter = NearestFilter;
+			minFilter = ( minFilter !== NearestFilter && minFilter !== LinearFilter && hasMipmaps ) ? NearestMipmapNearestFilter : NearestFilter;
+
+		}
+
+		gl.texParameteri( textureType, gl.TEXTURE_MAG_FILTER, filterToGL[ magFilter ] );
 		gl.texParameteri( textureType, gl.TEXTURE_MIN_FILTER, filterToGL[ minFilter ] );
 
 		if ( texture.compareFunction ) {
@@ -34158,6 +34415,8 @@ class WebGLTextureUtils {
 	 */
 	generateMipmaps( texture ) {
 
+		if ( texture.type === FloatType && ( this.extensions.has( 'OES_texture_float_linear' ) === false || this.extensions.has( 'EXT_color_buffer_float' ) === false ) ) return;
+
 		const { gl, backend } = this;
 		const { textureGPU, glTextureType } = backend.get( texture );
 
@@ -34512,7 +34771,7 @@ class WebGLTextureUtils {
 		// Generate mipmaps only when copying level 0
 		if ( dstLevel === 0 && dstTexture.generateMipmaps === true && dstTexture.mipmapsAutoUpdate === true ) {
 
-			gl.generateMipmap( glTextureType );
+			this.generateMipmaps( dstTexture );
 
 		}
 
@@ -45850,6 +46109,12 @@ function writeBufferAligned( device, buffer, array, start, count ) {
 
 }
 
+function ascStartSort( a, b ) {
+
+	return a.start - b.start;
+
+}
+
 /**
  * A WebGPU backend utility module for managing shader attributes.
  *
@@ -45985,15 +46250,12 @@ class WebGPUAttributeUtils {
 			_bufferDescriptor$3.label = bufferAttribute.name;
 			_bufferDescriptor$3.size = size;
 			_bufferDescriptor$3.usage = usage;
-			_bufferDescriptor$3.mappedAtCreation = true;
 
 			buffer = device.createBuffer( _bufferDescriptor$3 );
 
 			_bufferDescriptor$3.reset();
 
-			new array.constructor( buffer.getMappedRange() ).set( array );
-
-			buffer.unmap();
+			writeBufferAligned( device, buffer, array, 0, array.length );
 
 			bufferData.buffer = buffer;
 
@@ -46062,22 +46324,35 @@ class WebGPUAttributeUtils {
 			const isTyped = isTypedArray( array );
 			const byteOffsetFactor = isTyped ? 1 : array.BYTES_PER_ELEMENT;
 
+			// merge adjacent and overlapping ranges to reduce the number of writeBuffer() calls
+
+			updateRanges.sort( ascStartSort );
+
 			for ( let i = 0, l = updateRanges.length; i < l; i ++ ) {
 
-				const range = updateRanges[ i ];
+				const start = updateRanges[ i ].start;
+				let end = start + updateRanges[ i ].count;
+
+				while ( i + 1 < l && updateRanges[ i + 1 ].start <= end ) {
+
+					const range = updateRanges[ ++ i ];
+					end = Math.max( end, range.start + range.count );
+
+				}
+
 				let dataOffset, size;
 
 				if ( paddedItemSize !== undefined ) {
 
-					const vertexStart = Math.floor( range.start / itemSize );
-					const vertexCount = Math.ceil( ( range.start + range.count ) / itemSize ) - vertexStart;
+					const vertexStart = Math.floor( start / itemSize );
+					const vertexCount = Math.ceil( end / itemSize ) - vertexStart;
 					dataOffset = vertexStart * paddedItemSize * byteOffsetFactor;
 					size = vertexCount * paddedItemSize * byteOffsetFactor;
 
 				} else {
 
-					dataOffset = range.start * byteOffsetFactor;
-					size = range.count * byteOffsetFactor;
+					dataOffset = start * byteOffsetFactor;
+					size = ( end - start ) * byteOffsetFactor;
 
 				}
 
@@ -48989,9 +49264,10 @@ class WebGPUBackend extends Backend {
 	 *
 	 * @param {RenderTarget} renderTarget - The render target to register the textures for.
 	 * @param {GPUTexture} colorTexture - The shared XR color GPUTexture.
-	 * @param {?Array<Object>} [viewDescriptors=null] - Optional view descriptors, one per XR view.
+	 * @param {?Array<Object>} [viewDescriptors=null] - Optional view descriptors, one per XR view. Used for both the color and depth textures.
+	 * @param {?GPUTexture} [depthTexture=null] - Optional shared XR depth-stencil GPUTexture.
 	 */
-	setXRRenderTargetTextures( renderTarget, colorTexture, viewDescriptors = null ) {
+	setXRRenderTargetTextures( renderTarget, colorTexture, viewDescriptors = null, depthTexture = null ) {
 
 		// Update the external XR texture without replacing the cached MSAA attachments.
 		const textureData = this.get( renderTarget.texture );
@@ -49001,6 +49277,18 @@ class WebGPUBackend extends Backend {
 		textureData.externalTexture = true;
 		textureData.xrViewDescriptors = viewDescriptors;
 		textureData.initialized = true;
+
+		if ( depthTexture !== null && renderTarget.depthTexture !== null ) {
+
+			const depthTextureData = this.get( renderTarget.depthTexture );
+
+			depthTextureData.xrDepthTexture = depthTexture;
+			depthTextureData.xrViewDescriptors = viewDescriptors;
+			depthTextureData.externalTexture = true;
+			depthTextureData.format = depthTexture.format;
+			depthTextureData.initialized = true;
+
+		}
 
 	}
 
@@ -49504,8 +49792,18 @@ class WebGPUBackend extends Backend {
 				}
 
 				const depthStencilAttachment = new GPURenderPassDepthStencilAttachment();
-				const msaaDepthTexture = depthTextureData.msaaTextures?.[ renderContext.activeCubeFace ];
-				depthStencilAttachment.view = msaaDepthTexture !== undefined ? msaaDepthTexture.createView() : depthTextureData.texture.createView( _viewDescriptor );
+
+				if ( depthTextureData.xrDepthTexture ) {
+
+					depthStencilAttachment.view = depthTextureData.xrDepthTexture.createView( depthTextureData.xrViewDescriptors[ renderContext.activeCubeFace ] );
+
+				} else {
+
+					const msaaDepthTexture = depthTextureData.msaaTextures?.[ renderContext.activeCubeFace ];
+					depthStencilAttachment.view = msaaDepthTexture !== undefined ? msaaDepthTexture.createView() : depthTextureData.texture.createView( _viewDescriptor );
+
+				}
+
 				descriptorBase.depthStencilAttachment = depthStencilAttachment;
 
 				_viewDescriptor.reset();
@@ -49774,9 +50072,18 @@ class WebGPUBackend extends Backend {
 			// The layer descriptors hold views of the depth texture, which can be recreated (dispose, resize)
 			// or belong to another render target, since render contexts are shared by attachment state.
 
-			const depthTextureGPU = this.get( renderContext.depthTexture ).texture;
+			const depthTextureData = this.get( renderContext.depthTexture );
+			const depthTextureGPU = depthTextureData.texture;
+			let hasExternalDepth = false;
 
-			if ( ! renderContextData.layerDescriptors || renderContextData.layerDescriptors.length !== cameras.length || renderContextData.layerDepthTexture !== depthTextureGPU ) {
+			if ( depthTextureData.xrDepthTexture ) {
+
+				hasExternalDepth = true;
+				if ( depthTextureData.viewCache ) depthTextureData.viewCache.length = 0;
+
+			}
+
+			if ( hasExternalDepth === true || ! renderContextData.layerDescriptors || renderContextData.layerDescriptors.length !== cameras.length || renderContextData.layerDepthTexture !== depthTextureGPU ) {
 
 				this._createArrayCameraLayerDescriptors( renderContext, renderContextData, descriptor, cameras );
 				renderContextData.layerDepthTexture = depthTextureGPU;
@@ -49955,23 +50262,31 @@ class WebGPUBackend extends Backend {
 
 				if ( ! depthTextureData.viewCache[ layerIndex ] ) {
 
-					const msaaTexture = depthTextureData.msaaTextures?.[ layerIndex ];
+					if ( depthTextureData.xrDepthTexture ) {
 
-					if ( msaaTexture !== undefined ) {
-
-						depthTextureData.viewCache[ layerIndex ] = msaaTexture.createView();
+						depthTextureData.viewCache[ layerIndex ] = depthTextureData.xrDepthTexture.createView( depthTextureData.xrViewDescriptors[ layerIndex ] );
 
 					} else {
 
-						_viewDescriptor.dimension = GPUTextureViewDimension.TwoD;
-						_viewDescriptor.baseArrayLayer = i;
-						_viewDescriptor.arrayLayerCount = 1;
+						const msaaTexture = depthTextureData.msaaTextures?.[ layerIndex ];
 
-						depthTextureData.viewCache[ layerIndex ] = depthTextureData.texture.createView( _viewDescriptor );
+						if ( msaaTexture !== undefined ) {
+
+							depthTextureData.viewCache[ layerIndex ] = msaaTexture.createView();
+
+						} else {
+
+							_viewDescriptor.dimension = GPUTextureViewDimension.TwoD;
+							_viewDescriptor.baseArrayLayer = i;
+							_viewDescriptor.arrayLayerCount = 1;
+
+							depthTextureData.viewCache[ layerIndex ] = depthTextureData.texture.createView( _viewDescriptor );
+
+						}
+
+						_viewDescriptor.reset();
 
 					}
-
-					_viewDescriptor.reset();
 
 				}
 
@@ -52793,7 +53108,7 @@ class DirectRenderPipeline extends RenderPipeline {
 			samples = outputRenderTarget.samples;
 			depthBuffer = outputRenderTarget.depthBuffer;
 
-			outputRenderTarget.samples = renderer.samples;
+			outputRenderTarget.samples = outputRenderTarget._autoAllocateDepthBuffer === false ? 0 : renderer.samples;
 			outputRenderTarget.depthBuffer = true;
 
 		}

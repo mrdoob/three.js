@@ -153,7 +153,7 @@ function WebGLAttributes( gl ) {
 			// update ranges in-place. This is safe because this method will clear the
 			// update ranges once updated.
 
-			updateRanges.sort( ( a, b ) => a.start - b.start );
+			updateRanges.sort( ascStartSort );
 
 			// To merge the update ranges in-place, we work from left to right in the
 			// existing updateRanges array, merging ranges. This may result in a final
@@ -206,6 +206,12 @@ function WebGLAttributes( gl ) {
 	}
 
 	//
+
+	function ascStartSort( a, b ) {
+
+		return a.start - b.start;
+
+	}
 
 	function get( attribute ) {
 
@@ -4723,6 +4729,7 @@ function WebGLOutput( type, width, height, antialias, depth, stencil ) {
 
 		if ( targetA !== null ) targetA.dispose();
 		if ( targetB !== null ) targetB.dispose();
+		if ( depthTexture !== null ) depthTexture.dispose();
 
 		geometry.dispose();
 		material.dispose();
@@ -10893,6 +10900,12 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	function textureNeedsGenerateMipmaps( texture ) {
 
+		if ( texture.type === FloatType && ( extensions.has( 'OES_texture_float_linear' ) === false || extensions.has( 'EXT_color_buffer_float' ) === false ) ) {
+
+			return false;
+
+		}
+
 		return texture.generateMipmaps;
 
 	}
@@ -11507,11 +11520,19 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	function setTextureParameters( textureType, texture ) {
 
-		if ( texture.type === FloatType && extensions.has( 'OES_texture_float_linear' ) === false &&
-			( texture.magFilter === LinearFilter || texture.magFilter === LinearMipmapNearestFilter || texture.magFilter === NearestMipmapLinearFilter || texture.magFilter === LinearMipmapLinearFilter ||
-			texture.minFilter === LinearFilter || texture.minFilter === LinearMipmapNearestFilter || texture.minFilter === NearestMipmapLinearFilter || texture.minFilter === LinearMipmapLinearFilter ) ) {
+		let magFilter = texture.magFilter;
+		let minFilter = texture.minFilter;
 
-			warn( 'WebGLRenderer: Unable to use linear filtering with floating point textures. OES_texture_float_linear not supported on this device.' );
+		if ( texture.type === FloatType && texture.format !== DepthFormat && texture.format !== DepthStencilFormat && extensions.has( 'OES_texture_float_linear' ) === false ) {
+
+			if ( magFilter !== NearestFilter || ( minFilter !== NearestFilter && minFilter !== NearestMipmapNearestFilter ) ) {
+
+				warnOnce( 'WebGLRenderer: Unable to use linear filtering with floating point textures. OES_texture_float_linear not supported on this device. Falling back to nearest filtering.' );
+
+			}
+
+			magFilter = NearestFilter;
+			minFilter = ( minFilter !== NearestFilter && minFilter !== LinearFilter && texture.mipmaps.length > 0 ) ? NearestMipmapNearestFilter : NearestFilter;
 
 		}
 
@@ -11524,8 +11545,8 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		}
 
-		_gl.texParameteri( textureType, _gl.TEXTURE_MAG_FILTER, filterToGL[ texture.magFilter ] );
-		_gl.texParameteri( textureType, _gl.TEXTURE_MIN_FILTER, filterToGL[ texture.minFilter ] );
+		_gl.texParameteri( textureType, _gl.TEXTURE_MAG_FILTER, filterToGL[ magFilter ] );
+		_gl.texParameteri( textureType, _gl.TEXTURE_MIN_FILTER, filterToGL[ minFilter ] );
 
 		if ( texture.compareFunction ) {
 
@@ -16434,7 +16455,7 @@ class WebGLRenderer {
 		 */
 		this.setPixelRatio = function ( value ) {
 
-			if ( value === undefined ) return;
+			if ( value === undefined || value === _pixelRatio ) return;
 
 			_pixelRatio = value;
 
@@ -16529,6 +16550,12 @@ class WebGLRenderer {
 
 			canvas.width = Math.floor( width * pixelRatio );
 			canvas.height = Math.floor( height * pixelRatio );
+
+			if ( output !== null ) {
+
+				output.setSize( canvas.width, canvas.height );
+
+			}
 
 			this.setViewport( 0, 0, width, height );
 
@@ -16884,6 +16911,8 @@ class WebGLRenderer {
 			canvas.removeEventListener( 'webglcontextrestored', onContextRestore, false );
 			canvas.removeEventListener( 'webglcontextcreationerror', onContextCreationError, false );
 
+			if ( output !== null ) output.dispose();
+
 			background.dispose();
 			renderLists.dispose();
 			renderStates.dispose();
@@ -16978,7 +17007,7 @@ class WebGLRenderer {
 
 				} );
 
-				if ( material.isShaderMaterial ) {
+				if ( material.isShaderMaterial || material.isNodeMaterial ) {
 
 					programCache.releaseShaderCache( material );
 

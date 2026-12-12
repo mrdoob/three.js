@@ -297,6 +297,7 @@ import './src/nodes/tsl/TSLFaceForward.tests.js';
 import './src/nodes/tsl/TSLGainPcurve.tests.js';
 import './src/nodes/tsl/TSLRotate.tests.js';
 import './src/nodes/tsl/TSLSinc.tests.js';
+import './src/nodes/tsl/TSLOrthonormalBasis.tests.js';
 import './src/nodes/tsl/TSLBRDF.tests.js';
 import './src/nodes/tsl/TSLDepthConversion.tests.js';
 import './src/nodes/tsl/TSLColorSpaceConversion.tests.js';

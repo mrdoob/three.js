@@ -44,7 +44,7 @@
 	<script type="module">
 
 		import * as THREE from 'three/webgpu';
-		import { pass, mrt, normalView, metalness, roughness, specularColorBlended, velocity, velocityViewZ, screenUV, color, sample, packNormalToRGB, packNormalToOctahedral, unpackOctahedralToNormal, vec2, vec3, vec4, uniform, mix, passTexture, colorSpaceToWorking } from 'three/tsl';
+		import { pass, mrt, normalView, metalness, roughness, velocity, velocityViewZ, screenUV, color, sample, packNormalToRGB, packNormalToOctahedral, unpackOctahedralToNormal, vec2, vec3, vec4, uniform, mix, colorSpaceToWorking, builtinIndirectSpecularContext } from 'three/tsl';
 		import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 		import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 		import { reprojectedBeauty } from 'three/addons/tsl/display/ReprojectedBeautyNode.js';
@@ -85,12 +85,6 @@
 				model.traverse( function ( object ) {
 
 					if ( object.material ) {
-
-						if ( object.material.name === 'Lense_Casing' ) {
-
-							object.material.transparent = true;
-
-						}
 
 						// Avoid overdrawing
 						object.material.side = THREE.FrontSide;
@@ -140,19 +134,19 @@
 
 			renderPipeline = new THREE.RenderPipeline( renderer );
 
-			// The execution order for this pipeline is: Pre-Pass -> SSR -> Beauty -> Combine -> SMAA
+			// The execution order for this pipeline is: Pre-Pass -> SSR -> Beauty -> SMAA
 
 			// Pre-pass: Provides the data SSR needs
 
 			const prePass = pass( scene, camera );
+			prePass.transparent = false;
 			prePass.setMRT( mrt( {
-				normal: packNormalToOctahedral( normalView ),
+				output: packNormalToOctahedral( normalView ), // the normals take the color attachment, so the pre-pass does not compute lighting
 				metalrough: vec2( metalness, roughness ), // pack metalness and roughness into a single attachment
-				specular: specularColorBlended, // the material's F0, tints reflections on metals
 				velocity: vec3( velocity, velocityViewZ )
 			} ) );
 
-			const prePassNormal = prePass.getTextureNode( 'normal' ).toInspector( 'Normal', ( node ) => {
+			const prePassNormal = prePass.getTextureNode().toInspector( 'Normal', ( node ) => {
 
 				return colorSpaceToWorking( packNormalToRGB( unpackOctahedralToNormal( node.rg ) ), THREE.SRGBColorSpace );
 
@@ -163,9 +157,8 @@
 
 			} );
 			const prePassMetalRough = prePass.getTextureNode( 'metalrough' ).toInspector( 'Metalness-Roughness' );
-			const prePassSpecular = prePass.getTextureNode( 'specular' ).toInspector( 'Specular' );
 
-			const normalTexture = prePass.getTexture( 'normal' );
+			const normalTexture = prePass.getTexture( 'output' );
 			normalTexture.format = THREE.RGFormat;
 			normalTexture.minFilter = normalTexture.magFilter = THREE.NearestFilter; // octahedral normals can't be filtered across their folds
 
@@ -173,7 +166,8 @@
 			metalRoughTexture.type = THREE.UnsignedByteType; // optimize bandwidth
 			metalRoughTexture.format = THREE.RGFormat;
 
-			prePass.getTexture( 'specular' ).type = THREE.UnsignedByteType;
+			const velocityTexture = prePass.getTexture( 'velocity' );
+			velocityTexture.format = THREE.RGBAFormat;
 
 			const sceneNormal = sample( ( uv ) => {
 
@@ -191,27 +185,26 @@
 			const reflection = ssr( reprojectedBeauty( beautyPass, prePass ), prePassDepth, sceneNormal, {
 				camera,
 				metalnessNode: prePassMetalRough.r,
-				roughnessNode: prePassMetalRough.g,
-				specularNode: prePassSpecular,
-				binaryRefine: params.binaryRefine
+				binaryRefine: params.binaryRefine,
+				radiance: true
 			} ).toInspector( 'SSR' );
 
-			const raw = passTexture( reflection, reflection.getRenderTarget().texture );
-			const blurred = reflection.getTextureNode();
+			const raw = reflection.getTextureNode();
+			const blurred = reflection.getBlurredTextureNode( prePassMetalRough.g ); // debug view, blurred by the pre-pass roughness
 			const blurEnabled = uniform( 1 );
 
-			// Combine (the reflection must come first, otherwise the beauty pass is executed before SSR)
+			// The materials shade the reflection with their BRDF, blurred by their own roughness, and fill the remaining coverage with the environment
 
-			const combined = mix( raw.rgb, blurred.rgb, blurEnabled ).add( beautyPassColor.rgb );
+			const ssrContext = builtinIndirectSpecularContext( mix( raw.sample( screenUV ), reflection.getBlurredTextureNode( roughness ).sample( screenUV ), blurEnabled ) );
 
 			// SMAA
 
-			const spatialAA = smaa( vec4( combined, 1 ) );
+			const spatialAA = smaa( beautyPassColor );
 
 			function updateOutput() {
 
 				let view;
-		
+
 				switch ( params.output ) {
 
 					case 'Beauty': view = spatialAA; break;
@@ -220,6 +213,9 @@
 					case 'Coverage': view = vec4( raw.aaa, 1 ); break;
 
 				}
+
+				beautyPass.contextNode = params.enabled ? ssrContext : null;
+				beautyPass.needsUpdate = true;
 
 				renderPipeline.outputNode = params.enabled ? view : beautyPass;
 				renderPipeline.outputColorTransform = ! params.enabled || params.output !== 'Coverage';

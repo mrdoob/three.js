@@ -124,7 +124,7 @@ async function RapierPhysics() {
 
 				if ( physics ) {
 
-					addMesh( child, physics.mass, physics.restitution );
+					addMesh( child, physics.mass, physics.restitution, physics.friction );
 
 				}
 
@@ -134,7 +134,7 @@ async function RapierPhysics() {
 
 	}
 
-	function addMesh( mesh, mass = 0, restitution = 0 ) {
+	function addMesh( mesh, mass = 0, restitution = 0, friction = 0.5 ) {
 
 		const shape = getShape( mesh.geometry );
 
@@ -142,6 +142,7 @@ async function RapierPhysics() {
 
 		shape.setMass( mass );
 		shape.setRestitution( restitution );
+		shape.setFriction( friction );
 
 		const { body, collider } = mesh.isInstancedMesh
 			? createInstancedBody( mesh, mass, shape )
@@ -372,9 +373,9 @@ async function RapierPhysics() {
 		/**
 		 * Adds the given scene to this physics simulation. Only meshes with a
 		 * `physics` object in their {@link Object3D#userData} field will be honored.
-		 * The object can be used to store the mass and restitution of the mesh. E.g.:
+		 * The object can be used to store the mass, restitution and friction of the mesh. E.g.:
 		 * ```js
-		 * box.userData.physics = { mass: 1, restitution: 0 };
+		 * box.userData.physics = { mass: 1, restitution: 0, friction: 0.5 };
 		 * ```
 		 *
 		 * @method
@@ -391,6 +392,7 @@ async function RapierPhysics() {
 		 * @param {Mesh} mesh The mesh to add.
 		 * @param {number} [mass=0] The mass in kg of the mesh.
 		 * @param {number} [restitution=0] The restitution of the mesh, usually from 0 to 1. Represents how "bouncy" objects are when they collide with each other.
+		 * @param {number} [friction=0.5] The friction of the mesh, usually from 0 to 1.
 		 */
 		addMesh: addMesh,
 

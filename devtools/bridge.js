@@ -24,7 +24,7 @@
 	Object.defineProperty( window, '__THREE_DEVTOOLS__', { value: devTools, enumerable: true } );
 
 	// Shared with highlight.js and preview.js, which add their own functions here
-	devTools.utils = { findObjectInScenes, getSceneView };
+	devTools.utils = { findObjectInScenes, getSceneView, hasVertexData };
 
 	// Send a message to the panel (relayed by the content script)
 	function postToPanel( name, detail ) {
@@ -279,6 +279,15 @@
 		}
 
 		return null;
+
+	}
+
+	// A page may let go of a geometry's arrays once they are uploaded, see BufferAttribute.onUpload()
+	function hasVertexData( geometry ) {
+
+		const position = geometry.attributes.position;
+
+		return position !== undefined && position.array !== null && position.array.length > 0;
 
 	}
 

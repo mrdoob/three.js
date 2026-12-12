@@ -1,4 +1,4 @@
-import { abs, atan, bool, convertToTexture, cos, cross, Discard, dot, EPSILON, exp, float, Fn, getScreenPosition, getViewPosition, If, int, log, Loop, luminance, mat2, max, mix, nodeObject, NodeUpdateType, normalize, passTexture, PI, property, reflect, sin, smoothstep, sqrt, tan, texture, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth } from 'three/tsl';
+import { abs, atan, bool, convertToTexture, cos, cross, Discard, dot, EPSILON, exp, float, Fn, getScreenPosition, getViewPosition, If, int, log, Loop, luminance, mat2, max, mix, nodeObject, NodeUpdateType, normalize, orthonormalBasis, passTexture, PI, property, reflect, sin, smoothstep, sqrt, tan, texture, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth } from 'three/tsl';
 import { HalfFloatType, MathUtils, Matrix4, NodeMaterial, QuadMesh, RendererUtils, RenderTarget, Node, Vector2 } from 'three/webgpu';
 import { bindAnalyticNoise } from '../utils/RNoise.js';
 import { ENV_RAY_LENGTH_THRESHOLD } from '../utils/SpecularHelpers.js';
@@ -604,15 +604,9 @@ class RecurrentDenoiseNode extends Node {
 
 				} else {
 
-					const up = vec3( 0, 0, 1 );
-					const Tv = cross( up, viewNormal ).normalize().toVar();
-					If( Tv.length().lessThan( EPSILON ), () => {
-
-						Tv.assign( cross( vec3( 0, 1, 0 ), viewNormal ).normalize() );
-
-					} );
-					T.assign( Tv );
-					B.assign( cross( viewNormal, Tv ).normalize() );
+					const TBN = orthonormalBasis( viewNormal ).toConst();
+					T.assign( TBN[ 0 ] );
+					B.assign( TBN[ 1 ] );
 
 				}
 
