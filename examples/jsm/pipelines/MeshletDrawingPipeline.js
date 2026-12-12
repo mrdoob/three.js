@@ -708,6 +708,8 @@ function getSkinReach( mesh, geometry ) {
 	const { position, skinIndex, skinWeight } = geometry.attributes;
 	const vertex = new Vector3();
 	const bindVertex = new Vector3();
+	const delta = new Vector3();
+	const targets = geometry.morphAttributes.position;
 	const toBone = new Matrix4();
 
 	const boneMatrices = skeleton.boneInverses.map( ( inverse ) => new Matrix4().multiplyMatrices( inverse, mesh.bindMatrix ) );
@@ -725,7 +727,24 @@ function getSkinReach( mesh, geometry ) {
 			if ( bone < 0 || bone >= boneCount ) continue;
 
 			toBone.copy( boneMatrices[ bone ] );
-			reach[ bone ] = Math.max( reach[ bone ], vertex.copy( bindVertex ).applyMatrix4( toBone ).length() );
+			let radius = vertex.copy( bindVertex ).applyMatrix4( toBone ).length();
+
+			// A target can stretch a vertex farther from its bone, in any direction.
+			// Sum the lengths of all displacements in bone space before merging the reach.
+
+			if ( targets !== undefined ) {
+
+				for ( const target of targets ) {
+
+					delta.fromBufferAttribute( target, i );
+					if ( geometry.morphTargetsRelative ) delta.add( bindVertex );
+					radius += delta.applyMatrix4( toBone ).distanceTo( vertex );
+
+				}
+
+			}
+
+			reach[ bone ] = Math.max( reach[ bone ], radius );
 
 		}
 
@@ -861,6 +880,7 @@ function createImpostorClusters( impostor ) {
 
 	return {
 		isImpostor: true,
+		morphCount: 0,
 		impostor,
 		chunkArray: new Float32Array( [ center.x, center.y, center.z, radius, 0, 0, 0, 1 ] ),
 		chunkCount: 1,
@@ -923,7 +943,6 @@ function isSupportedObject( object, geometry, group, allowEmpty = false ) {
 
 	}
 
-	if ( object.morphTargetInfluences !== undefined && object.morphTargetInfluences.length > 0 ) return false;
 	if ( object.onBeforeRender !== Mesh.prototype.onBeforeRender || object.onAfterRender !== Mesh.prototype.onAfterRender ) return false;
 
 	// the rasterizer culls back faces by winding, mirrored objects would flip it
@@ -938,7 +957,28 @@ function isSupportedObject( object, geometry, group, allowEmpty = false ) {
 	// indirect draws are sized by the GPU, like the instances of a culling of the application
 
 	if ( geometry.indirect !== null ) return false;
-	if ( Object.keys( geometry.morphAttributes ).length > 0 ) return false;
+
+	// Each target adds a position and optionally a normal to the pulled vertex. Keep larger
+	// sets on the regular texture path. The bounds cover signed, simultaneous influences.
+
+	const morph = geometry.morphAttributes;
+	const count = morph.position?.length || 0;
+	const weights = object.morphTargetInfluences;
+
+	if ( ( weights?.length || 0 ) !== count || count > 8 ) return false;
+
+	for ( const name in morph ) {
+
+		if ( count === 0 || ( name !== 'position' && name !== 'normal' ) || morph[ name ].length !== count || object.isInstancedMesh === true ) return false;
+
+		for ( let i = 0; i < count; i ++ ) {
+
+			const target = morph[ name ][ i ];
+			if ( ! target || target.itemSize !== 3 || target.count !== position.count || ! Number.isFinite( weights[ i ] ) || Math.abs( weights[ i ] ) > 1 ) return false;
+
+		}
+
+	}
 
 	return true;
 
@@ -2526,6 +2566,7 @@ class MeshletSkeletonPool {
 		this.retired = [];
 		this.skeletons = new WeakMap();
 		this.bindMatrices = new WeakMap();
+		this.morphWeights = new WeakMap();
 
 	}
 
@@ -2590,6 +2631,36 @@ class MeshletSkeletonPool {
 		this.previousOffsets.set( skeleton, offset );
 
 		return offset;
+
+	}
+
+	/**
+	 * Returns the previous influences for motion vectors. They belong to the mesh,
+	 * even if several meshes share its geometry and skeleton.
+	 *
+	 * @param {Mesh} mesh - The mesh.
+	 * @param {number} frame - The current frame.
+	 * @return {Float32Array} The previous influences.
+	 */
+	previousMorphWeights( mesh, frame ) {
+
+		const weights = mesh.morphTargetInfluences;
+		let data = this.morphWeights.get( mesh );
+
+		if ( data === undefined || data.current.length !== weights.length ) {
+
+			data = { frame, current: new Float32Array( weights ), previous: new Float32Array( weights ) };
+			this.morphWeights.set( mesh, data );
+
+		} else if ( data.frame !== frame ) {
+
+			data.previous.set( data.frame === frame - 1 ? data.current : weights );
+			data.current.set( weights );
+			data.frame = frame;
+
+		}
+
+		return data.previous;
 
 	}
 
@@ -3011,7 +3082,7 @@ class MeshletBatch {
 
 		const deformed = isDeformedMaterial( material ) && clusters.isImpostor !== true;
 		// skinned meshes are placed like instances, their bounds grow by the reach of their skeleton, see MeshletSkeletonPool.margin()
-		const gpuTransform = instanced === true || deformed === true || skinned === true;
+		const gpuTransform = instanced === true || deformed === true || skinned === true || clusters.morphCount > 0;
 
 		this.source = source !== null && source.added === true && source.culling === culling && source.capacity === capacity && source.gpuTransform === gpuTransform && source.instanceColor === instanceColor && source.skinned === skinned ? source : null;
 		this.skinned = skinned;
@@ -3050,7 +3121,7 @@ class MeshletBatch {
 
 		// the normal cones only cull the back faces of single sided materials
 
-		this.cone = shadow === false && deformed === false && skinned === false && material.side === FrontSide && this.impostorDraw === false;
+		this.cone = shadow === false && deformed === false && skinned === false && clusters.morphCount === 0 && material.side === FrontSide && this.impostorDraw === false;
 
 		this.attributes = [];
 		this.ownedGeometries = [];
@@ -3125,7 +3196,12 @@ class MeshletBatch {
 		let instanceLocal = null;
 		let instanceData = null;
 
-		this.instanceDataStride = 1 + clusters.instancedAttributes.length + ( instanceColor === true ? 1 : 0 ) + ( deformed === true ? 1 : 0 );
+		// Morph influences follow the per-instance attributes, four weights per vec4.
+		// The second set, where present, is read by the velocity pass.
+
+		this.morphOffset = 1 + clusters.instancedAttributes.length + ( instanceColor === true ? 1 : 0 );
+		this.morphStride = Math.ceil( clusters.morphCount / 4 );
+		this.instanceDataStride = this.morphOffset + this.morphStride * ( history ? 2 : 1 ) + ( deformed === true ? 1 : 0 );
 
 		const worldCapacity = history === true ? capacity * 2 : capacity;
 
@@ -3562,6 +3638,33 @@ class MeshletBatch {
 
 			positionNode = Fn( ( builder ) => {
 
+				// Apply morphs in bind space, before skinning. Every level indexes the same
+				// vertex deltas, including the shadow and occlusion depth draws.
+
+				for ( let i = 0; i < clusters.morphCount; i ++ ) {
+
+					const row = instance.mul( stride ).add( this.morphOffset + Math.floor( i / 4 ) );
+					const weight = instanceData.element( row ).element( i % 4 );
+					const address = vertex.add( clusters.morphOffset + i );
+					const delta = this.pool.vertexNode.element( address ).xyz;
+
+					positionLocal.addAssign( delta.mul( weight ) );
+
+					if ( builder.needsPreviousData() ) {
+
+						const previous = instanceData.element( row.add( this.morphStride ) ).element( i % 4 );
+						positionPrevious.addAssign( delta.mul( previous ) );
+
+					}
+
+					if ( clusters.morphNormals && builder.hasGeometryAttribute( 'normal' ) ) {
+
+						normalLocal.addAssign( this.pool.vertexNode.element( address.add( clusters.morphCount ) ).xyz.mul( weight ) );
+
+					}
+
+				}
+
 				// the vertex is skinned in the space of the mesh before the instance matrix, as the skinning of node
 				// materials does: its position, normal and tangent, and its previous position with the bones of the
 				// previous frame
@@ -3997,7 +4100,7 @@ class MeshletBatch {
 			let slot = 0;
 			let skinnedSlots = 0;
 
-			const velocityPass = this.skinned === true && this.history === true && this.renderer.getMRT()?.has( 'velocity' ) === true;
+			const velocityPass = ( this.skinned === true || this.clusters.morphCount > 0 ) && this.history === true && this.renderer.getMRT()?.has( 'velocity' ) === true;
 
 			for ( let o = 0; o < objects.length; o ++ ) {
 
@@ -4032,8 +4135,9 @@ class MeshletBatch {
 				const sameAttributes = state.instanceMatrix === instanceMatrix && state.instanceColor === instanceColor &&
 					state.attributes.length === attributes.length && state.attributes.every( ( attribute, i ) => attribute === attributes[ i ] );
 
-				// a skinned mesh moves its vertices every frame: its bones are always written
-				if ( mesh.isSkinnedMesh !== true && sameWorld === true && sameAttributes === true && state.count === instanceCount && state.version === version && range === null && state.level === null ) {
+				// Bones and morph weights can change without changing the transform or any attribute.
+
+				if ( mesh.isSkinnedMesh !== true && this.clusters.morphCount === 0 && sameWorld === true && sameAttributes === true && state.count === instanceCount && state.version === version && range === null && state.level === null ) {
 
 					slot += instanceCount;
 
@@ -4148,6 +4252,36 @@ class MeshletBatch {
 							if ( instanceDataArray[ component + c ] !== value ) {
 
 								instanceDataArray[ component + c ] = value;
+								dataChanged = true;
+
+							}
+
+						}
+
+					}
+
+					if ( this.clusters.morphCount > 0 ) {
+
+						const influences = mesh.morphTargetInfluences;
+						const start = index + this.morphOffset * 4;
+						const previous = velocityPass ? this.skeletons.previousMorphWeights( mesh, this.renderer.info.frame ) : null;
+
+						for ( let j = 0; j < influences.length; j ++ ) {
+
+							const weight = Math.fround( influences[ j ] );
+
+							if ( instanceDataArray[ start + j ] !== weight ) {
+
+								instanceDataArray[ start + j ] = weight;
+								dataChanged = true;
+
+							}
+
+							const last = start + this.morphStride * 4 + j;
+
+							if ( previous !== null && instanceDataArray[ last ] !== previous[ j ] ) {
+
+								instanceDataArray[ last ] = previous[ j ];
 								dataChanged = true;
 
 							}
@@ -4500,8 +4634,9 @@ class MeshletImpostorBatch extends MeshletBatch {
  *
  * Skinned meshes are skinned on the pulled vertices with the bone matrices of their skeletons, uploaded once a
  * frame per skeleton. As their vertices move, their clusters are not culled one by one: a skinned mesh is culled
- * and its level of detail selected as a whole, with bounds that hold its current pose. Skinned meshes with morph
- * targets are drawn by the regular pipeline.
+ * and its level of detail selected as a whole, with bounds that hold its current pose. Meshes and skinned meshes
+ * can blend up to eight position targets with optional matching normals before skinning. Instanced morphs, other
+ * target layouts and weights outside [-1, 1] use the regular pipeline.
  *
  * The transforms of the objects are compared with the last upload, only the objects and instances which changed
  * are uploaded. Objects exceeding {@link MeshletDrawingPipeline#maxInstances} are drawn by the regular pipeline: static
@@ -5191,6 +5326,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	_canMergeLevels( level, next ) {
 
 		return level.isMesh === true && next.isMesh === true && level.isInstancedMesh !== true && next.isInstancedMesh !== true &&
+			level.morphTargetInfluences === undefined && next.morphTargetInfluences === undefined &&
 			level.geometry === next.geometry && level.material !== next.material && Array.isArray( next.material ) === false &&
 			level.receiveShadow === next.receiveShadow && level.castShadow === next.castShadow && next.children.length === 0 &&
 			level.layers.mask === next.layers.mask && level.matrixWorld.equals( next.matrixWorld ) &&
@@ -5275,7 +5411,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 				const record = this._getRecord( renderList );
 				const skinned = object.isSkinnedMesh === true;
-				const impostor = skinned ? null : this._getObjectImpostor( object );
+				const impostor = skinned || clusters.morphCount > 0 ? null : this._getObjectImpostor( object );
 				const instanced = object.isInstancedMesh === true;
 				const instanceColor = instanced === true && object.instanceColor !== null;
 				const entry = this._getEntry( record, clusters, material, object.receiveShadow, instanced, instanceColor, this._getFarMaterial(), impostor, skinned );
@@ -5470,10 +5606,9 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		const { data } = this._capture;
 
-		// objects inside of clipping groups are clipped by the regular pipeline
+		// Leave clipped objects to the regular pipeline. Animated objects require per-frame uploads.
 
-		// skinned meshes move every frame: never part of a static capture
-		if ( clippingContext !== this._capture.clippingContext || object.isSkinnedMesh === true || this._isMeshlet( object, geometry, material, group ) === false ) return false;
+		if ( clippingContext !== this._capture.clippingContext || object.isSkinnedMesh === true || object.morphTargetInfluences !== undefined || this._isMeshlet( object, geometry, material, group ) === false ) return false;
 
 		const clusters = this._getClusters( geometry, group );
 
@@ -6907,6 +7042,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		this._clusters.delete( geometry );
 		this._groupClusters.delete( geometry );
 		this._geometryStates.delete( geometry );
+		_skinReach.delete( geometry );
 
 	}
 
@@ -7079,9 +7215,16 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		this._checkedGeometries.add( geometry );
 
-		const state = [];
+		const state = [ geometry.morphTargetsRelative ];
+		const attributes = [[ 'index', geometry.index ], ...Object.entries( geometry.attributes ) ];
 
-		for ( const [ name, attribute ] of [[ 'index', geometry.index ], ...Object.entries( geometry.attributes ) ] ) {
+		for ( const name in geometry.morphAttributes ) {
+
+			for ( const target of geometry.morphAttributes[ name ] ) attributes.push( [ name, target ] );
+
+		}
+
+		for ( const [ name, attribute ] of attributes ) {
 
 			state.push( name, attribute );
 

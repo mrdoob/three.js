@@ -10,6 +10,15 @@
 		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_meshlets_skinning.jpg">
 		<link rel="icon" href="data:,">
 		<link type="text/css" rel="stylesheet" href="example.css">
+		<style>
+			#stats {
+				display: block;
+				font-size: clamp( 16px, 1.4vw, 24px );
+				font-variant-numeric: tabular-nums;
+				line-height: 1.4;
+				color: white;
+			}
+		</style>
 	</head>
 	<body>
 
@@ -22,8 +31,8 @@
 
 			<small>
 				Animated characters from glTF, FBX and Collada files with GPU culling and level of detail.<br />
-				<span id="status" role="status">Loading...</span><br />
-				<span id="stats"></span>
+				<span id="status" role="status">Loading...</span>
+				<strong id="stats"></strong>
 			</small>
 		</div>
 
@@ -86,6 +95,7 @@
 				triangles: false,
 				lod: 1,
 				lodTransition: 0.5,
+				expressions: true,
 				animate: true,
 				rotate: true
 			};
@@ -117,6 +127,7 @@
 			let sceneTriangles = 0;
 			const mixers = [];
 			const poses = [];
+			const faces = [];
 			const materials = new WeakMap();
 
 			// The meshlet pipelines pull three vertices per triangle. Interpolate the
@@ -326,6 +337,7 @@
 
 				mixers.length = 0;
 				poses.length = 0;
+				faces.length = 0;
 				crowd = new THREE.Group();
 
 				// a square grid around the center, each character with its own skeleton, clip, phase and pace. the
@@ -372,6 +384,18 @@
 							action.time = phase * clip.duration;
 							action.timeScale = pace;
 							action.play();
+
+						}
+
+						if ( template.name === 'Robot' ) {
+
+							// The clips leave the face neutral. Cycle through its expressions after the mixer updates.
+
+							character.traverse( object => {
+
+								if ( object.morphTargetInfluences ) faces.push( { weights: object.morphTargetInfluences, phase: phase * 3 } );
+
+							} );
 
 						}
 
@@ -423,7 +447,7 @@
 
 						if ( ! materials.has( object ) ) materials.set( object, object.material );
 
-						object.material = parameters.triangles ? ( useMeshlets && object.isSkinnedMesh ? triangles : wireframe ) : materials.get( object );
+						object.material = parameters.triangles ? ( useMeshlets ? triangles : wireframe ) : materials.get( object );
 
 					} );
 
@@ -507,6 +531,12 @@
 
 				} );
 
+				gui.add( parameters, 'expressions' ).name( 'Robot expressions' ).onChange( enabled => {
+
+					if ( ! enabled ) for ( const { weights } of faces ) weights.fill( 0 );
+
+				} );
+
 				gui.add( parameters, 'animate' ).name( 'Animate' );
 				gui.add( parameters, 'rotate' ).name( 'Auto rotate' ).onChange( value => controls.autoRotate = value );
 
@@ -533,15 +563,7 @@
 
 			}
 
-			function formatCount( value ) {
-
-				if ( value >= 1e9 ) return ( value / 1e9 ).toFixed( 1 ) + 'B';
-				if ( value >= 1e6 ) return ( value / 1e6 ).toFixed( 1 ) + 'M';
-				if ( value >= 1e3 ) return ( value / 1e3 ).toFixed( 0 ) + 'k';
-
-				return value.toString();
-
-			}
+			const number = new Intl.NumberFormat();
 
 			function countTriangles() {
 
@@ -549,13 +571,16 @@
 
 				crowd.traverse( ( object ) => {
 
-					if ( object.isSkinnedMesh ) triangles += ( object.geometry.index !== null ? object.geometry.index.count : object.geometry.attributes.position.count ) / 3;
+					if ( object.isMesh ) triangles += ( object.geometry.index !== null ? object.geometry.index.count : object.geometry.attributes.position.count ) / 3;
 
 				} );
 
 				return triangles;
 
 			}
+
+			let elapsed = 0;
+			let lastStatsUpdate = - Infinity;
 
 			function animate( time ) {
 
@@ -565,7 +590,22 @@
 
 				if ( parameters.animate ) {
 
+					elapsed += delta;
+
 					for ( const mixer of mixers ) mixer.update( delta );
+
+					if ( parameters.expressions ) {
+
+						for ( const { weights, phase } of faces ) {
+
+							const t = ( elapsed * 0.6 + phase ) % weights.length;
+							weights.fill( 0 );
+							weights[ Math.floor( t ) ] = Math.sin( Math.PI * ( t % 1 ) ) ** 2;
+
+						}
+
+					}
+
 					for ( const pose of poses ) pose.updateMatrixWorld();
 
 				}
@@ -574,13 +614,20 @@
 
 				renderer.render( scene, camera );
 
-				let text = `${ mixers.length } animated poses | ${ formatCount( sceneTriangles ) } skinned triangles in the scene`;
+				if ( time - lastStatsUpdate < 100 ) return;
+				lastStatsUpdate = time;
 
-				if ( renderer.drawingPipeline !== pipelines[ 'Default' ] ) {
+				let text = `${ renderer.inspector.fps.toFixed() } FPS | ${ mixers.length } poses`;
+
+				if ( renderer.drawingPipeline === pipelines[ 'Default' ] ) {
+
+					text += ` | ${ number.format( sceneTriangles ) } source triangles`;
+
+				} else {
 
 					const info = renderer.drawingPipeline.info;
 
-					text += ` | ${ formatCount( info.triangles ) } drawn in ${ formatCount( info.clusters ) } clusters`;
+					text += ` | ${ number.format( info.clusters ) } meshlets | ${ number.format( info.triangles ) } triangles`;
 
 				}
 

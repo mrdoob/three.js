@@ -107,6 +107,15 @@ export function createMeshlets( geometry, group = null ) {
 
 	for ( const { attribute } of extras ) keyAttributes.push( attribute );
 
+	// Two vertices at the same position in the base pose can move apart in a morph target.
+
+	const morphPositions = geometry.morphAttributes.position || [];
+	const morphNormals = geometry.morphAttributes.normal || [];
+	const morphCount = morphPositions.length;
+
+	for ( const target of morphPositions ) keyAttributes.push( target );
+	for ( const target of morphNormals ) keyAttributes.push( target );
+
 	const keySize = keyAttributes.reduce( ( size, attribute ) => size + attribute.itemSize, 0 );
 	const keys = new Float32Array( sourceCount * keySize );
 	const keyBits = new Uint32Array( keys.buffer );
@@ -177,7 +186,9 @@ export function createMeshlets( geometry, group = null ) {
 	// all vertex data is interleaved into one buffer to stay within the storage buffer limit per shader stage:
 	// [ position.xyz, uv.x ], [ normal.xyz, uv.y ] and one vec4 per other attribute
 
-	const stride = 2 + extras.length;
+	const morphOffset = 2 + extras.length;
+	const stride = morphOffset + morphCount + morphNormals.length;
+	let morphRadius = 0;
 	const vertexArray = new Float32Array( vertexCount * stride * 4 );
 
 	for ( let i = 0; i < vertexCount; i ++ ) {
@@ -196,6 +207,28 @@ export function createMeshlets( geometry, group = null ) {
 		const nx = normalAttribute.getX( source ), ny = normalAttribute.getY( source ), nz = normalAttribute.getZ( source );
 		const u = uvAttribute !== undefined ? uvAttribute.getX( source ) : 0;
 		const v = uvAttribute !== undefined ? uvAttribute.getY( source ) : 0;
+
+		// Pack deltas even for absolute targets. For influences in [-1, 1] the sum of their lengths
+		// bounds the displacement of this vertex, including simultaneous targets.
+
+		let reach = 0;
+
+		for ( let j = 0; j < morphCount + morphNormals.length; j ++ ) {
+
+			const isPosition = j < morphCount;
+			const target = isPosition ? morphPositions[ j ] : morphNormals[ j - morphCount ];
+			const offset = ( i * stride + morphOffset + j ) * 4;
+			const relative = geometry.morphTargetsRelative;
+
+			vertexArray[ offset ] = target.getX( source ) - ( relative ? 0 : isPosition ? x : nx );
+			vertexArray[ offset + 1 ] = target.getY( source ) - ( relative ? 0 : isPosition ? y : ny );
+			vertexArray[ offset + 2 ] = target.getZ( source ) - ( relative ? 0 : isPosition ? z : nz );
+
+			if ( isPosition ) reach += Math.hypot( vertexArray[ offset ], vertexArray[ offset + 1 ], vertexArray[ offset + 2 ] );
+
+		}
+
+		morphRadius = Math.max( morphRadius, reach );
 
 		positions[ i * 3 + 0 ] = x;
 		positions[ i * 3 + 1 ] = y;
@@ -314,14 +347,14 @@ export function createMeshlets( geometry, group = null ) {
 			chunkArray[ chunkOffset * 8 + 0 ] = bound.centerX;
 			chunkArray[ chunkOffset * 8 + 1 ] = bound.centerY;
 			chunkArray[ chunkOffset * 8 + 2 ] = bound.centerZ;
-			chunkArray[ chunkOffset * 8 + 3 ] = bound.radius;
+			chunkArray[ chunkOffset * 8 + 3 ] = bound.radius + morphRadius;
 
 			// the normal cone of the triangles, the cutoff is 1 if the cone is too wide to cull the cluster
 
 			chunkArray[ chunkOffset * 8 + 4 ] = bound.coneAxisX;
 			chunkArray[ chunkOffset * 8 + 5 ] = bound.coneAxisY;
 			chunkArray[ chunkOffset * 8 + 6 ] = bound.coneAxisZ;
-			chunkArray[ chunkOffset * 8 + 7 ] = bound.coneCutoff;
+			chunkArray[ chunkOffset * 8 + 7 ] = morphCount > 0 ? 1 : bound.coneCutoff;
 
 			chunkOffset ++;
 
@@ -358,6 +391,9 @@ export function createMeshlets( geometry, group = null ) {
 
 	}
 
+	boundingSphere.radius += morphRadius;
+	boundingBox.expandByScalar( morphRadius );
+
 	// per-geometry values are uniforms, so the batches of all geometries share their shaders and pipelines
 
 	const vertexBuffer = storage( new StorageBufferAttribute( vertexArray, 4 ), 'vec4' ).toReadOnly();
@@ -383,7 +419,7 @@ export function createMeshlets( geometry, group = null ) {
 	// geometries with the same layout of the vertex data and the instanced attributes can share a draw
 
 	const layoutKey = extras.map( ( { name, attribute } ) => name + ':' + attribute.itemSize ).join( ',' ) + '|' +
-		instancedAttributes.map( ( { name, itemSize } ) => name + ':' + itemSize ).join( ',' );
+		instancedAttributes.map( ( { name, itemSize } ) => name + ':' + itemSize ).join( ',' ) + '|' + morphCount + ':' + morphNormals.length;
 
 	return {
 		position: ( vertex ) => element( vertex, 0 ).xyz,
@@ -408,6 +444,9 @@ export function createMeshlets( geometry, group = null ) {
 		stride,
 		indexArray,
 		attributeLayout: attributes,
+		morphCount,
+		morphOffset,
+		morphNormals: morphNormals.length > 0,
 		layoutKey,
 		geometry,
 		boundingSphere,

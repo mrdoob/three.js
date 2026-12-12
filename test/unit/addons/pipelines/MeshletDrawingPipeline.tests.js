@@ -1,6 +1,6 @@
-import { AttachedBindMode, Bone, CylinderGeometry, DetachedBindMode, Float32BufferAttribute, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, PerspectiveCamera, Skeleton, SkinnedMesh, TorusKnotGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
+import { AttachedBindMode, Bone, CylinderGeometry, DetachedBindMode, Float32BufferAttribute, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, PerspectiveCamera, PlaneGeometry, Skeleton, SkinnedMesh, TorusKnotGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
 import { MeshletDrawingPipeline, MeshletSkeletonPool } from '../../../../examples/jsm/pipelines/MeshletDrawingPipeline.js';
-import { ready as clusterProcessingReady } from '../../../../examples/jsm/utils/MeshletGeometryUtils.js';
+import { createMeshlets, ready as clusterProcessingReady } from '../../../../examples/jsm/utils/MeshletGeometryUtils.js';
 
 function createFixture() {
 
@@ -167,7 +167,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'skinned meshes are drawn with the matrices of their skeleton', async ( assert ) => {
+			async function createDrawFixture() {
 
 				await clusterProcessingReady;
 
@@ -189,10 +189,6 @@ export default QUnit.module( 'Addons', () => {
 				};
 				pipeline.renderer = renderer;
 
-				const { mesh, bones, geometry } = createLimb();
-				bones[ 1 ].rotation.z = 0.8;
-				mesh.updateMatrixWorld( true );
-
 				const camera = new PerspectiveCamera( 50, 800 / 600, 0.1, 100 );
 				camera.position.set( 0, 1.5, 8 );
 				camera.updateMatrixWorld();
@@ -202,16 +198,34 @@ export default QUnit.module( 'Addons', () => {
 				const renderList = { begin: () => {}, push: ( object ) => items.push( object ), finish: () => {} };
 				const clippingContext = { unionPlanes: [], intersectionPlanes: [] };
 
-				for ( let i = 0; i < 2; i ++ ) {
+				function draw( ...meshes ) {
 
 					renderer.info.frame ++;
 					items.length = 0;
 					pipeline.begin( camera, { frustumArray: null } );
 					pipeline.beginRenderList( renderList );
-					pipeline.pushRenderItem( renderList, mesh, geometry, mesh.material, 0, 0, null, clippingContext );
+
+					for ( const mesh of meshes ) pipeline.pushRenderItem( renderList, mesh, mesh.geometry, mesh.material, 0, 0, null, clippingContext );
+
 					pipeline.finishRenderList( renderList );
 
+					return pipeline._getRecord( renderList ).entries;
+
 				}
+
+				return { pipeline, items, draw };
+
+			}
+
+			QUnit.test( 'skinned meshes are drawn with the matrices of their skeleton', async ( assert ) => {
+
+				const { pipeline, items, draw } = await createDrawFixture();
+				const { mesh, bones, geometry } = createLimb();
+				bones[ 1 ].rotation.z = 0.8;
+				mesh.updateMatrixWorld( true );
+
+				draw( mesh );
+				draw( mesh );
 
 				assert.ok( items.length > 0 && items.every( ( item ) => item !== mesh ), 'the skinned mesh is drawn by the pipeline' );
 
@@ -221,6 +235,111 @@ export default QUnit.module( 'Addons', () => {
 				assert.notStrictEqual( offset, undefined, 'its skeleton is in the skeleton pool' );
 				assert.strictEqual( pool.getData( mesh.skeleton ).previous, null, 'a color pass does not keep a second copy of the bones' );
 				assert.deepEqual( Array.from( pool.array.subarray( offset * 4, offset * 4 + 48 ) ), Array.from( mesh.skeleton.boneMatrices ), 'with the bone matrices of the current pose' );
+
+				pipeline.dispose();
+				geometry.dispose();
+				mesh.material.dispose();
+
+			} );
+
+			QUnit.test( 'meshes sharing a geometry animate their morph targets independently', async ( assert ) => {
+
+				const { pipeline, items, draw } = await createDrawFixture();
+				const geometry = new PlaneGeometry();
+				geometry.morphTargetsRelative = true;
+				geometry.morphAttributes.position = [ 1, 2, 3 ].map( x => new Float32BufferAttribute( new Float32Array( 12 ), 3 ).setX( 0, x ) );
+				const head = new Mesh( geometry, new MeshStandardMaterial() );
+				const other = head.clone();
+				other.morphTargetInfluences[ 1 ] = 0.5;
+				pipeline.renderer.getMRT = () => ( { has: name => name === 'velocity' } );
+
+				draw( head, other );
+				const [ entry ] = draw( head, other );
+				assert.strictEqual( items.length, 1, 'one batch for both heads' );
+
+				const weights = ( slot, previous = false ) => {
+
+					const { instanceDataArray, instanceDataStride, morphOffset, morphStride } = entry.batch;
+					const offset = ( slot * instanceDataStride + morphOffset + ( previous ? morphStride : 0 ) ) * 4;
+
+					return Array.from( instanceDataArray.subarray( offset, offset + 3 ) );
+
+				};
+
+				assert.deepEqual( weights( 0 ), [ 0, 0, 0 ], 'neutral face' );
+				assert.deepEqual( weights( 1 ), [ 0, 0.5, 0 ], 'second expression' );
+
+				const clusters = pipeline._getClusters( geometry );
+				head.morphTargetInfluences.fill( - 1 );
+				draw( head, other );
+				assert.deepEqual( weights( 0 ), [ - 1, - 1, - 1 ], 'weight updates without a transform change' );
+				assert.deepEqual( weights( 1 ), [ 0, 0.5, 0 ], 'other face unchanged' );
+				assert.deepEqual( weights( 0, true ), [ 0, 0, 0 ], 'velocity uses the previous expression' );
+				assert.deepEqual( weights( 1, true ), [ 0, 0.5, 0 ], 'each mesh keeps its own history' );
+				assert.strictEqual( pipeline._getClusters( geometry ), clusters, 'animating the weights reuses the meshlets' );
+
+				const vertex = head.getVertexPosition( 0, new Vector3() );
+				assert.ok( clusters.boundingSphere.containsPoint( vertex ), 'object bounds cover negative influences' );
+				assert.ok( vertex.distanceTo( new Vector3().fromArray( clusters.chunkArray ) ) <= clusters.chunkArray[ 3 ], 'cluster bounds cover negative influences' );
+
+				geometry.morphAttributes.position[ 2 ].setX( 0, 5 ).needsUpdate = true;
+				draw( head, other );
+				assert.notStrictEqual( pipeline._getClusters( geometry ), clusters, 'editing a target rebuilds its meshlets' );
+
+				head.morphTargetInfluences[ 2 ] = 1.5;
+				draw( head, other );
+				assert.ok( items.includes( head ) && ! items.includes( other ), 'only the mesh outside the supported weight range falls back' );
+
+				head.morphTargetInfluences[ 2 ] = 0;
+				geometry.morphAttributes.color = geometry.morphAttributes.position;
+				draw( head );
+				assert.strictEqual( items[ 0 ], head, 'unsupported color targets keep the regular draw' );
+
+				pipeline.dispose();
+				geometry.dispose();
+				head.material.dispose();
+
+			} );
+
+			QUnit.test( 'welding preserves seams that only appear when a morph is applied', async ( assert ) => {
+
+				await clusterProcessingReady;
+
+				const geometry = new PlaneGeometry().toNonIndexed();
+				const plain = createMeshlets( geometry );
+
+				// Only one of each pair of coincident corners has a different absolute position or normal.
+
+				geometry.morphAttributes.position = [ geometry.attributes.position.clone().setX( 1, 1.5 ) ];
+				geometry.morphAttributes.normal = [ geometry.attributes.normal.clone().setXYZ( 2, 0, 1, 0 ) ];
+				const clusters = createMeshlets( geometry );
+				const { stride, morphOffset, vertexArray } = clusters;
+
+				assert.notStrictEqual( clusters.layoutKey, plain.layoutKey, 'morphed and rigid layouts do not share a batch' );
+				assert.strictEqual( vertexArray.length / ( stride * 4 ), 6, 'both seams survive welding' );
+				assert.strictEqual( vertexArray[ ( stride + morphOffset ) * 4 ], 2, 'absolute positions are stored as deltas' );
+				assert.strictEqual( vertexArray[ ( 2 * stride + morphOffset + 1 ) * 4 + 2 ], - 1, 'absolute normals are stored as deltas' );
+
+				geometry.dispose();
+
+			} );
+
+			QUnit.test( 'skinning bounds include the morph displacement before bending a limb', async ( assert ) => {
+
+				const { pipeline, items, draw } = await createDrawFixture();
+				const { mesh, bones, geometry } = createLimb();
+				geometry.morphAttributes.position = [ geometry.attributes.position.clone().setX( 0, 8 ) ];
+				mesh.updateMorphTargets();
+				mesh.morphTargetInfluences[ 0 ] = - 1;
+				bones[ 1 ].rotation.z = 0.8;
+				mesh.updateMatrixWorld( true );
+				draw( mesh );
+				draw( mesh );
+
+				assert.ok( items.length > 0 && ! items.includes( mesh ), 'morphed skinned mesh uses the pipeline' );
+				assert.ok( getOvershoot( mesh, 0 ) > 0.1, 'the bind pose sphere is insufficient' );
+				const margin = pipeline._skeletonPool.margin( mesh, geometry, pipeline.renderer.info.frame );
+				assert.ok( getOvershoot( mesh, margin ) <= 1e-4, 'the displaced vertex stays in bounds' );
 
 				pipeline.dispose();
 				geometry.dispose();
