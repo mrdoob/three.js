@@ -46,7 +46,10 @@ class ParameterNode extends PropertyNode {
 	getMemberType( builder, name ) {
 
 		const type = this.getNodeType( builder );
-		const struct = builder.getStructTypeNode( type );
+		const struct = builder.getStructTypeNode( type ) ||
+			builder.getStructTypeNode( type, 'vertex' ) ||
+			builder.getStructTypeNode( type, 'fragment' ) ||
+			builder.getStructTypeNode( type, 'compute' );
 
 		let memberType;
 
