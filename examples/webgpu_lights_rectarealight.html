@@ -39,8 +39,6 @@
 
 			import * as THREE from 'three/webgpu';
 
-			import { Inspector } from 'three/addons/inspector/Inspector.js';
-
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { RectAreaLightHelper } from 'three/addons/helpers/RectAreaLightHelper.js';
 			import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
@@ -50,8 +48,6 @@
 			let renderer, scene, camera;
 			let rectLight1, rectLight2, rectLight3;
 			let timer;
-
-			const params = { animate: true, resolution: 1024, fov: 165 };
 
 			init();
 
@@ -66,7 +62,6 @@
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				renderer.setAnimationLoop( animation );
 				renderer.shadowMap.enabled = true;
-				renderer.inspector = new Inspector();
 				document.body.appendChild( renderer.domElement );
 
 				camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 1, 1000 );
@@ -76,17 +71,16 @@
 
 				rectLight1 = new THREE.RectAreaLight( 0xff0000, 5, 4, 10 );
 				rectLight1.position.set( - 5, 6, 5 );
-				rectLight1.castShadow = true;
 				scene.add( rectLight1 );
 
 				rectLight2 = new THREE.RectAreaLight( 0x00ff00, 5, 4, 10 );
 				rectLight2.position.set( 0, 6, 5 );
 				rectLight2.castShadow = true;
+				rectLight2.shadow.mapSize.setScalar( 1024 );
 				scene.add( rectLight2 );
 
 				rectLight3 = new THREE.RectAreaLight( 0x0000ff, 5, 4, 10 );
 				rectLight3.position.set( 5, 6, 5 );
-				rectLight3.castShadow = true;
 				scene.add( rectLight3 );
 
 				scene.add( new RectAreaLightHelper( rectLight1 ) );
@@ -114,33 +108,6 @@
 
 				//
 
-				function updateShadows() {
-
-					for ( const light of [ rectLight1, rectLight2, rectLight3 ] ) {
-
-						light.shadow.mapSize.setScalar( params.resolution );
-						light.shadow.camera.fov = params.fov;
-						light.shadow.camera.updateProjectionMatrix();
-
-					}
-
-				}
-
-				updateShadows();
-
-				const lights = renderer.inspector.createParameters( 'Lights' );
-				lights.add( params, 'animate' ).name( 'Animate' );
-				lights.add( rectLight1, 'intensity', 0, 20, 0.1 ).name( 'Red intensity' );
-				lights.add( rectLight2, 'intensity', 0, 20, 0.1 ).name( 'Green intensity' );
-				lights.add( rectLight3, 'intensity', 0, 20, 0.1 ).name( 'Blue intensity' );
-
-				const gui = renderer.inspector.createParameters( 'Shadows' );
-				gui.add( rectLight1, 'castShadow' ).name( 'Red light' );
-				gui.add( rectLight2, 'castShadow' ).name( 'Green light' );
-				gui.add( rectLight3, 'castShadow' ).name( 'Blue light' );
-				gui.add( params, 'resolution', [ 256, 512, 1024, 2048, 4096 ] ).name( 'Map resolution' ).onChange( updateShadows );
-				gui.add( params, 'fov', 30, 175, 1 ).name( 'Shadow FOV (°)' ).onChange( updateShadows );
-
 				window.addEventListener( 'resize', onWindowResize );
 
 			}
@@ -157,7 +124,7 @@
 
 				timer.update();
 
-				const delta = params.animate ? timer.getDelta() : 0;
+				const delta = timer.getDelta();
 
 				rectLight1.rotation.y += - delta;
 				rectLight2.rotation.y += delta * .5;
