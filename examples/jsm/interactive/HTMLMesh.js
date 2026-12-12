@@ -49,6 +49,7 @@ class HTMLMesh extends Mesh {
 		 */
 		this._onEvent = onEvent.bind( this );
 
+		this.addEventListener( 'mouseleave', this._onEvent );
 		this.addEventListener( 'mousedown', this._onEvent );
 		this.addEventListener( 'mousemove', this._onEvent );
 		this.addEventListener( 'mouseup', this._onEvent );
@@ -82,6 +83,7 @@ class HTMLMesh extends Mesh {
 
 		canvases.delete( this.material.map.dom );
 
+		this.removeEventListener( 'mouseleave', this._onEvent );
 		this.removeEventListener( 'mousedown', this._onEvent );
 		this.removeEventListener( 'mousemove', this._onEvent );
 		this.removeEventListener( 'mouseup', this._onEvent );
@@ -706,6 +708,19 @@ function html2canvas( element ) {
 
 }
 
+function setHover( element, value ) {
+
+	if ( element.classList.contains( 'hover' ) === value ) return;
+
+	element.classList.toggle( 'hover', value );
+
+	// In VR the page is not rendered, a css transition started by the hover class
+	// never progresses and the computed style keeps the start value, so finish it.
+
+	for ( const animation of element.getAnimations() ) animation.finish();
+
+}
+
 function htmlevent( element, event, x, y ) {
 
 	const mouseEventInit = {
@@ -731,6 +746,10 @@ function htmlevent( element, event, x, y ) {
 
 				element.dispatchEvent( new MouseEvent( event, mouseEventInit ) );
 
+				// Simulated events don't trigger :hover, toggle a hover class on the buttons instead
+
+				if ( element instanceof HTMLButtonElement && event === 'mousemove' ) setHover( element, true );
+
 				if ( element instanceof HTMLInputElement && element.type === 'range' && ( event === 'mousedown' || event === 'click' ) ) {
 
 					const [ min, max ] = [ 'min', 'max' ].map( property => parseFloat( element[ property ] ) );
@@ -748,6 +767,10 @@ function htmlevent( element, event, x, y ) {
 					element.focus();
 
 				}
+
+			} else if ( element instanceof HTMLButtonElement ) {
+
+				setHover( element, false );
 
 			}
 
