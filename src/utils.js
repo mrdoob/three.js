@@ -411,7 +411,7 @@ function warnOnce( ...params ) {
 
 /**
  * Yields execution to the main thread to allow rendering and other tasks.
- * Uses scheduler.yield() when available (Chrome 115+), falls back to requestAnimationFrame.
+ * Uses scheduler.yield() when available, otherwise waits for a timer task.
  *
  * @return {Promise<void>}
  */
@@ -425,7 +425,8 @@ function yieldToMain() {
 
 	return new Promise( resolve => {
 
-		requestAnimationFrame( resolve );
+		// Animation frames may be paused or unavailable.
+		setTimeout( resolve, 0 );
 
 	} );
 

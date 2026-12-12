@@ -1,4 +1,4 @@
-import { arrayMin, arrayMax, getTypedArray } from '../../../src/utils.js';
+import { arrayMin, arrayMax, getTypedArray, yieldToMain } from '../../../src/utils.js';
 
 QUnit.module( 'utils', () => {
 
@@ -38,6 +38,35 @@ QUnit.module( 'utils', () => {
 		assert.ok( getTypedArray( 'Uint32Array', new ArrayBuffer() ) instanceof Uint32Array, 'Uint32Array' );
 		assert.ok( getTypedArray( 'Float32Array', new ArrayBuffer() ) instanceof Float32Array, 'Float32Array' );
 		assert.ok( getTypedArray( 'Float64Array', new ArrayBuffer() ) instanceof Float64Array, 'Float64Array' );
+
+	} );
+
+	QUnit.test( 'yieldToMain does not require requestAnimationFrame without a scheduler', async ( assert ) => {
+
+		const scheduler = Object.getOwnPropertyDescriptor( self, 'scheduler' );
+		const requestFrame = self.requestAnimationFrame;
+		let frameRequested = false;
+
+		try {
+
+			Object.defineProperty( self, 'scheduler', { configurable: true, value: undefined } );
+			self.requestAnimationFrame = ( callback ) => {
+
+				frameRequested = true;
+				return setTimeout( callback, 0 );
+
+			};
+
+			await yieldToMain();
+			assert.false( frameRequested, 'A timer can resolve the yield even if frames are paused.' );
+
+		} finally {
+
+			self.requestAnimationFrame = requestFrame;
+			if ( scheduler ) Object.defineProperty( self, 'scheduler', scheduler );
+			else delete self.scheduler;
+
+		}
 
 	} );
 
