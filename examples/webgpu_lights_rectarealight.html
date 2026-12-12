@@ -83,12 +83,7 @@
 					map.colorSpace = THREE.SRGBColorSpace;
 					rectLight2.map = map;
 
-					const geometry = new THREE.PlaneGeometry( rectLight2.width, rectLight2.height );
-					const material = new THREE.MeshBasicMaterial( { map } );
-					const lightMesh = new THREE.Mesh( geometry, material );
-					lightMesh.rotation.y = Math.PI;
-					rectLight2.add( lightMesh );
-
+					rectLight2.add( new RectAreaLightHelper( rectLight2 ) );
 					scene.add( rectLight2 );
 
 				} );
