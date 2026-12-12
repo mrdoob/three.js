@@ -93,6 +93,22 @@ class WebGLNodeBuilder extends GLSLNodeBuilder {
 
 }
 
+// Mirrors NodeBuilderState from WebGPURenderer. Holds the results of a build rather than the builder so the object
+// it was built with is not kept in memory.
+class NodeBuilderState {
+
+	constructor( builder ) {
+
+		this.vertexShader = builder.vertexShader;
+		this.fragmentShader = builder.fragmentShader;
+		this.nodeAttributes = builder.getAttributesArray();
+		this.bindings = builder.getBindings();
+		this.updateNodes = builder.updateNodes;
+
+	}
+
+}
+
 // produce and update reusable nodes for a scene
 class SceneContext {
 
@@ -375,13 +391,13 @@ export class WebGLNodesHandler {
 		const programs = programCache.get( material );
 		if ( ! programs.has( program ) ) {
 
-			const builder = material._latestBuilder;
+			const nodeBuilderState = material._latestNodeBuilderState;
 			const uniforms = materialProperties.uniforms;
 			programs.set( program, {
-				uniformsGroups: this.collectUniformsGroups( builder ),
+				uniformsGroups: this.collectUniformsGroups( nodeBuilderState ),
 				uniforms: uniforms,
 				uniformsList: generateUniformsList( program, uniforms ),
-				updateNodes: builder.updateNodes,
+				updateNodes: nodeBuilderState.updateNodes,
 			} );
 
 		}
@@ -487,29 +503,31 @@ export class WebGLNodesHandler {
 		builder.context.getOutput = outputNode => getOutputCallback( outputNode, parameters );
 		builder.build();
 
+		const nodeBuilderState = new NodeBuilderState( builder );
+
 		// update the shader parameters and geometry for program creation and rendering
-		this.updateShaderParameters( builder, parameters );
-		this.updateGeometryAttributes( builder, object.geometry );
+		this.updateShaderParameters( nodeBuilderState, parameters );
+		this.updateGeometryAttributes( nodeBuilderState, object.geometry );
 
 		// reset node frame settings to account for any intermediate renders
 		nodeFrame.material = material;
 		nodeFrame.object = object;
 
 		// set up callbacks for uniforms and node updates
-		material._latestBuilder = builder;
+		material._latestNodeBuilderState = nodeBuilderState;
 		material.addEventListener( 'dispose', onDisposeMaterialCallback );
-		this.updateNodes( builder.updateNodes );
+		this.updateNodes( nodeBuilderState.updateNodes );
 
 	}
 
-	updateGeometryAttributes( builder, geometry ) {
+	updateGeometryAttributes( nodeBuilderState, geometry ) {
 
 		// TODO: this may cause issues if the material / geometry is used in multiple places
 
 		// add instancing attributes
-		builder.bufferAttributes.forEach( v => {
+		nodeBuilderState.nodeAttributes.forEach( v => {
 
-			geometry.setAttribute( v.name, v.node.attribute );
+			if ( v.node ) geometry.setAttribute( v.name, v.node.attribute );
 
 		} );
 
@@ -520,13 +538,13 @@ export class WebGLNodesHandler {
 
 	}
 
-	updateShaderParameters( builder, parameters ) {
+	updateShaderParameters( nodeBuilderState, parameters ) {
 
 		// set up shaders
 		parameters.isRawShaderMaterial = true;
 		parameters.glslVersion = GLSL3;
-		parameters.vertexShader = builder.vertexShader.replace( /#version 300 es/, '' );
-		parameters.fragmentShader = builder.fragmentShader.replace( /#version 300 es/, '' );
+		parameters.vertexShader = nodeBuilderState.vertexShader.replace( /#version 300 es/, '' );
+		parameters.fragmentShader = nodeBuilderState.fragmentShader.replace( /#version 300 es/, '' );
 
 		// add uniforms accessed by WebGLRenderer
 		parameters.uniforms = {
@@ -538,44 +556,31 @@ export class WebGLNodesHandler {
 			...UniformsUtils.clone( UniformsLib.lights )
 		};
 
-		// init uniforms
-		const builderUniforms = [ ...builder.uniforms.vertex, ...builder.uniforms.fragment ];
-		for ( const uniform of builderUniforms ) {
+		// init textures
+		for ( const binding of nodeBuilderState.bindings.flatMap( group => group.bindings ) ) {
 
-			parameters.uniforms[ uniform.name ] = uniform.node;
+			if ( binding.isSampledTexture ) {
+
+				parameters.uniforms[ binding.name ] = binding.textureNode;
+
+			}
 
 		}
 
 	}
 
-	collectUniformsGroups( builder ) {
+	collectUniformsGroups( nodeBuilderState ) {
 
-		// create UniformsGroups for regular grouped uniforms
+		// create UniformsGroups for the grouped and buffer uniforms
 		const uniformsGroups = [];
-		for ( const key in builder.uniformGroups ) {
+		for ( const binding of nodeBuilderState.bindings.flatMap( group => group.bindings ) ) {
 
-			const { uniforms } = builder.uniformGroups[ key ];
-			const group = new UniformsGroup();
-			group.name = key;
-			group.uniforms = uniforms.map( node => node.nodeUniform );
-			uniformsGroups.push( group );
+			if ( binding.isNodeUniformsGroup || binding.isNodeUniformBuffer ) {
 
-		}
-
-		// init uniforms
-		for ( const shaderStage of [ 'vertex', 'fragment' ] ) {
-
-			for ( const uniform of builder.uniforms[ shaderStage ] ) {
-
-				if ( uniform.type === 'buffer' ) {
-
-					// buffer uniforms are all nested in groups
-					const group = new UniformsGroup();
-					group.name = builder.getUniformBufferName( uniform, shaderStage );
-					group.uniforms = [ uniform ];
-					uniformsGroups.push( group );
-
-				}
+				const group = new UniformsGroup();
+				group.name = binding.name;
+				group.uniforms = binding.isNodeUniformsGroup ? binding.uniforms.map( uniform => uniform.nodeUniform ) : [ binding.nodeUniform ];
+				uniformsGroups.push( group );
 
 			}
 
