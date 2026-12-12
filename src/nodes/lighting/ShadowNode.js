@@ -265,7 +265,18 @@ class ShadowNode extends ShadowBaseNode {
 			.and( shadowCoord.y.lessThanEqual( 1 ) )
 			.and( shadowCoord.z.lessThanEqual( 1 ) );
 
-		const shadowNode = filterFn( { depthTexture, shadowCoord, shadow, depthLayer } );
+		let shadowNode = filterFn( { depthTexture, shadowCoord, shadow, depthLayer } );
+
+		if ( shadow.isRectAreaLightShadow === true ) {
+
+			// Rectangular lights illuminate beyond the shadow camera. Fade to full visibility at the edges.
+			const uv = shadowCoord.xy;
+			const edge = uv.min( uv.oneMinus() );
+			const fade = edge.x.min( edge.y ).smoothstep( 0, 0.10 );
+
+			shadowNode = mix( 1, shadowNode, fade );
+
+		}
 
 		return frustumTest.select( shadowNode, float( 1 ) );
 

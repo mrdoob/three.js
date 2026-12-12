@@ -51,6 +51,8 @@
 			let rectLight1, rectLight2, rectLight3;
 			let timer;
 
+			const params = { animate: true, resolution: 1024, fov: 165 };
+
 			init();
 
 			function init() {
@@ -112,6 +114,33 @@
 
 				//
 
+				function updateShadows() {
+
+					for ( const light of [ rectLight1, rectLight2, rectLight3 ] ) {
+
+						light.shadow.mapSize.setScalar( params.resolution );
+						light.shadow.camera.fov = params.fov;
+						light.shadow.camera.updateProjectionMatrix();
+
+					}
+
+				}
+
+				updateShadows();
+
+				const lights = renderer.inspector.createParameters( 'Lights' );
+				lights.add( params, 'animate' ).name( 'Animate' );
+				lights.add( rectLight1, 'intensity', 0, 20, 0.1 ).name( 'Red intensity' );
+				lights.add( rectLight2, 'intensity', 0, 20, 0.1 ).name( 'Green intensity' );
+				lights.add( rectLight3, 'intensity', 0, 20, 0.1 ).name( 'Blue intensity' );
+
+				const gui = renderer.inspector.createParameters( 'Shadows' );
+				gui.add( rectLight1, 'castShadow' ).name( 'Red light' );
+				gui.add( rectLight2, 'castShadow' ).name( 'Green light' );
+				gui.add( rectLight3, 'castShadow' ).name( 'Blue light' );
+				gui.add( params, 'resolution', [ 256, 512, 1024, 2048, 4096 ] ).name( 'Map resolution' ).onChange( updateShadows );
+				gui.add( params, 'fov', 30, 175, 1 ).name( 'Shadow FOV (°)' ).onChange( updateShadows );
+
 				window.addEventListener( 'resize', onWindowResize );
 
 			}
@@ -128,7 +157,7 @@
 
 				timer.update();
 
-				const delta = timer.getDelta();
+				const delta = params.animate ? timer.getDelta() : 0;
 
 				rectLight1.rotation.y += - delta;
 				rectLight2.rotation.y += delta * .5;

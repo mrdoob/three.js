@@ -17,7 +17,7 @@ class RectAreaLightShadow extends LightShadow {
 	 */
 	constructor() {
 
-		super( new PerspectiveCamera( 120, 1, 0.5, 500 ) );
+		super( new PerspectiveCamera( 165, 1, 0.5, 500 ) );
 
 		/**
 		 * This flag can be used for type testing.
