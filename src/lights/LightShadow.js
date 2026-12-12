@@ -180,6 +180,17 @@ class LightShadow {
 		 */
 		this.needsUpdate = false;
 
+		/**
+		 * When set to `true`, only the objects that can cast a shadow into the camera's view are drawn
+		 * into the shadow map of a directional light. Casters outside that region are skipped, which
+		 * saves rendering them for every frame. Objects with `frustumCulled` set to `false` are never
+		 * skipped. This is only available with `WebGPURenderer`.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.cullToCamera = false;
+
 		this._frustum = new Frustum();
 		this._frameExtents = new Vector2( 1, 1 );
 
@@ -350,6 +361,7 @@ class LightShadow {
 
 		this.autoUpdate = source.autoUpdate;
 		this.needsUpdate = source.needsUpdate;
+		this.cullToCamera = source.cullToCamera;
 		this.normalBias = source.normalBias;
 		this.blurSamples = source.blurSamples;
 

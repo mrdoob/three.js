@@ -5,10 +5,13 @@ import { NodeUpdateType } from '../core/constants.js';
 import { property, vec4 } from '../tsl/TSLBase.js';
 import { positionWorld } from '../accessors/Position.js';
 import { NoBlending, VSMShadowMap } from '../../constants.js';
+import { ShadowCasterVolume } from '../../lights/ShadowCasterVolume.js';
+import { Vector3 } from '../../math/Vector3.js';
 
 const _shadowMaterialLib = /*@__PURE__*/ new WeakMap();
 const _shadowRenderObjectLibrary = /*@__PURE__*/ new ChainMap();
 const _shadowRenderObjectKeys = [];
+const _lightPosition = /*@__PURE__*/ new Vector3();
 
 /**
  * Retrieves or creates a shadow material for the given light source.
@@ -85,7 +88,7 @@ const _getShadowRenderObjectFunction = ( renderer, shadow, shadowType ) => {
 
 		renderObjectFunction = ( object, scene, _camera, geometry, material, group, lightsNode, clippingContext, passId ) => {
 
-			if ( object.castShadow === true || ( object.receiveShadow && shadowType === VSMShadowMap ) ) {
+			if ( ( object.castShadow === true || ( object.receiveShadow && shadowType === VSMShadowMap ) ) && ( renderObjectFunction.casterVolume === null || renderObjectFunction.casterVolume.intersectsObject( object ) ) ) {
 
 				object.onBeforeShadow( renderer, object, _camera, shadow.camera, geometry, scene.overrideMaterial, group );
 
@@ -98,6 +101,9 @@ const _getShadowRenderObjectFunction = ( renderer, shadow, shadowType ) => {
 		};
 
 		renderObjectFunction.shadowType = shadowType;
+
+		// Set before each update of the shadow map by `setCasterVolume`.
+		renderObjectFunction.casterVolume = null;
 
 		_shadowRenderObjectLibrary.set( _shadowRenderObjectKeys, renderObjectFunction );
 
@@ -171,6 +177,22 @@ class ShadowBaseNode extends Node {
 		this._lastUpdate = { frameId: - 1, callDepth: 0, sceneId: - 1, layersMask: 0 };
 
 		/**
+		 * The region casters have to be in when the light's shadow is culled to the camera's view.
+		 *
+		 * @type {ShadowCasterVolume}
+		 * @private
+		 */
+		this._casterVolume = new ShadowCasterVolume();
+
+		/**
+		 * The direction in which the light travels.
+		 *
+		 * @type {Vector3}
+		 * @private
+		 */
+		this._lightDirection = new Vector3();
+
+		/**
 		 * Overwritten since shadows are updated by default per render.
 		 *
 		 * @type {string}
@@ -228,6 +250,35 @@ class ShadowBaseNode extends Node {
 	getShadowRenderObjectFunction( renderer, shadow = this.light.shadow ) {
 
 		return _getShadowRenderObjectFunction( renderer, shadow, renderer.shadowMap.type );
+
+	}
+
+	/**
+	 * Narrows the casters of the shadow map to those that can cast a shadow into what the camera sees, when
+	 * the light's shadow has `cullToCamera` set. The given render object function then skips the other casters.
+	 *
+	 * @param {Function} renderObjectFunction - The function the renderer uses to draw the shadow map's casters.
+	 * @param {Camera} camera - The camera that looks at the scene.
+	 * @return {boolean} Whether the casters are narrowed.
+	 */
+	setCasterVolume( renderObjectFunction, camera ) {
+
+		const { light, shadow } = this;
+
+		const cull = shadow.cullToCamera === true && light.isDirectionalLight === true;
+
+		renderObjectFunction.casterVolume = null;
+
+		if ( cull === false ) return false;
+
+		// The light travels from the light toward its target.
+		this._lightDirection.setFromMatrixPosition( light.target.matrixWorld ).sub( _lightPosition.setFromMatrixPosition( light.matrixWorld ) ).normalize();
+
+		if ( this._casterVolume.setFromCamera( camera, this._lightDirection ) === false ) return false;
+
+		renderObjectFunction.casterVolume = this._casterVolume;
+
+		return true;
 
 	}
 

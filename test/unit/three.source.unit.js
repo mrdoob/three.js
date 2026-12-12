@@ -136,6 +136,7 @@ import './src/lights/PointLight.tests.js';
 import './src/lights/PointLightShadow.tests.js';
 import './src/lights/RectAreaLight.tests.js';
 import './src/lights/SpotLight.tests.js';
+import './src/lights/ShadowCasterVolume.tests.js';
 import './src/lights/SpotLightShadow.tests.js';
 
 

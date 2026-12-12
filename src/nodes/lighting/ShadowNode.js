@@ -697,7 +697,11 @@ class ShadowNode extends ShadowBaseNode {
 
 		scene.overrideMaterial = this.getShadowMaterial();
 
-		renderer.setRenderObjectFunction( this.getShadowRenderObjectFunction( renderer, this.shadow || this.light.shadow ) );
+		const renderObjectFunction = this.getShadowRenderObjectFunction( renderer, this.shadow || this.light.shadow );
+
+		this.setCasterVolume( renderObjectFunction, camera );
+
+		renderer.setRenderObjectFunction( renderObjectFunction );
 
 		renderer.setClearColor( 0x000000, 0 );
 
