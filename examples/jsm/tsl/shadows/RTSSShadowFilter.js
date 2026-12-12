@@ -5,22 +5,22 @@ import { getPenumbraScale, getPointShadowData } from './SoftShadowUtils.js';
  * Returns a shadow filter that traces rays towards a disk light through the shadow map, read as a heightfield
  * (Ray Traced Soft Shadows). Assign it to `light.shadow.filterNode` of a directional, spot or point light.
  *
- * The sample pattern changes every frame. Use a few rays with TRAA, or more rays for a smoother frame.
+ * The sample pattern changes every frame. Use one ray with TRAA, or more rays for a smoother frame.
  * Perspective shadow maps require standard or reversed depth, not logarithmic depth.
  *
  * ```js
- * directionalLight.shadow.filterNode = rtssShadowFilter( { angle: 0.03, rays: 2 } );
- * spotLight.shadow.filterNode = rtssShadowFilter( { radius: 0.2, rays: 2 } );
+ * directionalLight.shadow.filterNode = rtssShadowFilter( { angle: 0.03 } );
+ * spotLight.shadow.filterNode = rtssShadowFilter( { radius: 0.2 } );
  * ```
  *
  * @param {Object} [options] - The filter configuration.
  * @param {Node<float>|number} [options.angle=0.02] - The angular radius of a directional light in radians.
  * @param {Node<float>|number} [options.radius=0.1] - The radius of a spot or point light in world units.
- * @param {Node<int>|number} [options.rays=8] - The number of rays per pixel.
+ * @param {Node<int>|number} [options.rays=1] - The number of rays per pixel.
  * @param {Node<int>|number} [options.steps=8] - The number of shadow map samples per ray between its endpoints.
  * @return {Function} The shadow filter.
  */
-export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps = 8 } = {} ) {
+export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps = 8 } = {} ) {
 
 	angle = float( angle );
 	radius = float( radius );
@@ -104,7 +104,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps 
 
 				return ( fraction ) => {
 
-					// space the samples of a perspective shadow map evenly in world space
+					// Convert the world-space fraction to a perspective depth fraction.
 					if ( perspective ) fraction = inverseDistance.mul( fraction ).div( inverseDistance.add( depthSpan.mul( fraction.oneMinus() ) ) );
 
 					const offset = fraction.mul( depthSpan ).toConst();
@@ -138,35 +138,44 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps 
 
 			const origin = sample( float( 1 ) );
 
-			const surfaceHistory = origin.surface.toVar();
-			const historyDepth = origin.depth.toVar();
-			const surfaceSlope = float( 0 ).toVar();
-			const previousDepth = historyDepth.toVar();
+			// March from the light towards the receiver. A ray starting behind a surface is blocked.
+			const previousDepth = origin.depth.toVar();
+			const lastSurface = origin.surface.toVar();
+			const blocked = previousDepth.greaterThan( lastSurface ).toVar();
 
-			// a far end below a surface is assumed to be blocked
-			const blocked = historyDepth.greaterThan( surfaceHistory ).toVar();
+			// Keep the last visible layer so we can follow it behind a nearer occluder.
+			const lastVisibleDepth = previousDepth.toVar();
+			const slope = float( 0 ).toVar();
 
-			const jitter = stepNoise.add( float( ray ).mul( 0.618034 ) ).fract().toConst();
+			const advanceRay = ( depth, surface ) => {
 
-			// Allow a hit within one depth step, with a small margin for floating-point error.
-			const testHit = ( depth, surface ) => {
+				// Accept crossings within this step, allowing a 5% margin for depth error.
+				const stepDepth = depth.sub( previousDepth ).mul( 1.05 ).toConst();
+				const span = depth.sub( lastVisibleDepth ).toConst();
+				const gap = depth.sub( surface ).toVar();
 
-				const tolerance = depth.sub( previousDepth ).mul( 1.05 ).toConst();
-				const historyDistance = depth.sub( historyDepth ).toConst();
-				const gap = depth.sub( surface ).toConst();
+				If( gap.greaterThan( stepDepth ), () => {
 
-				// If a nearer layer hides the surface, extrapolate the last visible one.
-				const extrapolated = surfaceHistory.add( surfaceSlope.mul( historyDistance ) );
-				const hidden = gap.greaterThan( tolerance ).toConst();
-				const hitGap = hidden.select( depth.sub( extrapolated ), gap ).toConst();
+					// The shadow map shows a layer in front of this step. Extrapolate the hidden surface.
+					const hiddenSurface = lastSurface.add( slope.mul( span ) );
+					gap.assign( depth.sub( hiddenSurface ) );
 
-				blocked.assign( hitGap.greaterThan( 0 ).and( hitGap.lessThanEqual( tolerance ) ) );
+				} ).ElseIf( surface.notEqual( lastSurface ), () => {
 
-				return { hidden, historyDistance };
+					// Limit extrapolation across abrupt changes in surface depth.
+					slope.assign( surface.sub( lastSurface ).div( span.max( 1e-8 ) ).clamp( - 0.5, 0.5 ) );
+					lastSurface.assign( surface );
+					lastVisibleDepth.assign( depth );
+
+				} );
+
+				blocked.assign( gap.greaterThan( 0 ).and( gap.lessThanEqual( stepDepth ) ) );
+				previousDepth.assign( depth );
 
 			};
 
-			// March towards the receiver through the jittered samples.
+			const jitter = stepNoise.add( float( ray ).mul( 0.618034 ) ).fract().toConst();
+
 			Loop( { start: int( 0 ), end: steps, name: 'index' }, ( { index } ) => {
 
 				If( blocked, () => {
@@ -175,27 +184,17 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps 
 
 				} );
 
-				const current = sample( float( index ).add( jitter ).mul( stepScale ).oneMinus().pow2() );
-				const depth = current.depth.toConst();
-				const surface = current.surface.toConst();
-				const { hidden, historyDistance } = testHit( depth, surface );
-
-				If( hidden.not().and( surface.notEqual( surfaceHistory ) ), () => {
-
-					// Bound the extrapolated depth change relative to the ray's depth change.
-					surfaceSlope.assign( surface.sub( surfaceHistory ).div( historyDistance.max( 1e-8 ) ).clamp( - 0.5, 0.5 ) );
-					surfaceHistory.assign( surface );
-					historyDepth.assign( depth );
-
-				} );
-
-				previousDepth.assign( depth );
+				// Squaring the remaining distance concentrates samples near the receiver.
+				const remaining = float( index ).add( jitter ).mul( stepScale ).oneMinus();
+				const current = sample( remaining.pow2() );
+				advanceRay( current.depth.toConst(), current.surface.toConst() );
 
 			} );
 
+			// Include the final segment from the last jittered sample to the receiver.
 			If( blocked.not().and( receiverDepth.greaterThan( receiverSurface ) ), () => {
 
-				testHit( receiverDepth, receiverSurface );
+				advanceRay( receiverDepth, receiverSurface );
 
 			} );
 

@@ -1,5 +1,5 @@
 import { NearestFilter, Vector2 } from 'three/webgpu';
-import { abs, cubeTexture, max, reference, renderGroup, uniform, vec3 } from 'three/tsl';
+import { abs, cubeTexture, max, orthonormalBasis, reference, renderGroup, uniform, vec3 } from 'three/tsl';
 
 // UV displacement per unit of shadow depth between the receiver and a blocker.
 
@@ -34,9 +34,8 @@ export function getPointShadowData( { bd3D, depthTexture, shadow }, toDepth ) {
 	const inverseNear = near.reciprocal().toConst();
 	const depthRange = inverseNear.sub( far.reciprocal() ).toConst();
 
-	const tangent = bd3D.cross( abs( bd3D.y ).lessThan( 0.9 ).select( vec3( 0, 1, 0 ), vec3( 1, 0, 0 ) ) ).normalize().toConst();
-	const bitangent = bd3D.cross( tangent ).toConst();
-	const diskOffset = ( disk ) => tangent.mul( disk.x ).add( bitangent.mul( disk.y ) );
+	const basis = orthonormalBasis( bd3D ).toConst();
+	const diskOffset = ( disk ) => basis.mul( vec3( disk, 0 ) );
 
 	const majorAxis = ( v ) => max( abs( v.x ), abs( v.y ), abs( v.z ) );
 	const inverseBias = ( v ) => bias.mul( depthRange ).mul( majorAxis( v ) );

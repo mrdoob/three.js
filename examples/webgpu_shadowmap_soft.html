@@ -107,10 +107,16 @@
 
 				const lights = { Directional: directionalLight, Spot: spotLight, Point: pointLight };
 
+				const helpers = [
+					new THREE.DirectionalLightHelper( directionalLight, 1, 0xff9220 ),
+					new THREE.SpotLightHelper( spotLight, 0xff9220 ),
+					new THREE.PointLightHelper( pointLight, 0.5, 0xff9220 )
+				];
+
 				for ( const light of Object.values( lights ) ) {
 
 					light.castShadow = true;
-					light.shadow.mapSize.setScalar( 2048 );
+					light.shadow.mapSize.setScalar( 1024 );
 					light.shadow.camera.far = 40;
 					light.shadow.bias = 0.0009;
 					light.shadow.normalBias = 0.02;
@@ -118,16 +124,10 @@
 
 				}
 
-				const helpers = {
-					Directional: new THREE.DirectionalLightHelper( directionalLight, 1, 0xff9220 ),
-					Spot: new THREE.SpotLightHelper( spotLight, 0xff9220 ),
-					Point: new THREE.PointLightHelper( pointLight, 0.5, 0xff9220 )
-				};
-
 				// shows the size of the spot and point light
 
 				const bulb = new THREE.Mesh( new THREE.SphereGeometry( 1, 32, 16 ), new THREE.MeshBasicMaterial( { color: 0xfff1dd } ) );
-				scene.add( bulb, ...Object.values( helpers ) );
+				scene.add( bulb, ...helpers );
 
 				// The piers touch the floor. The repeated openings show the penumbra widening with height.
 
@@ -178,7 +178,7 @@
 				// uniforms of a shadow filter are not observed per object, so they are updated per render
 				const angle = uniform( 0 ).setGroup( renderGroup );
 				const radius = uniform( 0 ).setGroup( renderGroup );
-				const rays = uniform( 2, 'int' ).setGroup( renderGroup );
+				const rays = uniform( 1, 'int' ).setGroup( renderGroup );
 				const steps = uniform( 8, 'int' ).setGroup( renderGroup );
 
 				const blockerSamples = uniform( 8, 'int' ).setGroup( renderGroup );
@@ -242,23 +242,20 @@
 
 				function updateMode() {
 
-					const softShadows = params.mode !== 'PCF';
-					const directional = params.light === 'Directional';
+					const light = lights[ params.light ];
+					light.shadow.filterNode = filters[ params.mode ];
+
+					for ( const name in lights ) lights[ name ].visible = name === params.light;
+					for ( const helper of helpers ) helper.visible = helper.light.visible;
 
 					for ( const control of [ angleControl, radiusControl, ...Object.values( filterControls ).flat() ] ) control.hide();
 					for ( const control of filterControls[ params.mode ] ) control.show();
 
-					if ( softShadows ) ( directional ? angleControl : radiusControl ).show();
+					const softShadows = params.mode !== 'PCF';
+					if ( softShadows ) ( light.isDirectionalLight ? angleControl : radiusControl ).show();
 
-					for ( const [ name, light ] of Object.entries( lights ) ) {
-
-						light.visible = helpers[ name ].visible = name === params.light;
-						light.shadow.filterNode = filters[ params.mode ];
-
-					}
-
-					bulb.visible = softShadows && ! directional;
-					bulb.position.copy( lights[ params.light ].position );
+					bulb.visible = softShadows && ! light.isDirectionalLight;
+					bulb.position.copy( light.position );
 
 					// Start with fresh history when switching shadow filters.
 					updateTemporalAccumulation();
