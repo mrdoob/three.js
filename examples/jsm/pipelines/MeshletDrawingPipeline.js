@@ -5214,6 +5214,24 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 	project( object, camera, groupOrder, renderList, clippingContext ) {
 
+		// Bones are not renderable. Visit their children directly for attachments such as meshes and lights.
+
+		if ( object.isBone === true ) {
+
+			if ( object.visible === false ) return;
+
+			const children = object.children;
+
+			for ( let i = 0, l = children.length; i < l; i ++ ) {
+
+				this.project( children[ i ], camera, groupOrder, renderList, clippingContext );
+
+			}
+
+			return;
+
+		}
+
 		if ( this._sceneProjected === false && object.isScene === true ) {
 
 			this._sceneProjected = true;

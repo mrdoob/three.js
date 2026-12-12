@@ -217,6 +217,41 @@ export default QUnit.module( 'Addons', () => {
 
 			}
 
+			QUnit.test( 'bone attachments follow visibility and keep their own layers', ( assert ) => {
+
+				const { pipeline } = createFixture();
+				const { mesh, bones, geometry } = createLimb();
+				const camera = new PerspectiveCamera();
+				const attachment = new Mesh( geometry, mesh.material );
+				attachment.frustumCulled = false;
+				bones[ 0 ].layers.set( 1 );
+				bones[ 2 ].add( attachment );
+
+				const items = [];
+				pipeline.pushRenderItem = ( list, object, geometry, material, order ) => items.push( [ object, order ] );
+
+				const project = () => pipeline.project( bones[ 0 ], camera, 7, {}, {} );
+
+				project();
+				assert.strictEqual( items.length, 1, 'an attachment can be on a different layer from its parent bone' );
+				assert.strictEqual( items[ 0 ][ 0 ], attachment );
+				assert.strictEqual( items[ 0 ][ 1 ], 7, 'group order is preserved' );
+
+				bones[ 1 ].visible = false;
+				project();
+				assert.strictEqual( items.length, 1, 'a hidden bone hides its attachments' );
+
+				bones[ 1 ].visible = true;
+				attachment.layers.set( 1 );
+				project();
+				assert.strictEqual( items.length, 1, 'the attachment still goes through layer filtering' );
+
+				pipeline.dispose();
+				geometry.dispose();
+				mesh.material.dispose();
+
+			} );
+
 			QUnit.test( 'skinned meshes are drawn with the matrices of their skeleton', async ( assert ) => {
 
 				const { pipeline, items, draw } = await createDrawFixture();
