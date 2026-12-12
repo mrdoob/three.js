@@ -238,6 +238,16 @@ class RendererProxy {
 
 	}
 
+	setMRT() {}
+
+	getRenderObjectFunction() {
+
+		return null;
+
+	}
+
+	setRenderObjectFunction() {}
+
 	getCanvasTarget() {
 
 		return null;
@@ -273,6 +283,7 @@ export class WebGLNodesHandler {
 		this.sceneContexts = new WeakMap();
 		this.programCache = new Map();
 		this.renderStack = [];
+		this.renderCount = 0;
 
 		const self = this;
 		this.onDisposeMaterialCallback = function () {
@@ -309,8 +320,21 @@ export class WebGLNodesHandler {
 		this.onBeforeRenderCallback = function ( renderer, scene, camera, geometry, object ) {
 
 			// update node frame references for update nodes
-			const { nodeFrame } = self;
+			const { nodeFrame, renderStack } = self;
+			const frame = renderStack[ renderStack.length - 1 ];
+
+			// XR eyes are drawn one at a time with their own cameras, so treat each as a separate render
+			// so the nodes that update once per render are updated for every eye
+			if ( frame.camera !== camera ) {
+
+				self.renderCount ++;
+				frame.camera = camera;
+				frame.renderId = self.renderCount;
+
+			}
+
 			nodeFrame.camera = camera;
+			nodeFrame.renderId = frame.renderId;
 			nodeFrame.material = this;
 			nodeFrame.object = object;
 
@@ -326,8 +350,7 @@ export class WebGLNodesHandler {
 				if ( programs && programs.has( currentProgram ) ) {
 
 					// update the nodes for the current object
-					const { updateNodes } = programs.get( currentProgram );
-					self.updateNodes( updateNodes );
+					self.updateNodes( programs.get( currentProgram ) );
 
 				}
 
@@ -382,15 +405,17 @@ export class WebGLNodesHandler {
 				uniforms: uniforms,
 				uniformsList: generateUniformsList( program, uniforms ),
 				updateNodes: builder.updateNodes,
+				updateBeforeNodes: builder.updateBeforeNodes,
+				updateAfterNodes: builder.updateAfterNodes,
 			} );
 
 		}
 
-		const { uniformsGroups, uniforms, uniformsList, updateNodes } = programs.get( program );
+		const { uniformsGroups, uniforms, uniformsList } = programs.get( program );
 		material.uniformsGroups = uniformsGroups;
 		materialProperties.uniforms = uniforms;
 		materialProperties.uniformsList = uniformsList;
-		this.updateNodes( updateNodes );
+		this.updateNodes( programs.get( program ) );
 
 	}
 
@@ -398,10 +423,19 @@ export class WebGLNodesHandler {
 	renderStart( scene, camera, targetScene = scene ) {
 
 		const { nodeFrame, renderStack, renderer, sceneContexts } = this;
-		nodeFrame.update();
+
+		// nested renders are part of the same frame
+		if ( renderStack.length === 0 ) {
+
+			nodeFrame.update();
+			nodeFrame.frameId ++;
+
+		}
+
+		this.renderCount ++;
 		nodeFrame.camera = camera;
 		nodeFrame.scene = targetScene;
-		nodeFrame.frameId ++;
+		nodeFrame.renderId = this.renderCount;
 
 		let sceneContext = sceneContexts.get( targetScene );
 		if ( ! sceneContext ) {
@@ -413,7 +447,7 @@ export class WebGLNodesHandler {
 
 		renderer.lighting.beginRender( targetScene );
 		sceneContext.update();
-		renderStack.push( { sceneContext, camera } );
+		renderStack.push( { sceneContext, camera, renderId: nodeFrame.renderId } );
 
 	}
 
@@ -434,9 +468,10 @@ export class WebGLNodesHandler {
 		const frame = renderStack[ renderStack.length - 1 ];
 		if ( frame ) {
 
-			const { camera, sceneContext } = frame;
+			const { camera, sceneContext, renderId } = frame;
 			nodeFrame.camera = camera;
 			nodeFrame.scene = sceneContext.scene;
+			nodeFrame.renderId = renderId;
 
 		}
 
@@ -498,7 +533,7 @@ export class WebGLNodesHandler {
 		// set up callbacks for uniforms and node updates
 		material._latestBuilder = builder;
 		material.addEventListener( 'dispose', onDisposeMaterialCallback );
-		this.updateNodes( builder.updateNodes );
+		this.updateNodes( builder );
 
 	}
 
@@ -585,14 +620,58 @@ export class WebGLNodesHandler {
 
 	}
 
-	updateNodes( updateNodes ) {
+	updateNodes( { updateBeforeNodes, updateNodes } ) {
+
+		const { nodeFrame, renderer } = this;
+		const { camera, material, object } = nodeFrame;
+
+		// avoid any intermediate renders using the XR camera
+		const currentXrEnabled = renderer.xr.enabled;
+		renderer.xr.enabled = false;
+
+		// update nodes before render
+		for ( const node of updateBeforeNodes ) {
+
+			nodeFrame.updateBeforeNode( node );
+
+			// reset node frame settings to account for any intermediate renders
+			nodeFrame.camera = camera;
+			nodeFrame.material = material;
+			nodeFrame.object = object;
+
+		}
+
+		renderer.xr.enabled = currentXrEnabled;
+
+		// restore the viewport of the XR eye
+		if ( camera.viewport !== undefined ) {
+
+			renderer.state.viewport( camera.viewport );
+
+		}
 
 		// update nodes for render
-		const { nodeFrame } = this;
-		nodeFrame.renderId ++;
 		for ( const node of updateNodes ) {
 
 			nodeFrame.updateNode( node );
+
+		}
+
+	}
+
+	updateAfter( material, object ) {
+
+		const { nodeFrame, programCache, renderer } = this;
+		const { currentProgram } = renderer.properties.get( material );
+		const { updateAfterNodes } = programCache.get( material ).get( currentProgram );
+
+		// update nodes after render
+		for ( const node of updateAfterNodes ) {
+
+			// reset node frame settings to account for any intermediate renders
+			nodeFrame.material = material;
+			nodeFrame.object = object;
+			nodeFrame.updateAfterNode( node );
 
 		}
 

@@ -2204,6 +2204,7 @@ class WebGLRenderer {
 
 			}
 
+			if ( _nodesHandler !== null && material.isNodeMaterial ) _nodesHandler.updateAfter( material, object );
 			object.onAfterRender( _this, scene, camera, geometry, material, group );
 
 		}
