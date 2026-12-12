@@ -75,16 +75,24 @@
 				rectLight1.position.set( - 5, 6, 5 );
 				scene.add( rectLight1 );
 
-				rectLight2 = new THREE.RectAreaLight( 0x00ff00, 5, 4, 10 );
+				rectLight2 = new THREE.RectAreaLight( 0xffffff, 5, 4, 10 );
 				rectLight2.position.set( 0, 6, 5 );
-				scene.add( rectLight2 );
+
+				new THREE.TextureLoader().load( 'textures/uv_grid_opengl.jpg', ( map ) => {
+
+					map.colorSpace = THREE.SRGBColorSpace;
+					rectLight2.map = map;
+
+					rectLight2.add( new RectAreaLightHelper( rectLight2 ) );
+					scene.add( rectLight2 );
+
+				} );
 
 				rectLight3 = new THREE.RectAreaLight( 0x0000ff, 5, 4, 10 );
 				rectLight3.position.set( 5, 6, 5 );
 				scene.add( rectLight3 );
 
 				scene.add( new RectAreaLightHelper( rectLight1 ) );
-				scene.add( new RectAreaLightHelper( rectLight2 ) );
 				scene.add( new RectAreaLightHelper( rectLight3 ) );
 
 				const geoFloor = new THREE.BoxGeometry( 2000, 0.1, 2000 );

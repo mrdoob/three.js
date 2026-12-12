@@ -1473,6 +1473,10 @@ class Object3D extends EventDispatcher {
 
 			}
 
+		} else if ( this.isRectAreaLight ) {
+
+			if ( this.map && this.map.isTexture ) object.map = this.map.toJSON( meta ).uuid;
+
 		} else if ( this.isMesh || this.isLine || this.isPoints ) {
 
 			object.geometry = serialize( meta.geometries, this.geometry );
