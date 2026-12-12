@@ -1,11 +1,12 @@
-import { NearestFilter, Vector2 } from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, cubeTexture, float, frameId, hash, int, interleavedGradientNoise, ivec2, max, min, nodeObject, reference, renderGroup, screenCoordinate, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
+import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradientNoise, ivec2, min, reference, renderGroup, screenCoordinate, textureLoad, vec2 } from 'three/tsl';
+import { getPenumbraScale, getPointShadowData } from './SoftShadowUtils.js';
 
 /**
  * Returns a shadow filter that traces rays towards a disk light through the shadow map, read as a heightfield
  * (Ray Traced Soft Shadows). Assign it to `light.shadow.filterNode` of a directional, spot or point light.
  *
  * The sample pattern changes every frame. Use a few rays with TRAA, or more rays for a smoother frame.
+ * Perspective shadow maps require standard or reversed depth, not logarithmic depth.
  *
  * ```js
  * directionalLight.shadow.filterNode = rtssShadowFilter( { angle: 0.03, rays: 2 } );
@@ -21,8 +22,8 @@ import { Break, Fn, If, Loop, abs, cubeTexture, float, frameId, hash, int, inter
  */
 export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps = 8 } = {} ) {
 
-	angle = nodeObject( angle );
-	radius = nodeObject( radius );
+	angle = float( angle );
+	radius = float( radius );
 	rays = int( rays );
 	steps = int( steps );
 
@@ -31,12 +32,9 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps 
 		const { depthTexture, shadow } = inputs;
 		const camera = shadow.camera;
 
-		const near = reference( 'near', 'float', camera ).setGroup( renderGroup );
-		const far = reference( 'far', 'float', camera ).setGroup( renderGroup );
-
 		// depths increase away from the light
 		const reversed = builder.renderer.reversedDepthBuffer === true;
-		const toLinear = ( depth ) => reversed ? depth.oneMinus() : depth;
+		const toDepth = ( depth ) => reversed ? depth.oneMinus() : depth;
 
 		// depth of the receiver, of the surface stored for it, and the rays towards a point of the unit disk
 		let receiverDepth, receiverSurface, setupRay;
@@ -44,35 +42,11 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps 
 		if ( shadow.isPointLightShadow ) {
 
 			const { bd3D, distance } = inputs;
+			const { near, diskOffset, inverseBias, loadInverse } = getPointShadowData( inputs, toDepth );
+			const load = ( point ) => point.length().div( loadInverse( point ) );
 
-			// raw depth reads replace the comparison sampler
-			depthTexture.compareFunction = null;
-			depthTexture.minFilter = depthTexture.magFilter = NearestFilter;
-
-			const bias = reference( 'bias', 'float', shadow ).setGroup( renderGroup );
-
-			// the cube stores the depth along the major axis of a direction, which is linear in its inverse
-			const depthToInverse = far.sub( near ).div( far.mul( near ) ).toConst();
-			const inverseNear = near.reciprocal().toConst();
-
-			const majorAxis = ( vector ) => max( abs( vector.x ), abs( vector.y ), abs( vector.z ) );
-
-			// distance from the light to the surface stored along a vector
-			const load = ( vector ) => {
-
-				const inverseDepth = inverseNear.sub( toLinear( cubeTexture( depthTexture, vector ).level( 0 ).r ).mul( depthToInverse ) );
-
-				return vector.length().div( majorAxis( vector ).mul( inverseDepth ) );
-
-			};
-
-			const biasScale = bias.mul( depthToInverse ).mul( distance ).mul( majorAxis( bd3D ) ).oneMinus().reciprocal();
-			const position = bd3D.mul( distance ).mul( biasScale ).toConst();
-
-			const tangent = bd3D.cross( abs( bd3D.y ).lessThan( 0.9 ).select( vec3( 0, 1, 0 ), vec3( 1, 0, 0 ) ) ).normalize().toConst();
-			const bitangent = bd3D.cross( tangent ).toConst();
-
-			receiverDepth = position.length().toConst();
+			receiverDepth = distance.reciprocal().sub( inverseBias( bd3D ) ).reciprocal().toConst();
+			const position = bd3D.mul( receiverDepth ).toConst();
 			receiverSurface = load( position );
 
 			// rays end at the near distance
@@ -80,7 +54,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps 
 
 			setupRay = ( disk ) => {
 
-				const target = tangent.mul( disk.x ).add( bitangent.mul( disk.y ) ).mul( radius );
+				const target = diskOffset( disk ).mul( radius );
 				const offset = target.sub( position ).mul( reach ).toConst();
 
 				return ( fraction ) => {
@@ -103,35 +77,18 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps 
 
 			const mapSize = reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
 
-			const load = ( uv ) => toLinear( textureLoad( depthTexture, ivec2( uv.mul( mapSize ).clamp( vec2( 0 ), mapSize.sub( 1 ) ) ) ).r );
+			const load = ( uv ) => toDepth( textureLoad( depthTexture, ivec2( uv.mul( mapSize ).clamp( vec2( 0 ), mapSize.sub( 1 ) ) ) ).r );
 
-			// uv per unit of linear depth and of the tangent of the angle to the light's axis
-			const depthToUV = uniform( new Vector2() ).setGroup( renderGroup ).onRenderUpdate( ( frame, self ) => {
+			const diskToUV = getPenumbraScale( camera, angle, radius );
 
-				const depth = camera.far - camera.near;
-
-				if ( perspective ) {
-
-					// perspective depth is linear in the inverse distance
-					const elements = camera.projectionMatrix.elements;
-					self.value.set( elements[ 0 ], elements[ 5 ] ).multiplyScalar( 0.5 * depth / ( camera.near * camera.far ) );
-
-				} else {
-
-					self.value.set( 1 / ( camera.right - camera.left ), 1 / ( camera.top - camera.bottom ) ).multiplyScalar( depth * camera.zoom );
-
-				}
-
-			} );
-
-			const diskToUV = depthToUV.mul( perspective ? radius : angle.tan() ).toConst();
-
-			receiverDepth = toLinear( shadowCoord.z ).toConst();
+			receiverDepth = toDepth( shadowCoord.z ).toConst();
 			receiverSurface = load( shadowCoord.xy );
 
 			const depthToNear = receiverDepth.max( 0 ).toConst();
 
 			// the inverse distance of the receiver in depth units
+			const near = reference( 'near', 'float', camera ).setGroup( renderGroup );
+			const far = reference( 'far', 'float', camera ).setGroup( renderGroup );
 			const inverseDistance = far.div( far.sub( near ) ).sub( receiverDepth ).toConst();
 
 			setupRay = ( disk ) => {
@@ -169,7 +126,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps 
 		const stepScale = float( 1 ).div( float( steps ) ).toConst();
 
 		// All rays end at the same receiver, so read its depth once per fragment.
-		const receiverGap = receiverDepth.sub( receiverSurface ).toConst();
+		receiverSurface = receiverSurface.toConst();
 		const lit = float( 0 ).toVar();
 
 		Loop( { start: int( 0 ), end: rays, name: 'ray' }, ( { ray } ) => {
@@ -191,6 +148,24 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps 
 
 			const jitter = stepNoise.add( float( ray ).mul( 0.618034 ) ).fract().toConst();
 
+			// Allow a hit within one depth step, with a small margin for floating-point error.
+			const testHit = ( depth, surface ) => {
+
+				const tolerance = depth.sub( previousDepth ).mul( 1.05 ).toConst();
+				const historyDistance = depth.sub( historyDepth ).toConst();
+				const gap = depth.sub( surface ).toConst();
+
+				// If a nearer layer hides the surface, extrapolate the last visible one.
+				const extrapolated = surfaceHistory.add( surfaceSlope.mul( historyDistance ) );
+				const hidden = gap.greaterThan( tolerance ).toConst();
+				const hitGap = hidden.select( depth.sub( extrapolated ), gap ).toConst();
+
+				blocked.assign( hitGap.greaterThan( 0 ).and( hitGap.lessThanEqual( tolerance ) ) );
+
+				return { hidden, historyDistance };
+
+			};
+
 			// March towards the receiver through the jittered samples.
 			Loop( { start: int( 0 ), end: steps, name: 'index' }, ( { index } ) => {
 
@@ -203,19 +178,9 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps 
 				const current = sample( float( index ).add( jitter ).mul( stepScale ).oneMinus().pow2() );
 				const depth = current.depth.toConst();
 				const surface = current.surface.toConst();
-				const gap = depth.sub( surface ).toConst();
+				const { hidden, historyDistance } = testHit( depth, surface );
 
-				// The hit window spans one depth step, with a small allowance for floating-point error.
-				const tolerance = depth.sub( previousDepth ).mul( 1.05 ).toConst();
-				const historyDistance = depth.sub( historyDepth ).toConst();
-				const hitDepth = surface.toVar();
-
-				If( gap.greaterThan( tolerance ), () => {
-
-					// The visible surface is too far in front of the ray. Continue the last usable surface behind it.
-					hitDepth.assign( surfaceHistory.add( surfaceSlope.mul( historyDistance ) ) );
-
-				} ).ElseIf( surface.notEqual( surfaceHistory ), () => {
+				If( hidden.not().and( surface.notEqual( surfaceHistory ) ), () => {
 
 					// Bound the extrapolated depth change relative to the ray's depth change.
 					surfaceSlope.assign( surface.sub( surfaceHistory ).div( historyDistance.max( 1e-8 ) ).clamp( - 0.5, 0.5 ) );
@@ -224,26 +189,13 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 8, steps 
 
 				} );
 
-				const hitGap = depth.sub( hitDepth ).toConst();
-				blocked.assign( hitGap.greaterThan( 0 ).and( hitGap.lessThanEqual( tolerance ) ) );
 				previousDepth.assign( depth );
 
 			} );
 
-			// A ray that reaches the receiver can only hit there if the receiver is behind the stored depth.
-			If( blocked.not().and( receiverGap.greaterThan( 0 ) ), () => {
+			If( blocked.not().and( receiverDepth.greaterThan( receiverSurface ) ), () => {
 
-				const tolerance = receiverDepth.sub( previousDepth ).mul( 1.05 ).toConst();
-				const hitGap = receiverGap.toVar();
-
-				If( receiverGap.greaterThan( tolerance ), () => {
-
-					const extrapolatedDepth = surfaceHistory.add( surfaceSlope.mul( receiverDepth.sub( historyDepth ) ) );
-					hitGap.assign( receiverDepth.sub( extrapolatedDepth ) );
-
-				} );
-
-				blocked.assign( hitGap.greaterThan( 0 ).and( hitGap.lessThanEqual( tolerance ) ) );
+				testHit( receiverDepth, receiverSurface );
 
 			} );
 

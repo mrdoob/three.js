@@ -20,7 +20,7 @@
 			</div>
 
 			<small>
-				Comparison of Ray Traced Soft Shadows (RTSS) and Percent Closer Soft Shadows (PCSS) by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a>
+				Soft shadows via Percent Closer (PCSS) and Depth Map Ray Tracing (RTSS) by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a>
 			</small>
 		</div>
 
@@ -46,21 +46,28 @@
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-			let camera, scene, renderer, renderPipeline, timer, controls, knot;
+			let camera, scene, renderer, renderPipeline, controls, sphere, knot;
+
+			const timer = new THREE.Timer();
+			const midHeight = ( 0.65 + 3 ) / 2;
+			const amplitude = ( 3 - 0.65 ) / 2;
+			let phase;
 
 			const params = {
 				light: 'Directional',
-				mode: 'RTSS',
-				angle: 2,
-				radius: 0.2,
+				mode: 'PCSS',
+				angle: 3,
+				radius: 0.35,
 				pcfRadius: 3,
-				temporalAccumulation: true,
-				animate: true
+				temporalAccumulation: false,
+				animate: false
 			};
 
 			init();
 
 			function init() {
+
+				timer.connect( document );
 
 				renderer = new THREE.WebGPURenderer();
 				renderer.setPixelRatio( window.devicePixelRatio );
@@ -72,41 +79,31 @@
 				document.body.appendChild( renderer.domElement );
 
 				camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 0.1, 100 );
-				camera.position.set( - 9, 7, 13 );
+				camera.position.set( 6, 8.4, 13.5 );
 
 				controls = new OrbitControls( camera, renderer.domElement );
-				controls.target.set( 0, 1, 0 );
+				controls.target.set( 1.5, 2, 0.4 );
 				controls.maxPolarAngle = Math.PI / 2 - 0.05;
 				controls.enableDamping = true;
 
-				timer = new THREE.Timer();
-				timer.connect( document );
-
 				scene = new THREE.Scene();
-				scene.background = new THREE.Color( 0xbfd4e6 );
+				scene.background = new THREE.Color( 0x7995ad );
 
-				scene.add( new THREE.HemisphereLight( 0xbfd4e6, 0x9a8f80, 1.2 ) );
+				scene.add( new THREE.HemisphereLight( 0xbfd4e6, 0xffe0c0, 1.65 ) );
 
 				const directionalLight = new THREE.DirectionalLight( 0xfff1dd, 4 );
-				directionalLight.position.set( 8, 14, 6 );
-				directionalLight.shadow.camera.left = directionalLight.shadow.camera.bottom = - 12;
-				directionalLight.shadow.camera.right = directionalLight.shadow.camera.top = 12;
+				directionalLight.position.set( - 3.5, 4.5, - 4 );
+				directionalLight.shadow.camera.left = directionalLight.shadow.camera.bottom = - 7;
+				directionalLight.shadow.camera.right = directionalLight.shadow.camera.top = 7;
 				directionalLight.shadow.camera.near = 1;
-				directionalLight.shadow.bias = - 0.0005;
 
-				// above the scene
-
-				const spotLight = new THREE.SpotLight( 0xfff1dd, 1200, 0, 0.75, 0.4 );
-				spotLight.position.set( 5, 14, 7 );
-				spotLight.shadow.camera.near = 4;
-				spotLight.shadow.bias = - 0.0002;
-
-				// close to the ground
+				const spotLight = new THREE.SpotLight( 0xfff1dd, 220, 16, 0.9, 0.35 );
+				spotLight.position.set( - 0.7, 5.8, - 2 );
+				spotLight.shadow.camera.near = 1.5;
 
 				const pointLight = new THREE.PointLight( 0xfff1dd, 120 );
-				pointLight.position.set( - 2, 3.5, 3 );
+				pointLight.position.set( 0, 4.5, 1.5 );
 				pointLight.shadow.camera.near = 0.5;
-				pointLight.shadow.bias = - 0.0005;
 
 				const lights = { Directional: directionalLight, Spot: spotLight, Point: pointLight };
 
@@ -115,71 +112,66 @@
 					light.castShadow = true;
 					light.shadow.mapSize.setScalar( 2048 );
 					light.shadow.camera.far = 40;
+					light.shadow.bias = 0.0009;
 					light.shadow.normalBias = 0.02;
 					scene.add( light );
 
 				}
 
+				const helpers = {
+					Directional: new THREE.DirectionalLightHelper( directionalLight, 1, 0xff9220 ),
+					Spot: new THREE.SpotLightHelper( spotLight, 0xff9220 ),
+					Point: new THREE.PointLightHelper( pointLight, 0.5, 0xff9220 )
+				};
+
 				// shows the size of the spot and point light
 
 				const bulb = new THREE.Mesh( new THREE.SphereGeometry( 1, 32, 16 ), new THREE.MeshBasicMaterial( { color: 0xfff1dd } ) );
-				scene.add( bulb );
+				scene.add( bulb, ...Object.values( helpers ) );
 
-				// scene
+				// The piers touch the floor. The repeated openings show the penumbra widening with height.
 
-				const matte = ( color ) => new THREE.MeshStandardMaterial( { color, roughness: 0.9 } );
-				const materials = {
-					ground: matte( 0xd9d4cc ),
-					poles: matte( 0x8eabc9 ),
-					table: matte( 0xc2a0c3 ),
-					roof: matte( 0x9bba9f ),
-					fence: matte( 0xd7b579 ),
-					ramp: matte( 0x87b5bc ),
-					knot: new THREE.MeshStandardMaterial( { color: 0xda927d, roughness: 0.6 } )
-				};
+				const floor = new THREE.Mesh( new THREE.PlaneGeometry( 14, 12 ), new THREE.MeshStandardMaterial( { color: 0xeee4d4 } ) );
+				floor.position.z = 0.75;
+				floor.rotation.x = - Math.PI / 2;
+				floor.receiveShadow = true;
+				scene.add( floor );
 
-				const add = ( geometry, x, y, z, material ) => {
+				const arch = new THREE.Shape();
+				arch.moveTo( - 1.25, 0 );
+				arch.lineTo( - 1.25, 3 );
+				arch.lineTo( 1.25, 3 );
+				arch.lineTo( 1.25, 0 );
+				arch.lineTo( 1, 0 );
+				arch.absarc( 0, 1.5, 1, 0, Math.PI );
+				arch.lineTo( - 1, 0 );
+
+				const geometry = new THREE.ExtrudeGeometry( arch, { depth: 0.5, bevelEnabled: false } );
+				const material = new THREE.MeshStandardMaterial( { color: 0x5189a6 } );
+
+				for ( let i = - 1; i <= 1; i ++ ) {
 
 					const mesh = new THREE.Mesh( geometry, material );
-					mesh.position.set( x, y, z );
+					mesh.position.set( i * 2.5, 0, - 1.5 );
 					mesh.castShadow = mesh.receiveShadow = true;
 					scene.add( mesh );
-					return mesh;
-
-				};
-
-				add( new THREE.BoxGeometry( 30, 1, 30 ), 0, - 0.5, 0, materials.ground );
-
-				// poles of increasing height: contact hardening
-
-				for ( let i = 0; i < 6; i ++ ) {
-
-					const height = 1 + i;
-					add( new THREE.CylinderGeometry( 0.08, 0.08, height ), - 7 + i * 1.4, height / 2, - 5, materials.poles );
 
 				}
 
-				// table
+				// Lift the sphere to vary the blocker distance without changing the light.
 
-				add( new THREE.BoxGeometry( 3, 0.12, 2 ), - 5, 1.2, 2, materials.table );
+				sphere = new THREE.Mesh( new THREE.SphereGeometry( 0.65, 48, 32 ), new THREE.MeshStandardMaterial( { color: 0xf26332 } ) );
+				sphere.position.set( - 1.3, 1.5, 2.6 );
+				phase = Math.asin( ( sphere.position.y - midHeight ) / amplitude );
+				sphere.castShadow = sphere.receiveShadow = true;
+				scene.add( sphere );
 
-				for ( const x of [ - 1.35, 1.35 ] ) for ( const z of [ - 0.85, 0.85 ] ) add( new THREE.BoxGeometry( 0.12, 1.2, 0.12 ), - 5 + x, 0.6, 2 + z, materials.table );
+				// The knot casts shadows onto itself at several depths.
 
-				// fence below a roof: layered occluders
-
-				add( new THREE.BoxGeometry( 5, 0.15, 3 ), 3, 4, 1, materials.roof );
-
-				for ( const x of [ 0.6, 5.4 ] ) for ( const z of [ - 0.4, 2.4 ] ) add( new THREE.BoxGeometry( 0.15, 4, 0.15 ), x, 2, z, materials.roof );
-
-				for ( let i = 0; i < 12; i ++ ) add( new THREE.BoxGeometry( 0.08, 1, 0.08 ), 1.5 + i * 0.4, 0.5, 3.5, materials.fence );
-
-				add( new THREE.BoxGeometry( 4.6, 0.08, 0.08 ), 3.7, 0.9, 3.5, materials.fence );
-
-				// steep ramp
-
-				add( new THREE.BoxGeometry( 0.2, 3.5, 3 ), 6, 1.5, - 5, materials.ramp ).rotation.z = 0.5;
-
-				knot = add( new THREE.TorusKnotGeometry( 0.6, 0.2, 128, 24 ), - 1, 2.6, - 1, materials.knot );
+				knot = new THREE.Mesh( new THREE.TorusKnotGeometry( 0.65, 0.22, 160, 24 ), sphere.material );
+				knot.position.set( 2, 1.15, 2.45 );
+				knot.castShadow = knot.receiveShadow = true;
+				scene.add( knot );
 
 				// shadows
 
@@ -189,13 +181,15 @@
 				const rays = uniform( 2, 'int' ).setGroup( renderGroup );
 				const steps = uniform( 8, 'int' ).setGroup( renderGroup );
 
-				const rtssFilter = rtssShadowFilter( { angle, radius, rays, steps } );
-
 				const blockerSamples = uniform( 8, 'int' ).setGroup( renderGroup );
 				const filterSamples = uniform( 8, 'int' ).setGroup( renderGroup );
 				const maxRadius = uniform( 64 ).setGroup( renderGroup );
 
-				const pcssFilter = pcssShadowFilter( { angle, radius, blockerSamples, filterSamples, maxRadius } );
+				const filters = {
+					RTSS: rtssShadowFilter( { angle, radius, rays, steps } ),
+					PCSS: pcssShadowFilter( { angle, radius, blockerSamples, filterSamples, maxRadius } ),
+					PCF: null
+				};
 
 				// postprocessing
 
@@ -212,13 +206,13 @@
 
 				const gui = renderer.inspector.createParameters( 'Settings' );
 				gui.add( params, 'light', Object.keys( lights ) ).name( 'Light Type' ).onChange( updateMode );
-				gui.add( params, 'mode', [ 'RTSS', 'PCSS', 'PCF' ] ).name( 'Filter Type' ).onChange( updateMode );
+				gui.add( params, 'mode', Object.keys( filters ) ).name( 'Filter Type' ).onChange( updateMode );
 				gui.add( params, 'temporalAccumulation' ).name( 'TRAA' ).onChange( updateTemporalAccumulation );
 				gui.add( params, 'animate' ).name( 'Animate' );
 
 				const folder = gui.addFolder( 'Shadow Filter' );
-				const angleControl = folder.add( params, 'angle', 0.1, 5 ).name( 'Penumbra Angle' ).onChange( updateSize );
-				const radiusControl = folder.add( params, 'radius', 0.02, 1 ).name( 'Light Radius' ).onChange( updateSize );
+				const angleControl = folder.add( params, 'angle', 0.1, 5 ).name( 'Angle (°)' ).onChange( updateSize );
+				const radiusControl = folder.add( params, 'radius', 0.02, 1 ).name( 'Radius (world)' ).onChange( updateSize );
 
 				// only the controls of the active filter are shown
 				const filterControls = {
@@ -229,10 +223,10 @@
 					PCSS: [
 						folder.add( blockerSamples, 'value', 1, 64, 1 ).name( 'Blocker Samples' ),
 						folder.add( filterSamples, 'value', 1, 64, 1 ).name( 'Filter Samples' ),
-						folder.add( maxRadius, 'value', 1, 128, 1 ).name( 'Max Radius' )
+						folder.add( maxRadius, 'value', 1, 128, 1 ).name( 'Max Radius (px)' )
 					],
 					PCF: [
-						folder.add( params, 'pcfRadius', 0, 10 ).name( 'Radius' ).onChange( updateSize )
+						folder.add( params, 'pcfRadius', 0, 10 ).name( 'Radius (px)' ).onChange( updateSize )
 					]
 				};
 
@@ -258,16 +252,13 @@
 
 					for ( const [ name, light ] of Object.entries( lights ) ) {
 
-						light.visible = name === params.light;
-						light.shadow.filterNode = { RTSS: rtssFilter, PCSS: pcssFilter, PCF: null }[ params.mode ];
+						light.visible = helpers[ name ].visible = name === params.light;
+						light.shadow.filterNode = filters[ params.mode ];
 
 					}
 
-					bulb.visible = ! directional;
+					bulb.visible = softShadows && ! directional;
 					bulb.position.copy( lights[ params.light ].position );
-
-					renderer.shadowMap.type = params.mode === 'RTSS' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
-					for ( const material of Object.values( materials ) ) material.needsUpdate = true;
 
 					// Start with fresh history when switching shadow filters.
 					updateTemporalAccumulation();
@@ -306,15 +297,16 @@
 
 				timer.update();
 
-				controls.update();
-
 				if ( params.animate ) {
 
-					knot.rotation.y += timer.getDelta();
-					knot.position.x = - 1 + Math.sin( timer.getElapsed() * 0.5 ) * 2;
+					const delta = timer.getDelta();
+					phase += delta * 1.5;
+					sphere.position.y = midHeight + amplitude * Math.sin( phase );
+					knot.rotation.y = ( knot.rotation.y + delta ) % ( 2 * Math.PI );
 
 				}
 
+				controls.update();
 				renderPipeline.render();
 
 			}
