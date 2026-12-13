@@ -2763,25 +2763,25 @@ class NodeBuilder {
 	 * While a function is being built, the node is only added to the includes of the function. The function
 	 * is built once and then shared by all builders, so its includes are added whenever the function is.
 	 *
-	 * @param {CodeNode} node - The code node.
+	 * @param {CodeNode} codeNode - The code node.
 	 */
-	addCode( node ) {
+	addCode( codeNode ) {
 
 		if ( this.currentFunctionNode !== null ) {
 
-			this.addInclude( node );
+			this.addInclude( codeNode );
 
 			return;
 
 		}
 
-		const nodeData = this.getDataFromNode( node );
+		const nodeData = this.getDataFromNode( codeNode );
 
 		if ( nodeData.codeAdded === true ) return;
 
 		nodeData.codeAdded = true;
 
-		for ( const include of node.getIncludes( this ) ) {
+		for ( const include of codeNode.getIncludes( this ) ) {
 
 			include.build( this, 'void' );
 
