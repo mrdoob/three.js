@@ -488,6 +488,31 @@ function checkGeometryIntersection( object, material, raycaster, ray, uv, uv1, n
 
 			intersection.normal = Triangle.getInterpolatedAttribute( normal, a, b, c, barycoord, new Vector3() );
 
+			const morphNormals = object.geometry.morphAttributes.normal;
+			const morphInfluences = object.morphTargetInfluences;
+
+			if ( morphNormals && morphInfluences ) {
+
+				// Interpolation is linear, so we can blend the interpolated normals at the hit point.
+				_morphA.set( 0, 0, 0 );
+				let influenceSum = 0;
+
+				for ( let i = 0, il = morphNormals.length; i < il; i ++ ) {
+
+					const influence = morphInfluences[ i ];
+					if ( influence === 0 ) continue;
+
+					Triangle.getInterpolatedAttribute( morphNormals[ i ], a, b, c, barycoord, _tempA );
+					_morphA.addScaledVector( _tempA, influence );
+					influenceSum += influence;
+
+				}
+
+				if ( ! object.geometry.morphTargetsRelative ) intersection.normal.multiplyScalar( 1 - influenceSum );
+				intersection.normal.add( _morphA );
+
+			}
+
 			if ( intersection.normal.dot( ray.direction ) > 0 ) {
 
 				intersection.normal.multiplyScalar( - 1 );

@@ -97,6 +97,41 @@ export default QUnit.module( 'Objects', () => {
 
 		} );
 
+		QUnit.test( 'raycast/morph normals', ( assert ) => {
+
+			const geometry = new PlaneGeometry( 2, 2 );
+			const normal = geometry.attributes.normal;
+			const targetX = normal.clone();
+			const targetY = normal.clone();
+			geometry.morphAttributes.normal = [ targetX, targetY ];
+
+			const mesh = new Mesh( geometry, new MeshBasicMaterial( { side: DoubleSide } ) );
+			const raycaster = new Raycaster( new Vector3( - 0.5, 0.5, 1 ), new Vector3( 0, 0, - 1 ) );
+
+			// The hit weights vertices 0, 2 and 1 by 1/2, 1/4 and 1/4 respectively.
+			targetX.setXYZ( 0, 1, 0, 0 );
+			targetY.setXYZ( 1, 0, 1, 0 );
+			mesh.morphTargetInfluences[ 0 ] = 0.5;
+			mesh.morphTargetInfluences[ 1 ] = 0.25;
+
+			const expected = new Vector3( 0.25, 0.0625, 0.6875 );
+			const hit = raycaster.intersectObject( mesh )[ 0 ];
+			assert.deepEqual( hit.normal, expected, 'absolute morph normals' );
+			assert.deepEqual( hit.face.normal, new Vector3( 0, 0, 1 ), 'geometric face normal is unchanged' );
+
+			geometry.morphTargetsRelative = true;
+			targetX.array.fill( 0 );
+			targetY.array.fill( 0 );
+			targetX.setXYZ( 0, 1, 0, - 1 );
+			targetY.setXYZ( 1, 0, 1, - 1 );
+			assert.deepEqual( raycaster.intersectObject( mesh )[ 0 ].normal, expected, 'relative morph normals' );
+
+			raycaster.ray.origin.z = - 1;
+			raycaster.ray.direction.z = 1;
+			assert.deepEqual( raycaster.intersectObject( mesh )[ 0 ].normal, expected.clone().negate(), 'back face' );
+
+		} );
+
 		QUnit.test( 'raycast/range', ( assert ) => {
 
 			const geometry = new BoxGeometry( 1, 1, 1 );
