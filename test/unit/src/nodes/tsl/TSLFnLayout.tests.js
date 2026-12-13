@@ -33,11 +33,7 @@ const callNative = Fn( ( [ x ], builder ) => {
 
 	return double( { x } ).add( 1 );
 
-} ).setLayout( {
-	name: 'callNative',
-	type: 'float',
-	inputs: [ { name: 'x', type: 'float' } ]
-} );
+}, { x: 'float', return: 'float' } );
 
 export default QUnit.module( 'Nodes', () => {
 

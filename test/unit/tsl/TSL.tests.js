@@ -43,7 +43,7 @@ QUnit.module( 'TSL', () => {
 				// The code of a Fn() with a layout is built by the first shader and then shared. The functions it calls
 				// must be declared by every shader, in the same order. Otherwise equal materials do not share a pipeline.
 
-				const layout = ( name ) => ( { name, type: 'float', inputs: [ { name: 'x', type: 'float' } ] } );
+				const layout = { x: 'float', return: 'float' };
 
 				const native = language === 'wgsl'
 					? wgslFn( 'fn native( x : f32 ) -> f32 { return x * 2.0; }' )
@@ -51,9 +51,9 @@ QUnit.module( 'TSL', () => {
 
 				// mod() needs a helper function in WGSL, packUnorm4x8() in GLSL
 
-				const first = Fn( ( [ x ] ) => x.mul( 2 ) ).setLayout( layout( 'first' ) );
-				const inner = Fn( ( [ x ] ) => mod( x, 3 ).add( float( packUnorm4x8( vec4( x ) ) ) ) ).setLayout( layout( 'inner' ) );
-				const outer = Fn( ( [ x ] ) => inner( x ).add( native( { x } ) ) ).setLayout( layout( 'outer' ) );
+				const first = Fn( ( [ x ] ) => x.mul( 2 ), layout );
+				const inner = Fn( ( [ x ] ) => mod( x, 3 ).add( float( packUnorm4x8( vec4( x ) ) ) ), layout );
+				const outer = Fn( ( [ x ] ) => inner( x ).add( native( { x } ) ), layout );
 
 				const renderer = createRenderer( language );
 				const createNode = () => first( float( 1 ) ).add( outer( float( 2 ) ) );
