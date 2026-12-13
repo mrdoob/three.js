@@ -3,25 +3,28 @@ import { Fn, select } from '../tsl/TSLBase.js';
 import { screenCoordinate } from '../display/ScreenNode.js';
 import { interleavedGradientNoise } from '../utils/PostProcessingUtils.js';
 
-// the crossfade state of the level drawn by the object, a child of a LOD: the progress of the transition when it
-// fades in, the progress minus one when it fades out ( the current level ) and 1 when it is drawn alone
+// the crossfade state of the level of the nearest LOD above the object: the progress of the transition when it fades
+// in, the progress minus one when it fades out ( the current level ) and 1 when it is drawn alone
 
 const lodTransitionState = /*@__PURE__*/ uniform( 1 ).setName( 'lodTransition' ).onObjectUpdate( ( { object } ) => {
 
-	const lod = object.parent;
-	const progress = lod !== null && lod.isLOD === true ? lod.getTransitionProgress() : 0;
+	let level = object;
+
+	while ( level.parent !== null && level.parent.isLOD !== true ) level = level.parent;
+
+	const lod = level.parent;
+	const progress = lod !== null ? lod.getTransitionProgress() : 0;
 
 	if ( progress === 0 ) return 1;
 
-	return lod.levels[ lod.getCurrentLevel() ].object === object ? progress - 1 : progress;
+	return lod.levels[ lod.getCurrentLevel() ].object === level ? progress - 1 : progress;
 
 } );
 
 /**
  * TSL object that represents the opacity of the level of detail drawn by the current object, from `0` to `1`:
  * the levels of a {@link LOD} with {@link LOD#transition} crossfade over their hysteresis band. `1` for objects
- * outside of LODs and levels drawn alone, the levels are the drawn objects. The opacities of the two levels in a
- * transition add up to `1`.
+ * outside of LODs and levels drawn alone. The opacities of the two levels in a transition add up to `1`.
  *
  * ```js
  * material.opacityNode = lodTransition;
