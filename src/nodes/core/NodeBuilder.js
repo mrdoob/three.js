@@ -485,7 +485,7 @@ class NodeBuilder {
 		 *
 		 * @type {Object<string,Array<NodeCode>>}
 		 */
-		this.codes = {};
+		this.codes = { index: 0 };
 
 		/**
 		 * This dictionary holds the node variables of this builder.
@@ -2735,10 +2735,9 @@ class NodeBuilder {
 	 *
 	 * @param {CodeNode} node - The code node.
 	 * @param {string} type - The node type.
-	 * @param {('vertex'|'fragment'|'compute'|'any')} [shaderStage=this.shaderStage] - The shader stage.
 	 * @return {NodeCode} The node code.
 	 */
-	getCodeFromNode( node, type, shaderStage = this.shaderStage ) {
+	getCodeFromNode( node, type ) {
 
 		const nodeData = this.getDataFromNode( node );
 
@@ -2746,18 +2745,51 @@ class NodeBuilder {
 
 		if ( nodeCode === undefined ) {
 
-			const codes = this.codes[ shaderStage ] || ( this.codes[ shaderStage ] = [] );
-			const index = codes.length;
+			const index = this.codes.index ++;
 
 			nodeCode = new NodeCode( 'nodeCode' + index, type );
-
-			codes.push( nodeCode );
 
 			nodeData.code = nodeCode;
 
 		}
 
 		return nodeCode;
+
+	}
+
+	/**
+	 * Adds the code of the given node to the current shader stage, after the code of its includes.
+	 *
+	 * While a function is being built, the node is only added to the includes of the function. The function
+	 * is built once and then shared by all builders, so its includes are added whenever the function is.
+	 *
+	 * @param {CodeNode} node - The code node.
+	 */
+	addCode( node ) {
+
+		if ( this.currentFunctionNode !== null ) {
+
+			this.addInclude( node );
+
+			return;
+
+		}
+
+		const nodeData = this.getDataFromNode( node );
+
+		if ( nodeData.codeAdded === true ) return;
+
+		nodeData.codeAdded = true;
+
+		for ( const include of node.getIncludes( this ) ) {
+
+			include.build( this, 'void' );
+
+		}
+
+		const codes = this.codes[ this.shaderStage ] || ( this.codes[ this.shaderStage ] = [] );
+
+		codes.push( nodeData.code );
 
 	}
 

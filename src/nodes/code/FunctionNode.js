@@ -138,10 +138,8 @@ class FunctionNode extends CodeNode {
 
 		if ( propertyName === undefined ) {
 
-			// The includes and the function code are generated once per builder and shader stage,
+			// The function code is generated once per builder and shader stage,
 			// further calls only need the function name.
-
-			super.generate( builder );
 
 			const name = nodeFunction.name;
 			const nodeCode = builder.getCodeFromNode( this, type );
@@ -163,6 +161,8 @@ class FunctionNode extends CodeNode {
 			nodeData.functionPropertyName = propertyName;
 
 		}
+
+		builder.addCode( this );
 
 		if ( output === 'property' ) {
 
