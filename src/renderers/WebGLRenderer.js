@@ -546,10 +546,10 @@ class WebGLRenderer {
 			 * Holds a series of statistical information about the GPU memory
 			 * and the rendering process. Useful for debugging and monitoring.
 			 *
-			 * By default these data are reset at each render call but when having
-			 * multiple render passes per frame (e.g. when using post processing) it can
-			 * be preferred to reset with a custom pattern. First, set `autoReset` to
-			 * `false`.
+			 * By default these data are reset (and the frame ID incremented)
+			 * at each render call but when having multiple render passes per
+			 * frame (e.g. when using post processing) it can be preferred to
+			 * reset with a custom pattern. First, set `autoReset` to `false`.
 			 * ```js
 			 * renderer.info.autoReset = false;
 			 * ```
@@ -1718,7 +1718,10 @@ class WebGLRenderer {
 
 			renderListStack.push( currentRenderList );
 
-			this.info.render.frame ++; // increment before projectObject(), see #35099
+			// the frame ID is incremented in `reset()`. reset before `projectObject()`
+			// so per-frame updates (e.g. skeletons) run once per render call, see #31408 and #35099
+
+			if ( this.info.autoReset === true ) this.info.reset();
 
 			if ( xr.enabled === true && xr.isPresenting === true ) {
 
@@ -1751,8 +1754,6 @@ class WebGLRenderer {
 			}
 
 			//
-
-			if ( this.info.autoReset === true ) this.info.reset();
 
 			if ( _clippingEnabled === true ) clipping.beginShadows();
 
@@ -3785,7 +3786,9 @@ class WebGLRenderer {
  * WebGLRenderer Info Render
  *
  * @typedef {Object} WebGLRenderer~InfoRender
- * @property {number} frame - The frame ID.
+ * @property {number} frame - The frame ID. Incremented by `reset()`, so with the default
+ * `autoReset` it advances with each render call. Per-frame updates like skeletons use it
+ * to update only once per frame ID.
  * @property {number} calls - The number of draw calls per frame.
  * @property {number} triangles - The number of rendered triangles primitives per frame.
  * @property {number} points - The number of rendered points primitives per frame.
@@ -3800,7 +3803,7 @@ class WebGLRenderer {
  * @property {WebGLRenderer~InfoMemory} memory - Information about allocated objects.
  * @property {WebGLRenderer~InfoRender} render - Information about rendered objects.
  * @property {?Array<WebGLProgram>} programs - An array `WebGLProgram`s used for rendering.
- * @property {Function} reset - Resets the info object for the next frame.
+ * @property {Function} reset - Resets the info object for the next frame and increments the frame ID.
  **/
 
 /**
