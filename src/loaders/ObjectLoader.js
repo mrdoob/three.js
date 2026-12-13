@@ -1236,6 +1236,7 @@ class ObjectLoader extends Loader {
 		if ( data.type === 'LOD' ) {
 
 			if ( data.autoUpdate !== undefined ) object.autoUpdate = data.autoUpdate;
+			if ( data.transition !== undefined ) object.transition = data.transition;
 
 			const levels = data.levels;
 
