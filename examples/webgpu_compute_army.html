@@ -241,10 +241,13 @@
 
 				const sort = Fn( () => {
 
-					const id = instanceIndex;
+					If( instanceIndex.lessThan( u.count ), () => {
 
-					If( id.lessThan( u.count ), () => {
-
+						// Far away, many dots land on one pixel, and dots blended onto the same pixel
+						// back to back wait for each other. Visiting the soldiers in a scattered order
+						// spreads neighbours through each list. 3989 is a prime that divides no army size,
+						// so every soldier is visited once, and 1,000,000 × 3989 still fits in a uint.
+						const id = instanceIndex.mul( uint( 3989 ) ).mod( u.count ).toVar();
 						const s = soldier( id ).toVar();
 						const mid = vec3( s.x, u.height.mul( 0.5 ), s.y ).toVar();
 						const inside = s.z.greaterThan( 0 ).toVar();
@@ -323,10 +326,11 @@
 
 					const material = new THREE.MeshStandardNodeMaterial();
 
-					for ( const key of [ 'map', 'normalMap', 'normalScale', 'roughnessMap', 'metalnessMap', 'roughness', 'metalness', 'color', 'emissive', 'emissiveMap', 'aoMap', 'side', 'alphaTest' ] ) {
+					// The normal node below replaces the material's normal, so the normal map is left out.
+					for ( const key of [ 'map', 'roughnessMap', 'metalnessMap', 'roughness', 'metalness', 'color', 'emissive', 'emissiveMap', 'aoMap', 'side', 'alphaTest' ] ) {
 
 						const value = part.material[ key ];
-						if ( value && ( value.isColor || value.isVector2 ) ) material[ key ].copy( value );
+						if ( value && value.isColor ) material[ key ].copy( value );
 						else if ( value !== undefined ) material[ key ] = value;
 
 					}
@@ -512,7 +516,8 @@
 					const darkness = varying( clamp( px.sub( blobPx[ 0 ] ).div( blobPx[ 1 ] - blobPx[ 0 ] ), 0, 1 )
 						.mul( long.div( length ) ).mul( wide.div( width ) ).mul( s.z ).mul( 0.38 ) );
 					const shape = varying( vec2( positionGeometry.x.mul( 2 ), positionGeometry.y.add( 0.5 ) ) );
-					const r = shape.x.mul( shape.x ).add( shape.y.mul( 2 ).sub( 1 ).pow( 2 ) );
+					const y = shape.y.mul( 2 ).sub( 1 );
+					const r = shape.x.mul( shape.x ).add( y.mul( y ) );
 					const patch = clamp( float( 1 ).sub( r ), 0, 1 ).pow( 1.5 ).mul( mix( float( 1 ), float( 0.45 ), shape.y ) );
 					material.colorNode = vec4( 0, 0, 0, patch.mul( darkness ) );
 
