@@ -19,6 +19,10 @@ const _vA = /*@__PURE__*/ new Vector3();
 const _vB = /*@__PURE__*/ new Vector3();
 const _vC = /*@__PURE__*/ new Vector3();
 
+const _nA = /*@__PURE__*/ new Vector3();
+const _nB = /*@__PURE__*/ new Vector3();
+const _nC = /*@__PURE__*/ new Vector3();
+
 const _tempA = /*@__PURE__*/ new Vector4();
 const _morphA = /*@__PURE__*/ new Vector4();
 
@@ -501,7 +505,14 @@ function checkGeometryIntersection( object, material, raycaster, ray, uv, uv1, n
 
 		if ( normal ) {
 
-			intersection.normal = Triangle.getInterpolatedAttribute( normal, a, b, c, barycoord, new Vector3() );
+			object.getVertexAttribute( 'normal', a, _nA );
+			object.getVertexAttribute( 'normal', b, _nB );
+			object.getVertexAttribute( 'normal', c, _nC );
+
+			intersection.normal = new Vector3()
+				.addScaledVector( _nA, barycoord.x )
+				.addScaledVector( _nB, barycoord.y )
+				.addScaledVector( _nC, barycoord.z );
 
 			if ( intersection.normal.dot( ray.direction ) > 0 ) {
 
