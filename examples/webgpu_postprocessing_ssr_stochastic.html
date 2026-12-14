@@ -410,7 +410,8 @@
 			denoiseNode.depthPhi.value = params.denoise.depthPhi;
 			denoiseNode.normalPhi.value = params.denoise.normalPhi;
 			denoiseNode.roughnessPhi.value = params.denoise.roughnessPhi;
-			denoiseNode.radius.value = params.denoise.enabled ? params.denoise.radius : 0;
+			denoiseNode.radius.value = params.denoise.radius;
+			denoiseEnabled.value = params.denoise.enabled ? 1 : 0;
 			denoiseNode.alphaPhi.value = params.denoise.alphaPhi;
 			denoiseNode.strength.value = params.denoise.strength;
 			denoiseNode.adapt.value = params.denoise.adapt;
