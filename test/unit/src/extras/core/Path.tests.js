@@ -38,6 +38,21 @@ export default QUnit.module( 'Extras', () => {
 
 			} );
 
+			QUnit.test( 'getLengths after adding and closing segments', ( assert ) => {
+
+				const path = new Path();
+				path.moveTo( 0, 0 );
+				path.lineTo( 2, 0 );
+				assert.deepEqual( path.getLengths( 4 ), [ 0, 0.5, 1, 1.5, 2 ] );
+
+				path.lineTo( 4, 0 );
+				assert.deepEqual( path.getLengths( 4 ), [ 0, 1, 2, 3, 4 ] );
+
+				path.closePath();
+				assert.deepEqual( path.getLengths( 4 ), [ 0, 2, 4, 6, 8 ] );
+
+			} );
+
 		} );
 
 	} );

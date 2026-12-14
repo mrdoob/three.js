@@ -54,6 +54,7 @@ class CurvePath extends Curve {
 	add( curve ) {
 
 		this.curves.push( curve );
+		this.cacheArcLengths = null;
 
 	}
 
@@ -71,7 +72,7 @@ class CurvePath extends Curve {
 		if ( ! startPoint.equals( endPoint ) ) {
 
 			const lineType = ( startPoint.isVector2 === true ) ? 'LineCurve' : 'LineCurve3';
-			this.curves.push( new Curves[ lineType ]( endPoint, startPoint ) );
+			this.add( new Curves[ lineType ]( endPoint, startPoint ) );
 
 		}
 

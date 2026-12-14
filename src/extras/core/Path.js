@@ -103,7 +103,7 @@ class Path extends CurvePath {
 	lineTo( x, y ) {
 
 		const curve = new LineCurve( this.currentPoint.clone(), new Vector2( x, y ) );
-		this.curves.push( curve );
+		this.add( curve );
 
 		this.currentPoint.set( x, y );
 
@@ -129,7 +129,7 @@ class Path extends CurvePath {
 			new Vector2( aX, aY )
 		);
 
-		this.curves.push( curve );
+		this.add( curve );
 
 		this.currentPoint.set( aX, aY );
 
@@ -158,7 +158,7 @@ class Path extends CurvePath {
 			new Vector2( aX, aY )
 		);
 
-		this.curves.push( curve );
+		this.add( curve );
 
 		this.currentPoint.set( aX, aY );
 
@@ -178,7 +178,7 @@ class Path extends CurvePath {
 		const npts = [ this.currentPoint.clone() ].concat( pts );
 
 		const curve = new SplineCurve( npts );
-		this.curves.push( curve );
+		this.add( curve );
 
 		this.currentPoint.copy( pts[ pts.length - 1 ] );
 
@@ -284,7 +284,7 @@ class Path extends CurvePath {
 
 		}
 
-		this.curves.push( curve );
+		this.add( curve );
 
 		const lastPoint = curve.getPoint( 1 );
 		this.currentPoint.copy( lastPoint );
