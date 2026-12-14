@@ -54,6 +54,14 @@ export const MAX_LODS = LOD_TARGETS.length;
 const MIN_LOD_REDUCTION = 0.85;
 const SLOPPY_ERROR_SCALE = 4;
 
+// a level which keeps less than 80% of the surface of the full detail is simplified again with half the error,
+// up to three times. a mesh too coarse to reach the triangle target of a level is simplified up to its error,
+// and parts smaller than that error collapse entirely: the separate limbs of a low-poly character would vanish
+// while its error still projects to a few pixels
+
+const MIN_LOD_AREA = 0.8;
+const MAX_LOD_RETRIES = 3;
+
 // the clusters are drawn by pulling the vertices with their global index, so the vertices per cluster are
 // not limited by a local vertex buffer. faceted geometries share few vertices between triangles, a limit of
 // 64 vertices would end meshlets at ~32 triangles and pad the rest with degenerate triangles
@@ -63,6 +71,26 @@ const MAX_MESHLET_VERTICES = MESHLET_SIZE * 3;
 // returns the components of a vec4 node used by an attribute of the given item size
 
 const swizzle = ( node, itemSize ) => itemSize === 1 ? node.x : itemSize === 2 ? node.xy : itemSize === 3 ? node.xyz : node;
+
+// returns the surface area of the given triangles
+
+function getArea( indices, positions ) {
+
+	let area = 0;
+
+	for ( let i = 0; i < indices.length; i += 3 ) {
+
+		const a = indices[ i ] * 3, b = indices[ i + 1 ] * 3, c = indices[ i + 2 ] * 3;
+		const ux = positions[ b ] - positions[ a ], uy = positions[ b + 1 ] - positions[ a + 1 ], uz = positions[ b + 2 ] - positions[ a + 2 ];
+		const vx = positions[ c ] - positions[ a ], vy = positions[ c + 1 ] - positions[ a + 1 ], vz = positions[ c + 2 ] - positions[ a + 2 ];
+
+		area += Math.hypot( uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx );
+
+	}
+
+	return area / 2;
+
+}
 
 /**
  * Builds meshlets of 64 triangles and a chain of simplified levels of detail for the given geometry.
@@ -253,6 +281,7 @@ export function createMeshlets( geometry, group = null ) {
 	}
 
 	const sourceScale = MeshoptSimplifier.getScale( positions, 3 );
+	const sourceArea = getArea( sourceIndices, positions );
 
 	const lods = [];
 
@@ -270,16 +299,25 @@ export function createMeshlets( geometry, group = null ) {
 			// pruning can reduce a level below the target of the next one
 
 			const targetIndexCount = Math.min( indices.length, Math.max( 3, Math.floor( sourceIndices.length * target.ratio / 3 ) * 3 ) );
-			let simplified = MeshoptSimplifier.simplifyWithAttributes( indices, positions, 3, simplifierAttributes, 5, target.weights, null, targetIndexCount, target.error, target.flags );
 
-			// if the topology blocks the simplification, the level is simplified without preserving it. the
-			// error of the level grows accordingly, so the level is only selected if it isn't noticeable
+			let simplified;
 
-			if ( indices.length > targetIndexCount && simplified[ 0 ].length > indices.length * MIN_LOD_REDUCTION ) {
+			for ( let retry = 0, targetError = target.error; ; retry ++, targetError /= 2 ) {
 
-				const sloppy = MeshoptSimplifier.simplifySloppy( indices, positions, 3, null, targetIndexCount, target.error * SLOPPY_ERROR_SCALE );
+				simplified = MeshoptSimplifier.simplifyWithAttributes( indices, positions, 3, simplifierAttributes, 5, target.weights, null, targetIndexCount, targetError, target.flags );
 
-				if ( sloppy[ 0 ].length >= 3 && sloppy[ 0 ].length < simplified[ 0 ].length ) simplified = sloppy;
+				// if the topology blocks the simplification, the level is simplified without preserving it. the
+				// error of the level grows accordingly, so the level is only selected if it isn't noticeable
+
+				if ( indices.length > targetIndexCount && simplified[ 0 ].length > indices.length * MIN_LOD_REDUCTION ) {
+
+					const sloppy = MeshoptSimplifier.simplifySloppy( indices, positions, 3, null, targetIndexCount, targetError * SLOPPY_ERROR_SCALE );
+
+					if ( sloppy[ 0 ].length >= 3 && sloppy[ 0 ].length < simplified[ 0 ].length ) simplified = sloppy;
+
+				}
+
+				if ( retry === MAX_LOD_RETRIES || getArea( simplified[ 0 ], positions ) >= sourceArea * MIN_LOD_AREA ) break;
 
 			}
 
