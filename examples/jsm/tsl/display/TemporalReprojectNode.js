@@ -830,8 +830,8 @@ class TemporalReprojectNode extends Node {
 				const color = hcHit.mul( wHit ).add( hcSurf.mul( wSurf ) ).div( wSum ).toVar();
 				const confidence = confHit.mul( wHit ).add( confSurf.mul( wSurf ) ).div( wSum );
 
-				// Neither tap was usable — fall back to the current frame.
-				If( wHit.add( wSurf ).lessThan( EPSILON ), () => {
+				// Neither tap was usable or the history has no coverage — fall back to the current frame.
+				If( wHit.add( wSurf ).lessThan( EPSILON ).or( color.a.lessThan( EPSILON ) ), () => {
 
 					color.assign( inputColor );
 					historyFrameWeight.assign( 1 );
