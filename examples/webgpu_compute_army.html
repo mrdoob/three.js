@@ -549,9 +549,8 @@
 					const dotIds = read( dots, count );
 					const s = soldier( dotIds.element( instanceIndex ) );
 					const { mid, look, right, up } = onCard( s );
-					const toneArray = uniformArray( Array.from( { length: tones.length / 4 }, ( _, v ) => new THREE.Vector4().fromArray( tones, v * 4 ) ) );
 					const turns = turnsAt( look ), height = heightAt( look );
-					const at = ( row, turn ) => toneArray.element( uint( row.min( elevations.length - 1 ).mul( azimuths ).add( turn.mod( azimuths ) ) ) );
+					const at = ( row, turn ) => tones.element( uint( row.min( elevations.length - 1 ).mul( azimuths ).add( turn.mod( azimuths ) ) ) );
 					const low = floor( height ), left = floor( turns );
 					const tone = mix(
 						mix( at( low, left ), at( low, left.add( 1 ) ), fract( turns ) ),
@@ -905,77 +904,181 @@
 				bakeLight.position.copy( sun );
 				bakeScene.add( bakeLight, new THREE.HemisphereLight( skyColor, groundColor, skyPower / bakeScale ) );
 
-				const actors = [];
+				// Step one clone through every walk pose and skin its positions and
+				// normals on the CPU, so all poses of a view can be merged and drawn in
+				// one pass instead of one pass per pose.
+				const actor = SkeletonUtils.clone( model );
+				const mixer = new THREE.AnimationMixer( actor );
+				mixer.clipAction( clip ).play();
+
+				const skinned = [];
+				actor.traverse( object => object.isSkinnedMesh && skinned.push( object ) );
+
+				const posePositions = Array.from( { length: poses }, () => [] );
+				const poseNormals = Array.from( { length: poses }, () => [] );
+				const boneMatrix = new THREE.Matrix4();
+				const vPos = new THREE.Vector3(), vNorm = new THREE.Vector3(), tmp = new THREE.Vector3();
 
 				for ( let i = 0; i < poses; i ++ ) {
 
-					const actor = SkeletonUtils.clone( model );
-					const mixer = new THREE.AnimationMixer( actor );
-					mixer.clipAction( clip ).play();
 					mixer.setTime( clip.duration * i / poses );
-					bakeScene.add( actor );
-					actors.push( actor );
-
-				}
-
-				const skinnedIn = actor => {
-
-					const list = [];
-					actor.traverse( object => object.isSkinnedMesh && list.push( object ) );
-					return list;
-
-				};
-
-				// Each pose skinned once on the CPU, before the actors are spread out.
-				const point = new THREE.Vector3();
-
-				const tracks = actors.map( actor => {
-
 					actor.updateMatrixWorld( true );
 
-					return skinnedIn( actor ).map( mesh => {
+					skinned.forEach( ( mesh, m ) => {
 
 						mesh.skeleton.update();
-						const at = new Float32Array( mesh.geometry.attributes.position.count * 3 );
-						for ( let k = 0; k < at.length / 3; k ++ ) mesh.getVertexPosition( k, point ).applyMatrix4( mesh.matrixWorld ).toArray( at, k * 3 );
-						return at;
+						const boneCount = mesh.skeleton.bones.length;
+						const boneWorld = new Array( boneCount );
+
+						for ( let b = 0; b < boneCount; b ++ ) {
+
+							boneWorld[ b ] = boneMatrix.fromArray( mesh.skeleton.boneMatrices, b * 16 )
+								.premultiply( mesh.bindMatrixInverse )
+								.premultiply( mesh.matrixWorld )
+								.multiply( mesh.bindMatrix )
+								.elements.slice();
+
+						}
+
+						const posAttr = mesh.geometry.attributes.position;
+						const normAttr = mesh.geometry.attributes.normal;
+						const idxAttr = mesh.geometry.attributes.skinIndex;
+						const wgtAttr = mesh.geometry.attributes.skinWeight;
+						const count = posAttr.count;
+						const outPos = new Float32Array( count * 3 );
+						const outNorm = new Float32Array( count * 3 );
+
+						for ( let k = 0; k < count; k ++ ) {
+
+							const px = posAttr.getX( k ), py = posAttr.getY( k ), pz = posAttr.getZ( k );
+							const nx = normAttr.getX( k ), ny = normAttr.getY( k ), nz = normAttr.getZ( k );
+							const bi = [ idxAttr.getX( k ), idxAttr.getY( k ), idxAttr.getZ( k ), idxAttr.getW( k ) ];
+							const bw = [ wgtAttr.getX( k ), wgtAttr.getY( k ), wgtAttr.getZ( k ), wgtAttr.getW( k ) ];
+							vPos.set( 0, 0, 0 );
+							vNorm.set( 0, 0, 0 );
+
+							for ( let c = 0; c < 4; c ++ ) {
+
+								const w = bw[ c ];
+								if ( w === 0 ) continue;
+								const e = boneWorld[ bi[ c ] ];
+								vPos.x += ( e[ 0 ] * px + e[ 4 ] * py + e[ 8 ] * pz + e[ 12 ] ) * w;
+								vPos.y += ( e[ 1 ] * px + e[ 5 ] * py + e[ 9 ] * pz + e[ 13 ] ) * w;
+								vPos.z += ( e[ 2 ] * px + e[ 6 ] * py + e[ 10 ] * pz + e[ 14 ] ) * w;
+								vNorm.x += ( e[ 0 ] * nx + e[ 4 ] * ny + e[ 8 ] * nz ) * w;
+								vNorm.y += ( e[ 1 ] * nx + e[ 5 ] * ny + e[ 9 ] * nz ) * w;
+								vNorm.z += ( e[ 2 ] * nx + e[ 6 ] * ny + e[ 10 ] * nz ) * w;
+
+							}
+
+							vPos.toArray( outPos, k * 3 );
+							tmp.copy( vNorm ).normalize().toArray( outNorm, k * 3 );
+
+						}
+
+						posePositions[ i ][ m ] = outPos;
+						poseNormals[ i ][ m ] = outNorm;
 
 					} );
 
-				} );
+				}
 
 				const card = tall * 1.2;
+				const poseRows = Math.ceil( poses / poseColumns );
 				let farthest = 0;
 
-				const difference = ( to, from ) => to.map( ( v, k ) => {
-
-					const d = v - from[ k ];
-					farthest = Math.max( farthest, Math.abs( d ) / card );
-					return d;
-
-				} );
+				const toRight = uniform( new THREE.Vector3() ), toUp = uniform( new THREE.Vector3() );
+				const cellOffset = attribute( 'armyCell', 'vec2' );
+				const placed = positionGeometry
+					.add( toRight.mul( cellOffset.x.mul( card ) ) )
+					.add( toUp.mul( cellOffset.y.mul( card ) ) );
 
 				const swaps = [];
 
-				actors.forEach( ( actor, i ) => skinnedIn( actor ).forEach( ( mesh, m ) => {
+				skinned.forEach( ( mesh, m ) => {
 
-					// The clones share their geometry; each pose needs its own movement.
+					const src = mesh.geometry;
+					const vCount = src.attributes.position.count;
+					const srcIndex = src.index.array;
+					const iCount = srcIndex.length;
+					const hasUv = Boolean( src.attributes.uv );
+
+					const positions = new Float32Array( poses * vCount * 3 );
+					const normals = new Float32Array( poses * vCount * 3 );
+					const steps = new Float32Array( poses * vCount * 3 );
+					const backs = new Float32Array( poses * vCount * 3 );
+					const cells = new Float32Array( poses * vCount * 2 );
+					const uvs = hasUv ? new Float32Array( poses * vCount * 2 ) : null;
+					const indices = new Uint32Array( poses * iCount );
+
+					for ( let i = 0; i < poses; i ++ ) {
+
+						const curr = posePositions[ i ][ m ];
+						const next = posePositions[ ( i + 1 ) % poses ][ m ];
+						const prev = posePositions[ ( i + poses - 1 ) % poses ][ m ];
+						const vOff = i * vCount;
+
+						positions.set( curr, vOff * 3 );
+						normals.set( poseNormals[ i ][ m ], vOff * 3 );
+
+						for ( let k = 0; k < curr.length; k ++ ) {
+
+							const fwd = next[ k ] - curr[ k ];
+							const bwd = prev[ k ] - curr[ k ];
+							farthest = Math.max( farthest, Math.abs( fwd ) / card, Math.abs( bwd ) / card );
+							steps[ vOff * 3 + k ] = fwd;
+							backs[ vOff * 3 + k ] = bwd;
+
+						}
+
+						const cx = ( i % poseColumns ) - ( poseColumns - 1 ) / 2;
+						const cy = ( poseRows - 1 ) / 2 - Math.floor( i / poseColumns );
+
+						for ( let k = 0; k < vCount; k ++ ) {
+
+							cells[ ( vOff + k ) * 2 ] = cx;
+							cells[ ( vOff + k ) * 2 + 1 ] = cy;
+
+						}
+
+						if ( hasUv ) uvs.set( src.attributes.uv.array, vOff * 2 );
+						for ( let k = 0; k < iCount; k ++ ) indices[ i * iCount + k ] = srcIndex[ k ] + vOff;
+
+					}
+
 					const geometry = new THREE.BufferGeometry();
-					for ( const name in mesh.geometry.attributes ) geometry.setAttribute( name, mesh.geometry.attributes[ name ] );
-					geometry.setIndex( mesh.geometry.index );
-					geometry.setAttribute( 'armyStep', new THREE.BufferAttribute( difference( tracks[ ( i + 1 ) % poses ][ m ], tracks[ i ][ m ] ), 3 ) );
-					geometry.setAttribute( 'armyBack', new THREE.BufferAttribute( difference( tracks[ ( i + poses - 1 ) % poses ][ m ], tracks[ i ][ m ] ), 3 ) );
-					mesh.geometry = geometry;
-					mesh.frustumCulled = false;
-					swaps.push( { mesh, material: mesh.material } );
+					geometry.setAttribute( 'position', new THREE.BufferAttribute( positions, 3 ) );
+					geometry.setAttribute( 'normal', new THREE.BufferAttribute( normals, 3 ) );
+					if ( hasUv ) geometry.setAttribute( 'uv', new THREE.BufferAttribute( uvs, 2 ) );
+					geometry.setAttribute( 'armyStep', new THREE.BufferAttribute( steps, 3 ) );
+					geometry.setAttribute( 'armyBack', new THREE.BufferAttribute( backs, 3 ) );
+					geometry.setAttribute( 'armyCell', new THREE.BufferAttribute( cells, 2 ) );
+					geometry.setIndex( new THREE.BufferAttribute( indices, 1 ) );
 
-				} ) );
+					const material = new THREE.MeshStandardNodeMaterial();
+
+					for ( const key of [ 'map', 'normalMap', 'normalScale', 'roughnessMap', 'metalnessMap', 'roughness', 'metalness', 'color', 'emissive', 'emissiveMap', 'aoMap', 'side', 'alphaTest' ] ) {
+
+						const value = mesh.material[ key ];
+						if ( value && ( value.isColor || value.isVector2 ) ) material[ key ].copy( value );
+						else if ( value !== undefined ) material[ key ] = value;
+
+					}
+
+					material.positionNode = placed;
+
+					const bakedMesh = new THREE.Mesh( geometry, material );
+					bakedMesh.frustumCulled = false;
+					bakeScene.add( bakedMesh );
+					swaps.push( { mesh: bakedMesh, material } );
+
+				} );
 
 				// Movement is stored as a fraction of the card in 8 bits a direction, scaled so the largest step just fits.
 				const scale = 0.49 / Math.max( farthest * Math.SQRT2, 1e-3 );
-				const toRight = uniform( new THREE.Vector3() ), toUp = uniform( new THREE.Vector3() );
 				const onScreen = d => vec2( dot( d, toRight ), dot( d, toUp ) ).div( card ).mul( scale ).add( 0.5 );
 				const moves = new THREE.MeshBasicNodeMaterial( { blending: THREE.NoBlending } );
+				moves.positionNode = placed;
 				moves.outputNode = vec4( onScreen( attribute( 'armyStep', 'vec3' ) ), onScreen( attribute( 'armyBack', 'vec3' ) ) );
 
 				const motion = new THREE.RenderTarget( atlasW / 2, atlasH / 2, { depthBuffer: true } );
@@ -983,7 +1086,7 @@
 				motion.texture.minFilter = THREE.LinearMipmapLinearFilter;
 
 				// Each pose's shadow, as the sun sees him. Only its alpha is used.
-				const shadowAtlas = new THREE.RenderTarget( poseColumns * shadowCellPx, Math.ceil( poses / poseColumns ) * shadowCellPx, { depthBuffer: true } );
+				const shadowAtlas = new THREE.RenderTarget( poseColumns * shadowCellPx, poseRows * shadowCellPx, { depthBuffer: true } );
 				shadowAtlas.texture.generateMipmaps = true;
 				shadowAtlas.texture.minFilter = THREE.LinearMipmapLinearFilter;
 
@@ -1001,16 +1104,13 @@
 
 				}
 
-				// Each pose is shot alone into its own cell. The actors never move: a
-				// skinned mesh's bones are refreshed once a frame and the whole bake is
-				// one frame, so an actor moved between views would be drawn where it
-				// stood for the first one.
-				const bakeCamera = new THREE.OrthographicCamera( - card / 2, card / 2, card / 2, - card / 2, 0.1, 100 );
+				// All poses of a view are arranged in a poseColumns x poseRows grid on the
+				// orthographic view plane, so each view takes one draw pass.
+				const bakeCamera = new THREE.OrthographicCamera( - poseColumns * card / 2, poseColumns * card / 2, poseRows * card / 2, - poseRows * card / 2, 0.1, 100 );
 				const centre = new THREE.Vector3( 0, tall / 2, 0 );
 				const right = new THREE.Vector3(), up = new THREE.Vector3();
 				const autoClear = renderer.autoClear;
 				renderer.autoClear = false;
-				for ( const actor of actors ) actor.visible = false;
 
 				function shoot( target, size, looks ) {
 
@@ -1029,18 +1129,11 @@
 						toUp.value.copy( up );
 
 						const x = ( v % viewColumns ) * blockW, y = Math.floor( v / viewColumns ) * blockH;
-
-						actors.forEach( ( actor, i ) => {
-
-							target.viewport.set( x + ( i % poseColumns ) * cellPx, y + Math.floor( i / poseColumns ) * cellPx, cellPx, cellPx ).multiplyScalar( size );
-							target.scissor.copy( target.viewport );
-							// The mip levels are made once, after the last cell.
-							target.texture.mipmapsAutoUpdate = v === looks.length - 1 && i === actors.length - 1;
-							actor.visible = true;
-							renderer.render( bakeScene, bakeCamera );
-							actor.visible = false;
-
-						} );
+						target.viewport.set( x, y, blockW, blockH ).multiplyScalar( size );
+						target.scissor.copy( target.viewport );
+						// The mip levels are made once, after the last view.
+						target.texture.mipmapsAutoUpdate = v === looks.length - 1;
+						renderer.render( bakeScene, bakeCamera );
 
 					} );
 
@@ -1049,50 +1142,81 @@
 
 				}
 
+				// Bake and read back the tiny shadow atlas first, so the larger atlas and
+				// motion passes stream onto the GPU without a CPU sync point.
 				renderer.setClearColor( 0x000000, 0 );
-				shoot( atlas, 1, directions );
 				shoot( shadowAtlas, shadowCellPx / cellPx, [ sun.clone().negate() ] );
+				const shade = await renderer.readRenderTargetPixelsAsync( shadowAtlas, 0, 0, shadowAtlas.width, shadowAtlas.height );
+
+				shoot( atlas, 1, directions );
 				for ( const { mesh } of swaps ) mesh.material = moves;
 				// No movement off the soldier. (The clear color is multiplied by its alpha.)
 				renderer.setClearColor( new THREE.Color().setRGB( 1, 1, 1, THREE.LinearSRGBColorSpace ), 0.5 );
 				shoot( motion, 0.5, directions );
-				for ( const { mesh, material } of swaps ) mesh.material = material;
+
+				for ( const { mesh, material } of swaps ) {
+
+					mesh.geometry.dispose();
+					material.dispose();
+
+				}
+
 				moves.dispose();
 				renderer.autoClear = autoClear;
 				renderer.setRenderTarget( null );
 				renderer.setClearColor( 0x000000, 1 );
 
 				// Each view's mean color (linear, weighted by coverage) and the share of
-				// its card the soldier covers: what a dot of that soldier looks like.
-				const bytes = await renderer.readRenderTargetPixelsAsync( atlas, 0, 0, atlasW, atlasH );
-				const linear = Float32Array.from( { length: 256 }, ( _, i ) => i / 255 <= 0.04045 ? i / 255 / 12.92 : ( ( i / 255 + 0.055 ) / 1.055 ) ** 2.4 );
+				// its card the soldier covers, reduced on the GPU so the 38 MB atlas never
+				// needs to be read back to the CPU.
 				const views = azimuths * elevations.length;
-				const tones = new Float32Array( views * 4 );
+				const toneSums = instancedArray( views * 4, 'uint' ).toAtomic();
+				const toneList = instancedArray( views, 'vec4' );
 
-				for ( let v = 0; v < views; v ++ ) {
+				const sumTones = Fn( () => {
 
-					const x0 = ( v % viewColumns ) * blockW, y0 = Math.floor( v / viewColumns ) * blockH;
-					let r = 0, g = 0, b = 0, a = 0;
+					const v = instanceIndex.div( uint( blockH ) ).toVar();
+					const row = instanceIndex.mod( uint( blockH ) ).toVar();
+					const x0 = v.mod( uint( viewColumns ) ).mul( uint( blockW ) ).toVar();
+					const y = v.div( uint( viewColumns ) ).mul( uint( blockH ) ).add( row ).toVar();
+					const rgb = vec3( 0 ).toVar();
+					const alpha = float( 0 ).toVar();
 
-					for ( let y = y0; y < y0 + blockH; y ++ ) {
+					Loop( blockW, ( { i } ) => {
 
-						for ( let i = ( y * atlasW + x0 ) * 4, end = i + blockW * 4; i < end; i += 4 ) {
+						const uv = vec2( float( x0.add( uint( i ) ) ).add( 0.5 ).div( atlasW ), float( y ).add( 0.5 ).div( atlasH ) );
+						const texel = texture( atlas.texture, uv ).level( 0 );
+						rgb.addAssign( texel.rgb.mul( texel.a ) );
+						alpha.addAssign( texel.a );
 
-							const w = bytes[ i + 3 ] / 255;
-							r += linear[ bytes[ i ] ] * w; g += linear[ bytes[ i + 1 ] ] * w; b += linear[ bytes[ i + 2 ] ] * w; a += w;
+					} );
 
-						}
+					const base = v.mul( uint( 4 ) );
+					atomicAdd( toneSums.element( base ), uint( rgb.x.mul( 1024 ).round() ) );
+					atomicAdd( toneSums.element( base.add( uint( 1 ) ) ), uint( rgb.y.mul( 1024 ).round() ) );
+					atomicAdd( toneSums.element( base.add( uint( 2 ) ) ), uint( rgb.z.mul( 1024 ).round() ) );
+					atomicAdd( toneSums.element( base.add( uint( 3 ) ) ), uint( alpha.mul( 1024 ).round() ) );
 
-					}
+				} )().compute( views * blockH );
 
-					tones.set( a ? [ r / a, g / a, b / a, a / ( blockW * blockH ) ] : [ 0, 0, 0, 0 ], v * 4 );
+				const finishTones = Fn( () => {
 
-				}
+					const base = instanceIndex.mul( uint( 4 ) );
+					const r = float( atomicLoad( toneSums.element( base ) ) );
+					const g = float( atomicLoad( toneSums.element( base.add( uint( 1 ) ) ) ) );
+					const b = float( atomicLoad( toneSums.element( base.add( uint( 2 ) ) ) ) );
+					const a = float( atomicLoad( toneSums.element( base.add( uint( 3 ) ) ) ) );
+					const mean = a.greaterThan( 0 ).select( vec3( r, g, b ).div( a ), vec3( 0 ) );
+					toneList.element( instanceIndex ).assign( vec4( mean, a.div( blockW * blockH * 1024 ) ) );
+
+				} )().compute( views );
+
+				renderer.compute( [ sumTones, finishTones ] );
+				const tones = storage( toneList.value, 'vec4', views ).toReadOnly();
 
 				// The ground a soldier's shadow covers, on average over his walk: what each dot
 				// adds to the grid. And the part of the card any pose's shadow touches, with a
 				// margin for the blur of the smaller mip levels: all a picture's shadow draws.
-				const shade = await renderer.readRenderTargetPixelsAsync( shadowAtlas, 0, 0, shadowAtlas.width, shadowAtlas.height );
 				const shadowBox = new THREE.Box2(), texel = new THREE.Vector2(), margin = 3;
 				let covered = 0;
 
