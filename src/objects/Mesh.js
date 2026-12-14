@@ -23,6 +23,10 @@ const _nA = /*@__PURE__*/ new Vector3();
 const _nB = /*@__PURE__*/ new Vector3();
 const _nC = /*@__PURE__*/ new Vector3();
 
+const _uvA = /*@__PURE__*/ new Vector2();
+const _uvB = /*@__PURE__*/ new Vector2();
+const _uvC = /*@__PURE__*/ new Vector2();
+
 const _tempA = /*@__PURE__*/ new Vector4();
 const _morphA = /*@__PURE__*/ new Vector4();
 
@@ -480,9 +484,9 @@ function checkIntersection( object, material, raycaster, ray, pA, pB, pC, point 
 
 function checkGeometryIntersection( object, material, raycaster, ray, uv, uv1, normal, a, b, c ) {
 
-	object.getVertexPosition( a, _vA );
-	object.getVertexPosition( b, _vB );
-	object.getVertexPosition( c, _vC );
+	object.getVertexAttribute( 'position', a, _vA );
+	object.getVertexAttribute( 'position', b, _vB );
+	object.getVertexAttribute( 'position', c, _vC );
 
 	const intersection = checkIntersection( object, material, raycaster, ray, _vA, _vB, _vC, _intersectionPoint );
 
@@ -493,13 +497,27 @@ function checkGeometryIntersection( object, material, raycaster, ray, uv, uv1, n
 
 		if ( uv ) {
 
-			intersection.uv = Triangle.getInterpolatedAttribute( uv, a, b, c, barycoord, new Vector2() );
+			object.getVertexAttribute( 'uv', a, _uvA );
+			object.getVertexAttribute( 'uv', b, _uvB );
+			object.getVertexAttribute( 'uv', c, _uvC );
+
+			intersection.uv = new Vector2()
+				.addScaledVector( _uvA, barycoord.x )
+				.addScaledVector( _uvB, barycoord.y )
+				.addScaledVector( _uvC, barycoord.z );
 
 		}
 
 		if ( uv1 ) {
 
-			intersection.uv1 = Triangle.getInterpolatedAttribute( uv1, a, b, c, barycoord, new Vector2() );
+			object.getVertexAttribute( 'uv1', a, _uvA );
+			object.getVertexAttribute( 'uv1', b, _uvB );
+			object.getVertexAttribute( 'uv1', c, _uvC );
+
+			intersection.uv1 = new Vector2()
+				.addScaledVector( _uvA, barycoord.x )
+				.addScaledVector( _uvB, barycoord.y )
+				.addScaledVector( _uvC, barycoord.z );
 
 		}
 
