@@ -41,8 +41,8 @@
 			import * as THREE from 'three/webgpu';
 			import {
 				Fn, If, Loop, uniform, uniformArray, storage, instancedArray, instanceIndex, atomicAdd, atomicStore, atomicLoad,
-				uint, float, vec2, vec3, vec4, bool, hash, attribute, positionGeometry, normalGeometry, varying, varyingProperty,
-				texture, screenCoordinate, color, mix, max, min, floor, fract, clamp, atan, asin, normalize, cross, dot,
+				uint, float, vec2, vec3, vec4, uvec2, bool, hash, attribute, positionGeometry, normalGeometry, varying, varyingProperty,
+				texture, textureStore, screenCoordinate, screenUV, interleavedGradientNoise, color, mix, max, min, floor, fract, clamp, atan, asin, normalize, cross, dot,
 				mx_noise_float, positionWorld, positionWorldDirection, cameraPosition, transformNormalToView, dFdx, dFdy, fwidth, log2
 			} from 'three/tsl';
 
@@ -73,12 +73,13 @@
 			const levelPx = [ 240, 130, 72 ];
 			const levelShares = [ 1, 0.3, 0.1 ];
 			const levelErrors = [ 0, 0.02, 0.06 ];
+			// From this height down to the last level's, a soldier dissolves from his model into his picture.
+			const dissolvePx = levelPx[ levelPx.length - 1 ] * 1.3;
 			const dotPx = 3;
-			// A picture's soldier casts a soft ground shadow that fades in between these heights.
-			const blobPx = [ 2 * dotPx, 4 * dotPx ];
 
 			// The baked pictures: sixteen walk poses seen from sixteen directions at four heights.
-			const poses = 16, poseColumns = 4, azimuths = 16, cellPx = 96, viewColumns = 8;
+			// Each pose's shadow is baked too, as the sun sees him, in smaller cells.
+			const poses = 16, poseColumns = 4, azimuths = 16, cellPx = 96, viewColumns = 8, shadowCellPx = 32;
 			const elevations = [ 10, 30, 50, 72 ].map( degrees => degrees * Math.PI / 180 );
 			const blockW = poseColumns * cellPx, blockH = Math.ceil( poses / poseColumns ) * cellPx;
 			const atlasW = viewColumns * blockW, atlasH = Math.ceil( azimuths * elevations.length / viewColumns ) * blockH;
@@ -96,10 +97,13 @@
 			// The most soldiers on one model list; any more are drawn as pictures.
 			const modelCap = 8192;
 			const shadowSize = 2048;
-			// A picture's ground shadow points away from the sun, as long as the sun's height makes it.
-			const shadowFlat = new THREE.Vector2( - sun.x, - sun.z );
-			const shadowStretch = shadowFlat.length() / sun.y;
-			shadowFlat.normalize();
+			// The sun's view of a soldier, with the world's up at the top, and how a point is
+			// carried down its rays to the ground. That view laid on the ground is his shadow.
+			const sunRight = new THREE.Vector3( 0, 1, 0 ).cross( sun ).normalize();
+			const sunUp = sun.clone().cross( sunRight );
+			const onGround = point => point.clone().addScaledVector( sun, - point.y / sun.y );
+			// The dots' shadows are merged on the ground, in cells this many metres wide.
+			const gridCell = 2;
 
 			const params = { soldiers: '100,000', shadows: true, paused: false };
 			const statsElement = document.getElementById( 'stats' );
@@ -129,12 +133,20 @@
 			light.shadow.mapSize.setScalar( shadowSize );
 			light.shadow.normalBias = 0.03;
 			scene.add( light, light.target, new THREE.HemisphereLight( skyColor, groundColor, skyPower ) );
+
+			// The shadows the shadow map doesn't draw. The pictures' are drawn into a mask the
+			// size of the screen, which the ground reads at its own pixels. The dots' are summed
+			// into a grid each army fixes to the ground under it.
+			const maskSize = renderer.getDrawingBufferSize( new THREE.Vector2() );
+			const shadowMask = new THREE.RenderTarget( maskSize.x, maskSize.y, { format: THREE.RedFormat, depthBuffer: false } );
+			const maskScene = new THREE.Scene();
+			const dotShadows = { map: texture(), from: uniform( new THREE.Vector2() ), size: uniform( new THREE.Vector2( 1, 1 ) ) };
 			scene.add( createGround() );
 
 			const gltf = await new GLTFLoader().loadAsync( 'models/gltf/Soldier.glb' );
 			const bones = bakeBones( gltf );
 			const levels = await simplify( bones.parts );
-			const { atlas, motion, motionScale, tones } = await bakePictures( gltf, bones.height );
+			const { atlas, motion, motionScale, tones, shadowAtlas, shadowArea, shadowBox } = await bakePictures( gltf, bones.height );
 
 			let army = createArmy( armies[ params.soldiers ] );
 			showWholeArmy();
@@ -153,6 +165,9 @@
 
 					}
 
+					renderer.setRenderTarget( shadowMask );
+					await renderer.compileAsync( maskScene, camera );
+					renderer.setRenderTarget( null );
 					await renderer.compileAsync( scene, camera );
 
 				} finally {
@@ -172,8 +187,8 @@
 			} );
 			gui.add( params, 'shadows' ).name( 'Shadows' ).onChange( value => {
 
+				// Without the shadow map the ground ignores the mask and the grid too.
 				light.castShadow = value;
-				army.blob.visible = value;
 
 			} );
 			gui.add( params, 'paused' ).name( 'Paused' );
@@ -222,8 +237,19 @@
 
 				// Where in his walk a soldier is, as a fraction of the loop.
 				const stride = seed => fract( u.clock.div( u.duration ).add( seed ) );
+				// The walk poses either side of his, and how far he is from one to the next.
+				const posesAround = s => {
+
+					const frame = stride( s.w ).mul( poses );
+					return varying( vec3( floor( frame ).mod( poses ), floor( frame ).add( 1 ).mod( poses ), fract( frame ) ) );
+
+				};
+
 				// Screen-door fade at the back and front of the march.
 				const faded = fade => hash( uint( screenCoordinate.x ).add( uint( screenCoordinate.y ).mul( uint( 7919 ) ) ) ).lessThan( fade );
+				// A soldier dissolving from his model into his picture is drawn as both, and
+				// both use this noise, so between them they cover each pixel once.
+				const dissolved = fade => interleavedGradientNoise( screenCoordinate.xy ).lessThan( fade );
 
 				// One counter per model level, then pictures and dots.
 				const L = levelPx.length, PICTURES = L, DOTS = L + 1;
@@ -232,6 +258,28 @@
 				const pictures = instancedArray( count, 'uint' );
 				const dots = instancedArray( count, 'uint' );
 				const read = ( list, length ) => storage( list.value, 'uint', length ).toReadOnly();
+
+				// A model's or a picture's entry holds the soldier's number in its low 20 bits
+				// and how far he has dissolved into his picture, 0 to 1, in the 12 above.
+				// One word an entry keeps the sort pass within eight storage buffers.
+				const entry = ( id, fade ) => id.bitOr( uint( fade.mul( 4095 ).round() ).shiftLeft( uint( 20 ) ) );
+				const idOf = value => value.bitAnd( uint( 0xfffff ) );
+				const fadeOf = value => float( value.shiftRight( uint( 20 ) ) ).div( 4095 );
+
+				// The dots' shadows are summed into a grid of cells over the ground the army
+				// marches on, fixed there so they don't swim as the camera moves. A soldier's
+				// shadow is added at its middle, where his middle falls along the sun's rays.
+				const shadowMiddle = onGround( new THREE.Vector3( 0, bones.height / 2, 0 ) );
+				const pad = shadowMiddle.length() + 2 * gridCell;
+				const gridFrom = new THREE.Vector2( - grid.widthM / 2 - pad, - grid.lapM / 2 - pad );
+				const gridW = Math.ceil( ( grid.widthM + 2 * pad ) / gridCell ), gridH = Math.ceil( ( grid.lapM + 2 * pad ) / gridCell );
+				// How much of each cell is in their shadows, in 65536ths.
+				const shaded = instancedArray( gridW * gridH, 'uint' ).toAtomic();
+				const coverage = new THREE.StorageTexture( gridW, gridH );
+				coverage.generateMipmaps = false;
+				dotShadows.map.value = coverage;
+				dotShadows.from.value.copy( gridFrom );
+				dotShadows.size.value.set( gridW, gridH ).multiplyScalar( gridCell );
 
 				const reset = Fn( () => {
 
@@ -266,6 +314,8 @@
 						const depth = u.view.mul( vec4( mid, 1 ) ).z.negate().toVar();
 						const px = u.height.mul( u.focal ).div( max( depth, 0.01 ) ).toVar();
 						const modelled = bool( false ).toVar();
+						// 0 as his model, 1 as his picture.
+						const fade = clamp( px.sub( dissolvePx ).div( levelPx[ L - 1 ] - dissolvePx ), 0, 1 ).toVar();
 
 						If( inside, () => {
 
@@ -279,7 +329,7 @@
 
 									If( slot.lessThan( modelCap ), () => {
 
-										models[ k ].element( slot ).assign( id );
+										models[ k ].element( slot ).assign( entry( id, fade ) );
 										modelled.assign( true );
 
 									} );
@@ -291,15 +341,28 @@
 							// Each soldier becomes a dot at his own height between dotPx and twice that, so no line crosses the army.
 							const dotBelow = hash( id.add( uint( 55 ) ) ).add( 1 ).mul( dotPx ).toVar();
 
-							If( modelled.not().and( px.greaterThanEqual( dotBelow ) ), () => {
+							// A soldier still dissolving out of his model is a picture too. One the
+							// model lists had no room for is a picture alone.
+							If( modelled.not().or( fade.greaterThan( 0 ) ).and( px.greaterThanEqual( dotBelow ) ), () => {
 
-								pictures.element( atomicAdd( counters.element( PICTURES ), uint( 1 ) ).toVar() ).assign( id );
+								pictures.element( atomicAdd( counters.element( PICTURES ), uint( 1 ) ).toVar() ).assign( entry( id, modelled.select( fade, 1 ) ) );
 
 							} );
 
 							If( px.lessThan( dotBelow ), () => {
 
 								dots.element( atomicAdd( counters.element( DOTS ), uint( 1 ) ).toVar() ).assign( id );
+
+								// His shadow is shared between the four nearest cells, so it moves
+								// smoothly from one to the next as he marches.
+								const at = vec2( s.x, s.y ).add( vec2( shadowMiddle.x - gridFrom.x, shadowMiddle.z - gridFrom.y ) ).div( gridCell ).sub( 0.5 ).toVar();
+								const first = uint( floor( at.y ) ).mul( uint( gridW ) ).add( uint( floor( at.x ) ) ).toVar();
+								const near = fract( at ).toVar();
+								const share = s.z.mul( shadowArea / ( gridCell * gridCell ) * 65536 ).toVar();
+								atomicAdd( shaded.element( first ), uint( share.mul( near.x.oneMinus() ).mul( near.y.oneMinus() ) ) );
+								atomicAdd( shaded.element( first.add( uint( 1 ) ) ), uint( share.mul( near.x ).mul( near.y.oneMinus() ) ) );
+								atomicAdd( shaded.element( first.add( uint( gridW ) ) ), uint( share.mul( near.x.oneMinus() ).mul( near.y ) ) );
+								atomicAdd( shaded.element( first.add( uint( gridW + 1 ) ) ), uint( share.mul( near.x ).mul( near.y ) ) );
 
 							} );
 
@@ -308,6 +371,16 @@
 					} );
 
 				} )().compute( count );
+
+				// The share of each cell in the dots' shadows, for the ground to read, and the
+				// sums cleared for the next frame.
+				const resolve = Fn( () => {
+
+					const sum = shaded.element( instanceIndex );
+					textureStore( coverage, uvec2( instanceIndex.mod( uint( gridW ) ), instanceIndex.div( uint( gridW ) ) ), vec4( min( float( atomicLoad( sum ) ).div( 65536 ), 1 ) ) );
+					atomicStore( sum, uint( 0 ) );
+
+				} )().compute( gridW * gridH );
 
 				// One indirect draw per drawing. finish() copies the length of each list into its draw.
 				const draws = [];
@@ -335,7 +408,8 @@
 
 					}
 
-					const s = soldier( read( models[ k ], modelCap ).element( instanceIndex ) );
+					const modelEntry = read( models[ k ], modelCap ).element( instanceIndex );
+					const s = soldier( idOf( modelEntry ) );
 					const bent = varyingProperty( 'vec3', 'armyNormal' );
 
 					material.positionNode = Fn( () => {
@@ -363,7 +437,8 @@
 					} )();
 
 					material.normalNode = transformNormalToView( normalize( bent ) );
-					material.maskNode = faded( varying( s.z ) );
+					// The shadow map pass uses the mask too, so his shadow dissolves with him.
+					material.maskNode = faded( varying( s.z ) ).and( dissolved( varying( fadeOf( modelEntry ) ) ).not() );
 
 					const mesh = new THREE.Mesh( levels[ p ].geometries[ k ], material );
 					mesh.castShadow = mesh.receiveShadow = true;
@@ -373,7 +448,7 @@
 
 				const card = bones.height * 1.2;
 				const pictureIds = read( pictures, count );
-				let blob;
+				let pictureShadows;
 
 				function onCard( s ) {
 
@@ -400,10 +475,11 @@
 				// The baked pictures.
 				{
 
-					const pictureId = pictureIds.element( instanceIndex );
+					const pictureEntry = pictureIds.element( instanceIndex );
+					const pictureId = idOf( pictureEntry );
 					const s = soldier( pictureId );
 					const { mid, look, right, up } = onCard( s );
-					const turns = turnsAt( look ), height = heightAt( look ), frame = stride( s.w ).mul( poses );
+					const turns = turnsAt( look ), height = heightAt( look );
 
 					// A picture shows the one baked view nearest the camera's: blending two
 					// views would show two half-transparent figures. Each soldier moves on to
@@ -417,8 +493,7 @@
 					};
 
 					const view = varying( nearest( height, elevations.length, 101, false ).mul( azimuths ).add( nearest( turns, azimuths, 211, true ) ) );
-					// The walk poses either side of his, and how far he is from one to the next.
-					const pose = varying( vec3( floor( frame ).mod( poses ), floor( frame ).add( 1 ).mod( poses ), fract( frame ) ) );
+					const pose = posesAround( s );
 					// WebGPU textures start at the top row.
 					const local = varying( vec2( positionGeometry.x.add( 0.5 ), positionGeometry.y.oneMinus().sub( 0.5 ) ) );
 
@@ -461,7 +536,7 @@
 					material.positionNode = mid.add( right.mul( positionGeometry.x.mul( card ) ) ).add( up.mul( positionGeometry.y.mul( card ) ) );
 					// The atlas is cleared to transparent black, so its mip levels darken the soldier. Divide by coverage.
 					material.colorNode = vec4( sample.rgb.div( max( sample.a, 0.004 ) ).mul( bakeScale ), edge );
-					material.maskNode = faded( varying( s.z ) );
+					material.maskNode = faded( varying( s.z ) ).and( dissolved( varying( fadeOf( pictureEntry ) ) ) );
 					material.alphaToCoverage = true;
 					addDraw( new THREE.Mesh( new THREE.PlaneGeometry( 1, 1 ), material ), PICTURES, count );
 
@@ -495,36 +570,33 @@
 
 				// A shadow map fine enough for soldiers hundreds of metres away would be
 				// enormous, and a coarse one lets their shadows hop between texels as
-				// they march. A picture's soldier casts a soft patch on the ground instead.
+				// they march. A picture's shadow is his pose as the sun saw it at load,
+				// laid on the ground along the sun's rays. Every soldier faces the same
+				// way, so one view of each pose does for the whole army. It is drawn into
+				// the mask, where crossing shadows keep the larger of the two.
 				{
 
-					const s = soldier( pictureIds.element( instanceIndex ) );
-					const feet = vec3( s.x, 0, s.y );
-					const depth = u.view.mul( vec4( s.x, u.height.mul( 0.5 ), s.y, 1 ) ).z.negate().max( 0.01 );
-					const px = u.height.mul( u.focal ).div( depth );
-					const texel = depth.div( u.focal );
-					const long = u.height.mul( shadowStretch ).add( 0.25 ), wide = float( 0.55 );
-					const length = max( long, texel.mul( 1.5 ) ), width = max( wide, texel.mul( 1.5 ) );
-					const along = vec3( shadowFlat.x, 0, shadowFlat.y ), across = vec3( - shadowFlat.y, 0, shadowFlat.x );
+					const shadowEntry = pictureIds.element( instanceIndex );
+					const s = soldier( idOf( shadowEntry ) );
+					const pose = posesAround( s );
+					// Where on the card a corner is, from its top left, within the part his shadows touch.
+					const corner = mix( vec2( shadowBox.min ), vec2( shadowBox.max ), vec2( positionGeometry.x.add( 0.5 ), positionGeometry.y.oneMinus().sub( 0.5 ) ) );
+					const local = varying( corner );
+					const cell = p => vec2( p.mod( poseColumns ), floor( p.div( poseColumns ) ) ).add( local ).div( vec2( poseColumns, poses / poseColumns ) );
+					const covered = mix( texture( shadowAtlas.texture, cell( pose.x ) ).a, texture( shadowAtlas.texture, cell( pose.y ) ).a, pose.z );
 
-					const material = new THREE.MeshBasicNodeMaterial( { transparent: true, depthWrite: false } );
-					material.positionNode = feet
-						.add( along.mul( positionGeometry.y.add( 0.5 ).mul( length ).sub( 0.25 ) ) )
-						.add( across.mul( positionGeometry.x.mul( width ) ) )
-						.add( vec3( 0, texel.mul( 0.25 ).add( 0.02 ), 0 ) );
+					const material = new THREE.MeshBasicNodeMaterial( {
+						transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation,
+						blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false
+					} );
+					material.positionNode = vec3( s.x, 0, s.y ).add( vec3( shadowMiddle ) )
+						.add( vec3( sunRight ).mul( corner.x.sub( 0.5 ).mul( card ) ) )
+						.add( vec3( onGround( sunUp ) ).mul( corner.y.oneMinus().sub( 0.5 ).mul( card ) ) );
+					material.outputNode = vec4( covered.mul( varying( fadeOf( shadowEntry ).mul( s.z ) ) ), 0, 0, 1 );
 
-					const darkness = varying( clamp( px.sub( blobPx[ 0 ] ).div( blobPx[ 1 ] - blobPx[ 0 ] ), 0, 1 )
-						.mul( long.div( length ) ).mul( wide.div( width ) ).mul( s.z ).mul( 0.38 ) );
-					const shape = varying( vec2( positionGeometry.x.mul( 2 ), positionGeometry.y.add( 0.5 ) ) );
-					const y = shape.y.mul( 2 ).sub( 1 );
-					const r = shape.x.mul( shape.x ).add( y.mul( y ) );
-					const patch = clamp( float( 1 ).sub( r ), 0, 1 ).pow( 1.5 ).mul( mix( float( 1 ), float( 0.45 ), shape.y ) );
-					material.colorNode = vec4( 0, 0, 0, patch.mul( darkness ) );
-
-					blob = new THREE.Mesh( new THREE.PlaneGeometry( 1, 1 ), material );
-					blob.renderOrder = - 1;
-					blob.visible = params.shadows;
-					addDraw( blob, PICTURES, count );
+					pictureShadows = new THREE.Mesh( new THREE.PlaneGeometry( 1, 1 ), material );
+					addDraw( pictureShadows, PICTURES, count );
+					maskScene.add( pictureShadows );
 
 				}
 
@@ -549,26 +621,24 @@
 				function dispose() {
 
 					scene.remove( group );
+					maskScene.remove( pictureShadows );
 
-					group.traverse( object => {
+					for ( const mesh of [ ...group.children, pictureShadows ] ) {
 
-						if ( object.isMesh ) {
+						mesh.material.dispose();
+						// The models' geometries are made once at load and shared by every army.
+						if ( mesh.geometry.isPlaneGeometry ) mesh.geometry.dispose();
 
-							object.material.dispose();
-							// The models' geometries are made once at load and shared by every army.
-							if ( object.geometry.isPlaneGeometry ) object.geometry.dispose();
+					}
 
-						}
-
-					} );
-
-					for ( const node of [ reset, sort, finish ] ) node.dispose();
-					for ( const list of [ counters, pictures, dots, ...models ] ) list.value.dispose();
+					for ( const node of [ reset, sort, resolve, finish ] ) node.dispose();
+					for ( const list of [ counters, pictures, dots, shaded, ...models ] ) list.value.dispose();
+					coverage.dispose();
 					args.dispose();
 
 				}
 
-				return { grid, u, counters, blob, passes: [ reset, sort, finish ], levels: L, PICTURES, DOTS, dispose };
+				return { grid, u, counters, passes: [ reset, sort, resolve, finish ], levels: L, PICTURES, DOTS, dispose };
 
 			}
 
@@ -636,6 +706,15 @@
 
 				aim();
 				renderer.compute( army.passes );
+
+				if ( params.shadows ) {
+
+					renderer.setRenderTarget( shadowMask );
+					renderer.render( maskScene, camera );
+					renderer.setRenderTarget( null );
+
+				}
+
 				renderer.render( scene, camera );
 				spent.push( performance.now() - start );
 
@@ -685,6 +764,8 @@
 				camera.aspect = window.innerWidth / window.innerHeight;
 				camera.updateProjectionMatrix();
 				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.getDrawingBufferSize( buffer );
+				shadowMask.setSize( buffer.x, buffer.y );
 
 			}
 
@@ -694,6 +775,12 @@
 				const broad = mx_noise_float( positionWorld.xz.mul( 0.011 ) ).mul( 0.5 ).add( 0.5 );
 				const fine = mx_noise_float( positionWorld.xz.mul( 0.37 ) );
 				material.colorNode = mix( color( 0x2c2a12 ), color( 0x4b4220 ), broad ).add( fine.mul( 0.035 ) );
+
+				// The pictures' and the dots' shadows take the sun's light off the ground as the
+				// shadow map's do. They are added to its shadow, not multiplied: a soldier
+				// dissolving from one into the other casts one shadow, and none is darker than that.
+				const covered = min( texture( shadowMask.texture, screenUV ).r.add( dotShadows.map.sample( positionWorld.xz.sub( dotShadows.from ).div( dotShadows.size ) ).r ), 1 );
+				material.receivedShadowNode = shadow => max( shadow.sub( covered ), 0 );
 
 				const mesh = new THREE.Mesh( new THREE.PlaneGeometry( 9000, 9000 ).rotateX( - Math.PI / 2 ), material );
 				mesh.receiveShadow = true;
@@ -895,54 +982,67 @@
 				motion.texture.generateMipmaps = true;
 				motion.texture.minFilter = THREE.LinearMipmapLinearFilter;
 
+				// Each pose's shadow, as the sun sees him. Only its alpha is used.
+				const shadowAtlas = new THREE.RenderTarget( poseColumns * shadowCellPx, Math.ceil( poses / poseColumns ) * shadowCellPx, { depthBuffer: true } );
+				shadowAtlas.texture.generateMipmaps = true;
+				shadowAtlas.texture.minFilter = THREE.LinearMipmapLinearFilter;
+
+				// From the camera to the soldier in each baked view, as the shader measures it.
+				const directions = [];
+
+				for ( const lift of elevations ) {
+
+					for ( let a = 0; a < azimuths; a ++ ) {
+
+						const turn = 2 * Math.PI * a / azimuths;
+						directions.push( new THREE.Vector3( Math.sin( turn ) * Math.cos( lift ), - Math.sin( lift ), Math.cos( turn ) * Math.cos( lift ) ) );
+
+					}
+
+				}
+
 				// Each pose is shot alone into its own cell. The actors never move: a
 				// skinned mesh's bones are refreshed once a frame and the whole bake is
 				// one frame, so an actor moved between views would be drawn where it
 				// stood for the first one.
 				const bakeCamera = new THREE.OrthographicCamera( - card / 2, card / 2, card / 2, - card / 2, 0.1, 100 );
 				const centre = new THREE.Vector3( 0, tall / 2, 0 );
-				const right = new THREE.Vector3(), up = new THREE.Vector3(), look = new THREE.Vector3();
+				const right = new THREE.Vector3(), up = new THREE.Vector3();
 				const autoClear = renderer.autoClear;
 				renderer.autoClear = false;
 				for ( const actor of actors ) actor.visible = false;
 
-				function shoot( target, size ) {
+				function shoot( target, size, looks ) {
 
 					renderer.setRenderTarget( target );
 					renderer.clear();
 					target.scissorTest = true;
 
-					for ( let h = 0; h < elevations.length; h ++ ) {
+					looks.forEach( ( look, v ) => {
 
-						for ( let a = 0; a < azimuths; a ++ ) {
+						bakeCamera.position.copy( centre ).addScaledVector( look, - 40 );
+						bakeCamera.lookAt( centre );
+						bakeCamera.updateMatrixWorld();
+						right.crossVectors( look, bakeCamera.up ).normalize();
+						up.crossVectors( right, look );
+						toRight.value.copy( right );
+						toUp.value.copy( up );
 
-							const turn = 2 * Math.PI * a / azimuths, lift = elevations[ h ];
-							// From the camera to the soldier, as the shader measures it.
-							look.set( Math.sin( turn ) * Math.cos( lift ), - Math.sin( lift ), Math.cos( turn ) * Math.cos( lift ) );
-							bakeCamera.position.copy( centre ).addScaledVector( look, - 40 );
-							bakeCamera.lookAt( centre );
-							bakeCamera.updateMatrixWorld();
-							right.crossVectors( look, bakeCamera.up ).normalize();
-							up.crossVectors( right, look );
-							toRight.value.copy( right );
-							toUp.value.copy( up );
+						const x = ( v % viewColumns ) * blockW, y = Math.floor( v / viewColumns ) * blockH;
 
-							const v = h * azimuths + a;
-							const x = ( v % viewColumns ) * blockW, y = Math.floor( v / viewColumns ) * blockH;
+						actors.forEach( ( actor, i ) => {
 
-							actors.forEach( ( actor, i ) => {
+							target.viewport.set( x + ( i % poseColumns ) * cellPx, y + Math.floor( i / poseColumns ) * cellPx, cellPx, cellPx ).multiplyScalar( size );
+							target.scissor.copy( target.viewport );
+							// The mip levels are made once, after the last cell.
+							target.texture.mipmapsAutoUpdate = v === looks.length - 1 && i === actors.length - 1;
+							actor.visible = true;
+							renderer.render( bakeScene, bakeCamera );
+							actor.visible = false;
 
-								target.viewport.set( x + ( i % poseColumns ) * cellPx, y + Math.floor( i / poseColumns ) * cellPx, cellPx, cellPx ).multiplyScalar( size );
-								target.scissor.copy( target.viewport );
-								actor.visible = true;
-								renderer.render( bakeScene, bakeCamera );
-								actor.visible = false;
+						} );
 
-							} );
-
-						}
-
-					}
+					} );
 
 					target.viewport.set( 0, 0, target.width, target.height );
 					target.scissorTest = false;
@@ -950,11 +1050,12 @@
 				}
 
 				renderer.setClearColor( 0x000000, 0 );
-				shoot( atlas, 1 );
+				shoot( atlas, 1, directions );
+				shoot( shadowAtlas, shadowCellPx / cellPx, [ sun.clone().negate() ] );
 				for ( const { mesh } of swaps ) mesh.material = moves;
 				// No movement off the soldier. (The clear color is multiplied by its alpha.)
 				renderer.setClearColor( new THREE.Color().setRGB( 1, 1, 1, THREE.LinearSRGBColorSpace ), 0.5 );
-				shoot( motion, 0.5 );
+				shoot( motion, 0.5, directions );
 				for ( const { mesh, material } of swaps ) mesh.material = material;
 				moves.dispose();
 				renderer.autoClear = autoClear;
@@ -988,7 +1089,25 @@
 
 				}
 
-				return { atlas, motion, motionScale: scale, tones };
+				// The ground a soldier's shadow covers, on average over his walk: what each dot
+				// adds to the grid. And the part of the card any pose's shadow touches, with a
+				// margin for the blur of the smaller mip levels: all a picture's shadow draws.
+				const shade = await renderer.readRenderTargetPixelsAsync( shadowAtlas, 0, 0, shadowAtlas.width, shadowAtlas.height );
+				const shadowBox = new THREE.Box2(), texel = new THREE.Vector2(), margin = 3;
+				let covered = 0;
+
+				for ( let i = 0; i < shade.length; i += 4 ) {
+
+					covered += shade[ i + 3 ] / 255;
+					if ( shade[ i + 3 ] > 0 ) shadowBox.expandByPoint( texel.set( ( i / 4 ) % shadowCellPx, Math.floor( i / 4 / shadowAtlas.width ) % shadowCellPx ) );
+
+				}
+
+				shadowBox.min.subScalar( margin ).clampScalar( 0, shadowCellPx ).divideScalar( shadowCellPx );
+				shadowBox.max.addScalar( 1 + margin ).clampScalar( 0, shadowCellPx ).divideScalar( shadowCellPx );
+				const shadowArea = covered / ( shadowCellPx * shadowCellPx * poses ) * card * card / sun.y;
+
+				return { atlas, motion, motionScale: scale, tones, shadowAtlas, shadowArea, shadowBox };
 
 			}
 
