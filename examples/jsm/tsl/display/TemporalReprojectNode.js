@@ -909,7 +909,7 @@ class TemporalReprojectNode extends Node {
 	 * holds the color with coverage and the frame weight like this node's output. Only used when
 	 * {@link TemporalReprojectNode#accumulate} is `false`.
 	 *
-	 * @param {?Object} source
+	 * @param {?RecurrentDenoiseNode} source
 	 */
 	setHistoryTexture( source ) {
 
