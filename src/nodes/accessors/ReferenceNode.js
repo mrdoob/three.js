@@ -3,7 +3,7 @@ import { NodeUpdateType } from '../core/constants.js';
 import { uniform } from '../core/UniformNode.js';
 import { uniformTexture } from './TextureNode.js';
 import { uniformCubeTexture } from './CubeTextureNode.js';
-import { buffer } from './BufferNode.js';
+import { uniformTypedArray } from './BufferNode.js';
 import { uniformArray } from './UniformArrayNode.js';
 import { warn } from '../../utils.js';
 
@@ -179,7 +179,7 @@ class ReferenceNode extends Node {
 
 		if ( this.count !== null ) {
 
-			node = buffer( null, uniformType, this.count );
+			node = uniformTypedArray( null, uniformType, this.count );
 
 		} else if ( Array.isArray( this.getValueFromReference() ) ) {
 
