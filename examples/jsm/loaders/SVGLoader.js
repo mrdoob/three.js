@@ -2106,7 +2106,7 @@ class SVGLoader extends Loader {
 		//
 
 		const paths = [];
-		const stylesheets = {};
+		const stylesheets = Object.create( null );
 		const gradients = {};
 
 		const transformStack = [];

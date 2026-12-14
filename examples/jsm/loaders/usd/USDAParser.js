@@ -19,7 +19,7 @@ class USDAParser {
 		// Preprocess: strip comments and normalize multiline values
 		text = this._preprocess( text );
 
-		const root = {};
+		const root = Object.create( null );
 
 		const lines = text.split( '\n' );
 
@@ -47,7 +47,7 @@ class USDAParser {
 
 				if ( rhs.endsWith( '{' ) ) {
 
-					const group = {};
+					const group = Object.create( null );
 					stack.push( group );
 
 					target[ lhs ] = group;
@@ -60,8 +60,8 @@ class USDAParser {
 					const values = rhs.slice( 0, - 1 ).trim();
 					target[ lhs ] = values;
 
-					const meta = {};
-					if ( target[ VALUE_METADATA ] === undefined ) target[ VALUE_METADATA ] = {};
+					const meta = Object.create( null );
+					if ( target[ VALUE_METADATA ] === undefined ) target[ VALUE_METADATA ] = Object.create( null );
 					target[ VALUE_METADATA ][ lhs ] = meta;
 					stack.push( meta );
 
@@ -91,7 +91,7 @@ class USDAParser {
 
 				string = line.slice( 0, - 1 ).trim() || string;
 
-				const group = target[ string ] || {};
+				const group = target[ string ] || Object.create( null );
 				stack.push( group );
 
 				target[ string ] = group;
@@ -107,7 +107,7 @@ class USDAParser {
 
 			} else if ( line.endsWith( '(' ) ) {
 
-				const meta = {};
+				const meta = Object.create( null );
 				stack.push( meta );
 
 				string = line.split( '(' )[ 0 ].trim() || string;
