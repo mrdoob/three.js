@@ -898,6 +898,12 @@ class WebGPUBackend extends Backend {
 	 */
 	beginRender( renderContext ) {
 
+		// Normalize the sample count so the discard checks below reflect the
+		// actual attachment sample count (e.g. 1 in compatibility mode) and
+		// don't discard single-sample color/depth/stencil contents.
+
+		renderContext.sampleCount = this.utils.getSampleCount( renderContext.sampleCount );
+
 		const renderContextData = this.get( renderContext );
 
 		//

@@ -1,4 +1,5 @@
 import { HalfFloatType, UnsignedByteType } from '../../../constants.js';
+import { warnOnce } from '../../../utils.js';
 import { GPUIndexFormat, GPUPrimitiveTopology, GPUTextureFormat } from './WebGPUConstants.js';
 
 const _commandList = [ null ];
@@ -241,12 +242,27 @@ class WebGPUUtils {
 	/**
 	 * Returns a modified sample count from the given sample count value.
 	 *
-	 * That is required since WebGPU only supports either 1 or 4.
+	 * That is required since WebGPU only supports either 1 or 4. MSAA is
+	 * disabled in compatibility mode, so the sample count is always 1 there.
+	 * This also covers render targets that request MSAA explicitly, which
+	 * bypass the renderer's own (already disabled) sample count.
 	 *
 	 * @param {number} sampleCount - The input sample count.
 	 * @return {number} The (potentially updated) output sample count.
 	 */
 	getSampleCount( sampleCount ) {
+
+		if ( this.backend.compatibilityMode === true ) {
+
+			if ( sampleCount > 1 ) {
+
+				warnOnce( 'WebGPURenderer: MSAA is not supported in WebGPU compatibility mode. The sample count will be clamped to 1.' );
+
+			}
+
+			return 1;
+
+		}
 
 		return sampleCount >= 4 ? 4 : 1;
 
