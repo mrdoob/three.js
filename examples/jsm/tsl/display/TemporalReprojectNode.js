@@ -1,4 +1,4 @@
-import { EPSILON, Fn, If, abs, clamp, convertToTexture, dFdx, dFdy, dot, exp, float, floor, fwidth, getViewPosition, ivec2, luminance, max, min, mix, nodeObject, normalize, outputStruct, passTexture, screenCoordinate, select, smoothstep, sqrt, struct, texture, textureLoad, uniform, unpackRGBToNormal, uv, vec2, vec3, vec4, velocity, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, isBackgroundDepth, safeClamp } from 'three/tsl';
+import { EPSILON, Fn, If, abs, convertToTexture, dFdx, dFdy, dot, exp, float, floor, fwidth, getViewPosition, ivec2, luminance, max, min, mix, nodeObject, normalize, outputStruct, passTexture, screenCoordinate, select, smoothstep, sqrt, struct, texture, textureLoad, uniform, unpackRGBToNormal, uv, vec2, vec3, vec4, velocity, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, isBackgroundDepth, safeClamp } from 'three/tsl';
 import { HalfFloatType, Matrix4, RedFormat, NodeMaterial, NodeUpdateType, QuadMesh, RenderTarget, RendererUtils, Node, Vector2 } from 'three/webgpu';
 import { Reprojection } from '../../utils/Reprojection.js';
 import { ENV_RAY_LENGTH, ENV_RAY_LENGTH_THRESHOLD } from '../utils/SpecularHelpers.js';
@@ -93,24 +93,22 @@ const clipToAABB = Fn( ( [ history, boxMin, boxMax ] ) => {
 	const vClip = history.sub( pClip );
 	const vUnit = vClip.div( eClip );
 	const absUnit = vUnit.abs();
-	const maxUnit = max( absUnit.x, absUnit.y, absUnit.z );
+	const maxUnit = max( absUnit.x, absUnit.y, absUnit.z, absUnit.w );
 
 	return maxUnit.greaterThan( 1 ).select( pClip.add( vClip.div( maxUnit ) ), history );
 
-}, { history: 'vec3', boxMin: 'vec3', boxMax: 'vec3', return: 'vec3' } );
+}, { history: 'vec4', boxMin: 'vec4', boxMax: 'vec4', return: 'vec4' } );
 
 const neighborhoodStruct = struct( {
-	mean: 'vec3',
-	stdColor: 'vec3',
-	meanCoverage: 'float',
-	stdCoverage: 'float',
+	mean: 'vec4',
+	stdColor: 'vec4',
 	rayLength: 'float',
 	envProbability: 'float',
 	stdDevRayLength: 'float'
 } );
 
 /**
- * Single 3×3 neighbourhood pass: the beauty buffer feeds the YCoCg variance-clipping box (colour),
+ * Single 3×3 neighbourhood pass: the beauty buffer feeds the YCoCg and coverage variance-clipping box,
  * the hit distance texture the SSR ray-length statistics.
  *
  * Sampling is done on the beauty-texel grid (`beautyTexel + offset`), so the taps are distinct
@@ -131,12 +129,10 @@ const collectNeighborhood = Fn( ( [ beautyTexture, beautyTexel, inputColor, flic
 		[ - 1, 0 ],
 	];
 
-	// Colour moments (YCoCg) — centre reuses the already-fetched inputColor.
-	const center = rgbToYCoCg( dampenForVarianceClip( inputColor.rgb, flickerSuppression ) );
+	// Colour (YCoCg) and coverage moments — centre reuses the already-fetched inputColor.
+	const center = vec4( rgbToYCoCg( dampenForVarianceClip( inputColor.rgb, flickerSuppression ) ), inputColor.a );
 	const moment1 = center.toVar();
 	const moment2 = center.pow2().toVar();
-	const coverage1 = inputColor.a.toVar();
-	const coverage2 = inputColor.a.pow2().toVar();
 
 	// Ray-length statistics (Welford) over screen-space hits only.
 	const rayLengthSum = float( 0 ).toVar();
@@ -169,11 +165,9 @@ const collectNeighborhood = Fn( ( [ beautyTexture, beautyTexel, inputColor, flic
 
 		const neighbor = safeClamp( textureLoad( beautyTexture, beautyTexel.add( ivec2( x, y ) ) ) ).toVar();
 
-		const c = rgbToYCoCg( dampenForVarianceClip( neighbor.rgb, flickerSuppression ) );
+		const c = vec4( rgbToYCoCg( dampenForVarianceClip( neighbor.rgb, flickerSuppression ) ), neighbor.a );
 		moment1.addAssign( c );
 		moment2.addAssign( c.pow2() );
-		coverage1.addAssign( neighbor.a );
-		coverage2.addAssign( neighbor.a.pow2() );
 
 		accumulateRayLength( x, y );
 
@@ -182,8 +176,6 @@ const collectNeighborhood = Fn( ( [ beautyTexture, beautyTexel, inputColor, flic
 	const N = float( offsets.length + 1 );
 	const mean = moment1.div( N );
 	const stdColor = moment2.div( N ).sub( mean.pow2() ).max( 0 ).sqrt();
-	const meanCoverage = coverage1.div( N );
-	const stdCoverage = coverage2.div( N ).sub( meanCoverage.pow2() ).max( 0 ).sqrt();
 
 	// Continuous environment probability: fraction of the 3×3 neighbourhood that missed in screen space
 	// and fell back to env (0 = all hits, 1 = all env), for smooth reflection/environment transitions.
@@ -191,12 +183,13 @@ const collectNeighborhood = Fn( ( [ beautyTexture, beautyTexel, inputColor, flic
 	const rayLength = rayLengthCount.lessThan( 0.5 ).select( float( ENV_RAY_LENGTH ), rayLengthSum.div( max( rayLengthCount, float( 1e-4 ) ) ) );
 	const stdDevRayLength = sqrt( m2RayLength.div( max( rayLengthCount, float( 1.0 ) ) ) ).max( 1e-3 );
 
-	return neighborhoodStruct( mean, stdColor, meanCoverage, stdCoverage, rayLength, envProbability, stdDevRayLength );
+	return neighborhoodStruct( mean, stdColor, rayLength, envProbability, stdDevRayLength );
 
 } );
 
 /**
- * Variance clipping in YCoCg space (Salvi, GDC 2016). Uses the colour moments gathered by
+ * Variance clipping in YCoCg and coverage space (Salvi, GDC 2016), so the premultiplied colour and its
+ * coverage are clipped together. Uses the moments gathered by
  * {@link collectNeighborhood}; `gamma` widens the AABB and is kept out of the gather so the
  * neighbourhood pass stays independent of the per-pixel motion factor.
  *
@@ -210,9 +203,9 @@ const applyVarianceClipping = Fn( ( [ historyColor, mean, stdColor, gamma, flick
 
 	const historyRGB = historyColor.rgb.toVar();
 	const historyScale = luminance( historyRGB ).mul( flickerSuppression ).mul( VARIANCE_CLIP_LUMA_SCALE ).add( 1 );
-	const clipped = clipToAABB( rgbToYCoCg( historyRGB.div( historyScale ) ), boxMin, boxMax );
+	const clipped = clipToAABB( vec4( rgbToYCoCg( historyRGB.div( historyScale ) ), historyColor.a ), boxMin, boxMax );
 
-	return ycocgToRGB( clipped ).mul( historyScale );
+	return vec4( ycocgToRGB( clipped.xyz ).mul( historyScale ), clipped.w );
 
 } );
 
@@ -866,7 +859,7 @@ class TemporalReprojectNode extends Node {
 
 			const varianceGamma = mix( float( VARIANCE_GAMMA_MIN ), float( VARIANCE_GAMMA_MAX ), motionFactor.oneMinus().pow2() );
 
-			const clippedRGB = applyVarianceClipping(
+			const clipped = applyVarianceClipping(
 				historyColor,
 				neighborhood.get( 'mean' ),
 				neighborhood.get( 'stdColor' ),
@@ -878,14 +871,9 @@ class TemporalReprojectNode extends Node {
 				float( 1 ).add( stretchConfidence.oneMinus().add( historyTrust.oneMinus() ).clamp() )
 			);
 			const originalHistoryColor = vec3( historyColor.rgb );
-			historyColor.rgb.assign( mix( historyColor.rgb, clippedRGB, clampIntensity ) );
+			historyColor.assign( mix( historyColor, clipped, clampIntensity ) );
 
-			// clip the coverage like the color, so the premultiplied color keeps its coverage
-			const coverageExtent = neighborhood.get( 'stdCoverage' ).mul( varianceGamma );
-			const clippedCoverage = clamp( historyColor.a, neighborhood.get( 'meanCoverage' ).sub( coverageExtent ), neighborhood.get( 'meanCoverage' ).add( coverageExtent ) );
-			historyColor.a.assign( mix( historyColor.a, clippedCoverage, clampIntensity ) );
-
-			totalConfidence.mulAssign( exp( originalHistoryColor.sub( clippedRGB ).length().mul( clampIntensity ).mul( 30 ).negate() ) );
+			totalConfidence.mulAssign( exp( originalHistoryColor.sub( clipped.rgb ).length().mul( clampIntensity ).mul( 30 ).negate() ) );
 			totalConfidence.mulAssign( mix( float( 1 ), historyTrust.mul( 0.05 ).add( 0.95 ), motionFactor.mul( 100 ).clamp() ) );
 
 			If( totalConfidence.lessThan( EPSILON ), () => {
