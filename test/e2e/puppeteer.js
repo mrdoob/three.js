@@ -47,6 +47,7 @@ const exceptionList = [
 	'css3d_mixed',
 	'webgl_loader_3dtiles',
 	'webgl_shadowmap_progressive',
+	'webgpu_compute_army',
 	'webgpu_materials_matcap',
 	'webgpu_meshlets_city',
 	'webgpu_meshlets_impostors',
