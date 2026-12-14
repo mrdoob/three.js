@@ -677,7 +677,7 @@ class TextureNode extends UniformNode {
 				const gatherSnippet = gatherNode ? gatherNode.build( builder, 'int' ) : null;
 				const offsetSnippet = offsetNode ? this.generateOffset( builder, offsetNode ) : null;
 
-				const flipYUniform = this.getBase()._flipYUniform;
+				const flipYUniform = ( gatherSnippet !== null && builder.isFlipY() ) ? this.getBase()._flipYUniform : null;
 				const flipYSnippet = flipYUniform ? flipYUniform.build( builder, 'bool' ) : null;
 
 				let finalDepthSnippet = depthSnippet;
