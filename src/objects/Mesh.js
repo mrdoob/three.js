@@ -1,3 +1,4 @@
+import { Vector4 } from '../math/Vector4.js';
 import { Vector3 } from '../math/Vector3.js';
 import { Vector2 } from '../math/Vector2.js';
 import { Sphere } from '../math/Sphere.js';
@@ -18,8 +19,8 @@ const _vA = /*@__PURE__*/ new Vector3();
 const _vB = /*@__PURE__*/ new Vector3();
 const _vC = /*@__PURE__*/ new Vector3();
 
-const _tempA = /*@__PURE__*/ new Vector3();
-const _morphA = /*@__PURE__*/ new Vector3();
+const _tempA = /*@__PURE__*/ new Vector4();
+const _morphA = /*@__PURE__*/ new Vector4();
 
 const _intersectionPoint = /*@__PURE__*/ new Vector3();
 const _intersectionPointWorld = /*@__PURE__*/ new Vector3();
@@ -185,27 +186,41 @@ class Mesh extends Object3D {
 	 */
 	getVertexPosition( index, target ) {
 
+		return this.getVertexAttribute( 'position', index, target );
+
+	}
+
+	/**
+	 * Returns the local-space value of the given vertex attribute at the given index,
+	 * taking into account the current animation state of both morph targets and skinning.
+	 *
+	 * @param {string} name - The attribute name.
+	 * @param {number} index - The vertex index.
+	 * @param {Vector2|Vector3|Vector4} target - The target object that is used to store the method's result.
+	 * @return {Vector2|Vector3|Vector4} The vertex attribute value in local space.
+	 */
+	getVertexAttribute( name, index, target ) {
+
 		const geometry = this.geometry;
-		const position = geometry.attributes.position;
-		const morphPosition = geometry.morphAttributes.position;
+		const attribute = geometry.attributes[ name ];
+		const morphAttribute = geometry.morphAttributes[ name ];
 		const morphTargetsRelative = geometry.morphTargetsRelative;
 
-		target.fromBufferAttribute( position, index );
+		target.fromBufferAttribute( attribute, index );
 
 		const morphInfluences = this.morphTargetInfluences;
 
-		if ( morphPosition && morphInfluences ) {
+		if ( morphAttribute && morphInfluences ) {
 
-			_morphA.set( 0, 0, 0 );
+			_morphA.setScalar( 0 );
 
-			for ( let i = 0, il = morphPosition.length; i < il; i ++ ) {
+			for ( let i = 0, il = morphAttribute.length; i < il; i ++ ) {
 
 				const influence = morphInfluences[ i ];
-				const morphAttribute = morphPosition[ i ];
 
 				if ( influence === 0 ) continue;
 
-				_tempA.fromBufferAttribute( morphAttribute, index );
+				_tempA.fromBufferAttribute( morphAttribute[ i ], index );
 
 				if ( morphTargetsRelative ) {
 

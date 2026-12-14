@@ -14,6 +14,7 @@ const _skinIndex = /*@__PURE__*/ new Vector4();
 const _skinWeight = /*@__PURE__*/ new Vector4();
 
 const _vector4 = /*@__PURE__*/ new Vector4();
+const _direction = /*@__PURE__*/ new Vector4();
 const _matrix4 = /*@__PURE__*/ new Matrix4();
 const _vertex = /*@__PURE__*/ new Vector3();
 
@@ -210,11 +211,25 @@ class SkinnedMesh extends Mesh {
 
 	}
 
-	getVertexPosition( index, target ) {
+	getVertexAttribute( name, index, target ) {
 
-		super.getVertexPosition( index, target );
+		// fetch the mesh data with morph targets applied
+		super.getVertexAttribute( name, index, target );
 
-		this.applyBoneTransform( index, target );
+		// apply skinning for relevant attributes
+		if ( name === 'position' ) {
+
+			this.applyBoneTransform( index, target );
+
+		} else if ( name === 'normal' || name === 'tangent' ) {
+
+			_direction.set( target.x, target.y, target.z, 0 );
+			this.applyBoneTransform( index, _direction );
+			target.x = _direction.x;
+			target.y = _direction.y;
+			target.z = _direction.z;
+
+		}
 
 		return target;
 
