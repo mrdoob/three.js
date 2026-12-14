@@ -41,6 +41,12 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 		SpriteMaterial: 'sprite'
 	};
 
+	// Built-in shaders that do not include the lights, shadowmap or
+	// light-probe chunks. Their programs cannot depend on light, shadow
+	// or probe counts, so those inputs must not split the cache key.
+	// ShaderMaterial has no shaderID and is never matched here.
+	const unlitShaderIDs = [ 'basic', 'depth', 'distance', 'normal', 'matcap', 'dashed', 'points', 'sprite' ];
+
 	function getChannel( value ) {
 
 		_activeChannels.add( value );
@@ -423,7 +429,9 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 		if ( parameters.defines !== undefined ) {
 
-			for ( const name in parameters.defines ) {
+			const names = Object.keys( parameters.defines ).sort();
+
+			for ( const name of names ) {
 
 				array.push( name );
 				array.push( parameters.defines[ name ] );
@@ -447,6 +455,8 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 	}
 
 	function getProgramCacheKeyParameters( array, parameters ) {
+
+		const unlit = unlitShaderIDs.includes( parameters.shaderID );
 
 		array.push( parameters.precision );
 		array.push( parameters.outputColorSpace );
@@ -479,23 +489,23 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 		array.push( parameters.transmissionMapUv );
 		array.push( parameters.thicknessMapUv );
 		array.push( parameters.combine );
-		array.push( parameters.fogExp2 );
+		array.push( parameters.useFog ? parameters.fogExp2 : false );
 		array.push( parameters.sizeAttenuation );
 		array.push( parameters.morphTargetsCount );
-		array.push( parameters.numSunLights );
-		array.push( parameters.numDirLights );
-		array.push( parameters.numPointLights );
-		array.push( parameters.numSpotLights );
-		array.push( parameters.numSpotLightMaps );
-		array.push( parameters.numHemiLights );
-		array.push( parameters.numRectAreaLights );
-		array.push( parameters.numSunLightShadows );
-		array.push( parameters.numDirLightShadows );
-		array.push( parameters.numPointLightShadows );
-		array.push( parameters.numSpotLightShadows );
-		array.push( parameters.numSpotLightShadowsWithMaps );
-		array.push( parameters.numLightProbeGrids );
-		array.push( parameters.shadowMapType );
+		array.push( unlit ? 0 : parameters.numSunLights );
+		array.push( unlit ? 0 : parameters.numDirLights );
+		array.push( unlit ? 0 : parameters.numPointLights );
+		array.push( unlit ? 0 : parameters.numSpotLights );
+		array.push( unlit ? 0 : parameters.numSpotLightMaps );
+		array.push( unlit ? 0 : parameters.numHemiLights );
+		array.push( unlit ? 0 : parameters.numRectAreaLights );
+		array.push( unlit ? 0 : parameters.numSunLightShadows );
+		array.push( unlit ? 0 : parameters.numDirLightShadows );
+		array.push( unlit ? 0 : parameters.numPointLightShadows );
+		array.push( unlit ? 0 : parameters.numSpotLightShadows );
+		array.push( unlit ? 0 : parameters.numSpotLightShadowsWithMaps );
+		array.push( unlit ? 0 : parameters.numLightProbeGrids );
+		array.push( unlit === false && parameters.shadowMapEnabled ? parameters.shadowMapType : 0 );
 		array.push( parameters.toneMapping );
 		array.push( parameters.numClippingPlanes );
 		array.push( parameters.numClipIntersection );
@@ -504,6 +514,8 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 	}
 
 	function getProgramCacheKeyBooleans( array, parameters ) {
+
+		const unlit = unlitShaderIDs.includes( parameters.shaderID );
 
 		_programLayers.disableAll();
 
@@ -563,7 +575,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 		array.push( _programLayers.mask );
 		_programLayers.disableAll();
 
-		if ( parameters.fog )
+		if ( parameters.fog && parameters.useFog )
 			_programLayers.enable( 0 );
 		if ( parameters.useFog )
 			_programLayers.enable( 1 );
@@ -583,7 +595,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 			_programLayers.enable( 8 );
 		if ( parameters.premultipliedAlpha )
 			_programLayers.enable( 9 );
-		if ( parameters.shadowMapEnabled )
+		if ( parameters.shadowMapEnabled && unlit === false )
 			_programLayers.enable( 10 );
 		if ( parameters.doubleSided )
 			_programLayers.enable( 11 );
@@ -607,7 +619,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 			_programLayers.enable( 20 );
 		if ( parameters.alphaToCoverage )
 			_programLayers.enable( 21 );
-		if ( parameters.numLightProbeGrids > 0 )
+		if ( parameters.numLightProbeGrids > 0 && unlit === false )
 			_programLayers.enable( 22 );
 		if ( parameters.hasPositionAttribute )
 			_programLayers.enable( 23 );
