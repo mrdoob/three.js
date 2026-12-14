@@ -2276,7 +2276,7 @@ class WebGLRenderer {
 				// Use node builder for node materials if available
 				if ( _nodesHandler !== null && material.isNodeMaterial ) {
 
-					_nodesHandler.build( material, object, parameters );
+					_nodesHandler.build( material, object, parameters, programCacheKey );
 
 				}
 

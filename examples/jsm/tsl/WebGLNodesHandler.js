@@ -97,13 +97,15 @@ class WebGLNodeBuilder extends GLSLNodeBuilder {
 // it was built with is not kept in memory.
 class NodeBuilderState {
 
-	constructor( builder ) {
+	constructor( builder, cacheKey ) {
 
 		this.vertexShader = builder.vertexShader;
 		this.fragmentShader = builder.fragmentShader;
 		this.nodeAttributes = builder.getAttributesArray();
 		this.bindings = builder.getBindings();
 		this.updateNodes = builder.updateNodes;
+		this.cacheKey = cacheKey;
+		this.usedTimes = 0;
 
 	}
 
@@ -294,6 +296,7 @@ export class WebGLNodesHandler {
 		this.nodeFrame = new NodeFrame();
 		this.sceneContexts = new WeakMap();
 		this.programCache = new Map();
+		this.nodeBuilderCache = new Map();
 		this.renderStack = [];
 
 		const self = this;
@@ -313,6 +316,8 @@ export class WebGLNodesHandler {
 
 			}
 
+			self.releaseNodeBuilderState( this._latestNodeBuilderState );
+			this._latestNodeBuilderState = null;
 			this.removeEventListener( 'dispose', self.onDisposeMaterialCallback );
 
 		};
@@ -473,7 +478,7 @@ export class WebGLNodesHandler {
 
 	}
 
-	build( material, object, parameters ) {
+	build( material, object, parameters, programCacheKey ) {
 
 		const {
 			nodeFrame,
@@ -481,6 +486,7 @@ export class WebGLNodesHandler {
 			getOutputCallback,
 			onDisposeMaterialCallback,
 			renderStack,
+			nodeBuilderCache,
 		} = this;
 
 		const {
@@ -495,22 +501,48 @@ export class WebGLNodesHandler {
 			scene,
 		} = sceneContext;
 
-		// prepare the frame
-		nodeFrame.material = material;
-		nodeFrame.object = object;
+		// Share the build between materials with the same program, such as instances of the same node material, since
+		// the nodes are updated for each material before it renders. Mirrors NodeManager.getForRender and the object
+		// data included in RenderObject.getCacheKey from WebGPURenderer.
+		let cacheKey = programCacheKey;
+		if ( object.isBatchedMesh ) {
 
-		// create & run the builder
-		const builder = new WebGLNodeBuilder( object, renderer );
-		builder.scene = scene;
-		builder.camera = camera;
-		builder.material = material;
-		builder.fogNode = fogNode;
-		builder.environmentNode = environmentNode;
-		builder.lightsNode = lightsNode;
-		builder.context.getOutput = getOutputCallback;
-		builder.build();
+			cacheKey += object._matricesTexture.uuid + ',';
 
-		const nodeBuilderState = new NodeBuilderState( builder );
+			if ( object._colorsTexture !== null ) {
+
+				cacheKey += object._colorsTexture.uuid + ',';
+
+			}
+
+		}
+
+		let nodeBuilderState = nodeBuilderCache.get( cacheKey );
+		if ( nodeBuilderState === undefined ) {
+
+			// prepare the frame
+			nodeFrame.material = material;
+			nodeFrame.object = object;
+
+			// create & run the builder
+			const builder = new WebGLNodeBuilder( object, renderer );
+			builder.scene = scene;
+			builder.camera = camera;
+			builder.material = material;
+			builder.fogNode = fogNode;
+			builder.environmentNode = environmentNode;
+			builder.lightsNode = lightsNode;
+			builder.context.getOutput = getOutputCallback;
+			builder.build();
+
+			nodeBuilderState = new NodeBuilderState( builder, cacheKey );
+			if ( builder.objectSpecific === false ) nodeBuilderCache.set( cacheKey, nodeBuilderState );
+
+		}
+
+		// release the material's previous build
+		nodeBuilderState.usedTimes ++;
+		if ( material._latestNodeBuilderState ) this.releaseNodeBuilderState( material._latestNodeBuilderState );
 
 		// update the shader parameters and geometry for program creation and rendering
 		this.updateShaderParameters( nodeBuilderState, parameters );
@@ -524,6 +556,18 @@ export class WebGLNodesHandler {
 		material._latestNodeBuilderState = nodeBuilderState;
 		material.addEventListener( 'dispose', onDisposeMaterialCallback );
 		this.updateNodes( nodeBuilderState.updateNodes );
+
+	}
+
+	// Mirrors NodeManager.delete from WebGPURenderer
+	releaseNodeBuilderState( nodeBuilderState ) {
+
+		nodeBuilderState.usedTimes --;
+		if ( nodeBuilderState.usedTimes === 0 ) {
+
+			this.nodeBuilderCache.delete( nodeBuilderState.cacheKey );
+
+		}
 
 	}
 
