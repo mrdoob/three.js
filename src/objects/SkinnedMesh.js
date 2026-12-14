@@ -123,7 +123,7 @@ class SkinnedMesh extends Mesh {
 
 		const positionAttribute = geometry.getAttribute( 'position' );
 
-		computeBoneMatrices( this.skeleton );
+		computeBoneMatrices( this.skeleton, this.geometry );
 
 		try {
 
@@ -162,7 +162,7 @@ class SkinnedMesh extends Mesh {
 
 		const positionAttribute = geometry.getAttribute( 'position' );
 
-		computeBoneMatrices( this.skeleton );
+		computeBoneMatrices( this.skeleton, this.geometry );
 
 		try {
 
@@ -229,7 +229,7 @@ class SkinnedMesh extends Mesh {
 
 		// test for intersections with geometry
 
-		computeBoneMatrices( this.skeleton );
+		computeBoneMatrices( this.skeleton, this.geometry );
 
 		try {
 
@@ -410,12 +410,16 @@ class SkinnedMesh extends Mesh {
 
 }
 
-function computeBoneMatrices( skeleton ) {
+function computeBoneMatrices( skeleton, geometry ) {
 
 	if ( skeleton === undefined ) return;
 
 	const bones = skeleton.bones;
 	const boneInverses = skeleton.boneInverses;
+	const position = geometry.attributes.position;
+
+	// caching only pays off when there are more vertices than bones
+	if ( position === undefined || bones.length > position.count ) return;
 
 	for ( let i = 0, il = bones.length; i < il; i ++ ) {
 
