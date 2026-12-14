@@ -717,7 +717,11 @@ function setHover( element, value ) {
 	// In VR the page is not rendered, a css transition started by the hover class
 	// never progresses and the computed style keeps the start value, so finish it.
 
-	for ( const animation of element.getAnimations() ) animation.finish();
+	for ( const animation of element.getAnimations() ) {
+
+		if ( animation instanceof CSSTransition ) animation.finish();
+
+	}
 
 }
 
