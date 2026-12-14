@@ -603,9 +603,9 @@ class NodeMaterialObserver {
 	 *
 	 * @param {Material} material - The material.
 	 * @param {Object} materialData - The monitored material data.
-	 * @return {boolean} Whether a material property has changed or not.
+	 * @return {boolean} Whether the given material is equal to its monitored data or not.
 	 */
-	updateMaterialData( material, materialData ) {
+	equalsMaterialData( material, materialData ) {
 
 		const { properties, values } = materialData;
 
@@ -667,7 +667,7 @@ class NodeMaterialObserver {
 
 		}
 
-		return changed;
+		return changed === false;
 
 	}
 
@@ -705,7 +705,7 @@ class NodeMaterialObserver {
 
 			materialData._renderId = renderId;
 
-			if ( this.updateMaterialData( material, materialData ) === true ) materialData._version ++;
+			if ( this.equalsMaterialData( material, materialData ) === false ) materialData._version ++;
 
 		}
 
