@@ -476,14 +476,50 @@ iframe#viewer {
 	}
 
 	#button.text {
+		border: 0;
 		border-radius: 25px;
 		padding-right: 20px;
 		padding-left: 20px;
 		color: var(--color-blue);
 		opacity: 1;
+		font: inherit;
 		font-weight: 500;
 	}
 
+#projectInfo {
+	inset: auto 16px 80px auto;
+	margin: 0;
+	width: 380px;
+	max-width: calc(100% - 32px);
+	max-height: calc(100% - 96px);
+	padding: 20px;
+	border: var(--border-style);
+	border-radius: 12px;
+	background: var(--background-color);
+	color: var(--text-color);
+	box-shadow: 0 2px 12px rgba(0,0,0,.2);
+}
+	#projectInfo h2 {
+		margin: 0;
+	}
+	#projectInfo p {
+		margin: 12px 0 0;
+	}
+	#projectInfo a {
+		color: var(--color-blue);
+		text-decoration: underline;
+	}
+	#projectInfo button {
+		float: right;
+		margin: -7px;
+		width: 40px;
+		height: 40px;
+		border: 0;
+		background: none;
+		color: inherit;
+		font-size: 24px;
+		cursor: pointer;
+	}
 
 #projects {
 	display: grid;

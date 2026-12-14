@@ -110,6 +110,15 @@
 
 		<div id="viewer">
 
+			<button id="button" class="text" popovertarget="projectInfo">submit project</button>
+
+			<dialog id="projectInfo" popover aria-labelledby="projectInfoTitle">
+				<button popovertarget="projectInfo" popovertargetaction="hide" aria-label="Close">&times;</button>
+				<h2 id="projectInfoTitle">How are projects selected?</h2>
+				<p>We feature some of the projects that <a href="https://x.com/threejs" target="_blank" rel="noopener">@threejs</a> reposts on X.</p>
+				<p>To help us find yours, share a short video and a demo link with #threejs.</p>
+			</dialog>
+
 			<div id="projects">
 				<!-- June 2026 -->
 				<a href="https://swing.earthtojake.com/" target="_blank" rel="noopener"><img src="files/projects/2131960929290252576.jpg" loading="lazy"/></a>
