@@ -929,6 +929,12 @@ class RenderObject {
 
 		}
 
+		if ( object.isPoints ) {
+
+			cacheKey += 'points,';
+
+		}
+
 		cacheKey += this.context.buildKey + ',';
 
 		cacheKey += ( material.alphaToCoverage === true && renderer.currentSamples > 0 ) ? '1,' : '0,';

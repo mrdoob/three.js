@@ -1717,8 +1717,6 @@ void main() {
 	// flow
 	${shaderData.flow}
 
-	gl_PointSize = 1.0;
-
 }
 `;
 
@@ -1808,6 +1806,12 @@ void main() {
 
 						flow += 'gl_Position = ';
 						flow += `${ this.format( flowSlotData.result, mainNode.getNodeType( this ), 'vec4' ) };`;
+
+						if ( this.object && this.object.isPoints === true ) {
+
+							flow += '\n\tgl_PointSize = 1.0;';
+
+						}
 
 					} else if ( shaderStage === 'fragment' ) {
 
