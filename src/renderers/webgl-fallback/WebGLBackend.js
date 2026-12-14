@@ -258,6 +258,7 @@ class WebGLBackend extends Backend {
 		this.utils = new WebGLUtils( this );
 
 		this.extensions.get( 'EXT_color_buffer_float' );
+		this.extensions.get( 'EXT_float_blend' );
 		this.extensions.get( 'WEBGL_clip_cull_distance' );
 		this.extensions.get( 'OES_texture_float_linear' );
 		this.extensions.get( 'EXT_color_buffer_half_float' );
