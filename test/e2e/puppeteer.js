@@ -90,6 +90,7 @@ const networkTimeout = 5; // 5 minutes, set to 0 to disable
 const renderTimeout = 5; // 5 seconds, set to 0 to disable
 const maxRetries = 2; // Retry timed-out or completely black examples in a fresh browser
 const numCIJobs = 5; // GitHub Actions run the script in 5 threads
+const numBrowsers = 3; // Examples checked in parallel, most of the time is spent waiting
 
 const width = 400;
 const height = 250;
@@ -100,7 +101,7 @@ console.red = msg => console.log( `\x1b[31m${msg}\x1b[39m` );
 console.green = msg => console.log( `\x1b[32m${msg}\x1b[39m` );
 console.yellow = msg => console.log( `\x1b[33m${msg}\x1b[39m` );
 
-let browser;
+const browsers = new Set();
 
 /* Launch server */
 
@@ -110,7 +111,7 @@ process.on( 'SIGINT', async () => {
 
 	console.log( '\nInterrupted, cleaning up...' );
 
-	if ( browser ) {
+	for ( const browser of browsers ) {
 
 		try {
 
@@ -210,6 +211,9 @@ async function main() {
 		'--ignore-gpu-blocklist',
 		'--disable-gpu-driver-bug-workarounds',
 		'--disable-gpu-watchdog',
+		'--disable-backgrounding-occluded-windows', // Browser windows overlap when checking examples in parallel
+		'--disable-renderer-backgrounding',
+		'--disable-background-timer-throttling',
 		'--no-sandbox'
 	];
 
@@ -242,43 +246,73 @@ async function main() {
 
 	/* Prepare page */
 
-	const errorMessagesCache = [];
+	const createContext = async ( index ) => {
 
-	const launchPage = async () => {
+		const errorMessagesCache = [];
+		const options = { ...launchOptions, userDataDir: `${ launchOptions.userDataDir }/${ index }` };
 
-		browser = await puppeteer.launch( launchOptions );
-		const page = await browser.newPage();
-		await preparePage( page, injection, builds, errorMessagesCache );
-		return page;
+		const ctx = {
+			browser: null,
+			page: null,
+			retryQueue: null,
+			async launch() {
 
-	};
+				ctx.browser = await puppeteer.launch( options );
+				browsers.add( ctx.browser );
+				ctx.page = await ctx.browser.newPage();
+				await preparePage( ctx.page, injection, builds, errorMessagesCache );
 
-	const ctx = {
-		page: await launchPage(),
-		async restart() {
+			},
+			async restart() {
 
-			// SIGKILL the whole Chrome process tree; browser.close() can hang after a wedged GPU process
-			const proc = browser.process();
-			if ( proc ) {
+				// SIGKILL the whole Chrome process tree; browser.close() can hang after a wedged GPU process
+				browsers.delete( ctx.browser );
+				const proc = ctx.browser.process();
+				if ( proc ) {
 
-				proc.kill( 'SIGKILL' );
-				await new Promise( resolve => proc.once( 'exit', resolve ) );
+					proc.kill( 'SIGKILL' );
+					await new Promise( resolve => proc.once( 'exit', resolve ) );
+
+				}
+
+				errorMessagesCache.length = 0;
+				await ctx.launch();
 
 			}
+		};
 
-			errorMessagesCache.length = 0;
-			ctx.page = await launchPage();
+		await ctx.launch();
+		return ctx;
 
-		}
 	};
 
-	/* Loop for each file */
+	/* Check files in parallel browsers */
 
 	const failedScreenshots = [];
+	const queue = [ ...files ];
+	const retryQueue = [];
 
-	for ( const file of files ) {
+	const contexts = await Promise.all( Array.from( { length: Math.min( numBrowsers, files.length ) }, ( _, i ) => createContext( i ) ) );
 
-		await checkFile( ctx, failedScreenshots, cleanPage, isMakeScreenshot, file );
+	await Promise.all( contexts.map( async ctx => {
+
+		ctx.retryQueue = retryQueue;
+
+		while ( queue.length > 0 ) {
+
+			await checkFile( ctx, failedScreenshots, cleanPage, isMakeScreenshot, queue.shift() );
+
+		}
+
+	} ) );
+
+	/* Retry timed-out or black examples one at a time, so they don't compete for the CPU */
+
+	contexts[ 0 ].retryQueue = null;
+
+	for ( const file of retryQueue ) {
+
+		await checkFile( contexts[ 0 ], failedScreenshots, cleanPage, isMakeScreenshot, file, 1 );
 
 	}
 
@@ -586,6 +620,8 @@ async function checkFile( ctx, failedScreenshots, cleanPage, isMakeScreenshot, f
 
 				if ( isBlack && retries < maxRetries ) {
 
+					if ( ctx.retryQueue !== null ) return retryLater( ctx, file );
+
 					console.yellow( 'Restarting browser...' );
 					await ctx.restart();
 
@@ -623,6 +659,7 @@ async function checkFile( ctx, failedScreenshots, cleanPage, isMakeScreenshot, f
 				if ( retries < maxRetries ) {
 
 					console.yellow( `${ e }` );
+					if ( ctx.retryQueue !== null ) return retryLater( ctx, file );
 					console.yellow( `Retrying ${ file } after timeout (${ retries + 1 }/${ maxRetries })...` );
 					return await checkFile( ctx, failedScreenshots, cleanPage, isMakeScreenshot, file, retries + 1 );
 
@@ -643,11 +680,18 @@ async function checkFile( ctx, failedScreenshots, cleanPage, isMakeScreenshot, f
 
 }
 
+function retryLater( ctx, file ) {
+
+	console.yellow( `Retrying ${ file } after the other examples...` );
+	ctx.retryQueue.push( file );
+
+}
+
 function close( exitCode = 1 ) {
 
 	console.log( 'Closing...' );
 
-	browser.close();
+	for ( const browser of browsers ) browser.close();
 	server.close();
 	process.exit( exitCode );
 
