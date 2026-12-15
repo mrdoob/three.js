@@ -194,10 +194,9 @@ async function main() {
 
 		const CI = parseInt( process.env.CI );
 
-		files = files.slice(
-			Math.floor( CI * files.length / numCIJobs ),
-			Math.floor( ( CI + 1 ) * files.length / numCIJobs )
-		);
+		// Interleave files so heavy groups of examples (e.g. webgpu_*) are spread across jobs
+
+		files = files.filter( ( file, i ) => i % numCIJobs === CI );
 
 	}
 
