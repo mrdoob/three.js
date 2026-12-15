@@ -10,6 +10,7 @@ import PMREMGenerator from '../../renderers/common/extras/PMREMGenerator.js';
 import { materialEnvRotation } from '../accessors/MaterialProperties.js';
 
 const _cache = new WeakMap();
+const _generators = new WeakMap();
 
 /**
  * Generates a PMREM from the given texture.
@@ -69,6 +70,8 @@ function _getPMREMFromTexture( texture, renderer, generator ) {
 
 				texture.removeEventListener( 'dispose', onDispose );
 
+				if ( texture.renderTarget !== null ) texture.renderTarget.removeEventListener( 'dispose', onDispose );
+
 				const pmrem = cache.get( texture );
 
 				if ( pmrem !== undefined ) {
@@ -83,6 +86,10 @@ function _getPMREMFromTexture( texture, renderer, generator ) {
 
 			texture.addEventListener( 'dispose', onDispose );
 
+			// RenderTarget.dispose() does not dispatch a dispose event for its textures
+
+			if ( texture.renderTarget !== null ) texture.renderTarget.addEventListener( 'dispose', onDispose );
+
 		}
 
 		//
@@ -92,6 +99,29 @@ function _getPMREMFromTexture( texture, renderer, generator ) {
 	}
 
 	return renderTarget.texture;
+
+}
+
+/**
+ * Returns the PMREM generator of the given renderer. A single generator per renderer
+ * is shared by all PMREM nodes so its internal resources are not allocated per node.
+ *
+ * @private
+ * @param {Renderer} renderer - The renderer.
+ * @return {PMREMGenerator} The PMREM generator.
+ */
+function _getGenerator( renderer ) {
+
+	let generator = _generators.get( renderer );
+
+	if ( generator === undefined ) {
+
+		generator = new PMREMGenerator( renderer );
+		_generators.set( renderer, generator );
+
+	}
+
+	return generator;
 
 }
 
@@ -276,7 +306,7 @@ class PMREMNode extends Node {
 
 				if ( this._generator === null ) {
 
-					this._generator = new PMREMGenerator( frame.renderer );
+					this._generator = _getGenerator( frame.renderer );
 
 				}
 

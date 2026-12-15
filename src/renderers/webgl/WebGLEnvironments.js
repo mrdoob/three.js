@@ -89,6 +89,8 @@ function WebGLEnvironments( renderer ) {
 
 					if ( pmremGenerator === null ) pmremGenerator = new PMREMGenerator( renderer );
 
+					if ( renderTarget === undefined ) addPMREMDisposeListener( texture );
+
 					renderTarget = isEquirectMap ? pmremGenerator.fromEquirectangular( texture, renderTarget ) : pmremGenerator.fromCubemap( texture, renderTarget );
 					renderTarget.texture.pmremVersion = texture.pmremVersion;
 
@@ -115,7 +117,7 @@ function WebGLEnvironments( renderer ) {
 
 							pmremMaps.set( texture, renderTarget );
 
-							texture.addEventListener( 'dispose', onPMREMDispose );
+							addPMREMDisposeListener( texture );
 
 							return renderTarget.texture;
 
@@ -187,11 +189,23 @@ function WebGLEnvironments( renderer ) {
 
 	}
 
+	function addPMREMDisposeListener( texture ) {
+
+		texture.addEventListener( 'dispose', onPMREMDispose );
+
+		// RenderTarget.dispose() does not dispatch a dispose event for its textures
+
+		if ( texture.renderTarget !== null ) texture.renderTarget.addEventListener( 'dispose', onPMREMDispose );
+
+	}
+
 	function onPMREMDispose( event ) {
 
-		const texture = event.target;
+		const texture = event.target.isTexture === true ? event.target : event.target.texture;
 
 		texture.removeEventListener( 'dispose', onPMREMDispose );
+
+		if ( texture.renderTarget !== null ) texture.renderTarget.removeEventListener( 'dispose', onPMREMDispose );
 
 		const pmrem = pmremMaps.get( texture );
 
