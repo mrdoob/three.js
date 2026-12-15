@@ -20,13 +20,13 @@ export default QUnit.module( 'Core', () => {
 			const listener = {};
 			eventDispatcher.addEventListener( 'anyType', listener );
 
-			assert.ok( eventDispatcher._listeners.anyType.length === 1, 'listener with unknown type was added' );
-			assert.ok( eventDispatcher._listeners.anyType[ 0 ] === listener, 'listener with unknown type was added' );
+			assert.ok( eventDispatcher._listeners.anyType.size === 1, 'listener with unknown type was added' );
+			assert.ok( eventDispatcher._listeners.anyType.has( listener ), 'listener with unknown type was added' );
 
 			eventDispatcher.addEventListener( 'anyType', listener );
 
-			assert.ok( eventDispatcher._listeners.anyType.length === 1, 'can\'t add one listener twice to same type' );
-			assert.ok( eventDispatcher._listeners.anyType[ 0 ] === listener, 'listener is still there' );
+			assert.ok( eventDispatcher._listeners.anyType.size === 1, 'can\'t add one listener twice to same type' );
+			assert.ok( eventDispatcher._listeners.anyType.has( listener ), 'listener is still there' );
 
 		} );
 
@@ -52,16 +52,16 @@ export default QUnit.module( 'Core', () => {
 
 			eventDispatcher.addEventListener( 'anyType', listener );
 			assert.ok( Object.keys( eventDispatcher._listeners ).length === 1 &&
-				eventDispatcher._listeners.anyType.length === 1, 'if a listener was added, there is a new key' );
+				eventDispatcher._listeners.anyType.size === 1, 'if a listener was added, there is a new key' );
 
 			eventDispatcher.removeEventListener( 'anyType', listener );
-			assert.ok( eventDispatcher._listeners.anyType.length === 0, 'listener was deleted' );
+			assert.ok( eventDispatcher._listeners.anyType.size === 0, 'listener was deleted' );
 
 			eventDispatcher.removeEventListener( 'unknownType', listener );
 			assert.ok( eventDispatcher._listeners.unknownType === undefined, 'unknown types will be ignored' );
 
 			eventDispatcher.removeEventListener( 'anyType', undefined );
-			assert.ok( eventDispatcher._listeners.anyType.length === 0, 'undefined listeners are ignored' );
+			assert.ok( eventDispatcher._listeners.anyType.size === 0, 'undefined listeners are ignored' );
 
 		} );
 
@@ -84,6 +84,22 @@ export default QUnit.module( 'Core', () => {
 
 			eventDispatcher.dispatchEvent( { type: 'anyType' } );
 			assert.ok( callCount === 2, 'two events, two calls' );
+
+			const calls = [];
+			const late = () => calls.push( 'late' );
+			const second = () => calls.push( 'second' );
+			const first = () => {
+
+				calls.push( 'first' );
+				eventDispatcher.removeEventListener( 'otherType', second );
+				eventDispatcher.addEventListener( 'otherType', late );
+
+			};
+
+			eventDispatcher.addEventListener( 'otherType', first );
+			eventDispatcher.addEventListener( 'otherType', second );
+			eventDispatcher.dispatchEvent( { type: 'otherType' } );
+			assert.deepEqual( calls, [ 'first', 'second' ], 'listeners are called in order on a snapshot taken before dispatch' );
 
 		} );
 

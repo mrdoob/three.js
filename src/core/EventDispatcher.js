@@ -36,15 +36,11 @@ class EventDispatcher {
 
 		if ( listeners[ type ] === undefined ) {
 
-			listeners[ type ] = [];
+			listeners[ type ] = new Set();
 
 		}
 
-		if ( listeners[ type ].indexOf( listener ) === - 1 ) {
-
-			listeners[ type ].push( listener );
-
-		}
+		listeners[ type ].add( listener );
 
 	}
 
@@ -61,7 +57,7 @@ class EventDispatcher {
 
 		if ( listeners === undefined ) return false;
 
-		return listeners[ type ] !== undefined && listeners[ type ].indexOf( listener ) !== - 1;
+		return listeners[ type ] !== undefined && listeners[ type ].has( listener );
 
 	}
 
@@ -77,17 +73,11 @@ class EventDispatcher {
 
 		if ( listeners === undefined ) return;
 
-		const listenerArray = listeners[ type ];
+		const listenerSet = listeners[ type ];
 
-		if ( listenerArray !== undefined ) {
+		if ( listenerSet !== undefined ) {
 
-			const index = listenerArray.indexOf( listener );
-
-			if ( index !== - 1 ) {
-
-				listenerArray.splice( index, 1 );
-
-			}
+			listenerSet.delete( listener );
 
 		}
 
@@ -104,14 +94,14 @@ class EventDispatcher {
 
 		if ( listeners === undefined ) return;
 
-		const listenerArray = listeners[ event.type ];
+		const listenerSet = listeners[ event.type ];
 
-		if ( listenerArray !== undefined ) {
+		if ( listenerSet !== undefined ) {
 
 			event.target = this;
 
-			// Make a copy, in case listeners are removed while iterating.
-			const array = listenerArray.slice( 0 );
+			// Make a copy, in case listeners are added or removed while iterating.
+			const array = Array.from( listenerSet );
 
 			for ( let i = 0, l = array.length; i < l; i ++ ) {
 
