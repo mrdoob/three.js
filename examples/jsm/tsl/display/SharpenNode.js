@@ -161,7 +161,7 @@ class SharpenNode extends Node {
 	setup( builder ) {
 
 		const textureNode = this.textureNode;
-		const inputTex = textureNode.value;
+		const inputTex = textureNode; // the node's texture can change every frame
 
 		// RCAS: Robust Contrast-Adaptive Sharpening.
 		//
