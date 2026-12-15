@@ -436,7 +436,6 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 			getProgramCacheKeyParameters( array, parameters );
 			getProgramCacheKeyBooleans( array, parameters );
-			array.push( renderer.outputColorSpace );
 
 		}
 
