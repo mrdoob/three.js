@@ -3,10 +3,15 @@ import { Fn, select } from '../tsl/TSLBase.js';
 import { screenCoordinate } from '../display/ScreenNode.js';
 import { interleavedGradientNoise } from '../utils/PostProcessingUtils.js';
 
-// the crossfade state of the level of the nearest LOD above the object: the progress of the transition when it fades
-// in, the progress minus one when it fades out ( the current level ) and 1 when it is drawn alone
-
-const lodTransitionState = /*@__PURE__*/ uniform( 1 ).setName( 'lodTransition' ).onObjectUpdate( ( { object } ) => {
+/**
+ * TSL object that represents the crossfade state of the level of the nearest {@link LOD} above the object: the
+ * progress of the transition when the level fades in, the progress minus one when it fades out ( the current level )
+ * and `1` when it is drawn alone. Drawing pipelines which select the levels on the GPU override it per instance.
+ *
+ * @tsl
+ * @type {UniformNode<float>}
+ */
+export const lodTransitionState = /*@__PURE__*/ uniform( 1 ).setName( 'lodTransition' ).onObjectUpdate( ( { object } ) => {
 
 	let level = object;
 
