@@ -62,6 +62,53 @@ export function formatBytes( bytes, decimals = 2 ) {
 
 }
 
+function getTooltip( element ) {
+
+	const container = element.closest( '.three-inspector' ) || document.body;
+	let tooltip = container.querySelector( '.three-inspector-info-tooltip' );
+
+	if ( ! tooltip ) {
+
+		tooltip = document.createElement( 'div' );
+		tooltip.className = 'info-tooltip three-inspector-info-tooltip';
+		container.appendChild( tooltip );
+
+	}
+
+	return tooltip;
+
+}
+
+export function showTooltip( element, html ) {
+
+	const tooltip = getTooltip( element );
+	tooltip.innerHTML = html;
+
+	const rect = element.getBoundingClientRect();
+	const tooltipWidth = tooltip.getBoundingClientRect().width;
+
+	// keep the centered tooltip within the viewport so it isn't clipped near an edge
+
+	const margin = 8;
+	const half = tooltipWidth / 2;
+	const center = Math.max( margin + half, Math.min( window.innerWidth - margin - half, rect.left + rect.width / 2 ) );
+
+	tooltip.style.left = center + 'px';
+	tooltip.style.top = ( rect.top - 8 ) + 'px';
+
+	tooltip.style.opacity = '1';
+	tooltip.style.visibility = 'visible';
+
+}
+
+export function hideTooltip( element ) {
+
+	const tooltip = getTooltip( element );
+	tooltip.style.opacity = '0';
+	tooltip.style.visibility = 'hidden';
+
+}
+
 export function info( parentNode, text ) {
 
 	let infoIcon = parentNode.querySelector( '.info-icon' );
@@ -81,54 +128,12 @@ export function info( parentNode, text ) {
 
 	}
 
-	const showTooltip = () => {
+	const html = text.trim().replace( /### (.*?)(?:\r?\n|$)/g, '<h3>$1</h3>' )
+				   .replace( /\*\*(.*?)\*\*/g, '<strong>$1</strong>' )
+				   .replace( /\n/g, '<br/>' );
 
-		const container = infoIcon.closest( '.three-inspector' ) || document.body;
-		let tooltip = container.querySelector( '.three-inspector-info-tooltip' );
-
-		if ( ! tooltip ) {
-
-			tooltip = document.createElement( 'div' );
-			tooltip.className = 'info-tooltip three-inspector-info-tooltip';
-			container.appendChild( tooltip );
-
-		}
-
-		const html = text.trim().replace( /### (.*?)(?:\r?\n|$)/g, '<h3>$1</h3>' )
-					   .replace( /\*\*(.*?)\*\*/g, '<strong>$1</strong>' )
-					   .replace( /\n/g, '<br/>' );
-
-		tooltip.innerHTML = html;
-
-		const rect = infoIcon.getBoundingClientRect();
-		const tooltipWidth = tooltip.getBoundingClientRect().width;
-
-		// keep the centered tooltip within the viewport so it isn't clipped near an edge
-
-		const margin = 8;
-		const half = tooltipWidth / 2;
-		const center = Math.max( margin + half, Math.min( window.innerWidth - margin - half, rect.left + rect.width / 2 ) );
-
-		tooltip.style.left = center + 'px';
-		tooltip.style.top = ( rect.top - 8 ) + 'px';
-
-		tooltip.style.opacity = '1';
-		tooltip.style.visibility = 'visible';
-
-	};
-
-	const hideTooltip = () => {
-
-		const container = infoIcon.closest( '.three-inspector' ) || document.body;
-		const tooltip = container.querySelector( '.three-inspector-info-tooltip' );
-		if ( tooltip ) {
-
-			tooltip.style.opacity = '0';
-			tooltip.style.visibility = 'hidden';
-
-		}
-
-	};
+	const show = () => showTooltip( infoIcon, html );
+	const hide = () => hideTooltip( infoIcon );
 
 	let isClickedOpen = false;
 
@@ -138,7 +143,7 @@ export function info( parentNode, text ) {
 
 			isClickedOpen = false;
 			infoIcon.classList.remove( 'active' );
-			hideTooltip();
+			hide();
 			document.removeEventListener( 'pointerdown', onDocumentPointerDown );
 
 		}
@@ -147,7 +152,7 @@ export function info( parentNode, text ) {
 
 	infoIcon.addEventListener( 'pointerenter', () => {
 
-		showTooltip();
+		show();
 
 	} );
 
@@ -155,7 +160,7 @@ export function info( parentNode, text ) {
 
 		if ( ! isClickedOpen ) {
 
-			hideTooltip();
+			hide();
 
 		}
 
@@ -170,13 +175,13 @@ export function info( parentNode, text ) {
 		if ( isClickedOpen ) {
 
 			infoIcon.classList.add( 'active' );
-			showTooltip();
+			show();
 			document.addEventListener( 'pointerdown', onDocumentPointerDown );
 
 		} else {
 
 			infoIcon.classList.remove( 'active' );
-			hideTooltip();
+			hide();
 			document.removeEventListener( 'pointerdown', onDocumentPointerDown );
 
 		}

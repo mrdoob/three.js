@@ -863,6 +863,268 @@ result = ( result + 4 );
 
 result
 
+// inline call assigns caller variable
+
+var res : vec4<f32>;
+
+res = vec4<f32>( 1.0, 0.0, 0.0, 1.0 );
+res.y = ( res.y + 1.0 );
+
+res
+
+// inline call without return value
+
+var res : f32;
+
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call declared without return value
+
+var res : f32;
+
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call with unread return value
+
+var res : f32;
+
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call with assigned return value
+
+var res : f32;
+var value : f32;
+
+res = nodeVarying0.x;
+value = 0.0;
+res = ( res + 1.0 );
+value = ( res * 2.0 );
+
+( value + res )
+
+// inline call of pure function assigned
+
+var res : f32;
+var value : f32;
+
+res = nodeVarying0.x;
+value = 0.0;
+value = ( res * 2.0 );
+
+value
+
+// inline call twice
+
+var res : f32;
+
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+res = ( res + 1.0 );
+
+res
+
+// inline call in loop
+
+var res : f32;
+
+res = nodeVarying0.x;
+
+for ( var i : i32 = 0; i < 3; i ++ ) {
+
+	res = ( res + 1.0 );
+
+}
+
+res
+
+// inline call in conditional
+
+var res : f32;
+
+res = nodeVarying0.x;
+
+if ( ( res > 0.5 ) ) {
+
+	res = ( res + 1.0 );
+
+}
+
+res
+
+// inline call inside inline call
+
+var res : f32;
+
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call
+
+var res : f32;
+
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call without return value
+
+var res : f32;
+
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call with return value
+
+var res : f32;
+
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call writes storage
+
+nodeUniform0.value[ 0u ] = 1.0;
+
+1.0
+
+// inline call used by compute
+
+1.0
+
+// dead code removes inline call of pure function
+
+var res : f32;
+
+res = nodeVarying0.x;
+
+res
+
+// dead code removes inline call that assigns unread variable
+
+var res : f32;
+
+res = nodeVarying0.x;
+
+res
+
+// layout call without return value
+
+fn fn0 ( value : f32 )  {
+
+	nodeUniform0.value[ 0u ] = value;
+
+}
+
+fn0( nodeVarying0.x );
+
+1.0
+
+// layout call without return value in loop
+
+fn fn0 ( value : f32 )  {
+
+	nodeUniform0.value[ 0u ] = ( nodeUniform0.value[ 0u ] + value );
+
+}
+
+for ( var i : i32 = 0; i < 2; i ++ ) {
+
+	fn0( f32( i ) );
+
+}
+
+1.0
+
+// layout call with unread return value
+
+fn fn0 (  ) -> f32 {
+
+	nodeUniform0.value[ 0u ] = 1.0;
+
+	return 0.0;
+
+}
+
+fn0(  );
+
+1.0
+
+// dead code removes layout call of pure function
+
+1.0
+
+// dead code removes layout call of pure function assigned to unread variable
+
+1.0
+
+// native call without return value
+
+fn increment ( value : ptr<function, f32> )  { *value = *value + 1.0; }
+
+var res : f32;
+
+res = nodeVarying0.x;
+
+increment( &res );
+
+res
+
+// native call without return value in loop
+
+fn increment ( value : ptr<function, f32> )  { *value = *value + 1.0; }
+
+var res : f32;
+
+res = nodeVarying0.x;
+
+for ( var i : i32 = 0; i < 2; i ++ ) {
+
+	increment( &res );
+
+}
+
+res
+
+// native call with unread return value
+
+fn twice ( value : f32 ) -> f32 { return value * 2.0; }
+
+var res : f32;
+
+res = nodeVarying0.x;
+
+twice( res );
+
+res
+
+// native call assigned
+
+fn twice ( value : f32 ) -> f32 { return value * 2.0; }
+
+var res : f32;
+var value : f32;
+
+res = nodeVarying0.x;
+value = 0.0;
+value = twice( res );
+
+value
+
 // function inline reuse
 
 let nodeConst0 = ( 3.0 * 3.0 );

@@ -184,6 +184,21 @@ export const interleavedGradientNoise = /*@__PURE__*/ Fn( ( [ position ] ) => {
 }, { position: 'vec2', return: 'float' } );
 
 /**
+ * Clamps the given color to the finite range of half float render targets
+ * so NaN, negative and infinite values can't enter them.
+ *
+ * @tsl
+ * @function
+ * @param {Node<vec4>} color - The color to clamp.
+ * @return {Node<vec4>} The clamped color.
+ */
+export const safeClamp = /*@__PURE__*/ Fn( ( [ color ] ) => {
+
+	return color.clamp( 0, 65504 );
+
+}, { color: 'vec4', return: 'vec4' } );
+
+/**
  * Vogel disk sampling for uniform circular distribution.
  *
  * This function generates sample points distributed uniformly on a disk using the golden angle,

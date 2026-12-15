@@ -185,8 +185,7 @@
 			const reflection = ssr( reprojectedBeauty( beautyPass, prePass ), prePassDepth, sceneNormal, {
 				camera,
 				metalnessNode: prePassMetalRough.r,
-				binaryRefine: params.binaryRefine,
-				radiance: true
+				binaryRefine: params.binaryRefine
 			} ).toInspector( 'SSR' );
 
 			const raw = reflection.getTextureNode();

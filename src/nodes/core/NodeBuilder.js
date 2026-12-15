@@ -510,7 +510,7 @@ class NodeBuilder {
 		 *
 		 * @type {Object<string,Array<NodeCode>>}
 		 */
-		this.codes = {};
+		this.codes = { index: 0 };
 
 		/**
 		 * This dictionary holds the node variables of this builder.
@@ -2814,10 +2814,9 @@ class NodeBuilder {
 	 *
 	 * @param {CodeNode} node - The code node.
 	 * @param {string} type - The node type.
-	 * @param {('vertex'|'fragment'|'compute'|'any')} [shaderStage=this.shaderStage] - The shader stage.
 	 * @return {NodeCode} The node code.
 	 */
-	getCodeFromNode( node, type, shaderStage = this.shaderStage ) {
+	getCodeFromNode( node, type ) {
 
 		const nodeData = this.getDataFromNode( node );
 
@@ -2825,18 +2824,51 @@ class NodeBuilder {
 
 		if ( nodeCode === undefined ) {
 
-			const codes = this.codes[ shaderStage ] || ( this.codes[ shaderStage ] = [] );
-			const index = codes.length;
+			const index = this.codes.index ++;
 
 			nodeCode = new NodeCode( 'nodeCode' + index, type );
-
-			codes.push( nodeCode );
 
 			nodeData.code = nodeCode;
 
 		}
 
 		return nodeCode;
+
+	}
+
+	/**
+	 * Adds the code of the given node to the current shader stage, after the code of its includes.
+	 *
+	 * While a function is being built, the node is only added to the includes of the function. The function
+	 * is built once and then shared by all builders, so its includes are added whenever the function is.
+	 *
+	 * @param {CodeNode} codeNode - The code node.
+	 */
+	addCode( codeNode ) {
+
+		if ( this.currentFunctionNode !== null ) {
+
+			this.addInclude( codeNode );
+
+			return;
+
+		}
+
+		const nodeData = this.getDataFromNode( codeNode );
+
+		if ( nodeData.codeAdded === true ) return;
+
+		nodeData.codeAdded = true;
+
+		for ( const include of codeNode.getIncludes( this ) ) {
+
+			include.build( this, 'void' );
+
+		}
+
+		const codes = this.codes[ this.shaderStage ] || ( this.codes[ this.shaderStage ] = [] );
+
+		codes.push( nodeData.code );
 
 	}
 
@@ -3087,6 +3119,8 @@ class NodeBuilder {
 		const flowData = this.flowStagesNode( callNode, layout.type );
 
 		shaderNode.layout = layout;
+
+		if ( this.currentFunctionNode !== null ) this.getDataFromNode( this.currentFunctionNode ).pure = flowData.pure;
 
 		flowData.parameters = parameters;
 
@@ -3436,6 +3470,10 @@ class NodeBuilder {
 		}
 
 		flow.vars = this.getVars( this.shaderStage );
+
+		// whether a function call only computes its value, the data of its nodes is in the cache of this flow
+
+		flow.pure = node.isShaderCallNodeInternal === true && node.isPure( this );
 
 		this.flow = previousFlow;
 		this.vars = previousVars;

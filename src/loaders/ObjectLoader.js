@@ -1203,6 +1203,7 @@ class ObjectLoader extends Loader {
 		if ( data.frustumCulled !== undefined ) object.frustumCulled = data.frustumCulled;
 		if ( data.renderOrder !== undefined ) object.renderOrder = data.renderOrder;
 		if ( data.static !== undefined ) object.static = data.static;
+		if ( data.count !== undefined ) object.count = data.count;
 		if ( data.userData !== undefined ) object.userData = data.userData;
 		if ( data.layers !== undefined ) object.layers.mask = data.layers;
 
@@ -1235,6 +1236,7 @@ class ObjectLoader extends Loader {
 		if ( data.type === 'LOD' ) {
 
 			if ( data.autoUpdate !== undefined ) object.autoUpdate = data.autoUpdate;
+			if ( data.transition !== undefined ) object.transition = data.transition;
 
 			const levels = data.levels;
 

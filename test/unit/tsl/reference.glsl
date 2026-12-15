@@ -844,6 +844,253 @@ result = ( result + 4 );
 
 result
 
+// inline call assigns caller variable
+
+vec4 res;
+res = vec4( 1.0, 0.0, 0.0, 1.0 );
+res.y = ( res.y + 1.0 );
+
+res
+
+// inline call without return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call declared without return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call with unread return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call with assigned return value
+
+float res;
+float value;
+res = nodeVarying0.x;
+value = 0.0;
+res = ( res + 1.0 );
+value = ( res * 2.0 );
+
+( value + res )
+
+// inline call of pure function assigned
+
+float res;
+float value;
+res = nodeVarying0.x;
+value = 0.0;
+value = ( res * 2.0 );
+
+value
+
+// inline call twice
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+res = ( res + 1.0 );
+
+res
+
+// inline call in loop
+
+float res;
+res = nodeVarying0.x;
+
+for ( int i = 0; i < 3; i ++ ) {
+
+	res = ( res + 1.0 );
+
+}
+
+res
+
+// inline call in conditional
+
+float res;
+res = nodeVarying0.x;
+
+if ( ( res > 0.5 ) ) {
+
+	res = ( res + 1.0 );
+
+}
+
+res
+
+// inline call inside inline call
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call without return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call with return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call writes storage
+
+nodeVarying0 = 1.0;
+
+1.0
+
+// inline call used by compute
+
+1.0
+
+// dead code removes inline call of pure function
+
+float res;
+res = nodeVarying0.x;
+
+res
+
+// dead code removes inline call that assigns unread variable
+
+float res;
+res = nodeVarying0.x;
+
+res
+
+// layout call without return value
+
+void fn0 ( float value ) {
+
+	nodeVarying0 = value;
+
+	return ;
+
+}
+
+fn0( nodeVarying1.x );
+
+1.0
+
+// layout call without return value in loop
+
+void fn0 ( float value ) {
+
+	nodeVarying0 = ( nodeVarying0 + value );
+
+	return ;
+
+}
+
+for ( int i = 0; i < 2; i ++ ) {
+
+	fn0( float( i ) );
+
+}
+
+1.0
+
+// layout call with unread return value
+
+float fn0 (  ) {
+
+	nodeVarying0 = 1.0;
+
+	return 0.0;
+
+}
+
+fn0(  );
+
+1.0
+
+// dead code removes layout call of pure function
+
+1.0
+
+// dead code removes layout call of pure function assigned to unread variable
+
+1.0
+
+// native call without return value
+
+void increment ( inout float value ) { value = value + 1.0; }
+
+float res;
+res = nodeVarying0.x;
+
+increment( res );
+
+res
+
+// native call without return value in loop
+
+void increment ( inout float value ) { value = value + 1.0; }
+
+float res;
+res = nodeVarying0.x;
+
+for ( int i = 0; i < 2; i ++ ) {
+
+	increment( res );
+
+}
+
+res
+
+// native call with unread return value
+
+float twice ( float value ) { return value * 2.0; }
+
+float res;
+res = nodeVarying0.x;
+
+twice( res );
+
+res
+
+// native call assigned
+
+float twice ( float value ) { return value * 2.0; }
+
+float res;
+float value;
+res = nodeVarying0.x;
+value = 0.0;
+value = twice( res );
+
+value
+
 // function inline reuse
 
 float nodeConst0 = ( 3.0 * 3.0 );

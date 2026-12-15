@@ -124,7 +124,7 @@ async function RapierPhysics() {
 
 				if ( physics ) {
 
-					addMesh( child, physics.mass, physics.restitution, physics.friction );
+					addMesh( child, physics.mass, physics.restitution, physics.friction, physics.linearDamping, physics.angularDamping );
 
 				}
 
@@ -134,7 +134,7 @@ async function RapierPhysics() {
 
 	}
 
-	function addMesh( mesh, mass = 0, restitution = 0, friction = 0.5 ) {
+	function addMesh( mesh, mass = 0, restitution = 0, friction = 0.5, linearDamping = 0, angularDamping = 0 ) {
 
 		const shape = getShape( mesh.geometry );
 
@@ -145,8 +145,8 @@ async function RapierPhysics() {
 		shape.setFriction( friction );
 
 		const { body, collider } = mesh.isInstancedMesh
-			? createInstancedBody( mesh, mass, shape )
-			: createBody( mesh.position, mesh.quaternion, mass, shape );
+			? createInstancedBody( mesh, mass, linearDamping, angularDamping, shape )
+			: createBody( mesh.position, mesh.quaternion, mass, linearDamping, angularDamping, shape );
 
 		if ( ! mesh.userData.physics ) mesh.userData.physics = {};
 
@@ -183,7 +183,7 @@ async function RapierPhysics() {
 
 	}
 
-	function createInstancedBody( mesh, mass, shape ) {
+	function createInstancedBody( mesh, mass, linearDamping, angularDamping, shape ) {
 
 		const array = mesh.instanceMatrix.array;
 
@@ -193,7 +193,7 @@ async function RapierPhysics() {
 		for ( let i = 0; i < mesh.count; i ++ ) {
 
 			const position = _vector.fromArray( array, i * 16 + 12 );
-			const { body, collider } = createBody( position, null, mass, shape );
+			const { body, collider } = createBody( position, null, mass, linearDamping, angularDamping, shape );
 			bodies.push( body );
 			colliders.push( collider );
 
@@ -203,11 +203,13 @@ async function RapierPhysics() {
 
 	}
 
-	function createBody( position, quaternion, mass, shape ) {
+	function createBody( position, quaternion, mass, linearDamping, angularDamping, shape ) {
 
 		const desc = mass > 0 ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed();
 		desc.setTranslation( ...position );
 		if ( quaternion !== null ) desc.setRotation( quaternion );
+		desc.setLinearDamping( linearDamping );
+		desc.setAngularDamping( angularDamping );
 
 		const body = world.createRigidBody( desc );
 		const collider = world.createCollider( shape, body );
@@ -373,9 +375,10 @@ async function RapierPhysics() {
 		/**
 		 * Adds the given scene to this physics simulation. Only meshes with a
 		 * `physics` object in their {@link Object3D#userData} field will be honored.
-		 * The object can be used to store the mass, restitution and friction of the mesh. E.g.:
+		 * The object can be used to store the mass, restitution, friction, linear damping and
+		 * angular damping of the mesh. E.g.:
 		 * ```js
-		 * box.userData.physics = { mass: 1, restitution: 0, friction: 0.5 };
+		 * box.userData.physics = { mass: 1, restitution: 0, friction: 0.5, linearDamping: 0.1, angularDamping: 0.1 };
 		 * ```
 		 *
 		 * @method
@@ -393,6 +396,8 @@ async function RapierPhysics() {
 		 * @param {number} [mass=0] The mass in kg of the mesh.
 		 * @param {number} [restitution=0] The restitution of the mesh, usually from 0 to 1. Represents how "bouncy" objects are when they collide with each other.
 		 * @param {number} [friction=0.5] The friction of the mesh, usually from 0 to 1.
+		 * @param {number} [linearDamping=0] The linear damping of the mesh. Represents how quickly its translation slows down.
+		 * @param {number} [angularDamping=0] The angular damping of the mesh. Represents how quickly its rotation slows down.
 		 */
 		addMesh: addMesh,
 
