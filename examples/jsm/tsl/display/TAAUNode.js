@@ -1,5 +1,5 @@
-import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
-import { float, Fn, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, safeClamp } from 'three/tsl';
+import { HalfFloatType, RedFormat, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
+import { float, Fn, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, outputStruct, struct, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, safeClamp } from 'three/tsl';
 import { clipAABB, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
 import { haltonSequence } from '../../math/Halton.js';
 import { Reprojection } from '../../utils/Reprojection.js';
@@ -125,10 +125,10 @@ class TAAUNode extends Node {
 		this.maxVelocityLength = 128;
 
 		/**
-		 * Baseline weight applied to the current frame in the resolve. Lower
-		 * values produce smoother results with longer accumulation but slower
-		 * convergence on disoccluded regions; the motion factor is added on
-		 * top, so fast-moving pixels still respond quickly.
+		 * Weight the current frame settles at on a slowly moving pixel. Lower
+		 * values produce smoother results with longer accumulation. Stationary
+		 * pixels accumulate for longer and fast-moving pixels for less; the
+		 * motion factor is added on top, so the latter still respond quickly.
 		 *
 		 * @type {number}
 		 * @default 0.025
@@ -161,8 +161,9 @@ class TAAUNode extends Node {
 		 * @private
 		 * @type {?RenderTarget}
 		 */
-		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._historyRenderTarget.texture.name = 'TAAU / History';
+		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, count: 2 } );
+		this._historyRenderTarget.textures[ 0 ].name = 'TAAU / History';
+		this._historyRenderTarget.textures[ 1 ].format = RedFormat;
 
 		/**
 		 * The render target for the resolve. Sized to the renderer's drawing
@@ -171,8 +172,9 @@ class TAAUNode extends Node {
 		 * @private
 		 * @type {?RenderTarget}
 		 */
-		this._resolveRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._resolveRenderTarget.texture.name = 'TAAU / Resolve';
+		this._resolveRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, count: 2 } );
+		this._resolveRenderTarget.textures[ 0 ].name = 'TAAU / Resolve';
+		this._resolveRenderTarget.textures[ 1 ].format = RedFormat;
 
 		/**
 		 * Material used for the resolve step.
@@ -235,6 +237,14 @@ class TAAUNode extends Node {
 		 * @type {TextureNode}
 		 */
 		this._historyTextureNode = texture( this._historyRenderTarget.texture );
+
+		/**
+		 * A texture node for the weight accumulated in the history.
+		 *
+		 * @private
+		 * @type {TextureNode}
+		 */
+		this._historyWeightNode = texture( this._historyRenderTarget.textures[ 1 ] );
 
 		/**
 		 * Maps the current frame to the previous one.
@@ -371,6 +381,7 @@ class TAAUNode extends Node {
 		this._resolveRenderTarget = historyRenderTarget;
 
 		this._historyTextureNode.value = this._historyRenderTarget.texture;
+		this._historyWeightNode.value = this._historyRenderTarget.textures[ 1 ];
 		this._textureNode.value = this._resolveRenderTarget.texture;
 
 		// every time the dimensions change we need fresh history data
@@ -454,6 +465,8 @@ class TAAUNode extends Node {
 		// The same samples supply the moments for variance clipping and the
 		// color bounds for deringing.
 
+		const outputs = struct( { color: 'vec4', weight: 'float' } );
+
 		const resolve = Fn( () => {
 
 			const uvNode = uv();
@@ -480,12 +493,19 @@ class TAAUNode extends Node {
 			// reproject using the velocity sampled at the dilated depth tap
 
 			const historyUV = this._reprojection.getHistoryUV( uvNode, closestPositionTexel ).toConst();
-			const previousDepth = this._reprojection.getPreviousDepth( historyUV, this._cameraNearFar );
 
 			// history validity
 
 			const isValidUV = historyUV.greaterThanEqual( 0 ).all().and( historyUV.lessThanEqual( 1 ).all() );
 			const isEdge = farthestDepth.sub( closestDepth ).greaterThan( this.edgeDepthDiff );
+
+			// take the farthest previous depth around the pixel so a feature thinner than a texel cannot reject the history
+
+			const texel = vec2( 1 ).div( inputSizeF ).toConst();
+			const cross = [[ 0, 0 ], [ - 1, 0 ], [ 1, 0 ], [ 0, - 1 ], [ 0, 1 ]].map( ( [ x, y ] ) => historyUV.add( texel.mul( vec2( x, y ) ) ) );
+
+			const previousDepth = cross.map( ( uv ) => this._reprojection.getPreviousDepth( uv, this._cameraNearFar ) ).reduce( ( a, b ) => a.max( b ) ).toConst();
+
 			const isDisocclusion = closestDepth.sub( previousDepth ).greaterThan( this.depthThreshold );
 			const hasValidHistory = isValidUV.and( isEdge.or( isDisocclusion.not() ) );
 
@@ -499,7 +519,8 @@ class TAAUNode extends Node {
 
 			// size the kernel in output pixels while the history is valid (FSR 2)
 
-			const kernelScale = hasValidHistory.select( vec2( historyNode.size() ).div( inputSizeF ).min( 1.99 ), vec2( 1 ) ).toConst();
+			const historySize = vec2( historyNode.size() ).toConst();
+			const kernelScale = hasValidHistory.select( historySize.div( inputSizeF ).min( 1.99 ), vec2( 1 ) ).toConst();
 
 			const offsets = [
 				[ 0, 0 ],
@@ -555,20 +576,19 @@ class TAAUNode extends Node {
 
 			const N = float( offsets.length );
 			const mean = moment1.div( N );
-			const motionFactor = uvNode.sub( historyUV ).mul( inputSizeF ).length().div( this.maxVelocityLength ).saturate();
-			const varianceGamma = mix( 0.5, 1, motionFactor.oneMinus().pow2() );
+			const motion = uvNode.sub( historyUV ).toConst();
+			const motionFactor = motion.mul( inputSizeF ).length().div( this.maxVelocityLength ).saturate();
+			const isStationary = motion.mul( inputSizeF ).length().lessThan( 0.001 ).toConst();
+
+			// a stationary pixel has no ghosting to remove, so its clip box is wider and holds more of the history
+
+			const varianceGamma = isStationary.and( hasValidHistory ).select( 2, mix( 0.5, 1, motionFactor.oneMinus().pow2() ) );
 			const variance = moment2.div( N ).sub( mean.pow2() ).max( 0 ).sqrt().mul( varianceGamma );
 			const minColor = mean.sub( variance );
 			const maxColor = mean.add( variance );
 
 			const historyColor = safeClamp( historyNode.sample( historyUV ) );
 			const clippedHistoryColor = clipAABB( mean.clamp( minColor, maxColor ), historyColor, minColor, maxColor );
-
-			// Current weight. Under TAAU a single input frame covers less of
-			// the output grid, so the baseline current weight is lower than
-			// in standard TRAA to give the accumulator more frames to fill
-			// in sub-pixel detail. Motion still biases toward the current
-			// frame to keep disoccluded and fast-moving pixels responsive.
 
 			const currentLuma = luminance( currentColor.rgb );
 			const meanLuma = luminance( mean.rgb ).toConst();
@@ -585,24 +605,33 @@ class TAAUNode extends Node {
 
 			// Scale coverage by the pixel area ratio and reject nonpositive sums.
 
-			const sampleWeight = hasCoverage.select( sumWeight.mul( kernelScale.x.mul( kernelScale.y ) ), 0 );
+			const sampleWeight = hasCoverage.select( sumWeight.mul( kernelScale.x.mul( kernelScale.y ) ), 0 ).toConst();
 
-			const currentWeight = sampleWeight.mul( this.currentFrameWeight ).toVar();
-			currentWeight.assign( hasValidHistory.select( currentWeight.add( motionFactor ).saturate(), 1 ) );
+			// The history stores the weight accumulated so far, so a pixel converges as a running average.
+			// The limit sets how long it accumulates: longest when stationary, shortest under motion.
 
-			return flickerReduction( currentColor, lockedHistoryColor, currentWeight );
+			const limit = 1 / this.currentFrameWeight - 1;
+			const movingLimit = mix( limit, 10, motion.mul( historySize ).length().mul( 4 ).saturate() );
+			const weightLimit = isStationary.select( 128, movingLimit ).toConst();
+
+			const previousWeight = hasValidHistory.select( this._historyWeightNode.sample( historyUV ).r, 0 ).min( weightLimit ).toConst();
+			const currentWeight = sampleWeight.div( previousWeight.add( sampleWeight ).max( 1e-5 ) ).add( hasValidHistory.select( motionFactor, 1 ) ).saturate();
+
+			return outputs( flickerReduction( currentColor, lockedHistoryColor, currentWeight ), previousWeight.add( sampleWeight ).min( weightLimit ) );
 
 		} );
+
+		const resolved = resolve().toConst();
 
 		// materials
 
 		const sharedContext = context( builder.getSharedContext() );
 
 		this._resolveMaterial.contextNode = sharedContext;
-		this._resolveMaterial.fragmentNode = resolve();
+		this._resolveMaterial.fragmentNode = outputStruct( resolved.get( 'color' ), resolved.get( 'weight' ) );
 
 		this._seedMaterial.contextNode = sharedContext;
-		this._seedMaterial.fragmentNode = this.beautyNode.sample( uv() );
+		this._seedMaterial.fragmentNode = outputStruct( this.beautyNode.sample( uv() ), float( 0 ) );
 
 		return this._textureNode;
 
