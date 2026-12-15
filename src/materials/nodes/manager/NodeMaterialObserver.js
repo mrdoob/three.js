@@ -271,6 +271,7 @@ class NodeMaterialObserver {
 
 			if ( object.isBatchedMesh === true ) {
 
+				data.matricesTextureId = object._matricesTexture.id;
 				data.matricesTextureVersion = object._matricesTexture.version;
 				data.colorsTextureVersion = object._colorsTexture !== null ? object._colorsTexture.version : null;
 				data.indirectTextureVersion = object._indirectTexture.version;
@@ -893,10 +894,12 @@ class NodeMaterialObserver {
 
 			const colorsTextureVersion = object._colorsTexture !== null ? object._colorsTexture.version : null;
 
-			if ( renderObjectData.matricesTextureVersion !== object._matricesTexture.version ||
+			if ( renderObjectData.matricesTextureId !== object._matricesTexture.id ||
+				renderObjectData.matricesTextureVersion !== object._matricesTexture.version ||
 				renderObjectData.colorsTextureVersion !== colorsTextureVersion ||
 				renderObjectData.indirectTextureVersion !== object._indirectTexture.version ) {
 
+				renderObjectData.matricesTextureId = object._matricesTexture.id;
 				renderObjectData.matricesTextureVersion = object._matricesTexture.version;
 				renderObjectData.colorsTextureVersion = colorsTextureVersion;
 				renderObjectData.indirectTextureVersion = object._indirectTexture.version;
