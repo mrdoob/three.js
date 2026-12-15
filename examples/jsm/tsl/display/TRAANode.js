@@ -429,7 +429,7 @@ class TRAANode extends Node {
 			const moment1 = currentColor.toVar();
 			const moment2 = currentColor.pow2().toVar();
 
-			const maxTexel = this.beautyNode.size().sub( 1 ).toConst();
+			const maxTexel = ivec2( this.beautyNode.size() ).sub( 1 ).toConst();
 
 			for ( const [ x, y ] of offsets ) {
 

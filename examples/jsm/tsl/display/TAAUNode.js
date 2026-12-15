@@ -508,7 +508,7 @@ class TAAUNode extends Node {
 
 				// Use safeClamp() to prevent NaN, negative and infinite values from propagating.
 				// The tap keeps its position for the weight, the read is clamped to the image.
-				const c = safeClamp( this.beautyNode.load( tap.clamp( ivec2( 0 ), inputSize.sub( 1 ) ) ) );
+				const c = safeClamp( this.beautyNode.load( tap.clamp( ivec2( 0 ), ivec2( inputSize ).sub( 1 ) ) ) );
 
 				sumColor.addAssign( c.mul( w ) );
 				sumWeight.addAssign( w );
