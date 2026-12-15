@@ -92,7 +92,7 @@ async function AmmoPhysics() {
 
 				if ( physics ) {
 
-					addMesh( child, physics.mass, physics.restitution, physics.friction );
+					addMesh( child, physics.mass, physics.restitution, physics.friction, physics.linearDamping, physics.angularDamping );
 
 				}
 
@@ -102,7 +102,7 @@ async function AmmoPhysics() {
 
 	}
 
-	function addMesh( mesh, mass = 0, restitution = 0, friction = 0.5 ) {
+	function addMesh( mesh, mass = 0, restitution = 0, friction = 0.5, linearDamping = 0, angularDamping = 0 ) {
 
 		const shape = getShape( mesh.geometry );
 
@@ -110,11 +110,11 @@ async function AmmoPhysics() {
 
 			if ( mesh.isInstancedMesh ) {
 
-				handleInstancedMesh( mesh, shape, mass, restitution, friction );
+				handleInstancedMesh( mesh, shape, mass, restitution, friction, linearDamping, angularDamping );
 
 			} else if ( mesh.isMesh ) {
 
-				handleMesh( mesh, shape, mass, restitution, friction );
+				handleMesh( mesh, shape, mass, restitution, friction, linearDamping, angularDamping );
 
 			}
 
@@ -122,7 +122,7 @@ async function AmmoPhysics() {
 
 	}
 
-	function handleMesh( mesh, shape, mass, restitution, friction ) {
+	function handleMesh( mesh, shape, mass, restitution, friction, linearDamping, angularDamping ) {
 
 		const position = mesh.position;
 		const quaternion = mesh.quaternion;
@@ -140,6 +140,8 @@ async function AmmoPhysics() {
 		const rbInfo = new AmmoLib.btRigidBodyConstructionInfo( mass, motionState, shape, localInertia );
 		rbInfo.set_m_restitution( restitution );
 		rbInfo.set_m_friction( friction );
+		rbInfo.set_m_linearDamping( linearDamping );
+		rbInfo.set_m_angularDamping( angularDamping );
 
 		const body = new AmmoLib.btRigidBody( rbInfo );
 		world.addRigidBody( body );
@@ -154,7 +156,7 @@ async function AmmoPhysics() {
 
 	}
 
-	function handleInstancedMesh( mesh, shape, mass, restitution, friction ) {
+	function handleInstancedMesh( mesh, shape, mass, restitution, friction, linearDamping, angularDamping ) {
 
 		const array = mesh.instanceMatrix.array;
 
@@ -175,6 +177,8 @@ async function AmmoPhysics() {
 			const rbInfo = new AmmoLib.btRigidBodyConstructionInfo( mass, motionState, shape, localInertia );
 			rbInfo.set_m_restitution( restitution );
 			rbInfo.set_m_friction( friction );
+			rbInfo.set_m_linearDamping( linearDamping );
+			rbInfo.set_m_angularDamping( angularDamping );
 
 			const body = new AmmoLib.btRigidBody( rbInfo );
 			world.addRigidBody( body );
@@ -296,9 +300,10 @@ async function AmmoPhysics() {
 		/**
 		 * Adds the given scene to this physics simulation. Only meshes with a
 		 * `physics` object in their {@link Object3D#userData} field will be honored.
-		 * The object can be used to store the mass, restitution and friction of the mesh. E.g.:
+		 * The object can be used to store the mass, restitution, friction, linear damping and
+		 * angular damping of the mesh. E.g.:
 		 * ```js
-		 * box.userData.physics = { mass: 1, restitution: 0, friction: 0.5 };
+		 * box.userData.physics = { mass: 1, restitution: 0, friction: 0.5, linearDamping: 0.1, angularDamping: 0.1 };
 		 * ```
 		 *
 		 * @method
@@ -316,6 +321,8 @@ async function AmmoPhysics() {
 		 * @param {number} [mass=0] The mass in kg of the mesh.
 		 * @param {number} [restitution=0] The restitution of the mesh, usually from 0 to 1. Represents how "bouncy" objects are when they collide with each other.
 		 * @param {number} [friction=0.5] The friction of the mesh, usually from 0 to 1.
+		 * @param {number} [linearDamping=0] The linear damping of the mesh, from 0 to 1. Represents how quickly its translation slows down.
+		 * @param {number} [angularDamping=0] The angular damping of the mesh, from 0 to 1. Represents how quickly its rotation slows down.
 		 */
 		addMesh: addMesh,
 
