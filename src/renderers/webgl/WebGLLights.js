@@ -7,19 +7,19 @@ import { RGFormat } from '../../constants.js';
 
 function UniformsCache() {
 
-	const lights = {};
+	const lights = new WeakMap();
 
 	return {
 
 		get: function ( light ) {
 
-			if ( lights[ light.id ] !== undefined ) {
+			let uniforms = lights.get( light );
 
-				return lights[ light.id ];
+			if ( uniforms !== undefined ) {
+
+				return uniforms;
 
 			}
-
-			let uniforms;
 
 			switch ( light.type ) {
 
@@ -71,7 +71,7 @@ function UniformsCache() {
 
 			}
 
-			lights[ light.id ] = uniforms;
+			lights.set( light, uniforms );
 
 			return uniforms;
 
@@ -83,19 +83,19 @@ function UniformsCache() {
 
 function ShadowUniformsCache() {
 
-	const lights = {};
+	const lights = new WeakMap();
 
 	return {
 
 		get: function ( light ) {
 
-			if ( lights[ light.id ] !== undefined ) {
+			let uniforms = lights.get( light );
 
-				return lights[ light.id ];
+			if ( uniforms !== undefined ) {
+
+				return uniforms;
 
 			}
-
-			let uniforms;
 
 			switch ( light.type ) {
 
@@ -136,7 +136,7 @@ function ShadowUniformsCache() {
 
 			}
 
-			lights[ light.id ] = uniforms;
+			lights.set( light, uniforms );
 
 			return uniforms;
 

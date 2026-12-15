@@ -80,6 +80,13 @@
             Keep in mind that skeletons can be shared across multiple skinned meshes, so only call `dispose()` if the skeleton is not used by other active skinned meshes.
           </p>
         
+          <h2 id="3d-objects">3D Objects</h2>
+        
+          <p>
+            `WebGPURenderer` allocates resources like uniform buffers per 3D object. If you don't need a 3D object anymore, call `Object3D.dispose()` to free them.
+            This is not done when removing the object from the scene since it might be added again later. `dispose()` does not traverse children, nor does it dispose geometries and materials.
+          </p>
+        
           <h2 id="miscellaneous">Miscellaneous</h2>
         
           <p>
@@ -102,6 +109,7 @@
         
           <p>
             No, you have to explicitly dispose the geometry and material via *dispose()*. Keep in mind that geometries and materials can be shared among 3D objects like meshes.
+            If the mesh itself is not needed anymore, call `Object3D.dispose()` on it as well.
           </p>
         
           <h3 id="does-threejs-provide-information-about-the-amount-of-cached-objects">Does *three.js* provide information about the amount of cached objects?</h3>

@@ -142,6 +142,18 @@ class WebGLRenderer {
 		const renderListStack = [];
 		const renderStateStack = [];
 
+		// transmission render targets are created per render state (scene) and camera,
+		// so dispose them when the scene or the camera is garbage collected
+
+		const transmissionRenderTargetRegistry = new FinalizationRegistry( ( entry ) => {
+
+			transmissionRenderTargetRegistry.unregister( entry );
+
+			entry.renderTargets[ entry.id ].dispose();
+			delete entry.renderTargets[ entry.id ];
+
+		} );
+
 		// internal render target for non-UnsignedByteType color buffer
 
 		let output = null;
@@ -2049,6 +2061,11 @@ class WebGLRenderer {
 					storeMultisampledStencilBuffer: false,
 					colorSpace: ColorManagement.workingColorSpace,
 				} );
+
+				const entry = { renderTargets: currentRenderState.state.transmissionRenderTarget, id: camera.id };
+
+				transmissionRenderTargetRegistry.register( scene, entry, entry );
+				transmissionRenderTargetRegistry.register( camera, entry, entry );
 
 				// debug
 
