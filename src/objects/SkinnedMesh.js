@@ -15,7 +15,6 @@ const _skinWeight = /*@__PURE__*/ new Vector4();
 
 const _vector4 = /*@__PURE__*/ new Vector4();
 const _direction = /*@__PURE__*/ new Vector4();
-const _matrix4 = /*@__PURE__*/ new Matrix4();
 const _vertex = /*@__PURE__*/ new Vector3();
 
 const _sphere = /*@__PURE__*/ new Sphere();
@@ -361,9 +360,9 @@ class SkinnedMesh extends Mesh {
 
 				const boneIndex = _skinIndex.getComponent( i );
 
-				_matrix4.multiplyMatrices( skeleton.bones[ boneIndex ].matrixWorld, skeleton.boneInverses[ boneIndex ] );
+				_vector4.copy( _baseVector ).applyMatrix4( skeleton.boneInverses[ boneIndex ] ).applyMatrix4( skeleton.bones[ boneIndex ].matrixWorld );
 
-				target.addScaledVector( _vector4.copy( _baseVector ).applyMatrix4( _matrix4 ), weight );
+				target.addScaledVector( _vector4, weight );
 
 			}
 
