@@ -858,14 +858,17 @@ class MeshletCulling {
 	 * @param {?Object} parameters.occlusion - The occlusion data of the view, if the clusters are occlusion culled.
 	 * @param {?Function} parameters.boundsNode - Returns the bounding sphere of the deformed positions.
 	 * @param {?Object} parameters.view - The view of the render list.
+	 * @param {boolean} [parameters.mvp=false] - Whether the view projections of the world matrices are stored for the batches
+	 * reading them, like the software rasterizer of the visibility buffer.
 	 */
-	constructor( capacity, { shadow, occlusion, boundsNode, view } ) {
+	constructor( capacity, { shadow, occlusion, boundsNode, view, mvp = false } ) {
 
 		this.capacity = capacity;
 		this.shadow = shadow;
 		this.occlusion = occlusion;
 		this.boundsNode = boundsNode;
 		this.view = view;
+		this.mvp = mvp;
 
 		this.batches = [];
 		this.attributes = [];
@@ -903,13 +906,13 @@ class MeshletCulling {
 
 		// the data of the objects: the world matrix, the bounding sphere ( w: the maximum scale, negative if the scale is
 		// not uniform ), the level of LOD objects ( the position of the LOD object, the distance range and the distance of
-		// the far material ) and the view projection of the world matrix. the batches of the groups of the same objects
-		// share the data of the objects, each batch has its own slots of the culling
+		// the far material ) and the view projection of the world matrix, if a batch reads it. the batches of the groups of
+		// the same objects share the data of the objects, each batch has its own slots of the culling
 
 		const instanceWorld = storage( this.worldAttribute, 'mat4' ).toReadOnly();
 		const instanceBounds = storage( this.boundsAttribute, 'vec4' ).toReadOnly();
 		const instanceLevel = storage( this.levelAttribute, 'vec4' ).toReadOnly();
-		const instanceMvp = storage( this.mvpAttribute, 'mat4' );
+		const instanceMvp = mvp === true ? storage( this.mvpAttribute, 'mat4' ) : null;
 
 		// the world matrices and bounds written on the GPU, by the batches of instanced meshes
 
@@ -978,10 +981,12 @@ class MeshletCulling {
 
 		this.bufferNodes = [
 			[ instanceWorld, 'worldAttribute' ], [ this.worldWrite, 'worldAttribute' ], [ instanceBounds, 'boundsAttribute' ], [ this.boundsWrite, 'boundsAttribute' ],
-			[ instanceLevel, 'levelAttribute' ], [ instanceMvp, 'mvpAttribute' ], [ instanceRecord, 'recordAttribute' ], [ chunkPool, 'chunkAttribute' ],
+			[ instanceLevel, 'levelAttribute' ], [ instanceRecord, 'recordAttribute' ], [ chunkPool, 'chunkAttribute' ],
 			[ counters, 'countersAttribute' ], [ countersRead, 'countersAttribute' ], [ workQueue, 'queueAttribute' ], [ clusterOwner, 'clusterOwnerAttribute' ],
 			[ args, 'argsAttribute' ], [ this.instanceRecordRead, 'recordAttribute' ]
 		];
+
+		if ( instanceMvp !== null ) this.bufferNodes.push( [ instanceMvp, 'mvpAttribute' ] );
 
 		if ( clusterVisibility !== null ) this.bufferNodes.push( [ clusterVisibility, 'visibilityAttribute' ] );
 
@@ -1180,7 +1185,7 @@ class MeshletCulling {
 
 					} );
 
-					instanceMvp.element( data ).assign( projScreenMatrix.mul( matrixWorld ) );
+					if ( instanceMvp !== null ) instanceMvp.element( data ).assign( projScreenMatrix.mul( matrixWorld ) );
 
 					// the clusters of the level
 
@@ -1629,7 +1634,7 @@ class MeshletCulling {
 		// the buffers written only by the GPU are created from views of one buffer of zeros, the CPU doesn't keep the
 		// initial data of each buffer. the views must not be written
 
-		const zeroBuffer = new ArrayBuffer( Math.max( data * 16, capacity.queue * 4, capacity.clusters, capacity.visibility, capacity.batches * 16 + 2 ) * 4 );
+		const zeroBuffer = new ArrayBuffer( Math.max( this.mvp === true ? data * 16 : 0, capacity.queue * 4, capacity.clusters, capacity.visibility, capacity.batches * 16 + 2 ) * 4 );
 		const zeros = ( Type, length ) => new Type( zeroBuffer, 0, length );
 
 		this.capacity = capacity;
@@ -1652,7 +1657,7 @@ class MeshletCulling {
 		this.worldAttribute = create( this.worldArray, 16 );
 		this.boundsAttribute = create( this.boundsArray, 4 );
 		this.levelAttribute = create( this.levelArray, 4 );
-		this.mvpAttribute = create( zeros( Float32Array, data * 16 ), 16 );
+		this.mvpAttribute = this.mvp === true ? create( zeros( Float32Array, data * 16 ), 16 ) : null;
 		this.recordAttribute = create( this.recordArray, 4 );
 		this.chunkAttribute = create( this.chunkArray, 4 );
 		this.countersAttribute = create( zeros( Uint32Array, 2 + capacity.batches * 2 ), 1 );
@@ -2535,6 +2540,7 @@ class MeshletBatch {
 		this.computeNodesBefore = [];
 		this.transformNode = null;
 		this.transformFrames = 0;
+		this.transformHistory = null;
 		this.unbounded = null;
 		this.transformedCount = 0;
 
@@ -2640,9 +2646,11 @@ class MeshletBatch {
 
 			const transformCount = uniform( 0, 'uint' );
 			const transformPreviousCount = uniform( 0, 'uint' );
+			const transformHistory = history === true ? uniform( 0, 'uint' ) : null;
 
 			this.transformCount = transformCount;
 			this.transformPreviousCount = transformPreviousCount;
+			this.transformHistory = transformHistory;
 
 			// the bounds of positions deformed by the position node are found by evaluating the node, see createDeformation()
 
@@ -2663,24 +2671,31 @@ class MeshletBatch {
 
 					if ( history === true ) {
 
-						// added instances didn't move
+						// the previous matrices change only in the frames of the changes, the deformed bounds are computed in
+						// every frame
 
-						const previous = index.add( capacity );
+						If( transformHistory.notEqual( uint( 0 ) ), () => {
 
-						If( index.lessThan( transformPreviousCount ), () => {
+							// added instances didn't move
 
-							instanceLocalWrite.assign( previous, lastInstanceLocal.element( index ) );
-							objectWorldWrite.assign( previous, lastObjectWorld.element( index ) );
+							const previous = index.add( capacity );
 
-						} ).Else( () => {
+							If( index.lessThan( transformPreviousCount ), () => {
 
-							instanceLocalWrite.assign( previous, local );
-							objectWorldWrite.assign( previous, object );
+								instanceLocalWrite.assign( previous, lastInstanceLocal.element( index ) );
+								objectWorldWrite.assign( previous, lastObjectWorld.element( index ) );
+
+							} ).Else( () => {
+
+								instanceLocalWrite.assign( previous, local );
+								objectWorldWrite.assign( previous, object );
+
+							} );
+
+							lastInstanceLocal.element( index ).assign( local );
+							lastObjectWorld.element( index ).assign( object );
 
 						} );
-
-						lastInstanceLocal.element( index ).assign( local );
-						lastObjectWorld.element( index ).assign( object );
 
 					}
 
@@ -3646,6 +3661,8 @@ class MeshletBatch {
 
 		if ( this.transformNode === null || ( this.transformFrames === 0 && this.deformed === false ) ) return EMPTY_NODES;
 
+		if ( this.transformHistory !== null ) this.transformHistory.value = this.transformFrames > 0 ? 1 : 0;
+
 		if ( this.transformFrames > 0 ) this.transformFrames --;
 
 		this.transformNode.count = Math.max( this.count, 1 );
@@ -4214,6 +4231,12 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	 * @private
 	 * @return {number} The maximum size in bytes.
 	 */
+	_usesMvp( /*view*/ ) {
+
+		return false;
+
+	}
+
 	_getMaxBindingSize() {
 
 		const limits = this.renderer !== null && this.renderer !== undefined ? this.renderer.backend.device?.limits : undefined;
@@ -5515,7 +5538,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			if ( record.culling === null ) {
 
-				record.culling = new MeshletCulling( capacity, { shadow: this._shadowPass, occlusion, boundsNode, view } );
+				record.culling = new MeshletCulling( capacity, { shadow: this._shadowPass, occlusion, boundsNode, view, mvp: this._usesMvp( view ) } );
 
 			} else {
 
@@ -6575,10 +6598,11 @@ function getEntrySets( entries ) {
  */
 function isSameObjects( a, b ) {
 
-	// the world matrices of objects with a position node are deformed per material, they are not shared
+	// the world matrices of objects with a position node are deformed per material, they are not shared. the position
+	// node of the impostors only turns their cards, their instances are not deformed
 
 	if ( a.instanced !== b.instanced || a.count !== b.count || a.objects.length !== b.objects.length ) return false;
-	if ( isDeformedMaterial( a.material ) || isDeformedMaterial( b.material ) ) return false;
+	if ( ( isDeformedMaterial( a.material ) && a.clusters.isImpostor !== true ) || ( isDeformedMaterial( b.material ) && b.clusters.isImpostor !== true ) ) return false;
 
 	// the instance data of the batches has the layout of the instanced attributes of their geometries
 
