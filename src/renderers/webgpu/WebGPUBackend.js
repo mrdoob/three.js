@@ -1924,7 +1924,27 @@ class WebGPUBackend extends Backend {
 
 		this.initTimestampQuery( computeGroup, _computePassDescriptor );
 
-		groupGPU.cmdEncoderGPU = this.device.createCommandEncoder( _commandEncoderDescriptor );
+		// a compute call inside of a render pass, e.g. from onBeforeRender(), splits the pass: the dispatches run
+		// between the draws before and after the call and can read the attachments drawn so far
+
+		const renderContext = this.renderer._currentRenderContext;
+		const renderContextData = renderContext !== null ? this.get( renderContext ) : null;
+
+		if ( renderContextData !== null && renderContextData.currentPass && this.renderer._currentRenderBundle === null ) {
+
+			renderContextData.currentPass.end();
+			renderContextData.currentPass = null;
+
+			groupGPU.renderContext = renderContext;
+			groupGPU.cmdEncoderGPU = renderContextData.encoder;
+
+		} else {
+
+			groupGPU.renderContext = null;
+			groupGPU.cmdEncoderGPU = this.device.createCommandEncoder( _commandEncoderDescriptor );
+
+		}
+
 		groupGPU.passEncoderGPU = groupGPU.cmdEncoderGPU.beginComputePass( _computePassDescriptor );
 		groupGPU.currentPipeline = null;
 
@@ -2066,7 +2086,17 @@ class WebGPUBackend extends Backend {
 
 		groupData.passEncoderGPU.end();
 
-		submit( this.device, groupData.cmdEncoderGPU.finish() );
+		if ( groupData.renderContext !== null ) {
+
+			this._resumeRenderPass( groupData.renderContext );
+
+			groupData.renderContext = null;
+
+		} else {
+
+			submit( this.device, groupData.cmdEncoderGPU.finish() );
+
+		}
 
 	}
 
@@ -3292,38 +3322,52 @@ class WebGPUBackend extends Backend {
 
 		if ( renderContextData.currentPass ) {
 
-			const { descriptor } = renderContextData;
-
-			for ( let i = 0; i < descriptor.colorAttachments.length; i ++ ) {
-
-				descriptor.colorAttachments[ i ].loadOp = GPULoadOp.Load;
-
-			}
-
-			if ( renderContext.depth ) descriptor.depthStencilAttachment.depthLoadOp = GPULoadOp.Load;
-			if ( renderContext.stencil ) descriptor.depthStencilAttachment.stencilLoadOp = GPULoadOp.Load;
-
-			this._continueTimestampQuery( descriptor );
-
-			renderContextData.currentPass = encoder.beginRenderPass( descriptor );
-
-			this._resetRenderContextData( renderContextData );
-
-			if ( renderContext.viewport ) {
-
-				this.updateViewport( renderContext );
-
-			}
-
-			if ( renderContext.scissor ) {
-
-				this.updateScissor( renderContext );
-
-			}
+			this._resumeRenderPass( renderContext );
 
 		} else {
 
 			submit( this.device, encoder.finish() );
+
+		}
+
+	}
+
+	/**
+	 * Begins the render pass of the given render context again after it was ended in the middle of the
+	 * render call, loading the attachments drawn so far.
+	 *
+	 * @private
+	 * @param {RenderContext} renderContext - The render context.
+	 */
+	_resumeRenderPass( renderContext ) {
+
+		const renderContextData = this.get( renderContext );
+		const { descriptor } = renderContextData;
+
+		for ( let i = 0; i < descriptor.colorAttachments.length; i ++ ) {
+
+			descriptor.colorAttachments[ i ].loadOp = GPULoadOp.Load;
+
+		}
+
+		if ( renderContext.depth ) descriptor.depthStencilAttachment.depthLoadOp = GPULoadOp.Load;
+		if ( renderContext.stencil ) descriptor.depthStencilAttachment.stencilLoadOp = GPULoadOp.Load;
+
+		this._continueTimestampQuery( descriptor );
+
+		renderContextData.currentPass = renderContextData.encoder.beginRenderPass( descriptor );
+
+		this._resetRenderContextData( renderContextData );
+
+		if ( renderContext.viewport ) {
+
+			this.updateViewport( renderContext );
+
+		}
+
+		if ( renderContext.scissor ) {
+
+			this.updateScissor( renderContext );
 
 		}
 
