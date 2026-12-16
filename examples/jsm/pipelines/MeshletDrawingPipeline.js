@@ -54,20 +54,29 @@ const CLUSTERS_PER_OBJECT = 8;
 const MIN_CLUSTER_BUDGET = 1 << 22;
 
 // the work queue of a batch holds the visible clusters of its objects, a budget of clusters per object and at least
-// the clusters of a number of objects. the counters of the culling are read every interval of projections, the
+// the clusters of a number of objects. the counters of the culling are read once the last read is done, the
 // budgets exceeded in the last frame grow by the growth of the culling
 
 const QUEUE_ITEMS_PER_OBJECT = 4;
 const QUEUE_MIN_OBJECTS = 64;
-const COUNTER_READBACK_INTERVAL = 30;
 
-// the occlusion culling is skipped while it culls less than this fraction of the visible clusters, the depth of its
-// first phase would cost more than it saves. it's measured again in the last projections before each read of the counters
+// the two queues of a batch with a far material fit into the queue buffer at the smallest binding size of the devices
 
-const OCCLUSION_MIN_CULLED = 0.3;
-const OCCLUSION_PROBE_PROJECTIONS = 3;
+const MAX_WORK_ITEMS = DEFAULT_MAX_BINDING_SIZE / 16 / 2;
 
-const MAX_WORK_ITEMS = 1 << 20;
+// the work items shared by the queues of a culling whose visible clusters were not measured yet. all clusters of a large
+// scene would allocate gigabytes of queues for the few frames until the first read of the counters
+
+const MAX_UNMEASURED_WORK_ITEMS = 1 << 24;
+
+// the work items of a queue whose visible clusters were not measured yet: all clusters of its objects up to this
+// budget, so a single render like a shadow map isn't incomplete. the measures grow it up to MAX_WORK_ITEMS
+
+const UNMEASURED_QUEUE_BUDGET = 1 << 20;
+
+// the largest factor of the threshold of the level of detail while the visible clusters exceed the buffers
+
+const MAX_LOD_BIAS = 64;
 const MAX_WORKGROUPS = 65535;
 
 // the culling of all batches of a render list: one thread per cluster of the visible objects, the parameters of the
@@ -897,7 +906,6 @@ class MeshletCulling {
 		this.tableOffset = uniform( 0, 'uint' );
 		this.geometryOffset = uniform( 0, 'uint' );
 		this.prepassArgsBase = uniform( 0, 'uint' );
-		this.occludedCounter = uniform( 0, 'uint' );
 		this.maxClusters = uniform( 0, 'uint' );
 
 		// the buffers are allocated for the capacity and replaced by resize(), the nodes reading them and the batches stay valid
@@ -948,7 +956,7 @@ class MeshletCulling {
 		const geometryRow = ( geometry, index ) => chunkPool.element( geometry.mul( GEOMETRY_STRIDE ).add( index ).add( this.geometryOffset ) );
 		const geometryRowBits = ( geometry, index ) => floatBitsToUint( geometryRow( geometry, index ) );
 
-		// the counters: the clusters, then the near and the far queue of each batch and the clusters culled by the occlusion
+		// the counters: the clusters, then the near and the far queue of each batch
 
 		const counters = storage( this.countersAttribute, 'uint' ).toAtomic();
 		const countersRead = storage( this.countersAttribute, 'uint' ).toReadOnly();
@@ -1383,17 +1391,7 @@ class MeshletCulling {
 
 						If( coarse.not(), () => {
 
-							If( clusterVisibility.element( visibilityIndex ).notEqual( lodLevel.add( 1 ) ), () => {
-
-								atomicAdd( counters.element( this.occludedCounter ), 1 );
-
-							} );
-
 							clusterVisibility.element( visibilityIndex ).assign( uint( 0 ) );
-
-						} ).Else( () => {
-
-							atomicAdd( counters.element( this.occludedCounter ), 1 );
 
 						} );
 
@@ -1475,19 +1473,7 @@ class MeshletCulling {
 
 						if ( phase === 'second' ) {
 
-							If( chunkVisible, () => {
-
-								const occluded = isOccluded( projScreenMatrix, chunkCullBounds );
-
-								If( occluded.not(), enqueue );
-
-								If( occluded, () => {
-
-									atomicAdd( counters.element( this.occludedCounter ), 1 );
-
-								} );
-
-							} );
+							If( chunkVisible.and( isOccluded( projScreenMatrix, chunkCullBounds ).not() ), enqueue );
 
 						}
 
@@ -1517,14 +1503,6 @@ class MeshletCulling {
 							const occluded = isOccluded( projScreenMatrix, chunkCullBounds );
 
 							If( occluded.not().and( wasVisible.not() ), enqueue );
-
-							// the clusters which would be drawn without the occlusion culling
-
-							If( occluded.and( wasVisible.not() ), () => {
-
-								atomicAdd( counters.element( this.occludedCounter ), 1 );
-
-							} );
 
 							clusterVisibility.element( visibilityIndex ).assign( select( occluded, uint( 0 ), visibilityValue ) );
 
@@ -1564,7 +1542,6 @@ class MeshletCulling {
 
 			this.cullNodes = [ computeReset, computeCull, computeClusterArgs, createClusterCull( 'all' ) ];
 			this.computeNodes = [ computeDrawArgs ];
-			this.skipOcclusionNodes = [];
 
 		} else {
 
@@ -1595,10 +1572,6 @@ class MeshletCulling {
 
 			this.cullNodes = [ computeReset, computeCull, computeClusterArgs, createClusterCull( 'first' ), createArgs( true, 'MeshletDrawingPipeline Occlusion Args' ) ];
 			this.computeNodes = [ computeObjectOcclusion, createClusterCull( 'second' ), computeDrawArgs ];
-
-			// the culling without the occlusion, while it culls few clusters
-
-			this.skipOcclusionNodes = [ computeReset, computeCull, computeClusterArgs, createClusterCull( 'all' ), computeDrawArgs ];
 
 			this.objectCountNodes = [ computeObjectOcclusion ];
 
@@ -1660,7 +1633,7 @@ class MeshletCulling {
 		this.mvpAttribute = this.mvp === true ? create( zeros( Float32Array, data * 16 ), 16 ) : null;
 		this.recordAttribute = create( this.recordArray, 4 );
 		this.chunkAttribute = create( this.chunkArray, 4 );
-		this.countersAttribute = create( zeros( Uint32Array, 2 + capacity.batches * 2 ), 1 );
+		this.countersAttribute = create( zeros( Uint32Array, 1 + capacity.batches * 2 ), 1 );
 		this.queueAttribute = create( zeros( Uint32Array, capacity.queue * 4 ), 4 );
 		this.clusterOwnerAttribute = create( zeros( Uint32Array, Math.max( capacity.clusters, 1 ) ), 1 );
 		this.argsAttribute = create( zeros( Uint32Array, capacity.batches * 2 * 4 * 2 ), 4, IndirectStorageBufferAttribute );
@@ -1672,7 +1645,6 @@ class MeshletCulling {
 		this.tableOffset.value = capacity.chunks * 2;
 		this.geometryOffset.value = capacity.chunks * 2 + capacity.batches * BATCH_STRIDE;
 		this.prepassArgsBase.value = this.prepassArgsOffset / 4;
-		this.occludedCounter.value = 1 + capacity.batches * 2;
 		this.maxClusters.value = capacity.clusters;
 
 		if ( this.bufferNodes !== undefined ) {
@@ -1985,7 +1957,7 @@ class MeshletCulling {
 	 */
 	dispose() {
 
-		for ( const computeNode of new Set( [ ...this.cullNodes, ...this.computeNodes, ...this.skipOcclusionNodes ] ) ) computeNode.dispose();
+		for ( const computeNode of new Set( [ ...this.cullNodes, ...this.computeNodes ] ) ) computeNode.dispose();
 		for ( const attribute of this.attributes ) attribute.dispose();
 
 		this.clusterDispatchAttribute.dispose();
@@ -4008,14 +3980,15 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		/**
 		 * The clusters and triangles drawn by the GPU-driven pipeline in the main view, read from the counters of the
-		 * culling without waiting for the GPU. The values are updated every interval of frames, the triangles include the degenerate triangles which pad the clusters.
+		 * culling without waiting for the GPU. The values are updated once the last read is done, the triangles include the degenerate triangles which pad the clusters.
 		 * `transitionClusters` are the clusters of the dithered crossfades between levels of detail, included in `clusters`.
 		 * `impostors` are the camera-facing quads of the impostors drawn instead of the clusters of their objects.
+		 * `lodBias` is the factor of `lodThreshold` while the visible clusters exceed the largest buffers of the culling.
 		 *
-		 * @type {{clusters: number, triangles: number, transitionClusters: number, impostors: number}}
+		 * @type {{clusters: number, triangles: number, transitionClusters: number, impostors: number, lodBias: number}}
 		 * @readonly
 		 */
-		this.info = { clusters: 0, triangles: 0, transitionClusters: 0, impostors: 0 };
+		this.info = { clusters: 0, triangles: 0, transitionClusters: 0, impostors: 0, lodBias: 1 };
 
 		/**
 		 * Whether the clusters (meshlets) of the objects drawn by the GPU-driven pipeline should be shown
@@ -5013,7 +4986,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				z: 0,
 				clippingContext: null,
 				source: null,
-				queueBudget: Infinity, // all clusters until measured, so a single render like a shadow map isn't incomplete
+				queueBudget: UNMEASURED_QUEUE_BUDGET,
 				queueMeasured: false,
 				maxChunks: 0,
 				maxPairChunks: 0,
@@ -5098,7 +5071,9 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	 */
 	updateView( record, width, height ) {
 
-		const occlusion = this.occlusionCulling === true && this._shadowPass === false;
+		// a render list whose clusters don't fit into the buffer of their visibility is culled without the occlusion culling
+
+		const occlusion = this.occlusionCulling === true && this._shadowPass === false && record.occlusionOverflow === false;
 		const reversedDepth = this.renderer.reversedDepthBuffer === true;
 
 		let view = record.view;
@@ -5231,7 +5206,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		lodView.position.setFromMatrixPosition( camera.matrixWorld );
 		lodView.scale = camera.projectionMatrix.elements[ 5 ] * height / 2;
 		lodView.perspective = camera.isPerspectiveCamera === true ? 1 : 0;
-		lodView.threshold = this._shadowPass === true ? this.shadowLodThreshold : this.lodThreshold;
+		lodView.threshold = ( this._shadowPass === true ? this.shadowLodThreshold : this.lodThreshold ) * record.lodBias;
 		lodView.transition = this._shadowPass === true ? 0 : this.lodTransition;
 		lodView.minScreenRadius = this.minScreenRadius;
 		lodView.coarseScreenRadius = this.coarseScreenRadius;
@@ -5536,6 +5511,12 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			const capacity = this._getCullingCapacity( active, active.map( ( entry ) => capacities.get( entry ) ), occlusion !== null, this._shadowPass, record.clusterBudget );
 
+			// the view is created without the occlusion culling in the next projection, which draws the render list again
+
+			record.occlusionOverflow = capacity.visibilityFits === false;
+
+			if ( record.occlusionOverflow === true && occlusion !== null ) return;
+
 			if ( record.culling === null ) {
 
 				record.culling = new MeshletCulling( capacity, { shadow: this._shadowPass, occlusion, boundsNode, view, mvp: this._usesMvp( view ) } );
@@ -5551,12 +5532,6 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			this._addGeometries( record.culling, active );
 
 			record.poolVersion = this._geometryPool.version;
-
-			// the budgets of the new buffers are checked after a few projections, the occlusion culling needs the visible
-			// clusters of a frame. without it they are checked in this projection, so a render which isn't repeated like
-			// a static shadow map is measured too
-
-			record.readbackProjections = COUNTER_READBACK_INTERVAL - ( occlusion !== null ? 2 : 1 );
 
 			for ( const entry of active ) {
 
@@ -5627,14 +5602,6 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		const computeNodes = [];
 
-		// the occlusion culling is skipped while it culls few clusters, except in the projections measuring it again.
-		// a measure needs the visible clusters of the previous projections in the same buffers
-
-		const occlusionActive = occlusion !== null && ( record.occlusionSkipped === false || record.readbackProjections >= COUNTER_READBACK_INTERVAL - OCCLUSION_PROBE_PROJECTIONS );
-
-		record.occlusionProjections = occlusionActive === true && record.occlusionVisibility === culling.visibilityAttribute ? record.occlusionProjections + 1 : 0;
-		record.occlusionVisibility = culling.visibilityAttribute;
-
 		if ( occlusion !== null ) computeNodes.push( ...occlusion.computeNodes );
 		if ( view !== null && view.computeClear !== null ) computeNodes.push( view.computeClear );
 
@@ -5652,13 +5619,11 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			// Compile all compute stages asynchronously, without dispatching the culling.
 
-			const skipNodes = occlusion !== null ? culling.skipOcclusionNodes : [];
-
-			renderer._compilationPromises.push( { computeNodes: [ ...cullNodes, ...computeNodes, ...skipNodes ] } );
+			renderer._compilationPromises.push( { computeNodes: [ ...cullNodes, ...computeNodes ] } );
 
 			if ( occlusion !== null ) this._renderOcclusionDepth( occlusion, active );
 
-		} else if ( occlusionActive === true ) {
+		} else if ( occlusion !== null ) {
 
 			// first phase, the depth of the clusters visible in the last frame and the second phase
 
@@ -5674,19 +5639,11 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			const name = batchComputeNodes.length > 0 ? 'Meshlets / Cull and Rasterize' : 'Meshlets / Cull';
 
-			if ( occlusion !== null ) {
-
-				renderer.compute( setComputeGroup( group, name, computeNodesBefore, culling.skipOcclusionNodes, view.computeClear !== null ? [ view.computeClear ] : EMPTY_NODES, batchComputeNodes ) );
-
-			} else {
-
-				renderer.compute( setComputeGroup( group, name, cullNodes, computeNodes ) );
-
-			}
+			renderer.compute( setComputeGroup( group, name, cullNodes, computeNodes ) );
 
 		}
 
-		if ( compile === false ) this._readCounters( record, active, record.occlusionProjections >= OCCLUSION_PROBE_PROJECTIONS );
+		if ( compile === false ) this._readCounters( record, active );
 
 		for ( const entry of active ) {
 
@@ -5709,29 +5666,32 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	}
 
 	/**
-	 * Reads the counters of the culling of a render list every interval of projections, without waiting for the
-	 * GPU. The visible clusters of the last frame which exceeded the budget of the clusters or the queue of a batch
-	 * were not drawn: the budgets grow and the culling is resized in the next projection. The first read of a budget
-	 * calibrates its estimate.
+	 * Reads the counters of the culling of a render list without waiting for the GPU, in each projection whose last
+	 * read is done. The visible clusters which exceeded the budget of the clusters or the queue of a batch were not
+	 * drawn: the budgets grow and the culling is resized in the next projection, so a jump of the camera doesn't drop
+	 * clusters for many frames. The first read of an entry calibrates the estimate of its budget.
 	 *
 	 * @private
 	 * @param {Object} record - The record of the render list.
 	 * @param {Array<Object>} entries - The entries drawn in this projection.
-	 * @param {boolean} occlusionMeasured - Whether the occlusion culling of this projection is measured.
 	 */
-	_readCounters( record, entries, occlusionMeasured ) {
+	_readCounters( record, entries ) {
 
-		if ( record.readback !== null || ++ record.readbackProjections < COUNTER_READBACK_INTERVAL ) return;
-
-		record.readbackProjections = 0;
+		if ( record.readback !== null ) return;
 
 		const culling = record.culling;
 		const attribute = culling.countersAttribute;
 		const batches = entries.map( ( entry ) => [ entry, entry.batch, entry.batch.index, entry.batch.queueCapacity ] );
 
-		record.readback = this.renderer.getArrayBufferAsync( attribute ).then( ( buffer ) => {
+		const release = () => {
 
 			record.readback = null;
+
+		};
+
+		record.readback = this.renderer.getArrayBufferAsync( attribute ).then( ( buffer ) => {
+
+			release();
 
 			// the counters of a culling which was resized or disposed since are not valid anymore
 
@@ -5744,6 +5704,11 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			let drawn = 0;
 			let transitionDrawn = 0;
 			let impostorsDrawn = 0;
+
+			// the clusters beyond the largest buffers are not drawn: the threshold of the level of detail of the render list
+			// grows until they fit, and relaxes once they fit with room. the clusters grow with the inverse square of the threshold
+
+			let fill = counters[ 0 ] / Math.floor( this._getMaxBindingSize() / 4 );
 
 			if ( counters[ 0 ] > culling.capacity.clusters ) {
 
@@ -5775,6 +5740,8 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 				}
 
+				fill = Math.max( fill, visible / MAX_WORK_ITEMS );
+
 				if ( visible > queueCapacity ) {
 
 					entry.queueBudget = Math.ceil( visible * CULLING_GROWTH );
@@ -5794,6 +5761,16 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			}
 
+			if ( fill > 1 ) {
+
+				record.lodBias = Math.min( record.lodBias * Math.sqrt( fill ) * 1.1, MAX_LOD_BIAS );
+
+			} else if ( record.lodBias > 1 && fill < 0.5 ) {
+
+				record.lodBias = Math.max( 1, record.lodBias * 0.8 );
+
+			}
+
 			// the statistics of the main view
 
 			if ( culling.shadow === false ) {
@@ -5802,14 +5779,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				this.info.triangles = drawn * MESHLET_SIZE;
 				this.info.transitionClusters = transitionDrawn;
 				this.info.impostors = impostorsDrawn;
-
-			}
-
-			if ( occlusionMeasured === true ) {
-
-				const occluded = counters[ culling.occludedCounter.value ];
-
-				record.occlusionSkipped = occluded < ( occluded + drawn ) * OCCLUSION_MIN_CULLED;
+				this.info.lodBias = record.lodBias;
 
 			}
 
@@ -5823,11 +5793,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			}
 
-		} ).catch( () => {
-
-			record.readback = null;
-
-		} );
+		} ).catch( release );
 
 	}
 
@@ -5885,12 +5851,13 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	 */
 	_getCullingCapacity( entries, capacities, occlusion, shadow, clusterBudget = 0 ) {
 
-		const capacity = { batches: 0, objects: 0, data: 0, queue: 0, clusters: 0, visibility: 0, chunks: 0, geometries: 0 };
+		const capacity = { batches: 0, objects: 0, data: 0, queue: 0, clusters: 0, visibility: 0, visibilityFits: true, chunks: 0, geometries: 0 };
 		const geometries = new Set();
 		const maxBindingSize = this._getMaxBindingSize();
 
 		// the queues of the batches whose visible clusters were not measured yet hold all clusters of their objects. if
-		// they exceed the largest buffer, the budgets are shared in proportion, the measures grow them where needed
+		// they exceed the largest buffer or the work items of the unmeasured queues, the budgets are shared in proportion,
+		// the measures grow them where needed
 
 		const queueSize = ( i ) => {
 
@@ -5902,7 +5869,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		};
 
-		const maxQueue = Math.floor( maxBindingSize / 16 / CULLING_GROWTH * 0.9 );
+		const maxQueue = Math.min( Math.floor( maxBindingSize / 16 / CULLING_GROWTH * 0.9 ), MAX_UNMEASURED_WORK_ITEMS );
 
 		let queue = 0;
 
@@ -5933,7 +5900,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			capacity.data += source !== null ? 0 : objects;
 			capacity.queue += getQueueCapacity( objects, maxPairChunks, entries[ i ].queueBudget ) * queueCount;
 			capacity.clusters += entries[ i ].queueMeasured === false ? objects * maxPairChunks : objects * maxChunks;
-			capacity.visibility += occlusion === true ? objects * maxChunks : 0;
+			capacity.visibility += objects * maxChunks;
 
 			for ( const clusters of entries[ i ].objectClusters ) {
 
@@ -5960,7 +5927,8 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		capacity.data = grow( capacity.data, 1024, shadow === true ? 64 : 128 );
 		capacity.queue = grow( capacity.queue, 1024, 16 );
 		capacity.clusters = grow( Math.max( Math.min( capacity.clusters, Math.max( capacity.objects * CLUSTERS_PER_OBJECT, MIN_CLUSTER_BUDGET ) ), clusterBudget ), 1024, 4 );
-		capacity.visibility = grow( capacity.visibility, 0, 4 );
+		capacity.visibilityFits = capacity.visibility <= Math.floor( maxBindingSize / 4 );
+		capacity.visibility = occlusion === true ? grow( capacity.visibility, 0, 4 ) : 0;
 		capacity.chunks = Math.max( capacity.chunks * 2, 1024 );
 
 		return capacity;
@@ -6135,7 +6103,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		if ( record === undefined ) {
 
-			record = { entries: [], lookup: new Map(), staticGroups: new Map(), view: null, culling: null, projectionId: - 1, staticInstanceCount: 0, poolVersion: - 1, clusterBudget: 0, needsResize: false, readback: null, readbackProjections: 0, occlusionSkipped: false, occlusionProjections: 0, occlusionVisibility: null };
+			record = { entries: [], lookup: new Map(), staticGroups: new Map(), view: null, culling: null, projectionId: - 1, staticInstanceCount: 0, poolVersion: - 1, clusterBudget: 0, needsResize: false, readback: null, lodBias: 1, occlusionOverflow: false };
 
 			this._renderListBatches.set( renderList, record );
 			this._records.add( new WeakRef( record ) );
@@ -6219,7 +6187,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				z: 0,
 				clippingContext: null,
 				source: null,
-				queueBudget: Infinity, // all clusters until measured, so a single render like a shadow map isn't incomplete
+				queueBudget: UNMEASURED_QUEUE_BUDGET,
 				queueMeasured: false,
 				maxChunks: 0,
 				maxPairChunks: 0,
