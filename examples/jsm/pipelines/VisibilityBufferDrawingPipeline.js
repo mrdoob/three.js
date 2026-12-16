@@ -10,11 +10,11 @@ import {
 } from 'three/webgpu';
 
 import {
-	Fn, If, Loop, vec2, vec3, vec4, mat3, uint, float, int, min, max, floor, sqrt, select, struct, transformNormal,
+	Fn, If, Loop, vec2, vec3, vec4, mat3, uint, uvec2, float, int, min, max, floor, sqrt, select, struct, transformNormal, floatBitsToUint, uintBitsToFloat,
 	storage, uniform, instanceIndex, vertexIndex, screenCoordinate, varyingProperty,
 	positionGeometry, cameraViewMatrix, cameraProjectionMatrix, normalize, context, overrideNodes, instanceIndex as materialInstanceIndex,
 	positionLocal, positionWorld, positionWorldDirection, positionView, positionViewDirection,
-	normalLocal, normalViewGeometry, normalWorldGeometry, tangentViewFrame, bitangentViewFrame, modelWorldMatrix, modelViewMatrix, modelPosition, atomicMax, atomicAdd, atomicStore, atomicLoad, atomicExchange
+	normalLocal, normalViewGeometry, normalWorldGeometry, tangentViewFrame, bitangentViewFrame, modelWorldMatrix, modelViewMatrix, modelPosition, atomicMax, atomicAdd, atomicStore, atomicLoad, atomicExchange, atomicStoreMax
 } from 'three/tsl';
 
 import { MeshletDrawingPipeline, MeshletBatch, cacheAttributes, createDebugMaterial, createDrawMaterial, createOcclusion, CULLED, LOD_MASK } from './MeshletDrawingPipeline.js';
@@ -31,6 +31,10 @@ const DEPTH_INST_MAX = 2 ** ( 32 - INSTANCE_INDEX_BITS ) - 1;
 
 const MAX_TRIANGLES = TRIANGLE_INDEX_MASK + 1;
 const MAX_INSTANCES = INSTANCE_INDEX_MASK + 1;
+
+// the 64-bit visibility buffer, see the atomic64 parameter: triangle(16) | instance(16) in x, the depth in y
+
+const MAX_INSTANCES_64 = 2 ** ( 32 - TRIANGLE_INDEX_BITS );
 
 // the large triangles of one batch drawn by the hardware rasterizer per frame, limited by the vertices of the pulled geometry
 
@@ -191,11 +195,42 @@ function createSurfaceContext( { localPosition, localNormal, worldPosition, worl
  * @private
  * @param {number} width - The width of the view in pixels.
  * @param {number} height - The height of the view in pixels.
+ * @param {boolean} atomic64 - Whether the view uses one 64-bit atomic per pixel, see the atomic64 parameter.
  * @return {Object} The view.
  */
-function createView( width, height ) {
+function createView( width, height, atomic64 ) {
 
 	const pixels = width * height;
+
+	if ( atomic64 === true ) {
+
+		// triangle(16) | instance(16) and depth(32), compared as one 64-bit value with the depth in the high bits
+
+		const screenAttribute = new StorageBufferAttribute( new Uint32Array( pixels * 2 ), 2 );
+		const screenWrite = storage( screenAttribute, 'uvec2' );
+
+		const computeClear = Fn( () => {
+
+			screenWrite.element( instanceIndex ).assign( uvec2( 0 ) );
+
+		} )().compute( pixels, [ 256 ] ).setName( 'VisibilityBufferDrawingPipeline Clear' );
+
+		return {
+			width,
+			height,
+			atomic64,
+			screenAtomic: storage( screenAttribute, 'uvec2' ).toAtomic(),
+			screenRead: storage( screenAttribute, 'uvec2' ).toReadOnly(),
+			computeClear,
+			dispose() {
+
+				computeClear.dispose();
+				screenAttribute.dispose();
+
+			}
+		};
+
+	}
 
 	// depth(16) | triangle(16) and depth(15) | instance(17)
 
@@ -215,6 +250,7 @@ function createView( width, height ) {
 	return {
 		width,
 		height,
+		atomic64,
 		screenTriAtomic,
 		screenTriRead: storage( screenTriAttribute, 'uint' ).toReadOnly(),
 		screenInstAtomic,
@@ -280,7 +316,7 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 		// visibility buffers shared by all batches of the view
 
-		const { screenTriAtomic, screenTriRead, screenInstAtomic, screenInstRead } = this.view;
+		const { atomic64, screenAtomic, screenRead, screenTriAtomic, screenTriRead, screenInstAtomic, screenInstRead } = this.view;
 
 		const dispatchAttribute = createAttribute( new Uint32Array( 3 ), 3, IndirectStorageBufferAttribute );
 		const dispatchBuffer = storage( dispatchAttribute, 'uint' );
@@ -440,22 +476,35 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 											If( w0.greaterThanEqual( 0.0 ).and( w1.greaterThanEqual( 0.0 ) ).and( w2.greaterThanEqual( 0.0 ) ).and( z.greaterThanEqual( 0.0 ) ).and( z.lessThanEqual( 1.0 ) ), () => {
 
-												// depth with a fourth-root distribution, packed above each payload
-
-												const zEncoded = sqrt( sqrt( float( 1.0 ).sub( z ) ) );
-												const depthTri = uint( zEncoded.mul( DEPTH_TRI_MAX ) );
-												const depthInst = uint( zEncoded.mul( DEPTH_INST_MAX ) );
-
 												const pixelIndex = uint( y ).mul( uint( w ) ).add( uint( x ) );
 
-												// the depth occupies the high bits, so atomicMax resolves the depth test and the payload together
+												if ( atomic64 === true ) {
 
-												If( depthTri.greaterThanEqual( atomicLoad( screenTriAtomic.element( pixelIndex ) ).shiftRight( TRIANGLE_INDEX_BITS ) ), () => {
+													// the bits of the positive float 1 - z grow with it and the depth is the high word, so
+													// atomicStoreMax resolves the depth test and the payload together in one operation
 
-													atomicMax( screenTriAtomic.element( pixelIndex ), depthTri.shiftLeft( TRIANGLE_INDEX_BITS ).bitOr( megaTriangleIndex.sub( triangleBase ).bitAnd( TRIANGLE_INDEX_MASK ) ) );
-													atomicMax( screenInstAtomic.element( pixelIndex ), depthInst.shiftLeft( INSTANCE_INDEX_BITS ).bitOr( instanceOffset.add( instId ) ) );
+													const payload = megaTriangleIndex.sub( triangleBase ).bitAnd( TRIANGLE_INDEX_MASK ).bitOr( instanceOffset.add( instId ).shiftLeft( TRIANGLE_INDEX_BITS ) );
 
-												} );
+													atomicStoreMax( screenAtomic.element( pixelIndex ), uvec2( payload, floatBitsToUint( float( 1.0 ).sub( z ) ).add( 1 ) ) );
+
+												} else {
+
+													// depth with a fourth-root distribution, packed above each payload
+
+													const zEncoded = sqrt( sqrt( float( 1.0 ).sub( z ) ) );
+													const depthTri = uint( zEncoded.mul( DEPTH_TRI_MAX ) );
+													const depthInst = uint( zEncoded.mul( DEPTH_INST_MAX ) );
+
+													// the depth occupies the high bits, so atomicMax resolves the depth test and the payload together
+
+													If( depthTri.greaterThanEqual( atomicLoad( screenTriAtomic.element( pixelIndex ) ).shiftRight( TRIANGLE_INDEX_BITS ) ), () => {
+
+														atomicMax( screenTriAtomic.element( pixelIndex ), depthTri.shiftLeft( TRIANGLE_INDEX_BITS ).bitOr( megaTriangleIndex.sub( triangleBase ).bitAnd( TRIANGLE_INDEX_MASK ) ) );
+														atomicMax( screenInstAtomic.element( pixelIndex ), depthInst.shiftLeft( INSTANCE_INDEX_BITS ).bitOr( instanceOffset.add( instId ) ) );
+
+													} );
+
+												}
 
 											} );
 
@@ -573,11 +622,39 @@ class VisibilityBufferBatch extends MeshletBatch {
 		const flippedY = viewSize.y.sub( screenCoordinate.y );
 		const pixelIndex = uint( flippedY ).mul( uint( viewSize.x ) ).add( uint( screenCoordinate.x ) );
 
-		const packedTri = screenTriRead.element( pixelIndex );
-		const megaTriangleIndex = packedTri.bitAnd( TRIANGLE_INDEX_MASK ).add( triangleBase );
+		// the triangle, the instance and the depth of the fragment, zero depth means not covered
+
+		let megaTriangleIndex, globalInstance, depth, covered;
+
+		if ( atomic64 === true ) {
+
+			const packed = screenRead.element( pixelIndex );
+
+			megaTriangleIndex = packed.x.bitAnd( TRIANGLE_INDEX_MASK ).add( triangleBase );
+			globalInstance = packed.x.shiftRight( TRIANGLE_INDEX_BITS );
+			depth = float( 1.0 ).sub( uintBitsToFloat( packed.y.max( uint( 1 ) ).sub( 1 ) ) );
+			covered = packed.y.notEqual( uint( 0 ) );
+
+		} else {
+
+			const packedTri = screenTriRead.element( pixelIndex );
+
+			megaTriangleIndex = packedTri.bitAnd( TRIANGLE_INDEX_MASK ).add( triangleBase );
+			globalInstance = screenInstRead.element( pixelIndex ).bitAnd( INSTANCE_INDEX_MASK );
+
+			// depth from the high bits with the fourth-root distribution reversed
+
+			const depthTri = packedTri.shiftRight( TRIANGLE_INDEX_BITS );
+			const depthEncoded = float( depthTri ).div( DEPTH_TRI_MAX );
+			const depthSquared = depthEncoded.mul( depthEncoded );
+
+			depth = float( 1.0 ).sub( depthSquared.mul( depthSquared ) );
+			covered = depthTri.notEqual( uint( 0 ) );
+
+		}
+
 		// the fragment is shaded if the object visible in it is the object of the box
 
-		const globalInstance = screenInstRead.element( pixelIndex ).bitAnd( INSTANCE_INDEX_MASK );
 		const ownedByBox = globalInstance.equal( instanceOffset.add( vResolveInstance ) );
 		const instId = globalInstance.sub( instanceOffset );
 
@@ -695,12 +772,6 @@ class VisibilityBufferBatch extends MeshletBatch {
 		const det = tangent.dot( tangent ).max( bitangent.dot( bitangent ) );
 		const frameScale = det.equal( 0.0 ).select( 0.0, det.inverseSqrt() );
 
-		// depth from the high bits with the fourth-root distribution reversed, zero means not covered
-
-		const depthTri = packedTri.shiftRight( TRIANGLE_INDEX_BITS );
-		const depthEncoded = float( depthTri ).div( DEPTH_TRI_MAX );
-		const depthSquared = depthEncoded.mul( depthEncoded );
-
 		const createResolveMaterial = ( vertexNode, owned ) => {
 
 			let resolveMaterial;
@@ -739,8 +810,8 @@ class VisibilityBufferBatch extends MeshletBatch {
 			}
 
 			resolveMaterial.vertexNode = vertexNode;
-			resolveMaterial.depthNode = float( 1.0 ).sub( depthSquared.mul( depthSquared ) );
-			resolveMaterial.maskNode = depthTri.notEqual( uint( 0 ) ).and( owned );
+			resolveMaterial.depthNode = depth;
+			resolveMaterial.maskNode = covered.and( owned );
 
 			return resolveMaterial;
 
@@ -809,6 +880,9 @@ class VisibilityBufferBatch extends MeshletBatch {
  * velocity of TRAA, draw all clusters with the hardware pipeline. The position node of the material is evaluated
  * per corner of the triangles by the software rasterizer and by the resolve.
  * With `renderer.reversedDepthBuffer` enabled, all clusters are drawn with the hardware pipeline.
+ * With `atomic64` enabled on devices supporting the `atomic-vec2u-min-max` feature, the visibility buffer stores
+ * the triangle, the instance and a 32-bit depth in one 64-bit atomic per pixel. The instance is then stored in 16 bits:
+ * the batches of a render list beyond 65536 instances are drawn by the hardware pipeline.
  *
  * ```js
  * renderer.drawingPipeline = new VisibilityBufferDrawingPipeline();
@@ -833,8 +907,9 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 	 * @param {boolean} [parameters.debug=false] - Whether the clusters should be shown with a flat color each instead of the material.
 	 * @param {boolean} [parameters.occlusionCulling=true] - Whether the clusters hidden by other clusters should be culled.
 	 * @param {boolean} [parameters.dag=false] - Whether the levels of detail of the geometries are a DAG of meshlet groups, so each region selects its own level.
+	 * @param {boolean} [parameters.atomic64=false] - Whether the visibility buffer uses one 64-bit atomic per pixel on devices supporting the `atomic-vec2u-min-max` feature.
 	 */
-	constructor( { lodThreshold, lodTransition, transitionScreenRadius, shadowLodThreshold, maxRasterSize = 8, debug, occlusionCulling, dag } = {} ) {
+	constructor( { lodThreshold, lodTransition, transitionScreenRadius, shadowLodThreshold, maxRasterSize = 8, debug, occlusionCulling, dag, atomic64 = false } = {} ) {
 
 		super( { lodThreshold, lodTransition, transitionScreenRadius, shadowLodThreshold, debug, occlusionCulling, dag } );
 
@@ -850,6 +925,16 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 		 * @default 8
 		 */
 		this.maxRasterSize = maxRasterSize;
+
+		/**
+		 * Whether the visibility buffer uses one 64-bit atomic per pixel on devices supporting the
+		 * `atomic-vec2u-min-max` feature. Other devices use two 32-bit atomics per pixel. Applies to
+		 * the views created after it changes.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.atomic64 = atomic64;
 
 	}
 
@@ -918,7 +1003,10 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 
 		}
 
-		const view = createView( width, height );
+		// The single binding needs twice the space of each of the two 32-bit bindings.
+
+		const atomic64 = this.atomic64 === true && this.renderer.hasFeature( 'atomic-vec2u-min-max' ) && width * height * 8 <= this._getMaxBindingSize();
+		const view = createView( width, height, atomic64 );
 		view.hardware = false;
 		const disposeBuffers = view.dispose;
 
@@ -982,7 +1070,7 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 
 		}
 
-		if ( instances > MAX_INSTANCES ) return super.createBatch( entry, capacity, view, culling );
+		if ( instances > ( view.atomic64 === true ? MAX_INSTANCES_64 : MAX_INSTANCES ) ) return super.createBatch( entry, capacity, view, culling );
 
 		const lodTriangleEnds = entry.clusters.lodTriangleEnds;
 

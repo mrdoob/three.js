@@ -1,8 +1,8 @@
 import {
 	Fn, instanceIndex, instancedArray,
 	atomicAdd, atomicSub, atomicMax, atomicMin, atomicAnd, atomicOr, atomicXor,
-	atomicLoad, atomicStore,
-	uint, shiftLeft, bitNot
+	atomicLoad, atomicStore, atomicStoreMax, atomicStoreMin,
+	uint, uvec2, shiftLeft, bitNot
 } from 'three/tsl';
 import { rawComputeTest, readUintBuffer } from './gpu-raw-test-utils.js';
 
@@ -90,6 +90,32 @@ export default QUnit.module( 'Nodes', () => {
 
 				const data = await readUintBuffer( renderer, counter );
 				assert.strictEqual( data[ 0 ], 0, 'expected 0 (one sub per invocation, draining the seeded count exactly)' );
+
+			} );
+
+			rawComputeTest( 'atomicStoreMax and atomicStoreMin preserve the winning pair of words', { requiredFeature: 'atomic-vec2u-min-max' }, async ( { assert, renderer } ) => {
+
+				const pair = instancedArray( 1, 'uvec2' ).toAtomic();
+
+				// The low word decreases as the high word increases. The two words must come from the same invocation.
+
+				const maximum = Fn( () => {
+
+					atomicStoreMax( pair.element( uint( 0 ) ), uvec2( uint( 63 ).sub( instanceIndex ), instanceIndex ) );
+
+				} )().compute( 64, [ WORKGROUP_SIZE ] );
+
+				await renderer.computeAsync( maximum );
+				assert.deepEqual( Array.from( await readUintBuffer( renderer, pair ) ), [ 0, 63 ], 'maximum uses the high word first' );
+
+				const minimum = Fn( () => {
+
+					atomicStoreMin( pair.element( uint( 0 ) ), uvec2( uint( 63 ).sub( instanceIndex ), instanceIndex ) );
+
+				} )().compute( 64, [ WORKGROUP_SIZE ] );
+
+				await renderer.computeAsync( minimum );
+				assert.deepEqual( Array.from( await readUintBuffer( renderer, pair ) ), [ 63, 0 ], 'minimum replaces both words' );
 
 			} );
 
