@@ -418,22 +418,25 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 									const pStart = vec2( float( startX ).add( 0.5 ), float( startY ).add( 0.5 ) );
 
-									const row_w0 = edgeFunction( s1, s2, pStart ).add( bias0 ).toVar();
-									const row_w1 = edgeFunction( s2, s0, pStart ).add( bias1 ).toVar();
-									const row_w2 = edgeFunction( s0, s1, pStart ).add( bias2 ).toVar();
+									const row_w0 = edgeFunction( s1, s2, pStart ).toVar();
+									const row_w1 = edgeFunction( s2, s0, pStart ).toVar();
+									const row_w2 = edgeFunction( s0, s1, pStart ).toVar();
 
-									// incremental depth
+									// Apply the top-left bias only to coverage. Dividing biased edge values by the
+									// area would pull tiny triangles forward. Interpolate deltas from vertex 0 so
+									// a constant-depth triangle has zero slope even when its projected area is tiny.
 
-									const row_z = row_w0.div( area ).mul( ndc0.z ).add( row_w1.div( area ).mul( ndc1.z ) ).add( row_w2.div( area ).mul( ndc2.z ) ).toVar();
-
-									const stepX_z = stepX_w0.div( area ).mul( ndc0.z ).add( stepX_w1.div( area ).mul( ndc1.z ) ).add( stepX_w2.div( area ).mul( ndc2.z ) );
-									const stepY_z = stepY_w0.div( area ).mul( ndc0.z ).add( stepY_w1.div( area ).mul( ndc1.z ) ).add( stepY_w2.div( area ).mul( ndc2.z ) );
+									const dz1 = ndc1.z.sub( ndc0.z ).div( area );
+									const dz2 = ndc2.z.sub( ndc0.z ).div( area );
+									const row_z = ndc0.z.add( row_w1.mul( dz1 ) ).add( row_w2.mul( dz2 ) ).toVar();
+									const stepX_z = stepX_w1.mul( dz1 ).add( stepX_w2.mul( dz2 ) );
+									const stepY_z = stepY_w1.mul( dz1 ).add( stepY_w2.mul( dz2 ) );
 
 									Loop( { name: 'y', type: 'int', start: startY, end: endY, condition: '<=' }, ( { y } ) => {
 
-										const w0 = row_w0.toVar();
-										const w1 = row_w1.toVar();
-										const w2 = row_w2.toVar();
+										const w0 = row_w0.add( bias0 ).toVar();
+										const w1 = row_w1.add( bias1 ).toVar();
+										const w2 = row_w2.add( bias2 ).toVar();
 										const z = row_z.toVar();
 
 										Loop( { name: 'x', type: 'int', start: startX, end: endX, condition: '<=' }, ( { x } ) => {
