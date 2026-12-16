@@ -1011,6 +1011,11 @@ class MeshletCulling {
 		this.cameraZoom = uniform( 1.0 );
 		this.viewSize = uniform( new Vector2() );
 
+		// the depth of perspective views as the distance to the far plane, x + y / w with the w of the clip position: the
+		// z of the clip position doesn't separate distant surfaces with the precision of floats
+
+		this.farDepth = uniform( new Vector2() );
+
 		// the view selecting the level of detail, orthographic views select it independent of the distance
 
 		this.lodPosition = uniform( new Vector3() );
@@ -2047,6 +2052,12 @@ class MeshletCulling {
 		this.cameraZoom.value = camera.zoom;
 		this.viewSize.value.set( width, height );
 
+		// the projection matrix of the shaders has the precision of floats
+
+		const projection = camera.projectionMatrix.elements;
+
+		this.farDepth.value.set( 1 + Math.fround( projection[ 10 ] ), - projection[ 14 ] );
+
 		this.lodPosition.value.copy( lodView.position );
 		this.lodScale.value = lodView.scale;
 		this.lodPerspective.value = lodView.perspective;
@@ -2902,7 +2913,7 @@ class MeshletBatch {
 		const shared = {
 			createAttribute, clusters, material, renderer, receiveShadow, debug, shadow, depthPrepass, capacity,
 			position, normal, vertexUv, hasAttribute, attribute, indexBuffer, instanceWorld, instanceMvp, instanced: gpuTransform, objectWorld, instanceLocal, instanceData,
-			workQueue, workQueueCountRead, maxWorkItems, projScreenMatrix: culling.projScreenMatrix, viewSize: culling.viewSize,
+			workQueue, workQueueCountRead, maxWorkItems, projScreenMatrix: culling.projScreenMatrix, viewSize: culling.viewSize, farDepth: culling.farDepth,
 			clusterSource, farClusterSource, ditherClusterSource, ditherTransition
 		};
 
@@ -5687,20 +5698,9 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		const batchComputeNodes = [];
 		const computeNodesBefore = [];
 
-		let instanceOffset = 0;
-
 		for ( const entry of active ) {
 
 			const batch = entry.batch;
-
-			// batches drawing into the view own a slice of its instance index range
-
-			if ( batch.instanceOffset !== undefined ) {
-
-				batch.instanceOffset.value = instanceOffset;
-				instanceOffset += entry.count;
-
-			}
 
 			// the transforms of static bundle groups are uploaded once per capture
 
@@ -5772,10 +5772,6 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		for ( const entry of active ) {
 
 			const batch = entry.batch;
-
-			// the resolve of the visibility buffer draws one box per object
-
-			if ( batch.resolveMesh !== undefined ) batch.resolveMesh.count = entry.count;
 
 			for ( const mesh of batch.meshes ) {
 
@@ -6710,4 +6706,4 @@ function isSameObjects( a, b ) {
 
 }
 
-export { MeshletDrawingPipeline, MeshletBatch, cacheAttributes, createDebugMaterial, createDrawMaterial, createOcclusion, createDitherMask, CULLED, LOD_MASK };
+export { MeshletDrawingPipeline, MeshletBatch, cacheAttributes, createDebugMaterial, createDrawMaterial, createOcclusion, createDitherMask, getQueueCapacity, CULLED, LOD_MASK };
