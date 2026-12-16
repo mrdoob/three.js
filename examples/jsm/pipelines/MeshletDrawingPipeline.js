@@ -272,36 +272,6 @@ function createDrawMaterial( source, renderer ) {
 }
 
 /**
- * Returns `true` if the given object is in a scene and has the material, or the impostor, of the given entry, so the
- * entry draws it again when it is visible.
- *
- * @private
- * @param {Object3D} object - The object.
- * @param {Object} entry - The entry.
- * @param {WeakMap<Mesh, ImpostorAtlas>} impostors - The impostors of the meshes.
- * @return {boolean} Whether the entry draws the object when it is visible.
- */
-function isDrawnBy( object, entry, impostors ) {
-
-	const material = object.material;
-
-	if ( entry.clusters.isImpostor === true ) {
-
-		if ( impostors.get( object ) !== entry.clusters.impostor ) return false;
-
-	} else if ( material !== entry.material && ( Array.isArray( material ) === false || material.includes( entry.material ) === false ) ) {
-
-		return false;
-
-	}
-
-	while ( object.parent !== null ) object = object.parent;
-
-	return object.isScene === true;
-
-}
-
-/**
  * Creates the material of a depth-only draw of objects with an alpha-tested material: the alpha of the
  * material is computed like the alpha of the diffuse color, so the same fragments are discarded.
  *
@@ -3685,6 +3655,23 @@ class MeshletBatch {
 	}
 
 	/**
+	 * Releases the objects of the last upload, kept to compare them with the next one: the batch of objects which
+	 * aren't drawn doesn't keep them alive. They are written again when they are drawn again.
+	 */
+	releaseObjects() {
+
+		for ( const state of this.objectStates ) {
+
+			state.object = null;
+			state.instanceMatrix = null;
+			state.instanceColor = null;
+			state.attributes.length = 0;
+
+		}
+
+	}
+
+	/**
 	 * Frees the GPU-related resources of the batch.
 	 */
 	dispose() {
@@ -4058,6 +4045,11 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		// the meshlets of disposed geometries are removed, they are processed again if the geometry is drawn again
 
 		this._onGeometryDispose = ( event ) => this._disposeGeometry( event.target );
+
+		// the batches of a material are kept until it is disposed, also while its objects are hidden or out of the view
+
+		this._onMaterialDispose = ( event ) => this._disposeMaterial( event.target );
+
 		this._groupClusters = new WeakMap();
 		this._impostors = new WeakMap();
 		this._pendingImpostors = new Set(); // the impostors to bake before they are drawn
@@ -5007,6 +4999,8 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			byShadow.set( key, entry );
 			data.entries.push( entry );
 
+			if ( material.hasEventListener( 'dispose', this._onMaterialDispose ) === false ) material.addEventListener( 'dispose', this._onMaterialDispose );
+
 		}
 
 		return entry;
@@ -5240,24 +5234,18 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			if ( entry.projectionId !== this._gpuProjectionId ) {
 
-				// the entries of objects still in the scene with the material, hidden or out of the view, keep their batch: drawn
-				// again without building and compiling it
+				// the entries of objects which are hidden or out of the view keep their batch until the material is disposed, so
+				// they are drawn again without building it. Their objects are released
 
-				if ( ++ entry.unusedProjections >= MAX_UNUSED_PROJECTIONS && entry.objects.some( ( object ) => isDrawnBy( object, entry, this._impostors ) ) === false ) {
+				if ( entry.objects.length > 0 ) {
 
-					if ( entry.batch !== null ) entry.batch.dispose();
+					entry.objects.length = 0;
+					entry.objectClusters.length = 0;
+					entry.groups.length = 0;
+					entry.levels.length = 0;
+					entry.count = 0;
 
-					record.entries.splice( i, 1 );
-
-					// the maps of the lookup are removed with their last entry, so disposed materials can be collected
-
-					const byKey = record.lookup.get( entry.material );
-					const byShadow = byKey.get( entry.batchKey );
-
-					byShadow.delete( entry.key );
-
-					if ( byShadow.size === 0 ) byKey.delete( entry.batchKey );
-					if ( byKey.size === 0 ) record.lookup.delete( entry.material );
+					if ( entry.batch !== null ) entry.batch.releaseObjects();
 
 				}
 
@@ -6216,6 +6204,8 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			byShadow.set( key, entry );
 			record.entries.push( entry );
 
+			if ( material.hasEventListener( 'dispose', this._onMaterialDispose ) === false ) material.addEventListener( 'dispose', this._onMaterialDispose );
+
 		}
 
 		if ( entry.projectionId !== this._gpuProjectionId ) {
@@ -6258,6 +6248,56 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		this._clusters.delete( geometry );
 		this._groupClusters.delete( geometry );
 		this._geometryStates.delete( geometry );
+
+	}
+
+	/**
+	 * Frees the batches of a disposed material.
+	 *
+	 * @private
+	 * @param {Material} material - The material.
+	 */
+	_disposeMaterial( material ) {
+
+		material.removeEventListener( 'dispose', this._onMaterialDispose );
+
+		for ( const reference of this._records ) {
+
+			const record = reference.deref();
+
+			if ( record === undefined ) continue;
+
+			for ( let i = record.entries.length - 1; i >= 0; i -- ) {
+
+				const entry = record.entries[ i ];
+
+				if ( entry.material !== material ) continue;
+
+				if ( entry.batch !== null ) entry.batch.dispose();
+
+				record.entries.splice( i, 1 );
+
+			}
+
+			record.lookup.delete( material );
+
+			// static bundle groups are captured again
+
+			for ( const [ bundleGroup, data ] of record.staticGroups ) {
+
+				if ( data.entries.some( ( entry ) => entry.material === material ) === false ) continue;
+
+				for ( const entry of data.entries ) {
+
+					if ( entry.batch !== null ) entry.batch.dispose();
+
+				}
+
+				record.staticGroups.delete( bundleGroup );
+
+			}
+
+		}
 
 	}
 
