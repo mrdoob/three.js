@@ -492,6 +492,11 @@ class TAAUNode extends Node {
 			const moment1 = vec4( 0 ).toVar();
 			const moment2 = vec4( 0 ).toVar();
 
+			// size the kernel in output pixels while the history is valid (FSR 2)
+
+			const kernelScale = hasValidHistory.select( vec2( historyNode.size() ).div( inputSizeF ).min( 1.99 ), vec2( 1 ) ).toConst();
+			const kernelFalloff = 2.29;
+
 			const offsets = [
 				[ - 1, - 1 ], [ 0, - 1 ], [ 1, - 1 ],
 				[ - 1, 0 ], [ 0, 0 ], [ 1, 0 ],
@@ -502,9 +507,9 @@ class TAAUNode extends Node {
 
 				const tap = closestTap.add( ivec2( x, y ) );
 				const tapCenter = vec2( tap ).add( vec2( 0.5 ).add( this._jitterOffset ) );
-				const delta = pIn.sub( tapCenter );
+				const delta = pIn.sub( tapCenter ).mul( kernelScale );
 				const d2 = delta.dot( delta );
-				const w = exp( d2.mul( - 2.29 ) );
+				const w = exp( d2.mul( - kernelFalloff ) );
 
 				// Use safeClamp() to prevent NaN, negative and infinite values from propagating.
 				// The tap keeps its position for the weight, the read is clamped to the image.
@@ -555,7 +560,11 @@ class TAAUNode extends Node {
 			const lock = max( gatedThinFeature, lockNode.r.mul( decay ) ).saturate();
 			const lockedHistoryColor = mix( clippedHistoryColor, historyColor, lock );
 
-			const currentWeight = float( this.currentFrameWeight ).toVar();
+			// weight of this frame's samples for the pixel, 1 on average: high where a sample landed on it, low where none came close
+
+			const sampleWeight = sumWeight.mul( kernelScale.x.mul( kernelScale.y ) ).mul( kernelFalloff / Math.PI );
+
+			const currentWeight = sampleWeight.mul( this.currentFrameWeight ).toVar();
 			currentWeight.assign( hasValidHistory.select( currentWeight.add( motionFactor ).saturate(), 1 ) );
 
 			const output = flickerReduction( currentColor, lockedHistoryColor, currentWeight );
