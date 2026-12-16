@@ -7,6 +7,9 @@ import { BackSide } from '../../constants.js';
  * point, spot and rect area lights; directional, ambient and environment
  * lighting are ignored.
  *
+ * The rays start where they enter the bounding box of the geometry, or at the
+ * camera if it is inside.
+ *
  * If {@link NodeMaterial#depthNode} is set, it is interpreted as the scene
  * depth at which the rays end, so that all steps are spent on the visible
  * part of the volume.
