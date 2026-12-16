@@ -1,5 +1,5 @@
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
-import { exp, float, Fn, max, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, outputStruct, struct, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, safeClamp } from 'three/tsl';
+import { exp, float, Fn, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, safeClamp } from 'three/tsl';
 import { clipAABB, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
 import { haltonSequence } from '../../math/Halton.js';
 import { Reprojection } from '../../utils/Reprojection.js';
@@ -161,9 +161,8 @@ class TAAUNode extends Node {
 		 * @private
 		 * @type {?RenderTarget}
 		 */
-		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, count: 2 } );
-		this._historyRenderTarget.textures[ 0 ].name = 'TAAU / History / Color';
-		this._historyRenderTarget.textures[ 1 ].name = 'TAAU / History / Lock';
+		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
+		this._historyRenderTarget.texture.name = 'TAAU / History';
 
 		/**
 		 * The render target for the resolve. Sized to the renderer's drawing
@@ -228,6 +227,14 @@ class TAAUNode extends Node {
 		 * @type {UniformNode<vec2>}
 		 */
 		this._cameraNearFar = uniform( new Vector2() );
+
+		/**
+		 * A texture node for the history.
+		 *
+		 * @private
+		 * @type {TextureNode}
+		 */
+		this._historyTextureNode = texture( this._historyRenderTarget.texture );
 
 		/**
 		 * Maps the current frame to the previous one.
@@ -357,6 +364,15 @@ class TAAUNode extends Node {
 
 		this.setSize( outputWidth, outputHeight );
 
+		// swap history and resolve
+
+		const historyRenderTarget = this._historyRenderTarget;
+		this._historyRenderTarget = this._resolveRenderTarget;
+		this._resolveRenderTarget = historyRenderTarget;
+
+		this._historyTextureNode.value = this._historyRenderTarget.texture;
+		this._textureNode.value = this._resolveRenderTarget.texture;
+
 		// every time the dimensions change we need fresh history data
 
 		if ( needsRestart === true ) {
@@ -382,10 +398,6 @@ class TAAUNode extends Node {
 		_quadMesh.name = 'TAAU';
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
-
-		// update history
-
-		renderer.copyTextureToTexture( this._resolveRenderTarget.texture, this._historyRenderTarget.texture );
 
 		// store the depth and camera matrices for the next frame
 
@@ -432,8 +444,7 @@ class TAAUNode extends Node {
 
 		}
 
-		const historyNode = texture( this._historyRenderTarget.textures[ 0 ] );
-		const lockNode = texture( this._historyRenderTarget.textures[ 1 ] );
+		const historyNode = this._historyTextureNode;
 
 		// --- TAAU resolve ---
 		//
@@ -445,8 +456,6 @@ class TAAUNode extends Node {
 		// sample center and the output pixel center. The same neighborhood
 		// also supplies the moments used for variance clipping of the
 		// reprojected history, so no second neighborhood read is needed.
-
-		const outputs = struct( { color: 'vec4', lock: 'vec4' } );
 
 		const resolve = Fn( () => {
 
@@ -554,10 +563,7 @@ class TAAUNode extends Node {
 			// closer also makes the history stale.
 			const isDepthChanged = closestDepth.sub( previousDepth ).abs().greaterThan( this.depthThreshold );
 			const canLock = isValidUV.and( isDepthChanged.not() );
-			const gatedThinFeature = canLock.select( thinFeature, float( 0 ) );
-
-			const decay = isDisocclusion.select( 0, 0.5 );
-			const lock = max( gatedThinFeature, lockNode.r.mul( decay ) ).saturate();
+			const lock = canLock.select( thinFeature, float( 0 ) );
 			const lockedHistoryColor = mix( clippedHistoryColor, historyColor, lock );
 
 			// weight of this frame's samples for the pixel, 1 on average: high where a sample landed on it, low where none came close
@@ -567,23 +573,19 @@ class TAAUNode extends Node {
 			const currentWeight = sampleWeight.mul( this.currentFrameWeight ).toVar();
 			currentWeight.assign( hasValidHistory.select( currentWeight.add( motionFactor ).saturate(), 1 ) );
 
-			const output = flickerReduction( currentColor, lockedHistoryColor, currentWeight );
-
-			return outputs( output, lock );
+			return flickerReduction( currentColor, lockedHistoryColor, currentWeight );
 
 		} );
-
-		const resolved = resolve().toConst();
 
 		// materials
 
 		const sharedContext = context( builder.getSharedContext() );
 
 		this._resolveMaterial.contextNode = sharedContext;
-		this._resolveMaterial.fragmentNode = outputStruct( resolved.get( 'color' ), resolved.get( 'lock' ) );
+		this._resolveMaterial.fragmentNode = resolve();
 
 		this._seedMaterial.contextNode = sharedContext;
-		this._seedMaterial.fragmentNode = outputStruct( this.beautyNode.sample( uv() ), vec4( 0 ) );
+		this._seedMaterial.fragmentNode = this.beautyNode.sample( uv() );
 
 		return this._textureNode;
 
