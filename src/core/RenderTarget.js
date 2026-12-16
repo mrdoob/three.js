@@ -394,7 +394,7 @@ class RenderTarget extends EventDispatcher {
 
 			const depthTexture = this._depthTexture;
 
-			if ( depthTexture !== null && depthTexture.renderTarget === this ) {
+			if ( this.textures.length === 0 && depthTexture !== null && depthTexture.renderTarget === this ) {
 
 				depthTexture.image.width = width;
 				depthTexture.image.height = height;
