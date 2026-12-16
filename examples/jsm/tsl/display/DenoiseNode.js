@@ -1422,35 +1422,39 @@ class DenoiseNode extends Node {
 
 				} );
 
-				if ( fit ) {
+				If( moments.x.greaterThan( 0 ), () => { // zero without a valid normal
 
-					// a weighted linear fit over the taps, in units of the step: the first row of the inverse of the
-					// regularized normal matrix
+					if ( fit ) {
 
-					const ridge = moments.x.mul( 0.1 );
-					const a = moments.x, b = moments.y, c = moments.z;
-					const d = spread.x.add( ridge ), e = spread.y, f = spread.z.add( ridge );
-					const row = vec3( d.mul( f ).sub( e.pow2() ), c.mul( e ).sub( b.mul( f ) ), b.mul( e ).sub( c.mul( d ) ) ).toVar();
-					const determinant = a.mul( row.x ).add( b.mul( row.y ) ).add( c.mul( row.z ) );
-					row.assign( row.div( determinant ) );
+						// a weighted linear fit over the taps, in units of the step: the first row of the inverse of the
+						// regularized normal matrix
 
-					const value = sum.mul( row.x ).add( sumX.mul( row.y ) ).add( sumY.mul( row.z ) ).max( 0 );
-					const valueNoise = row.x.pow2().mul( noise.x ).add( row.y.pow2().mul( noiseSpread.x ) ).add( row.z.pow2().mul( noiseSpread.z ) )
-						.add( row.x.mul( row.y ).mul( noise.y ).mul( 2 ) ).add( row.x.mul( row.z ).mul( noise.z ).mul( 2 ) ).add( row.y.mul( row.z ).mul( noiseSpread.y ).mul( 2 ) );
+						const ridge = moments.x.mul( 0.1 );
+						const a = moments.x, b = moments.y, c = moments.z;
+						const d = spread.x.add( ridge ), e = spread.y, f = spread.z.add( ridge );
+						const row = vec3( d.mul( f ).sub( e.pow2() ), c.mul( e ).sub( b.mul( f ) ), b.mul( e ).sub( c.mul( d ) ) ).toVar();
+						const determinant = a.mul( row.x ).add( b.mul( row.y ) ).add( c.mul( row.z ) );
+						row.assign( row.div( determinant ) );
 
-					// the noise of the fit, with independent noise of the taps
+						const value = sum.mul( row.x ).add( sumX.mul( row.y ) ).add( sumY.mul( row.z ) ).max( 0 );
+						const valueNoise = row.x.pow2().mul( noise.x ).add( row.y.pow2().mul( noiseSpread.x ) ).add( row.z.pow2().mul( noiseSpread.z ) )
+							.add( row.x.mul( row.y ).mul( noise.y ).mul( 2 ) ).add( row.x.mul( row.z ).mul( noise.z ).mul( 2 ) ).add( row.y.mul( row.z ).mul( noiseSpread.y ).mul( 2 ) );
 
-					result.assign( vec4( value, sqrt( valueNoise.max( 0 ) ) ) );
+						// the noise of the fit, with independent noise of the taps
 
-				} else {
+						result.assign( vec4( value, sqrt( valueNoise.max( 0 ) ) ) );
 
-					result.assign( vec4( sum.div( moments.x ), sqrt( noise.x ).div( moments.x ) ) );
+					} else {
 
-				}
+						result.assign( vec4( sum.div( moments.x ), sqrt( noise.x ).div( moments.x ) ) );
 
-				// alpha: the weighted mean; after a direct pass, without an edge stop
+					}
 
-				if ( alpha ) resultAlpha.assign( vec4( sumA.div( moments.x ), direct ? float( 1e3 ) : sqrt( noiseA ).div( moments.x ), 0, 0 ) );
+					// alpha: the weighted mean; after a direct pass, without an edge stop
+
+					if ( alpha ) resultAlpha.assign( vec4( sumA.div( moments.x ), direct ? float( 1e3 ) : sqrt( noiseA ).div( moments.x ), 0, 0 ) );
+
+				} );
 
 			} );
 
