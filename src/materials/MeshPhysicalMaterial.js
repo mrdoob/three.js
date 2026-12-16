@@ -4,6 +4,19 @@ import { Color } from '../math/Color.js';
 import { clamp } from '../math/MathUtils.js';
 import { warnOnce } from '../utils.js';
 
+const _reflectivityDescriptor = {
+	get: function () {
+
+		return ( clamp( 2.5 * ( this.ior - 1 ) / ( this.ior + 1 ), 0, 1 ) );
+
+	},
+	set: function ( reflectivity ) {
+
+		this.ior = ( 1 + 0.4 * reflectivity ) / ( 1 - 0.4 * reflectivity );
+
+	}
+};
+
 /**
  * An extension of the {@link MeshStandardMaterial}, providing more advanced
  * physically-based rendering properties:
@@ -173,18 +186,7 @@ class MeshPhysicalMaterial extends MeshStandardMaterial {
 		 * @type {number}
 		 * @default 0.5
 		 */
-		Object.defineProperty( this, 'reflectivity', {
-			get: function () {
-
-				return ( clamp( 2.5 * ( this.ior - 1 ) / ( this.ior + 1 ), 0, 1 ) );
-
-			},
-			set: function ( reflectivity ) {
-
-				this.ior = ( 1 + 0.4 * reflectivity ) / ( 1 - 0.4 * reflectivity );
-
-			}
-		} );
+		Object.defineProperty( this, 'reflectivity', _reflectivityDescriptor );
 
 		/**
 		 * The red channel of this texture is multiplied against `iridescence`, for per-pixel

@@ -37,6 +37,20 @@ export default QUnit.module( 'Materials', () => {
 
 		} );
 
+		QUnit.test( 'reflectivity', ( assert ) => {
+
+			const object = new MeshPhysicalMaterial();
+			assert.strictEqual( object.reflectivity, 0.5, 'reflectivity defaults to 0.5.' );
+
+			object.reflectivity = 0.75;
+			assert.ok( Math.abs( object.reflectivity - 0.75 ) < 1e-6, 'Can set reflectivity.' );
+
+			const other = new MeshPhysicalMaterial( { reflectivity: 0.25 } );
+			assert.ok( Math.abs( other.reflectivity - 0.25 ) < 1e-6, 'Second instance has independent reflectivity.' );
+			assert.ok( Math.abs( object.reflectivity - 0.75 ) < 1e-6, 'First instance reflectivity is unaffected.' );
+
+		} );
+
 		QUnit.test( 'retroreflectivity', ( assert ) => {
 
 			const object = new MeshPhysicalMaterial();
