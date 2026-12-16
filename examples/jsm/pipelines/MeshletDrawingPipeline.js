@@ -272,6 +272,36 @@ function createDrawMaterial( source, renderer ) {
 }
 
 /**
+ * Returns `true` if the given object is in a scene and has the material, or the impostor, of the given entry, so the
+ * entry draws it again when it is visible.
+ *
+ * @private
+ * @param {Object3D} object - The object.
+ * @param {Object} entry - The entry.
+ * @param {WeakMap<Mesh, ImpostorAtlas>} impostors - The impostors of the meshes.
+ * @return {boolean} Whether the entry draws the object when it is visible.
+ */
+function isDrawnBy( object, entry, impostors ) {
+
+	const material = object.material;
+
+	if ( entry.clusters.isImpostor === true ) {
+
+		if ( impostors.get( object ) !== entry.clusters.impostor ) return false;
+
+	} else if ( material !== entry.material && ( Array.isArray( material ) === false || material.includes( entry.material ) === false ) ) {
+
+		return false;
+
+	}
+
+	while ( object.parent !== null ) object = object.parent;
+
+	return object.isScene === true;
+
+}
+
+/**
  * Creates the material of a depth-only draw of objects with an alpha-tested material: the alpha of the
  * material is computed like the alpha of the diffuse color, so the same fragments are discarded.
  *
@@ -5210,7 +5240,10 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			if ( entry.projectionId !== this._gpuProjectionId ) {
 
-				if ( ++ entry.unusedProjections >= MAX_UNUSED_PROJECTIONS ) {
+				// the entries of objects still in the scene with the material, hidden or out of the view, keep their batch: drawn
+				// again without building and compiling it
+
+				if ( ++ entry.unusedProjections >= MAX_UNUSED_PROJECTIONS && entry.objects.some( ( object ) => isDrawnBy( object, entry, this._impostors ) ) === false ) {
 
 					if ( entry.batch !== null ) entry.batch.dispose();
 
