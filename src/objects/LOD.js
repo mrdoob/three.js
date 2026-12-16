@@ -109,7 +109,13 @@ class LOD extends Object3D {
 
 		super.copy( source, false );
 
-		const levels = source.levels;
+		const levels = source.levels.slice();
+
+		while ( this.levels.length > 0 ) {
+
+			this.remove( this.levels.pop().object );
+
+		}
 
 		for ( let i = 0, l = levels.length; i < l; i ++ ) {
 
