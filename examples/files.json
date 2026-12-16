@@ -415,6 +415,7 @@
 		"webgpu_mesh_batch",
 		"webgpu_meshlets",
 		"webgpu_meshlets_city",
+		"webgpu_meshlets_dag",
 		"webgpu_meshlets_ibl",
 		"webgpu_meshlets_impostors",
 		"webgpu_meshlets_instanced",

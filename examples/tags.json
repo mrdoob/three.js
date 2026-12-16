@@ -135,6 +135,7 @@
 	"webgpu_materials_transmission": [ "alpha" ],
 	"webgpu_meshlets": [ "gpgpu", "nanite", "gpu driven" ],
 	"webgpu_meshlets_city": [ "gpgpu", "nanite", "gpu driven", "procedural" ],
+	"webgpu_meshlets_dag": [ "gpgpu", "nanite", "gpu driven", "lod", "hierarchy", "cluster", "terrain", "procedural" ],
 	"webgpu_meshlets_ibl": [ "gpgpu", "nanite", "gpu driven", "pbr", "pmrem", "gltf" ],
 	"webgpu_meshlets_impostors": [ "gpgpu", "nanite", "gpu driven", "impostor", "forest", "terrain", "grass", "procedural" ],
 	"webgpu_meshlets_instanced": [ "gpgpu", "nanite", "gpu driven" ],
