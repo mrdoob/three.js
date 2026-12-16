@@ -359,6 +359,10 @@ class CSMShadowNode extends ShadowBaseNode {
 	 */
 	updateFrustums() {
 
+		// the frustums are computed with the camera when the node is initialized
+
+		if ( this.mainFrustum === null ) return;
+
 		this._getBreaks();
 		this._initCascades();
 		this._updateShadowBounds();
