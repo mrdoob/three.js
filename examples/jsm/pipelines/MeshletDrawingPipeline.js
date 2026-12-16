@@ -69,6 +69,11 @@ const MAX_WORK_ITEMS = DEFAULT_MAX_BINDING_SIZE / 16 / 2;
 
 const MAX_UNMEASURED_WORK_ITEMS = 1 << 24;
 
+// the work items of a queue whose visible clusters were not measured yet: all clusters of its objects up to this
+// budget, so a single render like a shadow map isn't incomplete. the measures grow it up to MAX_WORK_ITEMS
+
+const UNMEASURED_QUEUE_BUDGET = 1 << 20;
+
 // the largest factor of the threshold of the level of detail while the visible clusters exceed the buffers
 
 const MAX_LOD_BIAS = 64;
@@ -4981,7 +4986,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				z: 0,
 				clippingContext: null,
 				source: null,
-				queueBudget: Infinity, // all clusters until measured, so a single render like a shadow map isn't incomplete
+				queueBudget: UNMEASURED_QUEUE_BUDGET,
 				queueMeasured: false,
 				maxChunks: 0,
 				maxPairChunks: 0,
@@ -6182,7 +6187,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				z: 0,
 				clippingContext: null,
 				source: null,
-				queueBudget: Infinity, // all clusters until measured, so a single render like a shadow map isn't incomplete
+				queueBudget: UNMEASURED_QUEUE_BUDGET,
 				queueMeasured: false,
 				maxChunks: 0,
 				maxPairChunks: 0,
