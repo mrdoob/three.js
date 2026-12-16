@@ -1,16 +1,32 @@
 import LightingModel from '../core/LightingModel.js';
 import { property } from '../core/PropertyNode.js';
-import { float, If, uniform, vec3, vec4 } from '../tsl/TSLBase.js';
-import { positionWorld } from '../accessors/Position.js';
+import { float, If, max, min, mix, uniform, vec3, vec4 } from '../tsl/TSLBase.js';
+import { positionLocal, positionView, positionWorld } from '../accessors/Position.js';
 import { cameraFar, cameraNear, cameraPosition, cameraViewMatrix } from '../accessors/Camera.js';
 import { Loop } from '../utils/LoopNode.js';
-import { linearDepth, viewZToOrthographicDepth } from '../display/ViewportDepthNode.js';
-import { modelRadius } from '../accessors/ModelNode.js';
+import { depthToViewZ } from '../display/ViewportDepthNode.js';
+import { modelRadius, modelWorldMatrixInverse } from '../accessors/ModelNode.js';
+import { Discard } from '../utils/Discard.js';
 import { LTC_Evaluate_Volume } from './BSDF/LTC.js';
+import { Vector3 } from '../../math/Vector3.js';
 
 const scatteringDensity = property( 'vec3' );
-const linearDepthRay = property( 'float' ); // always assigned a scalar (see `start()`) - not a per-channel value
 const outgoingRayLight = property( 'vec3' );
+
+const boundingBoxMin = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).min ) );
+const boundingBoxMax = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).max ) );
+
+function getBoundingBox( object ) {
+
+	// instanced, batched and skinned meshes have their own bounding box
+
+	const source = object.boundingBox !== undefined ? object : object.geometry;
+
+	if ( source.boundingBox === null ) source.computeBoundingBox();
+
+	return source.boundingBox;
+
+}
 
 /**
  * VolumetricLightingModel class extends the LightingModel to implement volumetric lighting effects.
@@ -35,6 +51,34 @@ class VolumetricLightingModel extends LightingModel {
 		const startPos = property( 'vec3' );
 		const endPos = property( 'vec3' );
 
+		// The ends of the ray are fractions of the way from the camera to the back of the volume,
+		// chosen so that all steps are spent on the visible part of the volume.
+
+		// The near end is where the ray enters the bounding box, or the camera if it is inside.
+
+		const cameraPositionLocal = modelWorldMatrixInverse.mul( vec4( cameraPosition, 1 ) ).xyz.toVar();
+		const rayLocal = positionLocal.sub( cameraPositionLocal ).toVar();
+
+		const entry = min( boundingBoxMin.sub( cameraPositionLocal ).div( rayLocal ), boundingBoxMax.sub( cameraPositionLocal ).div( rayLocal ) ).toVar();
+		const near = max( entry.x, entry.y, entry.z ).clamp().toVar();
+
+		const nearPos = mix( cameraPosition, positionWorld, near ).toVar();
+
+		// The far end is the back of the volume or the opaque scene, whichever comes first.
+
+		let farPos = positionWorld;
+
+		if ( material.depthNode !== null ) {
+
+			const sceneViewZ = depthToViewZ( material.depthNode, cameraNear, cameraFar, builder.camera );
+			const far = sceneViewZ.div( positionView.z ).min( 1 ).toVar();
+
+			Discard( far.lessThanEqual( near ) ); // the opaque scene hides the volume
+
+			farPos = mix( cameraPosition, positionWorld, far ).toVar();
+
+		}
+
 		// This approach dynamically changes the direction of the ray,
 		// prioritizing the ray from the camera to the object if it is inside the mesh, and from the object to the camera if it is far away.
 
@@ -42,14 +86,14 @@ class VolumetricLightingModel extends LightingModel {
 
 		If( cameraPosition.sub( positionWorld ).length().greaterThan( modelRadius.mul( 2 ) ), () => {
 
-			startPos.assign( cameraPosition );
-			endPos.assign( positionWorld );
+			startPos.assign( nearPos );
+			endPos.assign( farPos );
 			isFrontToBack.assign( true );
 
 		} ).Else( () => {
 
-			startPos.assign( positionWorld );
-			endPos.assign( cameraPosition );
+			startPos.assign( farPos );
+			endPos.assign( nearPos );
 			isFrontToBack.assign( false );
 
 		} );
@@ -66,11 +110,20 @@ class VolumetricLightingModel extends LightingModel {
 		const distTravelled = float( 0.0 ).toVar();
 		const transmittance = vec3( 1 ).toVar();
 
-		if ( material.offsetNode ) {
+		let offset = material.offsetNode ? float( material.offsetNode ) : null; // reduce banding
 
-			// reduce banding
+		if ( material.depthNode !== null ) {
 
-			distTravelled.addAssign( material.offsetNode.mul( stepSize ) );
+			// a ray that starts at the opaque scene must not sample its surface, where shadows are unreliable
+
+			offset = float( offset || 0 ).toVar();
+			offset.assign( isFrontToBack.select( offset, offset.oneMinus() ) );
+
+		}
+
+		if ( offset !== null ) {
+
+			distTravelled.addAssign( offset.mul( stepSize ) );
 
 		}
 
@@ -78,14 +131,6 @@ class VolumetricLightingModel extends LightingModel {
 
 			const positionRay = startPos.add( rayDir.mul( distTravelled ) );
 			const positionViewRay = cameraViewMatrix.mul( vec4( positionRay, 1 ) ).xyz;
-
-			if ( material.depthNode !== null ) {
-
-				linearDepthRay.assign( viewZToOrthographicDepth( positionViewRay.z, cameraNear, cameraFar ) );
-
-				builder.context.sceneDepthNode = linearDepth( material.depthNode ).toVar();
-
-			}
 
 			builder.context.positionWorld = positionRay;
 			builder.context.shadowPositionWorld = positionRay;
@@ -150,27 +195,7 @@ class VolumetricLightingModel extends LightingModel {
 
 	}
 
-	scatteringLight( lightColor, builder ) {
-
-		const sceneDepthNode = builder.context.sceneDepthNode;
-
-		if ( sceneDepthNode ) {
-
-			If( sceneDepthNode.greaterThanEqual( linearDepthRay ), () => {
-
-				scatteringDensity.addAssign( lightColor );
-
-			} );
-
-		} else {
-
-			scatteringDensity.addAssign( lightColor );
-
-		}
-
-	}
-
-	direct( { lightNode, lightColor }, builder ) {
+	direct( { lightNode, lightColor } ) {
 
 		// Ignore non-analytical lights and lights with infinite distance
 
@@ -186,7 +211,7 @@ class VolumetricLightingModel extends LightingModel {
 
 		}
 
-		this.scatteringLight( directLight, builder );
+		scatteringDensity.addAssign( directLight );
 
 	}
 
@@ -201,7 +226,7 @@ class VolumetricLightingModel extends LightingModel {
 
 		const directLight = lightColor.xyz.mul( LTC_Evaluate_Volume( { P, p0, p1, p2, p3 } ) ).pow( 1.5 );
 
-		this.scatteringLight( directLight, builder );
+		scatteringDensity.addAssign( directLight );
 
 	}
 

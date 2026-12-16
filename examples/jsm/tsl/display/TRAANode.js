@@ -429,10 +429,14 @@ class TRAANode extends Node {
 			const moment1 = currentColor.toVar();
 			const moment2 = currentColor.pow2().toVar();
 
+			const maxTexel = ivec2( this.beautyNode.size() ).sub( 1 ).toConst();
+
 			for ( const [ x, y ] of offsets ) {
 
 				// Use safeClamp() to prevent NaN, negative and infinite values from propagating.
-				const neighbor = safeClamp( this.beautyNode.offset( ivec2( x, y ) ).load( positionTexel ) );
+				// The load is clamped since it can read outside the image at the viewport edges.
+				const neighborTexel = ivec2( positionTexel ).add( ivec2( x, y ) ).clamp( ivec2( 0 ), maxTexel );
+				const neighbor = safeClamp( this.beautyNode.load( neighborTexel ) );
 				moment1.addAssign( neighbor );
 				moment2.addAssign( neighbor.pow2() );
 

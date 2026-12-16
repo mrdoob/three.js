@@ -252,6 +252,27 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
+			QUnit.test( 'animated geometry uses whole-object levels when cluster hierarchies are enabled', async ( assert ) => {
+
+				await clusterProcessingReady;
+
+				const { mesh, geometry } = createLimb();
+				const rigid = geometry.clone().deleteAttribute( 'skinIndex' ).deleteAttribute( 'skinWeight' );
+				const options = { hierarchy: true };
+
+				assert.true( createMeshlets( rigid, null, options ).hierarchy, 'rigid geometry keeps per-region detail' );
+				assert.false( createMeshlets( geometry, null, options ).hierarchy, 'bones can move outside the original regions' );
+
+				rigid.morphAttributes.position = [ rigid.attributes.position.clone().setX( 0, 5 ) ];
+				assert.false( createMeshlets( rigid, null, options ).hierarchy, 'morph targets can move outside the original regions' );
+
+				rigid.dispose();
+				geometry.dispose();
+				mesh.material.dispose();
+				mesh.skeleton.dispose();
+
+			} );
+
 			QUnit.test( 'skinned meshes are drawn with the matrices of their skeleton', async ( assert ) => {
 
 				const { pipeline, items, draw } = await createDrawFixture();
