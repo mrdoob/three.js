@@ -3180,7 +3180,10 @@ class MeshletBatch {
 
 			// the depth is drawn first with the same vertex nodes, so the material only shades the visible surface
 
+			// the faces of the material: the material, which doesn't write the depth, draws only the faces drawn here
+
 			const depthMaterial = material.alphaTest > 0 ? createAlphaDepthMaterial( material ) : new NodeMaterial();
+			linkMaterialProperty( depthMaterial, material, 'side' );
 			depthMaterial.colorWrite = false;
 			depthMaterial.fog = false;
 			depthMaterial.positionNode = pulled.positionNode;
