@@ -107,17 +107,26 @@
 			showResults();
 			button.disabled = false;
 
-			button.addEventListener( 'click', () => {
+			window.updateUniforms = function ( partial = false ) {
 
-				for ( const material of materials ) {
+				const stride = partial ? 10 : 1;
 
-					const color = material.uniforms.idColor.value;
-					color.set( color.z, color.x, color.y );
+				for ( let i = stride - 1; i < materials.length; i += stride ) {
+
+					const color = materials[ i ].uniforms.idColor.value;
+					color.x += color.x < 0.5 ? 0.5 : - 0.5;
 
 				}
 
-				metrics.uniformRender = render();
+				const elapsed = render();
 				metrics.updatePrograms = renderer.info.programs.length - firstPrograms;
+				return elapsed;
+
+			};
+
+			button.addEventListener( 'click', () => {
+
+				metrics.uniformRender = window.updateUniforms();
 				showResults();
 
 			} );

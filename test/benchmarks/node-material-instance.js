@@ -13,7 +13,8 @@ const modes = [
 const metrics = {
 	firstRender: 'first render',
 	secondRender: 'second render',
-	uniformRender: 'uniform update'
+	fullRender: 'uniform update (100%)',
+	partialRender: 'uniform update (10%)'
 };
 const samples = Object.fromEntries( modes.map( mode => [ mode.name, []] ) );
 const server = createServer();
@@ -37,7 +38,31 @@ try {
 			await page.waitForFunction( () => window.benchmarkResults !== undefined, { timeout: 120000 } );
 			await page.click( '#update' );
 			await page.waitForFunction( () => window.benchmarkResults.uniformRender !== undefined );
-			const result = await page.evaluate( () => window.benchmarkResults );
+			const result = await page.evaluate( () => {
+
+				const full = [];
+				const partial = [];
+
+				// Warm up both cases, then alternate which one renders first.
+				for ( let i = 0; i < 26; i ++ ) {
+
+					const partialFirst = i % 2 === 0;
+					const first = window.updateUniforms( partialFirst );
+					const second = window.updateUniforms( ! partialFirst );
+
+					if ( i >= 5 ) {
+
+						full.push( partialFirst ? second : first );
+						partial.push( partialFirst ? first : second );
+
+					}
+
+				}
+
+				const median = values => values.sort( ( a, b ) => a - b )[ Math.floor( values.length / 2 ) ];
+				return { ...window.benchmarkResults, fullRender: median( full ), partialRender: median( partial ) };
+
+			} );
 
 			assert.deepEqual( errors, [], 'The example must run without errors' );
 			assert.equal( result.count, 10000 );
@@ -87,6 +112,7 @@ try {
 
 	}
 
+	console.log( 'Uniform updates use the median of 21 renders after 5 warm-ups per case.' );
 	console.log( `Median of ${ runs } runs, CPU milliseconds (${ [ ...backends ][ 0 ] } vs WebGLRenderer). GPU completion is not timed.` );
 	console.table( rows );
 
