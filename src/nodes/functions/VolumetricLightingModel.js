@@ -44,6 +44,18 @@ class VolumetricLightingModel extends LightingModel {
 
 	}
 
+	/**
+	 * Volumes also emit and absorb light when there are no lights.
+	 *
+	 * @param {LightsNode} lightsNode - The lights node.
+	 * @return {boolean} Whether the lighting model must be evaluated or not.
+	 */
+	needsLighting( /*lightsNode*/ ) {
+
+		return true;
+
+	}
+
 	start( builder ) {
 
 		const { material } = builder;
