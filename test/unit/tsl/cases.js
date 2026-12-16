@@ -1,4 +1,4 @@
-import { Break, Continue, Fn, If, Loop, Switch, array, bool, clamp, color, context, cubeTexture, determinant, float, grayscale, hue, int, inverse, ivec3, mat2, mat3, mat4, mix, mul, overloadingFn, overrideNode, reference, saturation, select, storage, texture, texture3D, time, transpose, uint, uniform, uniformArray, uv, vec2, vec3, vec4, vibrance } from '../../../src/Three.TSL.js';
+import { Break, Continue, Fn, If, Loop, Switch, array, atomicAdd, bool, clamp, color, context, cubeTexture, determinant, float, grayscale, hue, int, inverse, ivec3, mat2, mat3, mat4, mix, mul, overloadingFn, overrideNode, reference, saturation, select, storage, texture, texture3D, time, transpose, uint, uniform, uniformArray, uv, vec2, vec3, vec4, vibrance } from '../../../src/Three.TSL.js';
 import { Texture } from '../../../src/textures/Texture.js';
 import { CubeTexture } from '../../../src/textures/CubeTexture.js';
 import { Data3DTexture } from '../../../src/textures/Data3DTexture.js';
@@ -437,6 +437,31 @@ export const cases = {
 		return value;
 
 	} )(),
+
+	// The atomic function of the condition of ElseIf() runs once, in the "else" block, and not again after the If().
+	'else if atomic condition': () => {
+
+		const counter = storage( new StorageBufferAttribute( new Uint32Array( 1 ), 1 ), 'uint' ).toAtomic();
+
+		return Fn( () => {
+
+			const value = float( 0 ).toVar();
+
+			If( uv().x.lessThan( 0.5 ), () => {
+
+				value.assign( 1 );
+
+			} ).ElseIf( atomicAdd( counter.element( 0 ), 1 ).equal( 0 ), () => {
+
+				value.assign( 2 );
+
+			} );
+
+			return value;
+
+		} )();
+
+	},
 
 	'switch case': () => Fn( () => {
 

@@ -598,6 +598,30 @@ if ( ( nodeVar0 < 0.0 ) ) {
 
 nodeVar0
 
+// else if atomic condition
+
+var nodeVar0 : f32;
+
+nodeVar0 = 0.0;
+
+if ( ( nodeVarying0.x < 0.5 ) ) {
+
+	nodeVar0 = 1.0;
+
+} else {
+
+	let nodeConst0 = atomicAdd( &nodeUniform0.value[ 0u ], 1u );
+
+	if ( ( nodeConst0 == 0u ) ) {
+
+		nodeVar0 = 2.0;
+
+	}
+
+}
+
+nodeVar0
+
 // switch case
 
 var nodeVar0 : f32 = 0.0;
