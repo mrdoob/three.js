@@ -6162,19 +6162,19 @@ class RenderObject {
 
 		}
 
-		if ( object.skeleton ) {
+		if ( object.isSkinnedMesh ) {
 
-			cacheKey += object.skeleton.bones.length + ',';
+			cacheKey += 'skinned,';
 
 		}
 
 		if ( object.isBatchedMesh ) {
 
-			cacheKey += object._matricesTexture.uuid + ',';
+			cacheKey += 'batched,';
 
 			if ( object._colorsTexture !== null ) {
 
-				cacheKey += object._colorsTexture.uuid + ',';
+				cacheKey += 'colors,';
 
 			}
 
@@ -8602,7 +8602,7 @@ class Pipelines extends DataMap {
 
 		const data = this.get( renderObject );
 
-		return data.pipeline === undefined || this.backend.needsRenderUpdate( renderObject );
+		return this.backend.needsRenderUpdate( renderObject ) || data.pipeline === undefined;
 
 	}
 
@@ -11609,8 +11609,9 @@ class NodeVar {
 	 * @param {boolean} [readOnly=false] - The read-only flag.
 	 * @param {?number} [count=null] - The size.
 	 * @param {boolean} [local=false] - Whether the variable is declared locally in the flow.
+	 * @param {?string} [addressSpace=null] - The address space of the variable.
 	 */
-	constructor( name, type, readOnly = false, count = null, local = false ) {
+	constructor( name, type, readOnly = false, count = null, local = false, addressSpace = null ) {
 
 		/**
 		 * This flag can be used for type testing.
@@ -11656,6 +11657,15 @@ class NodeVar {
 		 * @type {?number}
 		 */
 		this.count = count;
+
+		/**
+		 * The address space of the variable, e.g. `'private'`. A variable with an address
+		 * space is declared in module scope. By default the builder defines where it is declared.
+		 *
+		 * @type {?string}
+		 * @default null
+		 */
+		this.addressSpace = addressSpace;
 
 	}
 
@@ -12772,6 +12782,31 @@ const _checkUsage = ( data, usageCount ) => {
 
 };
 
+/**
+ * Returns the root of the given stack, which is the same for all the stacks of a function.
+ *
+ * @private
+ * @param {StackNode} stack - The stack.
+ * @return {StackNode} The root stack.
+ */
+const _getRootStack = ( stack ) => {
+
+	while ( stack.parent !== null ) stack = stack.parent;
+
+	return stack;
+
+};
+
+/**
+ * Returns whether the given stacks belong to the same function, i.e. they have the same root stack.
+ *
+ * @private
+ * @param {StackNode} stackA - The first stack.
+ * @param {StackNode} stackB - The second stack.
+ * @return {boolean} Whether the stacks belong to the same function.
+ */
+const _isSameFunctionStack = ( stackA, stackB ) => _getRootStack( stackA ) === _getRootStack( stackB );
+
 const _hasContextOverrides = ( context, baseContext ) => {
 
 	for ( const key in context ) {
@@ -13069,7 +13104,7 @@ class NodeBuilder {
 		 *
 		 * @type {Object<string,Array<NodeCode>>}
 		 */
-		this.codes = {};
+		this.codes = { index: 0 };
 
 		/**
 		 * This dictionary holds the node variables of this builder.
@@ -13080,6 +13115,15 @@ class NodeBuilder {
 		 * @type {Object<string,Array<NodeVar>|number>}
 		 */
 		this.vars = {};
+
+		/**
+		 * This dictionary holds the node variables of the main function. It also holds the variables
+		 * with an address space, which are declared in module scope. {@link NodeBuilder#vars} refers
+		 * to another dictionary while the code of a TSL function is built.
+		 *
+		 * @type {Object<string,Array<NodeVar>|number>}
+		 */
+		this.globalVars = this.vars;
 
 		/**
 		 * This dictionary holds the declarations for each shader stage.
@@ -14776,8 +14820,8 @@ class NodeBuilder {
 
 	/**
 	 * Declares a node outside of the stacks of this build, e.g. created outside of a function, before the outermost
-	 * block that would repeat it, e.g. a loop body. Blocks set up in another build or with context overrides of the
-	 * current one are kept, since the node could have another value in them.
+	 * block that would repeat it, e.g. a loop body or a TSL function that uses a global variable. Blocks set up in
+	 * another build or with context overrides of the current one are kept, since the node could have another value in them.
 	 *
 	 * @param {Node} node - The node to declare.
 	 * @return {StackNode|undefined} The stack where the node was declared.
@@ -14788,11 +14832,23 @@ class NodeBuilder {
 
 		let block;
 
-		for ( let nodeBlock = this.context.nodeBlock; nodeBlock; nodeBlock = nodeBlock.parent ) {
+		if ( this.isGlobalVariable( node ) ) {
 
-			if ( this.activeStacks.includes( nodeBlock.stack ) === false || _hasContextOverrides( this.context, nodeBlock.context ) ) break;
+			// a function repeats the global variables that it uses, so the block is the node of the base stack that calls the function
 
-			block = nodeBlock;
+			const stack = this.getBaseStack();
+
+			if ( _isSameFunctionStack( stack, this.stack ) === false ) block = { stack, node: stack._currentNode };
+
+		} else {
+
+			for ( let nodeBlock = this.context.nodeBlock; nodeBlock; nodeBlock = nodeBlock.parent ) {
+
+				if ( this.activeStacks.includes( nodeBlock.stack ) === false || _hasContextOverrides( this.context, nodeBlock.context ) ) break;
+
+				block = nodeBlock;
+
+			}
 
 		}
 
@@ -14801,6 +14857,26 @@ class NodeBuilder {
 		block.stack.addToStackBefore( node, block.node );
 
 		return block.stack;
+
+	}
+
+	/**
+	 * Returns whether the given node is a global variable for the TSL function that is being built: the
+	 * function uses the variable but does not declare it, since `toVar()` was not called in a stack of the
+	 * function. What makes a variable global is where it is declared, not where it is used.
+	 *
+	 * @param {Node} node - The node to check.
+	 * @return {boolean} Whether the node is a variable declared outside of the function that is being built.
+	 */
+	isGlobalVariable( node ) {
+
+		// a read-only or local variable is declared where it is generated, see VarNode#generate()
+		if ( this.currentFunctionNode === null || node.isVarNode !== true || node._isFunctionScope() === false ) return false;
+
+		// the stack where the variable was declared, see removeStack()
+		const { stack } = this.getDataFromNode( node );
+
+		return stack === undefined || _isSameFunctionStack( stack, this.stack ) === false;
 
 	}
 
@@ -15108,10 +15184,15 @@ class NodeBuilder {
 	 * @param {boolean} [readOnly=false] - Whether the variable is read-only or not.
 	 * @param {boolean} [local=false] - Whether the variable is declared locally in the flow instead of the variable section.
 	 * @param {string} [property='variable'] - The node data property that holds the variable. Allows a node to own more than one variable.
+	 * @param {?string} [addressSpace=null] - The address space of the variable. A variable with an address space is declared in module scope.
 	 *
 	 * @return {NodeVar} The node variable.
 	 */
-	getVarFromNode( node, name = null, type = node.getNodeType( this ), shaderStage = this.shaderStage, readOnly = false, local = false, property = 'variable' ) {
+	getVarFromNode( node, name = null, type = node.getNodeType( this ), shaderStage = this.shaderStage, readOnly = false, local = false, property = 'variable', addressSpace = null ) {
+
+		// a global variable is shared with the function that uses it, so it is declared in module scope
+
+		if ( addressSpace === null && this.isGlobalVariable( node ) ) addressSpace = 'private';
 
 		const nodeData = this.getDataFromNode( node, shaderStage );
 		const subBuildVariable = this.getSubBuildProperty( property, nodeData.subBuilds );
@@ -15122,14 +15203,18 @@ class NodeBuilder {
 
 			const idNS = readOnly ? '_const' : '_var';
 
-			const vars = this.vars[ shaderStage ] || ( this.vars[ shaderStage ] = [] );
-			const id = this.vars[ idNS ] || ( this.vars[ idNS ] = 0 );
+			const scope = addressSpace !== null ? this.globalVars : this.vars;
+
+			const vars = scope[ shaderStage ] || ( scope[ shaderStage ] = [] );
+			const id = scope[ idNS ] || ( scope[ idNS ] = 0 );
 
 			if ( name === null ) {
 
-				name = ( readOnly ? 'nodeConst' : 'nodeVar' ) + id;
+				// the name of a variable in module scope differs from the ones of the functions that use it
 
-				this.vars[ idNS ] ++;
+				name = ( readOnly ? 'nodeConst' : ( addressSpace !== null ? addressSpace + 'Var' : 'nodeVar' ) ) + id;
+
+				scope[ idNS ] ++;
 
 			}
 
@@ -15145,7 +15230,7 @@ class NodeBuilder {
 
 			const count = node.getArrayCount( this );
 
-			nodeVar = new NodeVar( name, type, readOnly, count, local );
+			nodeVar = new NodeVar( name, type, readOnly, count, local, addressSpace );
 
 			if ( ! readOnly && ! local ) {
 
@@ -15158,6 +15243,10 @@ class NodeBuilder {
 			nodeData[ subBuildVariable ] = nodeVar;
 
 		}
+
+		// the code of a function that uses a variable in module scope refers to a declaration of this builder
+
+		if ( nodeVar.addressSpace !== null && this.currentFunctionNode !== null ) _builderFunctionNodes.add( this.currentFunctionNode );
 
 		return nodeVar;
 
@@ -15319,10 +15408,9 @@ class NodeBuilder {
 	 *
 	 * @param {CodeNode} node - The code node.
 	 * @param {string} type - The node type.
-	 * @param {('vertex'|'fragment'|'compute'|'any')} [shaderStage=this.shaderStage] - The shader stage.
 	 * @return {NodeCode} The node code.
 	 */
-	getCodeFromNode( node, type, shaderStage = this.shaderStage ) {
+	getCodeFromNode( node, type ) {
 
 		const nodeData = this.getDataFromNode( node );
 
@@ -15330,18 +15418,51 @@ class NodeBuilder {
 
 		if ( nodeCode === undefined ) {
 
-			const codes = this.codes[ shaderStage ] || ( this.codes[ shaderStage ] = [] );
-			const index = codes.length;
+			const index = this.codes.index ++;
 
 			nodeCode = new NodeCode( 'nodeCode' + index, type );
-
-			codes.push( nodeCode );
 
 			nodeData.code = nodeCode;
 
 		}
 
 		return nodeCode;
+
+	}
+
+	/**
+	 * Adds the code of the given node to the current shader stage, after the code of its includes.
+	 *
+	 * While a function is being built, the node is only added to the includes of the function. The function
+	 * is built once and then shared by all builders, so its includes are added whenever the function is.
+	 *
+	 * @param {CodeNode} codeNode - The code node.
+	 */
+	addCode( codeNode ) {
+
+		if ( this.currentFunctionNode !== null ) {
+
+			this.addInclude( codeNode );
+
+			return;
+
+		}
+
+		const nodeData = this.getDataFromNode( codeNode );
+
+		if ( nodeData.codeAdded === true ) return;
+
+		nodeData.codeAdded = true;
+
+		for ( const include of codeNode.getIncludes( this ) ) {
+
+			include.build( this, 'void' );
+
+		}
+
+		const codes = this.codes[ this.shaderStage ] || ( this.codes[ this.shaderStage ] = [] );
+
+		codes.push( nodeData.code );
 
 	}
 
@@ -15592,6 +15713,8 @@ class NodeBuilder {
 		const flowData = this.flowStagesNode( callNode, layout.type );
 
 		shaderNode.layout = layout;
+
+		if ( this.currentFunctionNode !== null ) this.getDataFromNode( this.currentFunctionNode ).pure = flowData.pure;
 
 		flowData.parameters = parameters;
 
@@ -15941,6 +16064,10 @@ class NodeBuilder {
 		}
 
 		flow.vars = this.getVars( this.shaderStage );
+
+		// whether a function call only computes its value, the data of its nodes is in the cache of this flow
+
+		flow.pure = node.isShaderCallNodeInternal === true && node.isPure( this );
 
 		this.flow = previousFlow;
 		this.vars = previousVars;
@@ -34899,7 +35026,7 @@ class WebGLTextureUtils {
 
 				const multisampledRTTExt = this.extensions.get( 'WEBGL_multisampled_render_to_texture' );
 
-				multisampledRTTExt.renderbufferStorageMultisampleEXT( gl.RENDERBUFFER, renderTarget.samples, glInternalFormat, width, height );
+				multisampledRTTExt.renderbufferStorageMultisampleEXT( gl.RENDERBUFFER, Math.min( renderTarget.samples, this.backend.capabilities.getMaxSamples() ), glInternalFormat, width, height );
 
 			} else if ( samples > 0 ) {
 
@@ -35246,6 +35373,14 @@ class WebGLCapabilities {
 		 */
 		this.maxUniformBlockSize = null;
 
+		/**
+		 * This value holds the cached max samples value.
+		 *
+		 * @type {?number}
+		 * @default null
+		 */
+		this.maxSamples = null;
+
 	}
 
 	/**
@@ -35292,6 +35427,23 @@ class WebGLCapabilities {
 		this.maxUniformBlockSize = gl.getParameter( gl.MAX_UNIFORM_BLOCK_SIZE );
 
 		return this.maxUniformBlockSize;
+
+	}
+
+	/**
+	 * Returns the maximum number of samples for multisample anti-aliasing (MSAA).
+	 *
+	 * @return {number} The maximum number of samples.
+	 */
+	getMaxSamples() {
+
+		if ( this.maxSamples !== null ) return this.maxSamples;
+
+		const gl = this.backend.gl;
+
+		this.maxSamples = gl.getParameter( gl.MAX_SAMPLES );
+
+		return this.maxSamples;
 
 	}
 
@@ -37990,7 +38142,7 @@ class WebGLBackend extends Backend {
 			const multiviewExt = this.extensions.get( 'OVR_multiview2' );
 			const useMultisampledRTT = this._useMultisampledExtension( renderTarget );
 
-			let samples = renderTarget.samples;
+			let samples = Math.min( renderTarget.samples, this.capabilities.getMaxSamples() );
 
 			if ( descriptor.depthTexture !== null && descriptor.depthTexture.renderTarget !== renderTarget && useMultisampledRTT === false ) {
 
@@ -45224,27 +45376,29 @@ ${ flowData.code }
 	 * Returns the variables of the given shader stage as a WGSL string.
 	 *
 	 * @param {string} shaderStage - The shader stage.
-	 * @param {boolean} [global=false] - Whether to declare the variables in module scope (`var<private>`) or not.
+	 * @param {boolean} [global=false] - Whether to return the variables declared in module scope (e.g. `var<private>`) or the ones declared in the function.
 	 * @return {string} The WGSL snippet that defines the variables.
 	 */
 	getVars( shaderStage, global = false ) {
-
-		let qualifier = '';
-
-		if ( global ) {
-
-			qualifier = '<private>';
-
-		}
 
 		const snippets = [];
 		const vars = this.vars[ shaderStage ];
 
 		if ( vars !== undefined ) {
 
+			// a variable with an address space is declared in module scope, the other ones of the main function also if allowed, see BarrierNode
+
+			const defaultAddressSpace = global && this.allowGlobalVariables ? 'private' : null;
+
 			for ( const variable of vars ) {
 
-				snippets.push( `${ this.getVar( variable.type, variable.name, variable.count, qualifier ) };` );
+				const addressSpace = variable.addressSpace || defaultAddressSpace;
+
+				if ( ( addressSpace !== null ) === global ) {
+
+					snippets.push( `${ this.getVar( variable.type, variable.name, variable.count, global ? `<${ addressSpace }>` : '' ) };` );
+
+				}
 
 			}
 
@@ -45587,7 +45741,8 @@ ${ flowData.code }
 			stageData.attributes = this.getAttributes( shaderStage );
 			stageData.varyings = this.getVaryings( shaderStage );
 			stageData.structs = this.getStructs( shaderStage );
-			stageData.vars = this.getVars( shaderStage, allowGlobal );
+			stageData.vars = this.getVars( shaderStage, true );
+			stageData.localVars = allowGlobal ? '' : this.getVars( shaderStage );
 			stageData.codes = this.getCodes( shaderStage );
 			stageData.directives = this.getDirectives( shaderStage );
 			stageData.scopedArrays = this.getScopedArrays( shaderStage );
@@ -45950,7 +46105,7 @@ ${ shaderData.structs }
 ${ shaderData.uniforms }
 
 // vars
-${ this.allowGlobalVariables ? shaderData.vars : '' }
+${ shaderData.vars }
 
 // codes
 ${ shaderData.codes }
@@ -45959,7 +46114,7 @@ ${ shaderData.codes }
 fn main( ${ shaderData.attributes } ) {
 
 	// local vars
-	${ this.allowGlobalVariables ? '' : shaderData.vars }
+	${ shaderData.localVars }
 
 	// system
 	instanceIndex = globalId.x

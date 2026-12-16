@@ -79,12 +79,14 @@ export const sampleCurrentDepth = Fn( ( [ depthNode, positionTexel, cameraNearFa
 	const closestDepth = float( 2 ).toVar();
 	const closestPositionTexel = vec2( 0 ).toVar();
 	const farthestDepth = float( - 1 ).toVar();
+	const maxTexel = vec2( depthNode.size() ).sub( 1 ).toConst();
 
 	for ( let x = - 1; x <= 1; ++ x ) {
 
 		for ( let y = - 1; y <= 1; ++ y ) {
 
-			const neighbor = positionTexel.add( vec2( x, y ) ).toConst();
+			// clamped since a load can read outside the image at the viewport edges
+			const neighbor = positionTexel.add( vec2( x, y ) ).clamp( vec2( 0 ), maxTexel ).toConst();
 			let depth = depthNode.load( neighbor ).r;
 			if ( builder.renderer.reversedDepthBuffer ) depth = depth.oneMinus();
 			depth = projectionDepth( depth, cameraNearFar.x, cameraNearFar.y ).toConst();

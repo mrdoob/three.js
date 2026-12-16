@@ -190,7 +190,6 @@ class FSR1Node extends Node {
 	setup( builder ) {
 
 		const textureNode = this.textureNode;
-		const inputTex = textureNode.value;
 
 		// Note on performance: Compared to the orginal FSR1 code, texture sampling does
 		// not make use of textureGather() yet. This is only available with WebGPU so the
@@ -256,7 +255,7 @@ class FSR1Node extends Node {
 			// Fetch exact texel values at integer coordinates (no filtering).
 
 			const ifp = ivec2( int( fp.x ), int( fp.y ) ).toConst();
-			const tap = ( dx, dy ) => textureLoad( inputTex, ifp.add( ivec2( dx, dy ) ) );
+			const tap = ( dx, dy ) => textureLoad( textureNode, ifp.add( ivec2( dx, dy ) ) );
 
 			// 12-tap cross pattern:
 			//       b c
