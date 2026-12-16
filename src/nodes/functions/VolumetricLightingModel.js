@@ -1,15 +1,32 @@
 import LightingModel from '../core/LightingModel.js';
 import { property } from '../core/PropertyNode.js';
-import { float, If, mix, uniform, vec3, vec4 } from '../tsl/TSLBase.js';
-import { positionView, positionWorld } from '../accessors/Position.js';
+import { float, If, max, min, mix, uniform, vec3, vec4 } from '../tsl/TSLBase.js';
+import { positionLocal, positionView, positionWorld } from '../accessors/Position.js';
 import { cameraFar, cameraNear, cameraPosition, cameraViewMatrix } from '../accessors/Camera.js';
 import { Loop } from '../utils/LoopNode.js';
 import { depthToViewZ } from '../display/ViewportDepthNode.js';
-import { modelRadius } from '../accessors/ModelNode.js';
+import { modelRadius, modelWorldMatrixInverse } from '../accessors/ModelNode.js';
+import { Discard } from '../utils/Discard.js';
 import { LTC_Evaluate_Volume } from './BSDF/LTC.js';
+import { Vector3 } from '../../math/Vector3.js';
 
 const scatteringDensity = property( 'vec3' );
 const outgoingRayLight = property( 'vec3' );
+
+const boundingBoxMin = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).min ) );
+const boundingBoxMax = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).max ) );
+
+function getBoundingBox( object ) {
+
+	// instanced, batched and skinned meshes have their own bounding box
+
+	const source = object.boundingBox !== undefined ? object : object.geometry;
+
+	if ( source.boundingBox === null ) source.computeBoundingBox();
+
+	return source.boundingBox;
+
+}
 
 /**
  * VolumetricLightingModel class extends the LightingModel to implement volumetric lighting effects.
@@ -34,16 +51,31 @@ class VolumetricLightingModel extends LightingModel {
 		const startPos = property( 'vec3' );
 		const endPos = property( 'vec3' );
 
-		// The far end of the ray is the back of the volume or the opaque scene, whichever
-		// comes first, so that all steps are spent on the visible part of the volume.
+		// The ends of the ray are fractions of the way from the camera to the back of the volume,
+		// chosen so that all steps are spent on the visible part of the volume.
+
+		// The near end is where the ray enters the bounding box, or the camera if it is inside.
+
+		const cameraPositionLocal = modelWorldMatrixInverse.mul( vec4( cameraPosition, 1 ) ).xyz.toVar();
+		const rayLocal = positionLocal.sub( cameraPositionLocal ).toVar();
+
+		const entry = min( boundingBoxMin.sub( cameraPositionLocal ).div( rayLocal ), boundingBoxMax.sub( cameraPositionLocal ).div( rayLocal ) ).toVar();
+		const near = max( entry.x, entry.y, entry.z ).clamp().toVar();
+
+		const nearPos = mix( cameraPosition, positionWorld, near ).toVar();
+
+		// The far end is the back of the volume or the opaque scene, whichever comes first.
 
 		let farPos = positionWorld;
 
 		if ( material.depthNode !== null ) {
 
 			const sceneViewZ = depthToViewZ( material.depthNode, cameraNear, cameraFar, builder.camera );
+			const far = sceneViewZ.div( positionView.z ).min( 1 ).toVar();
 
-			farPos = mix( cameraPosition, positionWorld, sceneViewZ.div( positionView.z ).min( 1 ) ).toVar();
+			Discard( far.lessThanEqual( near ) ); // the opaque scene hides the volume
+
+			farPos = mix( cameraPosition, positionWorld, far ).toVar();
 
 		}
 
@@ -54,14 +86,14 @@ class VolumetricLightingModel extends LightingModel {
 
 		If( cameraPosition.sub( positionWorld ).length().greaterThan( modelRadius.mul( 2 ) ), () => {
 
-			startPos.assign( cameraPosition );
+			startPos.assign( nearPos );
 			endPos.assign( farPos );
 			isFrontToBack.assign( true );
 
 		} ).Else( () => {
 
 			startPos.assign( farPos );
-			endPos.assign( cameraPosition );
+			endPos.assign( nearPos );
 			isFrontToBack.assign( false );
 
 		} );
