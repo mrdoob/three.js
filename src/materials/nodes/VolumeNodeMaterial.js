@@ -70,6 +70,17 @@ class VolumeNodeMaterial extends NodeMaterial {
 		 */
 		this.scatteringNode = null;
 
+		/**
+		 * Function used for emissive calculations. It receives `{ positionRay }`,
+		 * the current ray position in world space, and returns the light emitted
+		 * by the volume for that raymarching step, regardless of the lights in
+		 * the scene.
+		 *
+		 * @type {?(Function|FunctionNode)}
+		 * @default null
+		 */
+		this.scatteringEmissiveNode = null;
+
 		this.lights = true;
 
 		this.transparent = true;
