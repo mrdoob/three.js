@@ -946,6 +946,15 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 
 	}
 
+	_usesMvp( view ) {
+
+		// the software rasterizer of the main view reads the view projections of the world matrices, shadow passes and
+		// hardware views are drawn by the base pipeline
+
+		return this._shadowPass === false && view !== null && view.hardware === false;
+
+	}
+
 	createBatch( entry, capacity, view, culling ) {
 
 		// the levels of detail whose triangles fit into the triangle index of the visibility buffer,
