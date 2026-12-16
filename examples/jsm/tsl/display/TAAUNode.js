@@ -494,7 +494,7 @@ class TAAUNode extends Node {
 
 			// size the kernel in output pixels while the history is valid (FSR 2)
 
-			const kernelScale = hasValidHistory.select( vec2( historyNode.size() ).div( inputSizeF ), vec2( 1 ) ).toConst();
+			const kernelScale = hasValidHistory.select( vec2( historyNode.size() ).div( inputSizeF ).min( 1.99 ), vec2( 1 ) ).toConst();
 
 			const offsets = [
 				[ - 1, - 1 ], [ 0, - 1 ], [ 1, - 1 ],
