@@ -29,7 +29,7 @@ import {
 	storage, uniform, uniformArray, instanceIndex, vertexIndex, varying, context as contextNode, overrideNodes, Return,
 	modelWorldMatrix, modelWorldMatrixInverse, modelNormalMatrix, modelPosition, modelViewPosition, mat3,
 	positionLocal, positionPrevious, normalLocal, transformNormal, velocity, materialColor, varyingProperty,
-	cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, workgroupId, localId, floatBitsToUint, workgroupArray, workgroupBarrier, packHalf2x16, unpackHalf2x16
+	cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, workgroupId, localId, floatBitsToUint, workgroupArray, workgroupBarrier, packHalf2x16, unpackHalf2x16, lodDither, lodTransitionState
 } from 'three/tsl';
 
 import { createMeshlets, ready as clusterProcessingReady, MESHLET_SIZE, MAX_LODS, CHUNK_STRIDE } from '../utils/MeshletGeometryUtils.js';
@@ -174,24 +174,34 @@ const drawInstanceIndex = /*@__PURE__*/ new IndexNode( IndexNode.INSTANCE );
 const swizzle = ( node, itemSize ) => itemSize === 1 ? node.x : itemSize === 2 ? node.xy : itemSize === 3 ? node.xyz : node;
 
 /**
- * Returns the screen-door dither mask of a crossfade: the coverage of the coarser representation is stored in the
- * transition bits, the finer one draws the complementary pixels. A coverage of zero draws all pixels.
+ * Returns the crossfade state of a work item, the value of `lodTransitionState` for the materials: the coverage of
+ * the coarser representation is stored in the transition bits, the finer one fades out. A coverage of zero is drawn
+ * alone.
+ *
+ * @private
+ * @param {Node<uint>} transition - The packed transition of the work item.
+ * @param {Node<bool>} coarse - Whether the coarser representation is drawn.
+ * @return {Node<float>} The crossfade state.
+ */
+const createTransitionState = ( transition, coarse ) => {
+
+	const coverage = transition.shiftRight( COVERAGE_SHIFT ).bitAnd( TRANSITION_MASK );
+	const threshold = float( coverage ).div( TRANSITION_MASK );
+
+	return select( coverage.equal( 0 ), float( 1 ), select( coarse, threshold, threshold.sub( 1 ) ) );
+
+};
+
+/**
+ * Returns the screen-door dither mask of a crossfade, `lodDither()` of its crossfade state: the coarser
+ * representation and the finer one draw complementary pixels.
  *
  * @private
  * @param {Node<uint>} transition - The packed transition of the work item.
  * @param {Node<bool>} coarse - Whether the coarser representation is drawn.
  * @return {Node<bool>} Whether the pixel is drawn.
  */
-const createDitherMask = ( transition, coarse ) => Fn( () => {
-
-	const coverage = transition.shiftRight( COVERAGE_SHIFT ).bitAnd( TRANSITION_MASK );
-	const pixel = floor( screenCoordinate.xy );
-	const noise = fract( fract( pixel.dot( vec2( 0.06711056, 0.00583715 ) ) ).mul( 52.9829189 ) );
-	const threshold = float( coverage ).div( TRANSITION_MASK );
-
-	return coverage.equal( 0 ).or( select( coarse, noise.lessThan( threshold ), noise.greaterThanEqual( threshold ) ) );
-
-} )();
+const createDitherMask = ( transition, coarse ) => overrideNodes( [[ lodTransitionState, createTransitionState( transition, coarse ) ]], lodDither() );
 
 let _pulledPositionAttribute = null;
 
@@ -3159,6 +3169,11 @@ class MeshletBatch {
 
 		const colorNode = this.instanceColor === true ? varying( instanceData.element( instance.mul( this.instanceDataStride ).add( 1 + instancedAttributes.length ) ).xyz ) : null;
 
+		// the crossfade of the cluster, read by lodTransition and lodDither() of the materials
+
+		const transition = lodTransition !== null ? varying( lodTransition, 'vMeshletLodTransition' ) : null;
+		const state = transition !== null ? createTransitionState( transition, transition.bitAnd( COARSE_BIT ).notEqual( 0 ) ) : float( 1 );
+
 		const context = overrideNodes( [
 			[ instanceIndex, instanceIndexNode ],
 			[ modelWorldMatrix, matrixWorld ],
@@ -3166,17 +3181,11 @@ class MeshletBatch {
 			[ modelNormalMatrix, mat3( matrixWorld ).inverse().transpose() ],
 			[ modelPosition, worldPosition ],
 			[ modelViewPosition, cameraViewMatrix.mul( vec4( worldPosition, 1.0 ) ).xyz ],
-			[ velocity.previousModelWorldMatrix, previousMatrixWorld ]
+			[ velocity.previousModelWorldMatrix, previousMatrixWorld ],
+			[ lodTransitionState, state ]
 		], contextNode( { getAttribute } ) );
 
-		if ( lodTransition === null ) {
-
-			return { context, positionNode, colorNode, maskNode: null };
-
-		}
-
-		const transition = varying( lodTransition, 'vMeshletLodTransition' );
-		const maskNode = createDitherMask( transition, transition.bitAnd( COARSE_BIT ).notEqual( 0 ) );
+		const maskNode = transition !== null ? lodDither() : null;
 
 		return { context, positionNode, colorNode, maskNode };
 
@@ -3865,12 +3874,13 @@ class MeshletImpostorBatch extends MeshletBatch {
 			[ modelNormalMatrix, mat3( matrixWorld ).inverse().transpose() ],
 			[ modelPosition, worldPosition ],
 			[ modelViewPosition, cameraViewMatrix.mul( vec4( worldPosition, 1.0 ) ).xyz ],
-			[ velocity.previousModelWorldMatrix, matrixWorld ]
+			[ velocity.previousModelWorldMatrix, matrixWorld ],
+			[ lodTransitionState, createTransitionState( varying( item.w, 'vImpostorTransition' ), bool( true ) ) ]
 		], contextNode( { getAttribute } ) );
 
 		// the coverage of the impostor while it crossfades with the mesh
 
-		const maskNode = createDitherMask( varying( item.w, 'vImpostorTransition' ), bool( true ) );
+		const maskNode = lodDither();
 
 		let drawMaterial;
 
