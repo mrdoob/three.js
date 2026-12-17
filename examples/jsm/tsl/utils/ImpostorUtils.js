@@ -2,13 +2,13 @@ import { Fn, dot, float, floor, fract, max, mix, screenCoordinate, step, vec2, v
 
 /**
  * @module ImpostorUtils
- * @three_import import { blendImpostorDither, blendImpostorLinear } from 'three/addons/tsl/utils/ImpostorUtils.js';
+ * @three_import import { impostorBlendDither, impostorBlendLinear } from 'three/addons/tsl/utils/ImpostorUtils.js';
  */
 
 /**
  * Blends the views of an impostor with a dither: one of the two nearest elevation rows is picked per pixel, and its
  * two views nearest to the azimuth of the camera are blended, weighted by their coverage. It samples half the views
- * of {@link blendImpostorLinear}, but the dither shows a pattern where the impostor is large on the screen.
+ * of {@link impostorBlendLinear}, but the dither shows a pattern where the impostor is large on the screen.
  *
  * @tsl
  * @function
@@ -19,7 +19,7 @@ import { Fn, dot, float, floor, fract, max, mix, screenCoordinate, step, vec2, v
  * @param {Node<float>} inputs.blend - The blend of the two views nearest to the azimuth of the camera.
  * @return {Node<vec4>} The value of the output.
  */
-export const blendImpostorDither = /*@__PURE__*/ Fn( ( { atlas, name, row, blend } ) => {
+export const impostorBlendDither = /*@__PURE__*/ Fn( ( { atlas, name, row, blend } ) => {
 
 	// one elevation row per pixel, the nearer of the two rows is more likely
 
@@ -41,7 +41,7 @@ export const blendImpostorDither = /*@__PURE__*/ Fn( ( { atlas, name, row, blend
 
 /**
  * Blends the views of an impostor linearly: the views of the two nearest elevation rows and of the two nearest
- * azimuths, weighted by their coverage.
+ * azimuths, weighted by their coverage. The default of {@link ImpostorAtlas#impostorBlendNode}.
  *
  * @tsl
  * @function
@@ -52,7 +52,7 @@ export const blendImpostorDither = /*@__PURE__*/ Fn( ( { atlas, name, row, blend
  * @param {Node<float>} inputs.blend - The blend of the two views nearest to the azimuth of the camera.
  * @return {Node<vec4>} The value of the output.
  */
-export const blendImpostorLinear = /*@__PURE__*/ Fn( ( { atlas, name, row, blend } ) => {
+export const impostorBlendLinear = /*@__PURE__*/ Fn( ( { atlas, name, row, blend } ) => {
 
 	const lower = atlas.sampleRow( name, floor( row ) );
 	const upper = atlas.sampleRow( name, floor( row ).add( 1 ) );

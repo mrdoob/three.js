@@ -44,7 +44,7 @@
 			import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 			import { Impostor } from 'three/addons/objects/Impostor.js';
 			import { ImpostorAtlas } from 'three/addons/utils/ImpostorAtlas.js';
-			import { blendImpostorDither, blendImpostorLinear } from 'three/addons/tsl/utils/ImpostorUtils.js';
+			import { impostorBlendDither, impostorBlendLinear } from 'three/addons/tsl/utils/ImpostorUtils.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
 
@@ -78,8 +78,8 @@
 			// pattern where the impostors are large on the screen
 
 			const BLEND = {
-				'Linear': blendImpostorLinear,
-				'Dither': blendImpostorDither
+				'Linear': impostorBlendLinear,
+				'Dither': impostorBlendDither
 			};
 
 			// the statue and its impostor crossfade over a band before the LOD distance, a fraction of it. They can be colored
@@ -205,7 +205,7 @@
 				atlas.azimuths = quality.azimuths;
 				atlas.elevations = quality.elevations;
 				atlas.tileWidth = quality.tileWidth;
-				atlas.blendNode = BLEND[ parameters.blend ];
+				atlas.impostorBlendNode = BLEND[ parameters.blend ];
 
 				// the masks of the statue and of its impostor are complementary in the transitions, in the shadows too
 

@@ -30,7 +30,7 @@ import {
 	smoothstep, step, texture, textureLoad, transformNormalToView, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, vertexIndex
 } from 'three/tsl';
 
-import { blendImpostorDither } from '../tsl/utils/ImpostorUtils.js';
+import { impostorBlendLinear } from '../tsl/utils/ImpostorUtils.js';
 
 // the texels around the silhouettes are filled with the nearest colors up to this distance, so the mipmaps don't
 // blend the background into the edges
@@ -74,11 +74,11 @@ const _vQuad = /*@__PURE__*/ varyingProperty( 'vec2', 'vImpostorUv' );
  * drawing pipelines, which draw it in place of meshes once they are small on the screen, see
  * `MeshletDrawingPipeline.setImpostor()`. It is baked before it is drawn while {@link ImpostorAtlas#needsUpdate} is
  * set, the first time and after a change of the object, or by {@link ImpostorAtlas#bake}. Its material reads the views with {@link ImpostorAtlas#sample}, which blends the views
- * nearest to the camera with {@link ImpostorAtlas#blendNode}, on a card that turns about the y axis of the object toward
+ * nearest to the camera with {@link ImpostorAtlas#impostorBlendNode}, on a card that turns about the y axis of the object toward
  * the camera and tilts with the elevation of the view.
  *
  * The layout of the views ( {@link ImpostorAtlas#azimuths}, {@link ImpostorAtlas#elevations},
- * {@link ImpostorAtlas#maxElevation} ) and {@link ImpostorAtlas#blendNode} are set before the atlas is used, the
+ * {@link ImpostorAtlas#maxElevation} ) and {@link ImpostorAtlas#impostorBlendNode} are set before the atlas is used, the
  * other options before a bake.
  *
  * ```js
@@ -147,14 +147,14 @@ class ImpostorAtlas {
 
 		/**
 		 * The TSL function that blends the views nearest to the camera into the value of an output, see
-		 * {@link ImpostorAtlas#sample}: `blendImpostorDither()` or `blendImpostorLinear()` of
+		 * {@link ImpostorAtlas#sample}: `impostorBlendLinear()` or `impostorBlendDither()` of
 		 * {@link module:ImpostorUtils}, or a custom function with their inputs, which reads the views with
 		 * {@link ImpostorAtlas#sampleRow}. Set before the impostor is used.
 		 *
 		 * @type {Function}
-		 * @default blendImpostorDither
+		 * @default impostorBlendLinear
 		 */
-		this.blendNode = blendImpostorDither;
+		this.impostorBlendNode = impostorBlendLinear;
 
 		/**
 		 * The width of a view in texels, the height follows the aspect of the object.
@@ -470,7 +470,7 @@ class ImpostorAtlas {
 
 	/**
 	 * Returns the value of an output of the bake for the current fragment of the impostor: the views nearest to the
-	 * camera, blended by {@link ImpostorAtlas#blendNode}. The `albedo` output returns the blended coverage in its
+	 * camera, blended by {@link ImpostorAtlas#impostorBlendNode}. The `albedo` output returns the blended coverage in its
 	 * alpha. Only valid in the materials of impostors.
 	 *
 	 * @param {string} [name='albedo'] - The name of the output.
@@ -478,14 +478,14 @@ class ImpostorAtlas {
 	 */
 	sample( name = 'albedo' ) {
 
-		return this.blendNode( { atlas: this, name, row: _vTile.z, blend: _vTile.y } );
+		return this.impostorBlendNode( { atlas: this, name, row: _vTile.z, blend: _vTile.y } );
 
 	}
 
 	/**
 	 * Returns the two views of a row nearest to the azimuth of the camera, for the current fragment of the impostor:
 	 * the values of an output and the coverage of the views. They are blended by the blend functions, see
-	 * {@link ImpostorAtlas#blendNode}. Only valid in the materials of impostors.
+	 * {@link ImpostorAtlas#impostorBlendNode}. Only valid in the materials of impostors.
 	 *
 	 * @param {string} name - The name of the output.
 	 * @param {Node<float>} row - The row of views.
