@@ -8,6 +8,8 @@ import { depthToViewZ } from '../display/ViewportDepthNode.js';
 import { modelRadius, modelWorldMatrixInverse } from '../accessors/ModelNode.js';
 import { Discard } from '../utils/Discard.js';
 import { LTC_Evaluate_Volume } from './BSDF/LTC.js';
+import { BasicShadowFilter, VSMShadowFilter } from '../lighting/ShadowFilterNode.js';
+import { BasicPointShadowFilter } from '../lighting/PointShadowNode.js';
 import { Vector3 } from '../../math/Vector3.js';
 
 const incomingLight = property( 'vec3' );
@@ -25,6 +27,18 @@ const henyeyGreenstein = /*@__PURE__*/ Fn( ( [ cosTheta, g ] ) => {
 	return g2.oneMinus().div( g2.add( 1 ).sub( g.mul( 2 ).mul( cosTheta ) ).pow( 1.5 ) );
 
 }, { cosTheta: 'float', g: 'float', return: 'float' } );
+
+// a single sample is enough, the steps of the ray already smooth the shadow
+
+const volumetricShadowFilter = /*@__PURE__*/ Fn( ( { depthTexture, shadowCoord, depthLayer, bd3D, dp } ) => {
+
+	if ( bd3D ) return BasicPointShadowFilter( { depthTexture, bd3D, dp } );
+
+	const filterFn = depthTexture.isDepthTexture ? BasicShadowFilter : VSMShadowFilter;
+
+	return filterFn( { depthTexture, shadowCoord, depthLayer } );
+
+} );
 
 function getBoundingBox( object ) {
 
@@ -169,6 +183,7 @@ class VolumetricLightingModel extends LightingModel {
 
 			builder.context.positionWorld = positionRay;
 			builder.context.shadowPositionWorld = positionRay;
+			builder.context.shadowFilter = volumetricShadowFilter;
 			builder.context.positionView = positionViewRay;
 
 			incomingLight.assign( 0 );
