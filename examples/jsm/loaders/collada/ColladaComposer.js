@@ -71,7 +71,7 @@ class ColladaComposer {
 
 		// Storage for transform node hierarchy
 		// Maps nodeId -> transformSid -> Object3D for animation targeting
-		this.transformNodes = {};
+		this.transformNodes = Object.create( null );
 
 	}
 
@@ -2560,7 +2560,7 @@ class ColladaComposer {
 	wrapWithTransformHierarchy( contentObject, nodeData ) {
 
 		const nodeId = nodeData.id;
-		this.transformNodes[ nodeId ] = {};
+		this.transformNodes[ nodeId ] = Object.create( null );
 
 		const transformOrder = nodeData.transformOrder;
 		const transformData = nodeData.transformData;

@@ -29,7 +29,7 @@ class MorphBlendMesh extends Mesh {
 		 *
 		 * @type {Object<string,Object>}
 		 */
-		this.animationsMap = {};
+		this.animationsMap = Object.create( null );
 
 		/**
 		 * A list of animations.
@@ -106,7 +106,7 @@ class MorphBlendMesh extends Mesh {
 
 		let firstAnimation;
 
-		const frameRanges = {};
+		const frameRanges = Object.create( null );
 
 		let i = 0;
 
