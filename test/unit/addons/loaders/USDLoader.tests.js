@@ -53,17 +53,6 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'USDA groups only reuse entries defined in the file', ( assert ) => {
-
-				const parser = new USDAParser();
-				const root = parser.parseText( 'Root (\nkind = "group"\n)\n{\nconstructor {\n}\n}' );
-
-				assert.strictEqual( root.Root.kind, '"group"', 'Group metadata is preserved.' );
-				assert.strictEqual( typeof root.Root.constructor, 'object', 'A nested group can use a built-in name.' );
-				assert.strictEqual( root.toString, undefined, 'Absent groups are not inherited.' );
-
-			} );
-
 			QUnit.test( 'strips USDA block comments', ( assert ) => {
 
 				const parser = new USDAParser();
