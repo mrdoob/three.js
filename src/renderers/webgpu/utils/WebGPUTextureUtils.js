@@ -736,9 +736,7 @@ class WebGPUTextureUtils {
 
 			} catch ( e ) {
 
-				if ( e.name !== 'InvalidStateError' ) throw e;
-
-				// No paint record for the element yet. Retry once the canvas has painted it.
+				// The canvas has no context or the element has no paint record yet. Retry once the canvas has painted.
 				canvas.addEventListener( 'paint', () => {
 
 					texture.needsUpdate = true;
