@@ -536,7 +536,8 @@ class WebGLTextureUtils {
 
 		const { gl } = this;
 		const { width, height } = options;
-		const { textureGPU, glTextureType, glFormat, glType, glInternalFormat } = this.backend.get( texture );
+		const textureData = this.backend.get( texture );
+		const { textureGPU, glTextureType, glFormat, glType, glInternalFormat } = textureData;
 
 		if ( texture.isRenderTargetTexture || ( textureGPU === undefined /* unsupported texture format */ ) )
 			return;
@@ -736,8 +737,6 @@ class WebGLTextureUtils {
 				const elementHeight = Math.ceil( size.height );
 
 				if ( elementWidth === 0 || elementHeight === 0 ) return;
-
-				const textureData = this.backend.get( texture );
 
 				// Re-allocate only when the size changes since it resets the contents.
 				if ( textureData.htmlWidth !== elementWidth || textureData.htmlHeight !== elementHeight ) {
