@@ -21,7 +21,7 @@
 			</div>
 
 			<small>
-				Volumetric sunlight, baked light probes, screen space reflections and caustics.<br />
+				Volumetric sunlight, baked light probes, planar reflections and caustics.<br />
 				Click to look around, WASD to move, Shift to run.
 			</small>
 		</div>
@@ -46,18 +46,16 @@
 				pass, mrt, output, velocity, interleavedGradientNoise, texture3D, fwidth, sign, positionLocal, uv,
 				reflector, time, renderOutput, texture, step, exp, varying, instanceIndex, refract,
 				normalWorldGeometry, normalMap, positionView, cameraPosition, linearDepth, viewportDepthTexture, viewportSharedTexture, cameraNear, cameraFar,
-				atan, cos, metalness, roughness, velocityViewZ, sample, packNormalToOctahedral, unpackOctahedralToNormal, builtinIndirectSpecularContext, rtt, textureSize, perspectiveDepthToViewZ,
+				atan, cos, rtt, textureSize, perspectiveDepthToViewZ,
 				dFdx, dFdy, cross,
 				positionGeometry, normalGeometry, normalLocal,
 				mx_noise_float, reflect, getScreenPosition, cameraViewMatrix, cameraProjectionMatrix,
-				attribute, frontFacing, normalWorld, context
+				attribute, frontFacing, normalWorld
 			} from 'three/tsl';
 
 			import WebGPU from 'three/addons/capabilities/WebGPU.js';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
 			import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-			import { ssr } from 'three/addons/tsl/display/SSRNode.js';
-			import { reprojectedBeauty } from 'three/addons/tsl/display/ReprojectedBeautyNode.js';
 			import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 			import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
@@ -101,11 +99,11 @@
 			};
 
 			let renderer, scene, camera, controls, renderPipeline;
-			let sun, hazeMesh, hazePass, water, film;
+			let sun, hazeMesh, hazePass, water;
 			let hallProbes = null, yardProbes = null, poolProbes = null;
 			let pendingBake = null;
 			let temporalOffset, temporalRotation;
-			let outputTRAA, outputRaw, ssrNode;
+			let outputTRAA, outputRaw;
 
 			const sunDirection = uniform( new THREE.Vector3() );
 			const sunIrradiance = uniform( new THREE.Color() ); // sun colour x intensity
@@ -313,7 +311,6 @@
 				material.roughnessNode = sand.mul( 0.1 ).add( 0.8 ).add( bugHoles.mul( 0.1 ) );
 
 				// Relief in metres: sand, recessed joints, tie holes and bug holes.
-				// Cheap terms only: the pre-pass evaluates this normal too.
 				const height = sand.mul( 0.0006 ).sub( seams.mul( 0.002 ) ).sub( holes.mul( 0.006 ) ).sub( bugHoles.mul( 0.0015 ) );
 				material.normalNode = bumpNormal( height );
 
@@ -583,9 +580,6 @@
 				material.colorNode = base.pow( soaked.mul( 0.4 ).add( 1 ) ).mul( soaked.mul( - 0.38 ).add( 1 ) );
 				material.roughnessNode = mix( tone.mul( 0.08 ).add( 0.34 ).add( grout.mul( 0.4 ) ), float( 0.14 ), soaked );
 				material.metalnessNode = grate.mul( slots ).mul( 0.3 );
-
-				// The deck mirror covers the floor, screen space reflections would double it.
-				material.contextNode = context( { indirectSpecular: null } );
 
 				// Soft ambient occlusion where columns, walls and pots meet the floor.
 				const columnZ = p.y.sub( p.y.div( 5 ).round().mul( 5 ) );
@@ -995,10 +989,9 @@
 
 			// The reflections of the deck: a film over the floor that shows a planar
 			// mirror, blurred by the roughness of the tiles, sharper where they are
-			// wet and perfect in the puddles. Unlike screen space reflections, it
-			// never loses what is out of frame or was hidden in the last one.
+			// wet and perfect in the puddles. The stone rim of the pool shares it.
 
-			function deckFilmMaterial( reflection ) {
+			function filmMaterial( reflection, slope, gloss, wet ) {
 
 				const material = new THREE.MeshBasicNodeMaterial( { transparent: true, depthWrite: false } );
 
@@ -1011,19 +1004,6 @@
 					return Math.hypot( elements[ 2 ], elements[ 6 ], elements[ 10 ] );
 
 				} );
-
-				const p = positionWorld.xz;
-				const { damp, puddle } = deckWater( p );
-
-				// Hand-laid tiles are never quite level, until the water covers them.
-				const id = floor( p.div( 0.2 ) );
-				const tilt = vec2( hash( id.x.add( id.y.mul( 91.3 ) ) ), hash( id.x.mul( 57.1 ).add( id.y ) ) ).sub( 0.5 ).mul( 0.012 );
-				const drift = texture( waterNormalMap, p.mul( 0.45 ).add( vec2( time.mul( 0.012 ), time.mul( - 0.008 ) ) ) ).xy.mul( 2 ).sub( 1 ).mul( 0.004 );
-				const slope = mix( tilt, drift, puddle ).toVar();
-
-				const joints = max( lines( p.x, 0.2, 0.004 ), lines( p.y, 0.2, 0.004 ) ).mul( puddle.oneMinus() );
-				const tileRoughness = mix( hash( id.x.add( id.y.mul( 13.7 ) ) ).mul( 0.08 ).add( 0.34 ), float( 0.17 ), damp ).add( joints.mul( 0.2 ) );
-				const gloss = mix( tileRoughness, float( 0.02 ), puddle ).toVar();
 
 				material.colorNode = Fn( () => {
 
@@ -1059,11 +1039,32 @@
 				} )();
 
 				const NdotV = cameraPosition.sub( positionWorld ).normalize().y;
-				const wet = damp.mul( 0.6 ).add( puddle.mul( 0.4 ) );
 				const facing = mix( float( 0.05 ), float( 0.16 ), wet ); // lifted, the wet floor should read from eye height
 				const fresnel = facing.add( gloss.oneMinus().sub( facing ).mul( pow( NdotV.oneMinus(), mix( float( 5 ), float( 3 ), wet ) ) ) );
 
-				material.opacityNode = fresnel.mul( joints.mul( - 0.6 ).add( 1 ) ).mul( reflectionStrength );
+				material.opacityNode = fresnel.mul( reflectionStrength );
+
+				return material;
+
+			}
+
+			function deckFilmMaterial( reflection ) {
+
+				const p = positionWorld.xz;
+				const { damp, puddle } = deckWater( p );
+
+				// Hand-laid tiles are never quite level, until the water covers them.
+				const id = floor( p.div( 0.2 ) );
+				const tilt = vec2( hash( id.x.add( id.y.mul( 91.3 ) ) ), hash( id.x.mul( 57.1 ).add( id.y ) ) ).sub( 0.5 ).mul( 0.012 );
+				const drift = texture( waterNormalMap, p.mul( 0.45 ).add( vec2( time.mul( 0.012 ), time.mul( - 0.008 ) ) ) ).xy.mul( 2 ).sub( 1 ).mul( 0.004 );
+				const slope = mix( tilt, drift, puddle ).toVar();
+
+				const joints = max( lines( p.x, 0.2, 0.004 ), lines( p.y, 0.2, 0.004 ) ).mul( puddle.oneMinus() );
+				const tileRoughness = mix( hash( id.x.add( id.y.mul( 13.7 ) ) ).mul( 0.08 ).add( 0.34 ), float( 0.17 ), damp ).add( joints.mul( 0.2 ) );
+				const gloss = mix( tileRoughness, float( 0.02 ), puddle ).toVar();
+
+				const material = filmMaterial( reflection, slope, gloss, damp.mul( 0.6 ).add( puddle.mul( 0.4 ) ) );
+				material.opacityNode = material.opacityNode.mul( joints.mul( - 0.6 ).add( 1 ) );
 
 				return material;
 
@@ -2655,7 +2656,7 @@
 
 			// Sunlit dust and the steam over the pool, down to the water.
 
-			function buildHaze( prePassDepth ) {
+			function buildHaze( sceneDepth ) {
 
 				const STEAM_HEIGHT = 1.8;
 
@@ -2666,7 +2667,7 @@
 				material.steps = 32;
 				material.transparent = true;
 				material.blending = THREE.AdditiveBlending;
-				material.depthNode = prePassDepth.sample( screenUV ); // the rays end at the first opaque surface
+				material.depthNode = sceneDepth.sample( screenUV ); // the rays end at the first surface
 
 				// Jittered start per pixel and frame; TRAA integrates the samples.
 				const jitter = vec2( temporalOffset, temporalRotation );
@@ -2739,19 +2740,26 @@
 				water.layers.set( LAYER_WATER );
 				scene.add( water );
 
-				// The deck shares its mirror, up to the grate.
+				// The deck shares its mirror, around the grate.
 
-				const deck = new THREE.Shape().moveTo( - HALL.x, - HALL.z ).lineTo( HALL.x, - HALL.z ).lineTo( HALL.x, HALL.z ).lineTo( - HALL.x, HALL.z );
-				const gx = CHANNEL.x + 0.45, gz = CHANNEL.z + 0.45;
-				deck.holes.push( new THREE.Path().moveTo( - gx, - gz ).lineTo( - gx, gz ).lineTo( gx, gz ).lineTo( gx, - gz ) );
+				const addFilm = ( material, y, inner, outerX, outerZ ) => {
 
-				film = new THREE.Mesh( new THREE.ShapeGeometry( deck ), deckFilmMaterial( reflection ) );
-				film.rotation.x = - Math.PI / 2;
-				film.position.y = 0.0015;
-				film.layers.set( LAYER_WATER );
-				scene.add( film );
+					const ix = CHANNEL.x + inner, iz = CHANNEL.z + inner;
+					const shape = new THREE.Shape().moveTo( - outerX, - outerZ ).lineTo( outerX, - outerZ ).lineTo( outerX, outerZ ).lineTo( - outerX, outerZ );
+					shape.holes.push( new THREE.Path().moveTo( - ix, - iz ).lineTo( - ix, iz ).lineTo( ix, iz ).lineTo( ix, - iz ) );
 
-				// The mirror itself needs neither of them.
+					const film = new THREE.Mesh( new THREE.ShapeGeometry( shape ), material );
+					film.rotation.x = - Math.PI / 2;
+					film.position.y = y;
+					film.layers.set( LAYER_WATER );
+					scene.add( film );
+
+				};
+
+				addFilm( deckFilmMaterial( reflection ), 0.0015, 0.45, HALL.x, HALL.z );
+				addFilm( filmMaterial( reflection, vec2( 0 ), float( 0.35 ), float( 0 ) ), 0.0415, - 0.04, CHANNEL.x + 0.32, CHANNEL.z + 0.32 ); // stone rim
+
+				// The mirror itself needs none of them.
 				reflection.reflector.getVirtualCamera( camera ).layers.set( 0 );
 
 			}
@@ -2792,6 +2800,7 @@
 				// view (main, mirror, probe bake) shares the same caustic shadow map.
 				sun.shadow.camera.layers.set( 0 );
 				sun.shadow.camera.layers.enable( LAYER_WATER );
+				sun.shadow.autoUpdate = false; // once per frame, not once per view
 
 				// Cast from the faces the sun sees. The default, the back faces, meet
 				// the floor behind a column or the next wall in a corner, and the
@@ -2873,24 +2882,11 @@
 			// will be lit by; otherwise the first frame after the bake compiles them
 			// one by one and the page stays frozen for seconds after it is ready.
 
-			async function compileViews( prePass, scenePass ) {
+			async function compileViews( scenePass, target ) {
 
-				// SSR's blur target is created by the compile: a 1 x 1 one can't hold its mips.
-				const size = renderer.getDrawingBufferSize( new THREE.Vector2() );
-				ssrNode.setSize( size.width, size.height );
-
-				renderer.transparent = false; // like the pre-pass itself
-				const pre = prePass.compileAsync( renderer );
-				renderer.transparent = true;
-
-				// The mirror renders the scene into a half-float target, no MRT, from
-				// inside the scene pass, whose context (SSR) its materials inherit.
-				const target = new THREE.RenderTarget( 1, 1, { type: THREE.HalfFloatType } );
-				const currentContext = renderer.contextNode;
+				// The mirror renders the scene into a half-float target, no MRT.
 				renderer.setRenderTarget( target );
-				renderer.contextNode = scenePass.contextNode;
 				const mirror = renderer.compileAsync( scene, camera );
-				renderer.contextNode = currentContext;
 				renderer.setRenderTarget( null );
 
 				// The haze volume, alone, at its pass format.
@@ -2898,8 +2894,7 @@
 				const haze = renderer.compileAsync( hazeMesh, camera, scene );
 				renderer.setRenderTarget( null );
 
-				await Promise.all( [ pre, scenePass.compileAsync( renderer ), mirror, haze ] );
-				target.dispose();
+				await Promise.all( [ scenePass.compileAsync( renderer ), mirror, haze ] );
 
 			}
 
@@ -2908,7 +2903,7 @@
 			// ArrayCamera into a half-float target, and the camera count is part
 			// of the shaders, so this camera mirrors it. It halves the load time.
 
-			async function compileBake() {
+			async function compileBake( target ) {
 
 				const directions = [[ 1, 0, 0 ], [ - 1, 0, 0 ], [ 0, 1, 0 ], [ 0, - 1, 0 ], [ 0, 0, 1 ], [ 0, 0, - 1 ]];
 				const faces = [];
@@ -2925,14 +2920,12 @@
 				}
 
 				const capture = new THREE.ArrayCamera( faces );
-				const target = new THREE.RenderTarget( 1, 1, { type: THREE.HalfFloatType } );
 
 				renderer.setRenderTarget( target );
 				const compiled = renderer.compileAsync( scene, capture );
 				renderer.setRenderTarget( null );
 
 				await compiled;
-				target.dispose();
 
 			}
 
@@ -2953,6 +2946,7 @@
 
 				const options = { cubemapSize: 16, near: 0.05, far: 80 };
 				showBakeProxies( true );
+				sun.shadow.needsUpdate = true;
 
 				// Both grids see each other's light from the second pass on.
 
@@ -2983,7 +2977,7 @@
 
 			// Merges the static meshes that share a material, shadow flags and
 			// layers into one mesh per group, with their transforms baked in.
-			// Every view (pre-pass, scene, mirror, shadow map, each probe face)
+			// Every view (scene, mirror, shadow map, each probe face)
 			// then issues a few dozen draws instead of hundreds, which is what
 			// the frame and the bake are bound by. Meshes that move must set
 			// `userData.dynamic`; materials that read local-space attributes
@@ -3128,60 +3122,19 @@
 				optimizeStatics();
 
 				// Render pipeline:
-				// pre-pass (normals, roughness, velocity) -> SSR -> scene (+haze, +mirror, +SSR) -> TRAA -> bloom -> grade -> AgX -> grain
+				// scene (+mirror) -> haze -> TRAA -> bloom -> grade -> AgX -> grain
 
 				renderPipeline = new THREE.RenderPipeline( renderer );
 				renderPipeline.outputColorTransform = false;
 
-				const prePass = pass( scene, camera );
-				prePass.name = 'Pre Pass';
-				prePass.transparent = false;
-				prePass.setLayers( new THREE.Layers() ); // the solid world, like the mirror: with equal layers they share the sun's shadow map
-				prePass.setMRT( mrt( {
-					output: packNormalToOctahedral( normalView ), // normals take the colour attachment, so no lighting is computed here
-					metalrough: vec2( metalness, roughness ),
-					velocity: vec3( velocity, velocityViewZ )
-				} ) );
-
-				prePass.getTexture( 'velocity' ); // new textures copy the format of the output, so before it changes
-
-				const normalTexture = prePass.getTexture( 'output' );
-				normalTexture.format = THREE.RGFormat;
-				normalTexture.minFilter = normalTexture.magFilter = THREE.NearestFilter; // octahedral normals can't be filtered across folds
-
-				const metalRoughTexture = prePass.getTexture( 'metalrough' );
-				metalRoughTexture.type = THREE.UnsignedByteType;
-				metalRoughTexture.format = THREE.RGFormat;
-
-				const prePassDepth = prePass.getTextureNode( 'depth' );
-				const prePassNormal = prePass.getTextureNode();
-				const prePassMetalRough = prePass.getTextureNode( 'metalrough' );
-				const sceneNormal = sample( ( uv ) => unpackOctahedralToNormal( prePassNormal.sample( uv ).rg ) );
-
-				buildHaze( prePassDepth );
-
 				const scenePass = pass( scene, camera );
 				scenePass.name = 'Scene Pass';
-				scenePass.setMRT( mrt( { output, velocity } ) ); // unlike the pre-pass, this includes the water surface
+				scenePass.setMRT( mrt( { output, velocity } ) );
 
-				// Screen space reflections trace last frame's image, reprojected, so
-				// they can feed this frame's lighting as indirect specular. Each
-				// material weighs them with its own BRDF (Fresnel, roughness); the
-				// transparent water keeps its planar mirror instead.
+				const sceneDepth = scenePass.getTextureNode( 'depth' );
 
-				ssrNode = ssr( reprojectedBeauty( scenePass, prePass ), prePassDepth, sceneNormal, {
-					camera,
-					metalnessNode: prePassMetalRough.r,
-					roughnessNode: prePassMetalRough.g,
-					reflectNonMetals: true
-				} );
-				ssrNode.resolutionScale = 0.5;
-				ssrNode.quality.value = 0.5;
-				ssrNode.maxDistance.value = 20;
-				ssrNode.thickness.value = 0.3;
-				ssrNode.maxLuminance.value = 20;
-
-				scenePass.contextNode = builtinIndirectSpecularContext( ssrNode.getTextureNode().sample( screenUV ) );
+				// The texture rather than the node of the pass, or compiling the haze would render it.
+				buildHaze( texture( scenePass.renderTarget.depthTexture ) );
 
 				// The haze marches at a lower resolution in a pass of its own (also out of
 				// the mirror, which renders from inside the scene pass) and is added
@@ -3230,7 +3183,7 @@
 					const p = screenUV.mul( lowSize ).sub( 0.5 );
 					const base = floor( p.add( 0.5 ) );
 					const f = p.sub( base );
-					const depth = viewDistance( prePassDepth.sample( screenUV ).r );
+					const depth = viewDistance( sceneDepth.sample( screenUV ).r );
 
 					const sum = vec3( 0 ).toVar();
 					const total = float( 0 ).toVar();
@@ -3245,7 +3198,7 @@
 
 							// Each low-resolution texel marched to the depth at its centre.
 							const uvLow = base.add( vec2( x - 1, y - 1 ) ).add( 0.5 ).div( lowSize );
-							const gap = abs( viewDistance( prePassDepth.sample( uvLow ).r ).sub( depth ) ).div( depth );
+							const gap = abs( viewDistance( sceneDepth.sample( uvLow ).r ).sub( depth ) ).div( depth );
 							const weight = spline[ x ].x.mul( spline[ y ].y ).div( gap.mul( 50 ).add( 1 ).pow( 2 ) ).add( 1e-5 );
 
 							sum.addAssign( hazeColor.sample( uvLow ).rgb.mul( weight ) );
@@ -3261,7 +3214,7 @@
 
 				const sceneColor = rtt( vec4( scenePass.getTextureNode().rgb.add( upsampledHaze ), 1 ) );
 
-				const traaPass = traa( sceneColor, scenePass.getTextureNode( 'depth' ), scenePass.getTextureNode( 'velocity' ), camera );
+				const traaPass = traa( sceneColor, sceneDepth, scenePass.getTextureNode( 'velocity' ), camera );
 
 				const finish = ( input ) => {
 
@@ -3309,10 +3262,12 @@
 
 				renderCaustics();
 				createProbes();
+				const target = new THREE.RenderTarget( 1, 1, { type: THREE.HalfFloatType } );
 				showBakeProxies( true );
-				const bakeCompiled = compileBake();
+				const bakeCompiled = compileBake( target );
 				showBakeProxies( false );
-				await Promise.all( [ bakeCompiled, compileViews( prePass, scenePass ) ] );
+				await Promise.all( [ bakeCompiled, compileViews( scenePass, target ) ] );
+				target.dispose();
 				bake();
 
 				buildGUI();
@@ -3334,12 +3289,7 @@
 
 				} );
 				light.add( params, 'lightShafts' ).name( 'light shafts' ).onChange( ( v ) => hazeMesh.visible = v );
-				light.add( params, 'reflections' ).name( 'reflections' ).onChange( ( v ) => {
-
-					reflectionStrength.value = v ? 1 : 0;
-					ssrNode.intensity.value = v ? 1 : 0;
-
-				} );
+				light.add( params, 'reflections' ).name( 'reflections' ).onChange( ( v ) => reflectionStrength.value = v ? 1 : 0 );
 				light.add( wetness, 'value', 0, 1, 0.01 ).name( 'floor wetness' );
 				light.add( params, 'sunElevation', 4, 45, 0.5 ).name( 'sun elevation' ).onChange( () => {
 
@@ -3463,6 +3413,8 @@
 				temporalOffset.value = h[ 0 ];
 				temporalRotation.value = h[ 1 ];
 				frame ++;
+
+				sun.shadow.needsUpdate = true;
 
 				renderCaustics();
 				renderPipeline.render();
