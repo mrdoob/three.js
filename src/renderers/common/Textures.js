@@ -316,13 +316,8 @@ class Textures extends DataMap {
 			if ( 'requestPaint' in canvas ) {
 
 				// HTML-in-Canvas requires content="drawable" on the canvas and the drawable attribute on drawn children.
-				if ( canvas.content !== 'drawable' ) canvas.setAttribute( 'content', 'drawable' );
-
-				if ( ! texture.image.hasAttribute( 'drawable' ) ) {
-
-					texture.image.setAttribute( 'drawable', '' );
-
-				}
+				if ( canvas.getAttribute( 'content' ) !== 'drawable' ) canvas.setAttribute( 'content', 'drawable' );
+				if ( ! texture.image.hasAttribute( 'drawable' ) ) texture.image.setAttribute( 'drawable', '' );
 
 				if ( texture.image.parentNode !== canvas ) {
 

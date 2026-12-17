@@ -1323,13 +1323,8 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 					const canvas = _gl.canvas;
 
 					// Ensure the canvas supports HTML-in-Canvas and the element is a drawable child.
-					if ( canvas.content !== 'drawable' ) canvas.setAttribute( 'content', 'drawable' );
-
-					if ( ! image.hasAttribute( 'drawable' ) ) {
-
-						image.setAttribute( 'drawable', '' );
-
-					}
+					if ( canvas.getAttribute( 'content' ) !== 'drawable' ) canvas.setAttribute( 'content', 'drawable' );
+					if ( ! image.hasAttribute( 'drawable' ) ) image.setAttribute( 'drawable', '' );
 
 					if ( image.parentNode !== canvas ) {
 
