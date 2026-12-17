@@ -361,12 +361,7 @@ function setValueV1i( gl, v ) {
 
 	const cache = this.cache;
 
-	// Cache booleans as numbers. All singular caches come from the same array
-	// literal, and V8 tracks elements kinds per literal: once one cache holds a
-	// boolean, new caches get generic elements and every float stored in them
-	// is a new heap number.
-
-	v = + v;
+	v = Number( v ); // cast booleans to numbers to keep cache numeric, see #36011
 
 	if ( cache[ 0 ] === v ) return;
 
