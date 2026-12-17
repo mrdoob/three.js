@@ -1383,6 +1383,8 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 					const width = Math.ceil( size.width );
 					const height = Math.ceil( size.height );
 
+					if ( width === 0 || height === 0 ) return;
+
 					// Allocate only on first upload or when the size changes; re-allocating resets the contents.
 					if ( allocateMemory || textureProperties.__width !== width || textureProperties.__height !== height ) {
 

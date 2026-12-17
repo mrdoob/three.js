@@ -735,6 +735,8 @@ class WebGLTextureUtils {
 				const elementWidth = Math.ceil( size.width );
 				const elementHeight = Math.ceil( size.height );
 
+				if ( elementWidth === 0 || elementHeight === 0 ) return;
+
 				const textureData = this.backend.get( texture );
 
 				// Re-allocate only when the size changes since it resets the contents.
