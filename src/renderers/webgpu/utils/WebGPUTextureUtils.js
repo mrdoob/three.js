@@ -727,15 +727,6 @@ class WebGPUTextureUtils {
 
 			if ( typeof device.queue.drawElementImageToTexture !== 'function' ) return;
 
-			// Skip the first frame — the element needs a paint record first.
-			if ( ! textureData.hasPaintCallback ) {
-
-				textureData.hasPaintCallback = true;
-				canvas.requestPaint();
-				return;
-
-			}
-
 			const width = textureDescriptorGPU.size.width;
 			const height = textureDescriptorGPU.size.height;
 
