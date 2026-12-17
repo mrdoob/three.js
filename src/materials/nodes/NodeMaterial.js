@@ -1128,7 +1128,7 @@ class NodeMaterial extends Material {
 		if ( lightsNode ) {
 
 			lightingModel = this.setupLightingModel( builder ) || null;
-			needsLighting = materialLightings.length > 0 || ( lightingModel !== null ? lightingModel.needsLighting( lightsNode ) : lightsNode.hasLights !== false );
+			needsLighting = materialLightings.length > 0 || ( lightingModel !== null ? lightingModel.isRequired( lightsNode ) : lightsNode.hasLights !== false );
 
 		}
 
