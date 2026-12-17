@@ -163,30 +163,6 @@ class MeshPhysicalMaterial extends MeshStandardMaterial {
 		this.ior = 1.5;
 
 		/**
-		 * Degree of reflectivity, from `0.0` to `1.0`. Default is `0.5`, which
-		 * corresponds to an index-of-refraction of `1.5`.
-		 *
-		 * This models the reflectivity of non-metallic materials. It has no effect
-		 * when `metalness` is `1.0`
-		 *
-		 * @name MeshPhysicalMaterial#reflectivity
-		 * @type {number}
-		 * @default 0.5
-		 */
-		Object.defineProperty( this, 'reflectivity', {
-			get: function () {
-
-				return ( clamp( 2.5 * ( this.ior - 1 ) / ( this.ior + 1 ), 0, 1 ) );
-
-			},
-			set: function ( reflectivity ) {
-
-				this.ior = ( 1 + 0.4 * reflectivity ) / ( 1 - 0.4 * reflectivity );
-
-			}
-		} );
-
-		/**
 		 * The red channel of this texture is multiplied against `iridescence`, for per-pixel
 		 * control over iridescence.
 		 *
@@ -514,6 +490,28 @@ class MeshPhysicalMaterial extends MeshStandardMaterial {
 		}
 
 		this._dispersion = value;
+
+	}
+
+	/**
+	 * Degree of reflectivity, from `0.0` to `1.0`. Default is `0.5`, which
+	 * corresponds to an index-of-refraction of `1.5`.
+	 *
+	 * This models the reflectivity of non-metallic materials. It has no effect
+	 * when `metalness` is `1.0`
+	 *
+	 * @type {number}
+	 * @default 0.5
+	 */
+	get reflectivity() {
+
+		return ( clamp( 2.5 * ( this.ior - 1 ) / ( this.ior + 1 ), 0, 1 ) );
+
+	}
+
+	set reflectivity( reflectivity ) {
+
+		this.ior = ( 1 + 0.4 * reflectivity ) / ( 1 - 0.4 * reflectivity );
 
 	}
 

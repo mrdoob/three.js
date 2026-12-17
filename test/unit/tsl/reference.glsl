@@ -573,6 +573,29 @@ if ( ( nodeVar0 < 0.0 ) ) {
 
 nodeVar0
 
+// else if atomic condition
+
+float nodeVar0;
+nodeVar0 = 0.0;
+
+if ( ( nodeVarying0.x < 0.5 ) ) {
+
+	nodeVar0 = 1.0;
+
+} else {
+
+	uint nodeConst0 = atomicAdd( &nodeVarying1, 1u );
+
+	if ( ( nodeConst0 == 0u ) ) {
+
+		nodeVar0 = 2.0;
+
+	}
+
+}
+
+nodeVar0
+
 // switch case
 
 float nodeVar0 = 0.0;

@@ -139,6 +139,16 @@ class StackNode extends Node {
 		this._currentCond = null;
 
 		/**
+		 * The number of nodes of the stack after the last `If()`, so `ElseIf()`
+		 * knows the nodes that its condition added to the stack.
+		 *
+		 * @private
+		 * @type {number}
+		 * @default 0
+		 */
+		this._condStackLength = 0;
+
+		/**
 		 * The expression node. Only
 		 * relevant for Switch/Case.
 		 *
@@ -267,6 +277,33 @@ class StackNode extends Node {
 	}
 
 	/**
+	 * Removes the last nodes added to the stack with {@link StackNode#addToStack}.
+	 *
+	 * @private
+	 * @param {number} count - The number of nodes to remove.
+	 * @return {Array<Node>} The removed nodes.
+	 */
+	_removeLastNodes( count ) {
+
+		let index = this.nodes.length - count;
+
+		if ( this._currentNode && count > 0 ) {
+
+			// the nodes were added after the current node
+
+			const nodeData = this._nodeDataLibrary.get( this._currentNode );
+
+			nodeData.delta -= count;
+
+			index = this.nodes.indexOf( this._currentNode ) + nodeData.delta + 1;
+
+		}
+
+		return this.nodes.splice( index, count );
+
+	}
+
+	/**
 	 * Represent an `if` statement in TSL.
 	 *
 	 * @param {Node} boolNode - Represents the condition.
@@ -278,7 +315,11 @@ class StackNode extends Node {
 		const methodNode = new ShaderNode( method );
 		this._currentCond = select( boolNode, methodNode );
 
-		return this.addToStack( this._currentCond );
+		this.addToStack( this._currentCond );
+
+		this._condStackLength = this.nodes.length;
+
+		return this;
 
 	}
 
@@ -294,7 +335,29 @@ class StackNode extends Node {
 		const methodNode = new ShaderNode( method );
 		const ifNode = select( boolNode, methodNode );
 
-		this._currentCond.elseNode = ifNode;
+		// The condition is created before this method is called, so the nodes that it added to the stack, e.g. an atomic
+		// function, are after the `If()`. They are part of the "else" block: `Else( () => { ...; If( boolNode, method ) } )`.
+
+		const condNodes = this._removeLastNodes( this.nodes.length - this._condStackLength );
+
+		if ( condNodes.length > 0 ) {
+
+			this.Else( () => {
+
+				const stack = getCurrentStack();
+
+				for ( const node of condNodes ) stack.addToStack( node );
+
+				return ifNode;
+
+			} );
+
+		} else {
+
+			this._currentCond.elseNode = ifNode;
+
+		}
+
 		this._currentCond = ifNode;
 
 		return this;
