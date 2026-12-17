@@ -3,9 +3,9 @@ import { diffuseColor, property } from '../core/PropertyNode.js';
 import { float, Fn, If, max, min, mix, uniform, vec3, vec4 } from '../tsl/TSLBase.js';
 import { positionLocal, positionView, positionViewDirection, positionWorld } from '../accessors/Position.js';
 import { cameraFar, cameraNear, cameraPosition, cameraViewMatrix } from '../accessors/Camera.js';
-import { Loop } from '../utils/LoopNode.js';
+import { Break, Loop } from '../utils/LoopNode.js';
 import { depthToViewZ } from '../display/ViewportDepthNode.js';
-import { modelRadius, modelWorldMatrixInverse } from '../accessors/ModelNode.js';
+import { modelWorldMatrixInverse } from '../accessors/ModelNode.js';
 import { Discard } from '../utils/Discard.js';
 import { LTC_Evaluate_Volume } from './BSDF/LTC.js';
 import { Vector3 } from '../../math/Vector3.js';
@@ -41,7 +41,7 @@ function getBoundingBox( object ) {
 /**
  * VolumetricLightingModel class extends the LightingModel to implement volumetric lighting effects.
  * This model calculates the scattering and transmittance of light through a volumetric medium.
- * It dynamically adjusts the direction of the ray based on the camera and object positions.
+ * The rays are marched from the camera to the back of the volume.
  * The model supports custom scattering and depth nodes to enhance the lighting effects.
  *
  * @augments LightingModel
@@ -76,9 +76,6 @@ class VolumetricLightingModel extends LightingModel {
 
 		const { material } = builder;
 
-		const startPos = property( 'vec3' );
-		const endPos = property( 'vec3' );
-
 		// The ends of the ray are fractions of the way from the camera to the back of the volume,
 		// chosen so that all steps are spent on the visible part of the volume.
 
@@ -90,11 +87,11 @@ class VolumetricLightingModel extends LightingModel {
 		const entry = min( boundingBoxMin.sub( cameraPositionLocal ).div( rayLocal ), boundingBoxMax.sub( cameraPositionLocal ).div( rayLocal ) ).toVar();
 		const near = max( entry.x, entry.y, entry.z ).clamp().toVar();
 
-		const nearPos = mix( cameraPosition, positionWorld, near ).toVar();
+		const startPos = mix( cameraPosition, positionWorld, near ).toVar();
 
 		// The far end is the back of the volume or the opaque scene, whichever comes first.
 
-		let farPos = positionWorld;
+		let endPos = positionWorld;
 
 		if ( material.depthNode !== null ) {
 
@@ -103,28 +100,9 @@ class VolumetricLightingModel extends LightingModel {
 
 			Discard( far.lessThanEqual( near ) ); // the opaque scene hides the volume
 
-			farPos = mix( cameraPosition, positionWorld, far ).toVar();
+			endPos = mix( cameraPosition, positionWorld, far ).toVar();
 
 		}
-
-		// This approach dynamically changes the direction of the ray,
-		// prioritizing the ray from the camera to the object if it is inside the mesh, and from the object to the camera if it is far away.
-
-		const isFrontToBack = property( 'bool' );
-
-		If( cameraPosition.sub( positionWorld ).length().greaterThan( modelRadius.mul( 2 ) ), () => {
-
-			startPos.assign( nearPos );
-			endPos.assign( farPos );
-			isFrontToBack.assign( true );
-
-		} ).Else( () => {
-
-			startPos.assign( farPos );
-			endPos.assign( nearPos );
-			isFrontToBack.assign( false );
-
-		} );
 
 		//
 
@@ -138,20 +116,9 @@ class VolumetricLightingModel extends LightingModel {
 		const distTravelled = float( 0.0 ).toVar();
 		const transmittance = vec3( 1 ).toVar();
 
-		let offset = material.offsetNode ? float( material.offsetNode ) : null; // reduce banding
+		if ( material.offsetNode !== null ) {
 
-		if ( material.depthNode !== null ) {
-
-			// a ray that starts at the opaque scene must not sample its surface, where shadows are unreliable
-
-			offset = float( offset || 0 ).toVar();
-			offset.assign( isFrontToBack.select( offset, offset.oneMinus() ) );
-
-		}
-
-		if ( offset !== null ) {
-
-			distTravelled.addAssign( offset.mul( stepSize ) );
+			distTravelled.addAssign( float( material.offsetNode ).mul( stepSize ) ); // reduce banding
 
 		}
 
@@ -196,17 +163,20 @@ class VolumetricLightingModel extends LightingModel {
 
 			stepLight.mulAssign( opticalDepth.greaterThan( 1e-3 ).select( falloff.oneMinus().div( opticalDepth ), 1 ).mul( stepSize ) );
 
-			If( isFrontToBack, () => {
-
-				outgoingRayLight.addAssign( stepLight.mul( transmittance ) );
-
-			} ).Else( () => {
-
-				outgoingRayLight.assign( outgoingRayLight.mul( falloff ).add( stepLight ) );
-
-			} );
-
+			outgoingRayLight.addAssign( stepLight.mul( transmittance ) );
 			transmittance.mulAssign( falloff );
+
+			// stop when nothing behind is visible, in WebGL a break can disable the mipmaps used in the loop
+
+			if ( builder.renderer.backend.isWebGPUBackend === true ) {
+
+				If( max( transmittance.x, transmittance.y, transmittance.z ).lessThan( 1e-4 ), () => {
+
+					Break();
+
+				} );
+
+			}
 
 			// move along the ray
 
