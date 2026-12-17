@@ -1370,6 +1370,8 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 					} catch ( e ) {
 
+						if ( e.name !== 'InvalidStateError' ) throw e;
+
 						// No paint record for the element yet. Returning early keeps the
 						// texture marked for upload, so the copy is retried on the next frame.
 						canvas.requestPaint();
