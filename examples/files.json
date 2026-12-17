@@ -508,6 +508,7 @@
 		"webgpu_sprites",
 		"webgpu_storage_buffer",
 		"webgpu_struct_drawindirect",
+		"webgpu_sunlit_hall",
 		"webgpu_test_memory",
 		"webgpu_texturegather",
 		"webgpu_texturegrad",

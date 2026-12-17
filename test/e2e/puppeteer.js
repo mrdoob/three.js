@@ -63,6 +63,7 @@ const exceptionList = [
 	'webgl_lightprobes_sponza',
 	'webgpu_generator_city', // Sub-pixel coverage of thin high-contrast geometry edges differs across rasterizers #33817
 	'webgpu_lightprobes_sponza',
+	'webgpu_sunlit_hall',
 
 	// Video hangs the CI?
 	'css3d_youtube',

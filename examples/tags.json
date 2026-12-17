@@ -172,6 +172,7 @@
 	"webgpu_shadow_contact": [ "soft" ],
 	"webgpu_shadowmap_array": [ "tile" ],
 	"webgpu_sky": [ "sun" ],
+	"webgpu_sunlit_hall": [ "volumetric", "global illumination", "light probes", "reflection", "caustics", "water" ],
 	"webgpu_tonemapping": [ "gltf" ],
 	"webgpu_tsl_compute_attractors_particles": [ "gpgpu" ],
 	"webgpu_upscaling_taau": [ "traa", "anti-aliasing" ],
