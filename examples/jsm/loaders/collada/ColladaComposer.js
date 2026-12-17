@@ -67,11 +67,11 @@ class ColladaComposer {
 		// Storage for deferred pivot animation data
 		// Nodes with pivot transforms need all their animation channels collected
 		// before building tracks, as channels may be split across animation elements
-		this.deferredPivotAnimations = Object.create( null );
+		this.deferredPivotAnimations = new Map();
 
 		// Storage for transform node hierarchy
 		// Maps nodeId -> transformSid -> Object3D for animation targeting
-		this.transformNodes = Object.create( null );
+		this.transformNodes = new Map();
 
 	}
 
@@ -141,12 +141,10 @@ class ColladaComposer {
 
 		const aggregated = this.aggregateAnimationChannels( channels, samplers, sources );
 
-		for ( const nodeId in aggregated ) {
+		for ( const [ nodeId, nodeChannels ] of aggregated ) {
 
 			const nodeData = this.library.nodes[ nodeId ];
 			if ( ! nodeData ) continue;
-
-			const nodeChannels = aggregated[ nodeId ];
 
 			if ( this.hasPivotTransforms( nodeData ) ) {
 
@@ -158,11 +156,10 @@ class ColladaComposer {
 				const object3D = this.getNode( nodeId );
 				let rotationTrackBuilt = false;
 
-				for ( const sid in nodeChannels ) {
+				for ( const [ sid, channelData ] of nodeChannels ) {
 
 					const transformType = nodeData.transforms[ sid ];
 					const transformInfo = nodeData.transformData[ sid ];
-					const channelData = nodeChannels[ sid ];
 
 					switch ( transformType ) {
 
@@ -202,27 +199,23 @@ class ColladaComposer {
 
 	collectDeferredPivotAnimation( nodeId, nodeChannels ) {
 
-		if ( ! this.deferredPivotAnimations[ nodeId ] ) {
+		if ( this.deferredPivotAnimations.has( nodeId ) === false ) {
 
-			this.deferredPivotAnimations[ nodeId ] = Object.create( null );
+			this.deferredPivotAnimations.set( nodeId, new Map() );
 
 		}
 
-		const deferred = this.deferredPivotAnimations[ nodeId ];
+		const deferred = this.deferredPivotAnimations.get( nodeId );
 
-		for ( const sid in nodeChannels ) {
+		for ( const [ sid, channelData ] of nodeChannels ) {
 
-			if ( ! deferred[ sid ] ) {
+			if ( deferred.has( sid ) === false ) {
 
-				deferred[ sid ] = Object.create( null );
-
-			}
-
-			for ( const member in nodeChannels[ sid ] ) {
-
-				deferred[ sid ][ member ] = nodeChannels[ sid ][ member ];
+				deferred.set( sid, Object.create( null ) );
 
 			}
+
+			Object.assign( deferred.get( sid ), channelData );
 
 		}
 
@@ -257,7 +250,7 @@ class ColladaComposer {
 
 	aggregateAnimationChannels( channels, samplers, sources ) {
 
-		const aggregated = Object.create( null );
+		const aggregated = new Map();
 
 		for ( const target in channels ) {
 
@@ -284,10 +277,13 @@ class ColladaComposer {
 			const sid = channel.sid;
 			const member = channel.member || 'default';
 
-			if ( ! aggregated[ nodeId ] ) aggregated[ nodeId ] = Object.create( null );
-			if ( ! aggregated[ nodeId ][ sid ] ) aggregated[ nodeId ][ sid ] = Object.create( null );
+			if ( aggregated.has( nodeId ) === false ) aggregated.set( nodeId, new Map() );
 
-			aggregated[ nodeId ][ sid ][ member ] = {
+			const nodeChannels = aggregated.get( nodeId );
+
+			if ( nodeChannels.has( sid ) === false ) nodeChannels.set( sid, Object.create( null ) );
+
+			nodeChannels.get( sid )[ member ] = {
 				times: inputSource.array,
 				values: outputSource.array,
 				stride: outputSource.stride,
@@ -309,7 +305,7 @@ class ColladaComposer {
 	buildMatrixTracks( object3D, channelData, nodeData, tracks ) {
 
 		const defaultMatrix = nodeData.matrix.clone().transpose();
-		const data = {};
+		const data = new Map();
 
 		for ( const member in channelData ) {
 
@@ -323,19 +319,20 @@ class ColladaComposer {
 				const time = times[ i ];
 				const valueOffset = i * stride;
 
-				if ( data[ time ] === undefined ) data[ time ] = {};
+				if ( data.has( time ) === false ) data.set( time, {} );
+
+				const value = data.get( time );
 
 				if ( component.arraySyntax === true ) {
 
-					const value = values[ valueOffset ];
 					const index = component.indices[ 0 ] + 4 * component.indices[ 1 ];
-					data[ time ][ index ] = value;
+					value[ index ] = values[ valueOffset ];
 
 				} else {
 
 					for ( let j = 0; j < stride; j ++ ) {
 
-						data[ time ][ j ] = values[ valueOffset + j ];
+						value[ j ] = values[ valueOffset + j ];
 
 					}
 
@@ -737,9 +734,9 @@ class ColladaComposer {
 
 		const keyframes = [];
 
-		for ( const time in data ) {
+		for ( const [ time, value ] of data ) {
 
-			keyframes.push( { time: parseFloat( time ), value: data[ time ] } );
+			keyframes.push( { time: parseFloat( time ), value: value } );
 
 		}
 
@@ -2560,7 +2557,8 @@ class ColladaComposer {
 	wrapWithTransformHierarchy( contentObject, nodeData ) {
 
 		const nodeId = nodeData.id;
-		this.transformNodes[ nodeId ] = Object.create( null );
+		const transformNodes = new Map();
+		this.transformNodes.set( nodeId, transformNodes );
 
 		const transformOrder = nodeData.transformOrder;
 		const transformData = nodeData.transformData;
@@ -2608,7 +2606,7 @@ class ColladaComposer {
 
 			}
 
-			this.transformNodes[ nodeId ][ sid ] = transformNode;
+			transformNodes.set( sid, transformNode );
 
 			currentParent.add( transformNode );
 			currentParent = transformNode;
@@ -2864,12 +2862,11 @@ class ColladaComposer {
 
 	buildDeferredPivotAnimationTracks( tracks ) {
 
-		for ( const nodeId in this.deferredPivotAnimations ) {
+		for ( const [ nodeId, mergedChannels ] of this.deferredPivotAnimations ) {
 
 			const nodeData = this.library.nodes[ nodeId ];
 			if ( ! nodeData ) continue;
 
-			const mergedChannels = this.deferredPivotAnimations[ nodeId ];
 			this.buildTransformHierarchyTracks( nodeId, mergedChannels, nodeData, tracks );
 
 		}
@@ -2878,23 +2875,22 @@ class ColladaComposer {
 
 	buildTransformHierarchyTracks( nodeId, nodeChannels, nodeData, tracks ) {
 
-		const transformNodes = this.transformNodes[ nodeId ];
+		const transformNodes = this.transformNodes.get( nodeId );
 
-		if ( ! transformNodes ) {
+		if ( transformNodes === undefined ) {
 
 			console.warn( 'THREE.ColladaLoader: Transform hierarchy not found for node:', nodeId );
 			return;
 
 		}
 
-		for ( const sid in nodeChannels ) {
+		for ( const [ sid, channelData ] of nodeChannels ) {
 
-			const transformNode = transformNodes[ sid ];
-			if ( ! transformNode ) continue;
+			const transformNode = transformNodes.get( sid );
+			if ( transformNode === undefined ) continue;
 
 			const transformType = nodeData.transforms[ sid ];
 			const transformInfo = nodeData.transformData[ sid ];
-			const channelData = nodeChannels[ sid ];
 
 			switch ( transformType ) {
 

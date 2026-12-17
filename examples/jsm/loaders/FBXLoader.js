@@ -273,7 +273,7 @@ class FBXTreeParser {
 	parseImages() {
 
 		const images = {};
-		const blobs = {};
+		const blobs = new Map();
 
 		if ( 'Video' in fbxTree.Objects ) {
 
@@ -297,7 +297,7 @@ class FBXTreeParser {
 
 						const image = this.parseImage( videoNodes[ nodeID ] );
 
-						blobs[ videoNode.RelativeFilename || videoNode.Filename ] = image;
+						blobs.set( videoNode.RelativeFilename || videoNode.Filename, image );
 
 					}
 
@@ -311,7 +311,7 @@ class FBXTreeParser {
 
 			const filename = images[ id ];
 
-			if ( blobs[ filename ] !== undefined ) images[ id ] = blobs[ filename ];
+			if ( blobs.has( filename ) ) images[ id ] = blobs.get( filename );
 			else images[ id ] = images[ id ].split( '\\' ).pop();
 
 		}
