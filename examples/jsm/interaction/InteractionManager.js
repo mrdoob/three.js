@@ -7,6 +7,13 @@ const _pixelToLocal = new Matrix4();
 const _mvp = new Matrix4();
 const _viewport = new Matrix4();
 const _size = new Vector3();
+const _canvasTransform = {
+	m11: 1, m12: 0, m13: 0, m14: 0,
+	m21: 0, m22: 1, m23: 0, m24: 0,
+	m31: 0, m32: 0, m33: 1, m34: 0,
+	m41: 0, m42: 0, m43: 0, m44: 1
+};
+const _geometryOptions = { canvasTransform: _canvasTransform };
 
 /**
  * Manages interaction for 3D objects independently of the scene graph.
@@ -168,12 +175,7 @@ class InteractionManager {
 
 			// Wait until the renderer has made the element a drawable child of the canvas.
 
-			if ( ! element || element.parentNode !== canvas ) continue;
-
-			// Position at canvas origin so the canvas transform maps correctly.
-			element.style.position = 'absolute';
-			element.style.left = '0';
-			element.style.top = '0';
+			if ( ! element || element.parentNode !== canvas || ! element.hasAttribute( 'drawable' ) ) continue;
 
 			const elemW = element.offsetWidth;
 			const elemH = element.offsetHeight;
@@ -209,7 +211,26 @@ class InteractionManager {
 			// The browser performs the perspective divide (by w) when applying the canvas transform.
 			// Updating the geometry also registers the element for hit testing.
 
-			canvas.updateElementGeometry( element, { canvasTransform: new DOMMatrix( _mvp.elements ) } );
+			const e = _mvp.elements;
+
+			_canvasTransform.m11 = e[ 0 ];
+			_canvasTransform.m12 = e[ 1 ];
+			_canvasTransform.m13 = e[ 2 ];
+			_canvasTransform.m14 = e[ 3 ];
+			_canvasTransform.m21 = e[ 4 ];
+			_canvasTransform.m22 = e[ 5 ];
+			_canvasTransform.m23 = e[ 6 ];
+			_canvasTransform.m24 = e[ 7 ];
+			_canvasTransform.m31 = e[ 8 ];
+			_canvasTransform.m32 = e[ 9 ];
+			_canvasTransform.m33 = e[ 10 ];
+			_canvasTransform.m34 = e[ 11 ];
+			_canvasTransform.m41 = e[ 12 ];
+			_canvasTransform.m42 = e[ 13 ];
+			_canvasTransform.m43 = e[ 14 ];
+			_canvasTransform.m44 = e[ 15 ];
+
+			canvas.updateElementGeometry( element, _geometryOptions );
 
 		}
 
