@@ -211,24 +211,12 @@ class InteractionManager {
 			// The browser performs the perspective divide (by w) when applying the canvas transform.
 			// Updating the geometry also registers the element for hit testing.
 
-			const e = _mvp.elements;
+			const m = _canvasTransform, e = _mvp.elements;
 
-			_canvasTransform.m11 = e[ 0 ];
-			_canvasTransform.m12 = e[ 1 ];
-			_canvasTransform.m13 = e[ 2 ];
-			_canvasTransform.m14 = e[ 3 ];
-			_canvasTransform.m21 = e[ 4 ];
-			_canvasTransform.m22 = e[ 5 ];
-			_canvasTransform.m23 = e[ 6 ];
-			_canvasTransform.m24 = e[ 7 ];
-			_canvasTransform.m31 = e[ 8 ];
-			_canvasTransform.m32 = e[ 9 ];
-			_canvasTransform.m33 = e[ 10 ];
-			_canvasTransform.m34 = e[ 11 ];
-			_canvasTransform.m41 = e[ 12 ];
-			_canvasTransform.m42 = e[ 13 ];
-			_canvasTransform.m43 = e[ 14 ];
-			_canvasTransform.m44 = e[ 15 ];
+			m.m11 = e[ 0 ]; m.m12 = e[ 1 ]; m.m13 = e[ 2 ]; m.m14 = e[ 3 ];
+			m.m21 = e[ 4 ]; m.m22 = e[ 5 ]; m.m23 = e[ 6 ]; m.m24 = e[ 7 ];
+			m.m31 = e[ 8 ]; m.m32 = e[ 9 ]; m.m33 = e[ 10 ]; m.m34 = e[ 11 ];
+			m.m41 = e[ 12 ]; m.m42 = e[ 13 ]; m.m43 = e[ 14 ]; m.m44 = e[ 15 ];
 
 			canvas.updateElementGeometry( element, _geometryOptions );
 
