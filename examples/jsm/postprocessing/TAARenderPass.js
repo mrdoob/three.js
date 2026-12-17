@@ -78,6 +78,7 @@ class TAARenderPass extends SSAARenderPass {
 
 		super.setSize( width, height );
 
+		if ( this._sampleRenderTarget ) this._sampleRenderTarget.setSize( width, height );
 		if ( this._holdRenderTarget ) this._holdRenderTarget.setSize( width, height );
 
 		// resizing clears the render targets so the accumulation must start over
@@ -220,6 +221,7 @@ class TAARenderPass extends SSAARenderPass {
 
 		super.dispose();
 
+		if ( this._sampleRenderTarget ) this._sampleRenderTarget.dispose();
 		if ( this._holdRenderTarget ) this._holdRenderTarget.dispose();
 
 	}
