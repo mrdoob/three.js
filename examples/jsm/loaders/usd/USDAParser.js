@@ -637,9 +637,9 @@ class USDAParser {
 				const metadata = data[ VALUE_METADATA ]?.[ key ];
 				const fields = { targetPaths: [ target ] };
 
-				if ( metadata?.bindMaterialAs !== undefined ) {
+				if ( typeof metadata?.bindMaterialAs === 'string' ) {
 
-					fields.bindMaterialAs = this._parseString( String( metadata.bindMaterialAs ).trim() );
+					fields.bindMaterialAs = this._parseString( metadata.bindMaterialAs.trim() );
 
 				}
 
@@ -675,11 +675,13 @@ class USDAParser {
 				// Handle connection attributes (e.g., "inputs:normal.connect = </path>")
 				if ( attrName.endsWith( '.connect' ) ) {
 
+					if ( typeof rawValue !== 'string' ) continue;
+
 					const baseAttrName = attrName.slice( 0, - 8 ); // Remove '.connect'
 					const attrPath = path + '.' + baseAttrName;
 
 					// Parse connection path - extract from <path> format
-					let connPath = String( rawValue ).trim();
+					let connPath = rawValue.trim();
 					if ( connPath.startsWith( '<' ) ) connPath = connPath.slice( 1 );
 					if ( connPath.endsWith( '>' ) ) connPath = connPath.slice( 0, - 1 );
 
@@ -729,7 +731,7 @@ class USDAParser {
 						}
 					};
 
-				} else {
+				} else if ( typeof rawValue !== 'object' ) {
 
 					// Parse value based on type
 					const parsedValue = this._parseAttributeValue( valueType, rawValue );
@@ -762,7 +764,7 @@ class USDAParser {
 
 	_parseAttributeValue( valueType, rawValue ) {
 
-		if ( rawValue === undefined || rawValue === null || rawValue === 'None' ) return undefined;
+		if ( rawValue === undefined || rawValue === null || rawValue === 'None' || typeof rawValue === 'object' ) return undefined;
 
 		const str = String( rawValue ).trim();
 
