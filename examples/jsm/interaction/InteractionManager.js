@@ -175,7 +175,7 @@ class InteractionManager {
 
 			// Wait until the renderer has made the element a drawable child of the canvas.
 
-			if ( ! element || element.parentNode !== canvas || ! element.hasAttribute( 'drawable' ) ) continue;
+			if ( element === null || element.parentNode !== canvas || ! element.hasAttribute( 'drawable' ) ) continue;
 
 			const elemW = element.offsetWidth;
 			const elemH = element.offsetHeight;
