@@ -67,11 +67,11 @@ class ColladaComposer {
 		// Storage for deferred pivot animation data
 		// Nodes with pivot transforms need all their animation channels collected
 		// before building tracks, as channels may be split across animation elements
-		this.deferredPivotAnimations = {};
+		this.deferredPivotAnimations = Object.create( null );
 
 		// Storage for transform node hierarchy
 		// Maps nodeId -> transformSid -> Object3D for animation targeting
-		this.transformNodes = {};
+		this.transformNodes = Object.create( null );
 
 	}
 
@@ -204,7 +204,7 @@ class ColladaComposer {
 
 		if ( ! this.deferredPivotAnimations[ nodeId ] ) {
 
-			this.deferredPivotAnimations[ nodeId ] = {};
+			this.deferredPivotAnimations[ nodeId ] = Object.create( null );
 
 		}
 
@@ -214,7 +214,7 @@ class ColladaComposer {
 
 			if ( ! deferred[ sid ] ) {
 
-				deferred[ sid ] = {};
+				deferred[ sid ] = Object.create( null );
 
 			}
 
@@ -257,7 +257,7 @@ class ColladaComposer {
 
 	aggregateAnimationChannels( channels, samplers, sources ) {
 
-		const aggregated = {};
+		const aggregated = Object.create( null );
 
 		for ( const target in channels ) {
 
@@ -284,8 +284,8 @@ class ColladaComposer {
 			const sid = channel.sid;
 			const member = channel.member || 'default';
 
-			if ( ! aggregated[ nodeId ] ) aggregated[ nodeId ] = {};
-			if ( ! aggregated[ nodeId ][ sid ] ) aggregated[ nodeId ][ sid ] = {};
+			if ( ! aggregated[ nodeId ] ) aggregated[ nodeId ] = Object.create( null );
+			if ( ! aggregated[ nodeId ][ sid ] ) aggregated[ nodeId ][ sid ] = Object.create( null );
 
 			aggregated[ nodeId ][ sid ][ member ] = {
 				times: inputSource.array,
@@ -2560,7 +2560,7 @@ class ColladaComposer {
 	wrapWithTransformHierarchy( contentObject, nodeData ) {
 
 		const nodeId = nodeData.id;
-		this.transformNodes[ nodeId ] = {};
+		this.transformNodes[ nodeId ] = Object.create( null );
 
 		const transformOrder = nodeData.transformOrder;
 		const transformData = nodeData.transformData;

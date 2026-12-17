@@ -3500,7 +3500,7 @@ class TextParser {
 
 		this.currentIndent = 0;
 
-		this.allNodes = new FBXTree();
+		this.allNodes = Object.create( null );
 		this.nodeStack = [];
 		this.currentProp = [];
 		this.currentPropName = '';
@@ -3556,7 +3556,9 @@ class TextParser {
 
 		} );
 
-		const node = { name: nodeName };
+		const node = Object.create( null );
+		node.name = nodeName;
+
 		const attrs = this.parseNodeAttr( nodeAttrs );
 
 		const currentNode = this.getCurrentNode();
@@ -3564,7 +3566,7 @@ class TextParser {
 		// a top node
 		if ( this.currentIndent === 0 ) {
 
-			this.allNodes.add( nodeName, node );
+			this.allNodes[ nodeName ] = node;
 
 		} else { // a subnode
 
@@ -3578,7 +3580,7 @@ class TextParser {
 
 				} else if ( currentNode[ nodeName ].id !== undefined ) {
 
-					currentNode[ nodeName ] = {};
+					currentNode[ nodeName ] = Object.create( null );
 					currentNode[ nodeName ][ currentNode[ nodeName ].id ] = currentNode[ nodeName ];
 
 				}
@@ -3587,7 +3589,7 @@ class TextParser {
 
 			} else if ( typeof attrs.id === 'number' ) {
 
-				currentNode[ nodeName ] = {};
+				currentNode[ nodeName ] = Object.create( null );
 				currentNode[ nodeName ][ attrs.id ] = node;
 
 			} else if ( nodeName !== 'Properties70' ) {
@@ -3804,12 +3806,12 @@ class BinaryParser {
 
 		}
 
-		const allNodes = new FBXTree();
+		const allNodes = Object.create( null );
 
 		while ( ! this.endOfContent( reader ) ) {
 
 			const node = this.parseNode( reader, version );
-			if ( node !== null ) allNodes.add( node.name, node );
+			if ( node !== null ) allNodes[ node.name ] = node;
 
 		}
 
@@ -3843,7 +3845,7 @@ class BinaryParser {
 	// recursively parse nodes until the end of the file is reached
 	parseNode( reader, version ) {
 
-		const node = {};
+		const node = Object.create( null );
 
 		// The first three data sizes depends on version.
 		const endOffset = ( version >= 7500 ) ? reader.getUint64() : reader.getUint32();
@@ -3980,7 +3982,7 @@ class BinaryParser {
 
 			if ( typeof subNode.id === 'number' ) {
 
-				node[ subNode.name ] = {};
+				node[ subNode.name ] = Object.create( null );
 				node[ subNode.name ][ subNode.id ] = subNode;
 
 			} else {
@@ -4353,18 +4355,6 @@ class BinaryReader {
 		if ( nullByte >= 0 ) a = new Uint8Array( this.dv.buffer, start, nullByte );
 
 		return this._textDecoder.decode( a );
-
-	}
-
-}
-
-// FBXTree holds a representation of the FBX data, returned by the TextParser ( FBX ASCII format)
-// and BinaryParser( FBX Binary format)
-class FBXTree {
-
-	add( key, val ) {
-
-		this[ key ] = val;
 
 	}
 
