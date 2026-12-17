@@ -305,7 +305,7 @@ class ColladaComposer {
 	buildMatrixTracks( object3D, channelData, nodeData, tracks ) {
 
 		const defaultMatrix = nodeData.matrix.clone().transpose();
-		const data = {};
+		const data = new Map();
 
 		for ( const member in channelData ) {
 
@@ -319,19 +319,20 @@ class ColladaComposer {
 				const time = times[ i ];
 				const valueOffset = i * stride;
 
-				if ( data[ time ] === undefined ) data[ time ] = {};
+				if ( data.has( time ) === false ) data.set( time, {} );
+
+				const value = data.get( time );
 
 				if ( component.arraySyntax === true ) {
 
-					const value = values[ valueOffset ];
 					const index = component.indices[ 0 ] + 4 * component.indices[ 1 ];
-					data[ time ][ index ] = value;
+					value[ index ] = values[ valueOffset ];
 
 				} else {
 
 					for ( let j = 0; j < stride; j ++ ) {
 
-						data[ time ][ j ] = values[ valueOffset + j ];
+						value[ j ] = values[ valueOffset + j ];
 
 					}
 
@@ -733,9 +734,9 @@ class ColladaComposer {
 
 		const keyframes = [];
 
-		for ( const time in data ) {
+		for ( const [ time, value ] of data ) {
 
-			keyframes.push( { time: parseFloat( time ), value: data[ time ] } );
+			keyframes.push( { time: parseFloat( time ), value: value } );
 
 		}
 
