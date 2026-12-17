@@ -37,14 +37,17 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { Fn, abs, cameraPosition, color, exp, float, floor, fract, interleavedGradientNoise, mix, normalWorld, normalWorldGeometry, positionWorld, range, reflector, screenCoordinate, smoothstep, texture, time, uniform, uv, vec2, vec3 } from 'three/tsl';
+			import { Fn, abs, cameraPosition, color, exp, float, floor, fract, interleavedGradientNoise, mix, normalWorld, normalWorldGeometry, pass, positionWorld, range, reflector, screenCoordinate, smoothstep, texture, time, uniform, uv, vec2, vec3 } from 'three/tsl';
 
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 
+			import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js';
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 
-			let camera, scene, renderer, controls;
+			const LAYER_REFLECTION = 1;
+
+			let camera, scene, renderer, renderPipeline, controls;
 
 			init();
 
@@ -127,7 +130,11 @@
 
 				const aurora = new THREE.Mesh( new THREE.BoxGeometry( 700, HEIGHT, 700 ), auroraMaterial );
 				aurora.position.y = BOTTOM + HEIGHT / 2;
-				scene.add( aurora );
+
+				// The aurora has its own scene, rendered at a lower resolution
+
+				const auroraScene = new THREE.Scene();
+				auroraScene.add( aurora );
 
 				// Mountains
 
@@ -160,6 +167,14 @@
 				lake.rotation.x = - Math.PI / 2;
 				scene.add( lake );
 
+				// Only the camera of the reflection sees the aurora in the scene
+
+				const auroraReflection = aurora.clone();
+				auroraReflection.layers.set( LAYER_REFLECTION );
+				scene.add( auroraReflection );
+
+				reflection.reflector.getVirtualCamera( camera ).layers.enable( LAYER_REFLECTION );
+
 				// Renderer
 
 				renderer = new THREE.WebGPURenderer( { antialias: true } );
@@ -169,6 +184,19 @@
 				renderer.toneMapping = THREE.ACESFilmicToneMapping;
 				renderer.inspector = new Inspector();
 				document.body.appendChild( renderer.domElement );
+
+				// Render Pipeline
+
+				renderPipeline = new THREE.RenderPipeline( renderer );
+
+				const scenePass = pass( scene, camera );
+
+				const auroraPass = pass( auroraScene, camera );
+				auroraPass.setResolutionScale( 0.4 );
+
+				// A light blur hides the dithering of the low resolution
+
+				renderPipeline.outputNode = scenePass.add( gaussianBlur( auroraPass, 0.5, 1 ) );
 
 				// Controls
 
@@ -185,7 +213,8 @@
 				const gui = renderer.inspector.createParameters( 'Aurora' );
 				gui.add( intensity, 'value', 0, 3 ).name( 'intensity' );
 				gui.add( speed, 'value', 0, 5 ).name( 'speed' );
-				gui.add( auroraMaterial, 'steps', 16, 128, 1 );
+				gui.add( auroraMaterial, 'steps', 10, 80, 1 );
+				gui.add( { resolution: auroraPass.getResolutionScale() }, 'resolution', 0.1, 1 ).onChange( ( value ) => auroraPass.setResolutionScale( value ) );
 
 				window.addEventListener( 'resize', onWindowResize );
 
@@ -237,7 +266,7 @@
 
 				controls.update();
 
-				renderer.render( scene, camera );
+				renderPipeline.render();
 
 			}
 
