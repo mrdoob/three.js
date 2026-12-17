@@ -71,6 +71,17 @@ class VolumeNodeMaterial extends NodeMaterial {
 		 */
 		this.scatteringNode = null;
 
+		/**
+		 * Defines how much light is scattered forward or backward, in the range
+		 * `[-1,1]`. The volume looks brighter when looking towards a light with
+		 * positive values, and away from it with negative values. By default, light
+		 * is scattered equally in all directions. Ignored by rect area lights.
+		 *
+		 * @type {?Node<float>}
+		 * @default null
+		 */
+		this.scatteringAnisotropyNode = null;
+
 		this.lights = true;
 
 		this.transparent = true;

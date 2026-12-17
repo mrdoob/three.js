@@ -1,7 +1,7 @@
 import LightingModel from '../core/LightingModel.js';
 import { diffuseColor, property } from '../core/PropertyNode.js';
-import { float, If, max, min, mix, uniform, vec3, vec4 } from '../tsl/TSLBase.js';
-import { positionLocal, positionView, positionWorld } from '../accessors/Position.js';
+import { float, Fn, If, max, min, mix, uniform, vec3, vec4 } from '../tsl/TSLBase.js';
+import { positionLocal, positionView, positionViewDirection, positionWorld } from '../accessors/Position.js';
 import { cameraFar, cameraNear, cameraPosition, cameraViewMatrix } from '../accessors/Camera.js';
 import { Loop } from '../utils/LoopNode.js';
 import { depthToViewZ } from '../display/ViewportDepthNode.js';
@@ -15,6 +15,16 @@ const outgoingRayLight = property( 'vec3' );
 
 const boundingBoxMin = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).min ) );
 const boundingBoxMax = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).max ) );
+
+// Henyey-Greenstein phase function, normalized so that isotropic scattering ( g = 0 ) returns 1
+
+const henyeyGreenstein = /*@__PURE__*/ Fn( ( [ cosTheta, g ] ) => {
+
+	const g2 = g.mul( g );
+
+	return g2.oneMinus().div( g2.add( 1 ).sub( g.mul( 2 ).mul( cosTheta ) ).pow( 1.5 ) );
+
+}, { cosTheta: 'float', g: 'float', return: 'float' } );
 
 function getBoundingBox( object ) {
 
@@ -41,6 +51,24 @@ class VolumetricLightingModel extends LightingModel {
 	constructor() {
 
 		super();
+
+		/**
+		 * The anisotropy of the scattering.
+		 *
+		 * @private
+		 * @type {?Node<float>}
+		 * @default null
+		 */
+		this._anisotropy = null;
+
+		/**
+		 * The direction of the ray in view space, used by the anisotropic scattering.
+		 *
+		 * @private
+		 * @type {?Node<vec3>}
+		 * @default null
+		 */
+		this._viewDirection = null;
 
 	}
 
@@ -127,6 +155,13 @@ class VolumetricLightingModel extends LightingModel {
 
 		}
 
+		if ( material.scatteringAnisotropyNode !== null ) {
+
+			this._anisotropy = float( material.scatteringAnisotropyNode ).clamp( - 0.99, 0.99 );
+			this._viewDirection = positionViewDirection.negate();
+
+		}
+
 		Loop( steps, () => {
 
 			const positionRay = startPos.add( rayDir.mul( distTravelled ) );
@@ -186,7 +221,7 @@ class VolumetricLightingModel extends LightingModel {
 
 	}
 
-	direct( { lightNode, lightColor } ) {
+	direct( { lightNode, lightColor, lightDirection } ) {
 
 		// Ignore non-analytical lights and lights with infinite distance
 
@@ -199,6 +234,12 @@ class VolumetricLightingModel extends LightingModel {
 		if ( lightNode.shadowNode !== null ) {
 
 			directLight.mulAssign( lightNode.shadowNode ); // it no should be necessary if used in the same render pass
+
+		}
+
+		if ( this._anisotropy !== null ) {
+
+			directLight.mulAssign( henyeyGreenstein( lightDirection.dot( this._viewDirection ), this._anisotropy ) );
 
 		}
 
