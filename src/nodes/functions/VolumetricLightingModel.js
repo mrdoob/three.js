@@ -1,5 +1,5 @@
 import LightingModel from '../core/LightingModel.js';
-import { property } from '../core/PropertyNode.js';
+import { diffuseColor, property } from '../core/PropertyNode.js';
 import { float, If, max, min, mix, uniform, vec3, vec4 } from '../tsl/TSLBase.js';
 import { positionLocal, positionView, positionWorld } from '../accessors/Position.js';
 import { cameraFar, cameraNear, cameraPosition, cameraViewMatrix } from '../accessors/Camera.js';
@@ -10,7 +10,7 @@ import { Discard } from '../utils/Discard.js';
 import { LTC_Evaluate_Volume } from './BSDF/LTC.js';
 import { Vector3 } from '../../math/Vector3.js';
 
-const scatteringDensity = property( 'vec3' );
+const incomingLight = property( 'vec3' );
 const outgoingRayLight = property( 'vec3' );
 
 const boundingBoxMin = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).min ) );
@@ -136,50 +136,38 @@ class VolumetricLightingModel extends LightingModel {
 			builder.context.shadowPositionWorld = positionRay;
 			builder.context.positionView = positionViewRay;
 
-			scatteringDensity.assign( 0 );
-
-			let scatteringNode;
-			let scatteringEmissiveNode;
-
-			if ( material.scatteringNode ) {
-
-				scatteringNode = material.scatteringNode( { positionRay } );
-
-			}
-
-			if ( material.scatteringEmissiveNode ) {
-
-				scatteringEmissiveNode = material.scatteringEmissiveNode( { positionRay } );
-
-			}
+			incomingLight.assign( 0 );
 
 			super.start( builder );
 
-			if ( scatteringNode ) {
+			// the density absorbs light whether the volume is lit or not
 
-				scatteringDensity.mulAssign( scatteringNode );
+			const density = vec3( material.scatteringNode ? material.scatteringNode( { positionRay } ) : 1 ).mul( 0.01 ).toVar();
 
-			}
+			const stepLight = incomingLight.mul( density ).toVar();
 
-			const stepLight = scatteringDensity.mul( 0.01 ).toVar();
+			if ( material.scatteringEmissiveNode ) {
 
-			if ( scatteringEmissiveNode ) {
-
-				stepLight.addAssign( scatteringEmissiveNode.mul( 0.01 ) );
+				stepLight.addAssign( material.scatteringEmissiveNode( { positionRay } ).mul( 0.01 ) );
 
 			}
 
 			// beer's law
 
-			const falloff = scatteringDensity.mul( .01 ).negate().mul( stepSize ).exp();
+			const opticalDepth = density.mul( stepSize ).toVar();
+			const falloff = opticalDepth.negate().exp().toVar();
+
+			// integrate the light over the step, part of it is absorbed before leaving the step
+
+			stepLight.mulAssign( opticalDepth.greaterThan( 1e-3 ).select( falloff.oneMinus().div( opticalDepth ), 1 ).mul( stepSize ) );
 
 			If( isFrontToBack, () => {
 
-				outgoingRayLight.addAssign( stepLight.mul( transmittance ).mul( stepSize ) );
+				outgoingRayLight.addAssign( stepLight.mul( transmittance ) );
 
 			} ).Else( () => {
 
-				outgoingRayLight.assign( outgoingRayLight.mul( falloff ).add( stepLight.mul( stepSize ) ) );
+				outgoingRayLight.assign( outgoingRayLight.mul( falloff ).add( stepLight ) );
 
 			} );
 
@@ -191,7 +179,10 @@ class VolumetricLightingModel extends LightingModel {
 
 		} );
 
+		// the light is already premultiplied by the coverage of the volume
 
+		outgoingRayLight.mulAssign( diffuseColor.a );
+		diffuseColor.a.mulAssign( transmittance.dot( vec3( 1 / 3 ) ).oneMinus() );
 
 	}
 
@@ -211,7 +202,7 @@ class VolumetricLightingModel extends LightingModel {
 
 		}
 
-		scatteringDensity.addAssign( directLight );
+		incomingLight.addAssign( directLight );
 
 	}
 
@@ -226,7 +217,7 @@ class VolumetricLightingModel extends LightingModel {
 
 		const directLight = lightColor.xyz.mul( LTC_Evaluate_Volume( { P, p0, p1, p2, p3 } ) ).pow( 1.5 );
 
-		scatteringDensity.addAssign( directLight );
+		incomingLight.addAssign( directLight );
 
 	}
 

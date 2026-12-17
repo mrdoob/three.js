@@ -37,7 +37,7 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { vec3, Fn, time, texture3D, screenUV, uniform, screenCoordinate, pass } from 'three/tsl';
+			import { vec3, Fn, time, texture3D, screenUV, uniform, screenCoordinate, pass, vec4 } from 'three/tsl';
 
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 
@@ -229,9 +229,17 @@
 
 				const blurredVolumetricPass = gaussianBlur( volumetricPass, denoiseStrength );
 
-				const scenePassColor = scenePass.add( blurredVolumetricPass.mul( volumetricLightingIntensity ) );
+				const compose = ( volumetricNode ) => {
 
-				renderPipeline.outputNode = scenePassColor;
+					const volumetric = volumetricNode.mul( volumetricLightingIntensity );
+
+					// The alpha of the volume is how much of the scene it hides
+
+					return vec4( scenePass.rgb.mul( volumetric.a.oneMinus().max( 0 ) ).add( volumetric.rgb ), 1 );
+
+				};
+
+				renderPipeline.outputNode = compose( blurredVolumetricPass );
 
 				// GUI
 
@@ -252,11 +260,7 @@
 				rayMarching.add( denoiseStrength, 'value', 0, 1 ).name( 'denoise strength' );
 				rayMarching.add( params, 'denoise' ).onChange( ( denoise ) => {
 
-					const volumetric = denoise ? blurredVolumetricPass : volumetricPass;
-
-					const scenePassColor = scenePass.add( volumetric.mul( volumetricLightingIntensity ) );
-
-					renderPipeline.outputNode = scenePassColor;
+					renderPipeline.outputNode = compose( denoise ? blurredVolumetricPass : volumetricPass );
 					renderPipeline.needsUpdate = true;
 
 				} );

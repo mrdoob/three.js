@@ -62,8 +62,9 @@ class VolumeNodeMaterial extends NodeMaterial {
 
 		/**
 		 * Function used for scattering calculations. It receives `{ positionRay }`,
-		 * the current ray position in world space, and returns the scattering
-		 * density for that raymarching step.
+		 * the current ray position in world space, and returns the density of
+		 * the volume for that raymarching step. The density defines how much
+		 * light is scattered and how much of what is behind is absorbed.
 		 *
 		 * @type {?(Function|FunctionNode)}
 		 * @default null
@@ -75,6 +76,8 @@ class VolumeNodeMaterial extends NodeMaterial {
 		this.transparent = true;
 		this.side = BackSide;
 
+		this.premultipliedAlpha = true;
+
 		this.depthTest = false;
 		this.depthWrite = false;
 
@@ -85,6 +88,12 @@ class VolumeNodeMaterial extends NodeMaterial {
 	setupLightingModel() {
 
 		return new VolumetricLightingModel();
+
+	}
+
+	setupPremultipliedAlpha( builder, outputNode ) {
+
+		return outputNode; // the lighting model returns premultiplied light
 
 	}
 

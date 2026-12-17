@@ -119,6 +119,7 @@
 				document.body.appendChild( renderer.domElement );
 
 				scene = new THREE.Scene();
+				scene.background = new THREE.Color( 0x000000 );
 
 				camera = new THREE.PerspectiveCamera( 60, window.innerWidth / window.innerHeight, 0.1, 100 );
 				camera.position.set( - 8, 1, - 6 );
@@ -135,8 +136,6 @@
 
 				const volumetricMaterial = new THREE.VolumeNodeMaterial();
 				volumetricMaterial.steps = 12;
-				volumetricMaterial.transparent = true;
-				volumetricMaterial.blending = THREE.AdditiveBlending;
 
 				// Temporal dithering using Interleaved Gradient Noise (IGN) + Halton sequence
 				temporalOffset = uniform( 0 );
