@@ -26,6 +26,14 @@ export default QUnit.module( 'Extras', () => {
 
 		} );
 
+		QUnit.test( 'fromHalfFloat - subnormal values', ( assert ) => {
+
+			assert.strictEqual( DataUtils.fromHalfFloat( 0x0001 ), 2 ** - 24, 'Smallest positive subnormal' );
+			assert.strictEqual( DataUtils.fromHalfFloat( 0x03ff ), 1023 * 2 ** - 24, 'Largest positive subnormal' );
+			assert.strictEqual( DataUtils.fromHalfFloat( 0x0400 ), 2 ** - 14, 'Smallest positive normal' );
+
+		} );
+
 		QUnit.test( 'fromHalfFloat', ( assert ) => {
 
 			assert.ok( DataUtils.fromHalfFloat( 0 ) === 0, 'Passed!' );
