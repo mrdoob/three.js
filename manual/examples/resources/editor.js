@@ -50,6 +50,13 @@
 
 	}
 
+	// Only allow loading examples served next to the editor.
+	function isExampleUrl( url ) {
+
+		return url.startsWith( getFQUrl( '../' ) );
+
+	}
+
 	async function getHTML( url ) {
 
 		const req = await fetch( url );
@@ -483,6 +490,14 @@
 
 		const query = getQuery();
 		g.url = getFQUrl( query.url );
+
+		if ( isExampleUrl( g.url ) === false ) {
+
+			console.error( 'Invalid url:', query.url );
+			return;
+
+		}
+
 		g.query = getSearch( g.url );
 		let html;
 		try {
@@ -570,7 +585,7 @@ import '${dirname( scriptInfo.fqURL )}/resources/lessons-worker-helper.js';`;
 		// If the path is longer than then we need '../' to back up so prefix works below
 		const prefix = dname; //`${dname}${dname.split('/').slice(4).map(() => '/..').join('')}`;
 		let source = g.html;
-		source = source.replace( '${hackedParams}', JSON.stringify( g.query ) );
+		source = source.replace( '${hackedParams}', () => JSON.stringify( g.query ).replace( /</g, '\\u003c' ) );
 		source = source.replace( '${html}', htmlParts.html );
 		source = source.replace( '${css}', htmlParts.css );
 		source = source.replace( '${js}', g.rootScriptInfo.munged ); //htmlParts.js);
@@ -1914,6 +1929,14 @@ async function openInStackBlitz() {
 
 		const query = getQuery();
 		g.url = getFQUrl( query.url );
+
+		if ( isExampleUrl( g.url ) === false ) {
+
+			console.error( 'Invalid url:', query.url );
+			return;
+
+		}
+
 		g.query = getSearch( g.url );
 		let html;
 		try {
