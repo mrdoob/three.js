@@ -24,7 +24,7 @@ let _rendererState;
  * Reference: {@link https://gpuopen.com/fidelityfx-superresolution/}.
  *
  * @augments Node
- * @three_import import { fsr1 } from 'three/addons/tsl/display/fsr1/FSR1Node.js';
+ * @three_import import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
  */
 class FSR1Node extends Node {
 
