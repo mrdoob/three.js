@@ -891,7 +891,7 @@ class VisibilityBufferBatch extends MeshletBatch {
  *
  * The visibility buffer stores the visible cluster and the triangle in the cluster, so the geometries and the objects
  * of any size are drawn. Alpha-tested materials ( the software rasterizer doesn't evaluate the material ), double sided
- * materials and impostors are drawn by the hardware pipeline of {@link MeshletDrawingPipeline}. Objects drawn as impostors don't resolve their box. The resolve only writes the color, so render calls with MRT, like the
+ * materials, skinned meshes, morphed meshes and impostors are drawn by the hardware pipeline of {@link MeshletDrawingPipeline}. Objects drawn as impostors don't resolve their box. The resolve only writes the color, so render calls with MRT, like the
  * velocity of TRAA, draw all clusters with the hardware pipeline. The position node of the material is evaluated
  * per corner of the triangles by the software rasterizer and by the resolve.
  * With `renderer.reversedDepthBuffer` enabled, all clusters are drawn with the hardware pipeline.
@@ -1047,11 +1047,12 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 		// the instances of instanced meshes are drawn as objects, their world matrices are computed on the GPU. the resolve
 		// doesn't read the instanced attributes of the geometry and the instance colors, these instanced meshes are drawn by the hardware rasterizer
 
-		// the software rasterizer doesn't evaluate the alpha of alpha-tested materials
+		// the software rasterizer doesn't evaluate alpha tests or animated vertex deformations.
+		// keep skinning and morph targets on the hardware path, including the depth passes
 
 		// double sided materials have no back faces to cull, the resolve doesn't flip their normals
 
-		if ( this._shadowPass === true || entry.clusters.isImpostor === true || ( entry.instanced === true && ( entry.clusters.instancedAttributes.length > 0 || entry.instanceColor === true ) ) ||
+		if ( this._shadowPass === true || entry.skinned === true || entry.clusters.morphCount > 0 || entry.clusters.isImpostor === true || ( entry.instanced === true && ( entry.clusters.instancedAttributes.length > 0 || entry.instanceColor === true ) ) ||
 			entry.material.alphaTest > 0 || entry.material.side !== FrontSide || view === null || view.hardware === true ) return super.createBatch( entry, capacity, view, culling );
 
 		const source = entry.source !== null ? entry.source.batch : null;

@@ -72,6 +72,14 @@ export const MAX_LODS = LOD_TARGETS.length;
 const MIN_LOD_REDUCTION = 0.85;
 const SLOPPY_ERROR_SCALE = 4;
 
+// a level which keeps less than 80% of the surface of the full detail is simplified again with half the error,
+// up to three times. a mesh too coarse to reach the triangle target of a level is simplified up to its error,
+// and parts smaller than that error collapse entirely: the separate limbs of a low-poly character would vanish
+// while its error still projects to a few pixels
+
+const MIN_LOD_AREA = 0.8;
+const MAX_LOD_RETRIES = 3;
+
 // the cluster hierarchy: groups of clusters are simplified to half of their triangles with their borders locked,
 // so the clusters of different levels of neighboring groups match. a group which keeps more triangles stops there.
 // the locked borders of small groups block the simplification, their errors grow much faster than their triangles shrink
@@ -94,6 +102,26 @@ const MAX_MESHLET_VERTICES = MESHLET_SIZE * 3;
 // returns the components of a vec4 node used by an attribute of the given item size
 
 const swizzle = ( node, itemSize ) => itemSize === 1 ? node.x : itemSize === 2 ? node.xy : itemSize === 3 ? node.xyz : node;
+
+// returns the surface area of the given triangles
+
+function getArea( indices, positions ) {
+
+	let area = 0;
+
+	for ( let i = 0; i < indices.length; i += 3 ) {
+
+		const a = indices[ i ] * 3, b = indices[ i + 1 ] * 3, c = indices[ i + 2 ] * 3;
+		const ux = positions[ b ] - positions[ a ], uy = positions[ b + 1 ] - positions[ a + 1 ], uz = positions[ b + 2 ] - positions[ a + 2 ];
+		const vx = positions[ c ] - positions[ a ], vy = positions[ c + 1 ] - positions[ a + 1 ], vz = positions[ c + 2 ] - positions[ a + 2 ];
+
+		area += Math.hypot( uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx );
+
+	}
+
+	return area / 2;
+
+}
 
 /**
  * Builds meshlets of 64 triangles and a chain of simplified levels of detail for the given geometry.
@@ -144,6 +172,15 @@ export function createMeshlets( geometry, group = null, { hierarchy = false } = 
 	if ( uvAttribute !== undefined ) keyAttributes.push( uvAttribute );
 
 	for ( const { attribute } of extras ) keyAttributes.push( attribute );
+
+	// Two vertices at the same position in the base pose can move apart in a morph target.
+
+	const morphPositions = geometry.morphAttributes.position || [];
+	const morphNormals = geometry.morphAttributes.normal || [];
+	const morphCount = morphPositions.length;
+
+	for ( const target of morphPositions ) keyAttributes.push( target );
+	for ( const target of morphNormals ) keyAttributes.push( target );
 
 	const keySize = keyAttributes.reduce( ( size, attribute ) => size + attribute.itemSize, 0 );
 	const keys = new Float32Array( sourceCount * keySize );
@@ -215,7 +252,9 @@ export function createMeshlets( geometry, group = null, { hierarchy = false } = 
 	// all vertex data is interleaved into one buffer to stay within the storage buffer limit per shader stage:
 	// [ position.xyz, uv.x ], [ normal.xyz, uv.y ] and one vec4 per other attribute
 
-	const stride = 2 + extras.length;
+	const morphOffset = 2 + extras.length;
+	const stride = morphOffset + morphCount + morphNormals.length;
+	let morphRadius = 0;
 	const vertexArray = new Float32Array( vertexCount * stride * 4 );
 
 	for ( let i = 0; i < vertexCount; i ++ ) {
@@ -234,6 +273,28 @@ export function createMeshlets( geometry, group = null, { hierarchy = false } = 
 		const nx = normalAttribute.getX( source ), ny = normalAttribute.getY( source ), nz = normalAttribute.getZ( source );
 		const u = uvAttribute !== undefined ? uvAttribute.getX( source ) : 0;
 		const v = uvAttribute !== undefined ? uvAttribute.getY( source ) : 0;
+
+		// Pack deltas even for absolute targets. For influences in [-1, 1] the sum of their lengths
+		// bounds the displacement of this vertex, including simultaneous targets.
+
+		let reach = 0;
+
+		for ( let j = 0; j < morphCount + morphNormals.length; j ++ ) {
+
+			const isPosition = j < morphCount;
+			const target = isPosition ? morphPositions[ j ] : morphNormals[ j - morphCount ];
+			const offset = ( i * stride + morphOffset + j ) * 4;
+			const relative = geometry.morphTargetsRelative;
+
+			vertexArray[ offset ] = target.getX( source ) - ( relative ? 0 : isPosition ? x : nx );
+			vertexArray[ offset + 1 ] = target.getY( source ) - ( relative ? 0 : isPosition ? y : ny );
+			vertexArray[ offset + 2 ] = target.getZ( source ) - ( relative ? 0 : isPosition ? z : nz );
+
+			if ( isPosition ) reach += Math.hypot( vertexArray[ offset ], vertexArray[ offset + 1 ], vertexArray[ offset + 2 ] );
+
+		}
+
+		morphRadius = Math.max( morphRadius, reach );
 
 		positions[ i * 3 + 0 ] = x;
 		positions[ i * 3 + 1 ] = y;
@@ -286,13 +347,21 @@ export function createMeshlets( geometry, group = null, { hierarchy = false } = 
 
 	}
 
+	boundingSphere.radius += morphRadius;
+	boundingBox.expandByScalar( morphRadius );
+
+	// A moving limb can be far from its bind-pose cluster. Select one level from the bounds of the
+	// animated object instead of comparing individual regions using their undeformed positions.
+
+	const animated = geometry.attributes.skinIndex !== undefined || morphCount > 0;
+
 	// the levels: arrays of clusters with the vertices of their triangles and their bounds
 
-	hierarchy = hierarchy === true && getBoundaryRatio( sourceIndices, positions ) <= OPEN_BOUNDARY_RATIO;
+	hierarchy = hierarchy === true && ! animated && getBoundaryRatio( sourceIndices, positions ) <= OPEN_BOUNDARY_RATIO;
 
 	const lods = hierarchy === true
 		? buildBands( buildHierarchy( sourceIndices, positions, simplifierAttributes, boundingSphere ) )
-		: buildLevels( sourceIndices, positions, simplifierAttributes, sourceScale );
+		: buildLevels( sourceIndices, positions, simplifierAttributes, sourceScale, animated );
 
 	let totalChunks = 0;
 
@@ -345,7 +414,7 @@ export function createMeshlets( geometry, group = null, { hierarchy = false } = 
 
 			// the bounding sphere and the normal cone of the triangles, the cutoff is 1 if the cone is too wide to cull the cluster
 
-			chunkArray.set( [ bound.centerX, bound.centerY, bound.centerZ, bound.radius, bound.coneAxisX, bound.coneAxisY, bound.coneAxisZ, bound.coneCutoff ], base );
+			chunkArray.set( [ bound.centerX, bound.centerY, bound.centerZ, bound.radius + morphRadius, bound.coneAxisX, bound.coneAxisY, bound.coneAxisZ, morphCount > 0 ? 1 : bound.coneCutoff ], base );
 
 			if ( cluster.sphere !== undefined ) {
 
@@ -394,7 +463,7 @@ export function createMeshlets( geometry, group = null, { hierarchy = false } = 
 	// geometries with the same layout of the vertex data and the instanced attributes can share a draw
 
 	const layoutKey = extras.map( ( { name, attribute } ) => name + ':' + attribute.itemSize ).join( ',' ) + '|' +
-		instancedAttributes.map( ( { name, itemSize } ) => name + ':' + itemSize ).join( ',' );
+		instancedAttributes.map( ( { name, itemSize } ) => name + ':' + itemSize ).join( ',' ) + '|' + morphCount + ':' + morphNormals.length;
 
 	return {
 		position: ( vertex ) => element( vertex, 0 ).xyz,
@@ -420,6 +489,9 @@ export function createMeshlets( geometry, group = null, { hierarchy = false } = 
 		stride,
 		indexArray,
 		attributeLayout: attributes,
+		morphCount,
+		morphOffset,
+		morphNormals: morphNormals.length > 0,
 		layoutKey,
 		geometry,
 		boundingSphere,
@@ -453,7 +525,9 @@ function buildClusters( indices, positions ) {
 
 // the chain of simplified levels of the whole geometry
 
-function buildLevels( sourceIndices, positions, simplifierAttributes, sourceScale ) {
+function buildLevels( sourceIndices, positions, simplifierAttributes, sourceScale, animated ) {
+
+	const sourceArea = animated ? getArea( sourceIndices, positions ) : 0;
 
 	const lods = [];
 
@@ -471,16 +545,25 @@ function buildLevels( sourceIndices, positions, simplifierAttributes, sourceScal
 			// pruning can reduce a level below the target of the next one
 
 			const targetIndexCount = Math.min( indices.length, Math.max( 3, Math.floor( sourceIndices.length * target.ratio / 3 ) * 3 ) );
-			let simplified = MeshoptSimplifier.simplifyWithAttributes( indices, positions, 3, simplifierAttributes, 5, target.weights, null, targetIndexCount, target.error, target.flags );
 
-			// if the topology blocks the simplification, the level is simplified without preserving it. the
-			// error of the level grows accordingly, so the level is only selected if it isn't noticeable
+			let simplified;
 
-			if ( indices.length > targetIndexCount && simplified[ 0 ].length > indices.length * MIN_LOD_REDUCTION ) {
+			for ( let retry = 0, targetError = target.error; ; retry ++, targetError /= 2 ) {
 
-				const sloppy = MeshoptSimplifier.simplifySloppy( indices, positions, 3, null, targetIndexCount, target.error * SLOPPY_ERROR_SCALE );
+				simplified = MeshoptSimplifier.simplifyWithAttributes( indices, positions, 3, simplifierAttributes, 5, target.weights, null, targetIndexCount, targetError, target.flags );
 
-				if ( sloppy[ 0 ].length >= 3 && sloppy[ 0 ].length < simplified[ 0 ].length ) simplified = sloppy;
+				// if the topology blocks the simplification, the level is simplified without preserving it. the
+				// error of the level grows accordingly, so the level is only selected if it isn't noticeable
+
+				if ( indices.length > targetIndexCount && simplified[ 0 ].length > indices.length * MIN_LOD_REDUCTION ) {
+
+					const sloppy = MeshoptSimplifier.simplifySloppy( indices, positions, 3, null, targetIndexCount, targetError * SLOPPY_ERROR_SCALE );
+
+					if ( sloppy[ 0 ].length >= 3 && sloppy[ 0 ].length < simplified[ 0 ].length ) simplified = sloppy;
+
+				}
+
+				if ( ! animated || retry === MAX_LOD_RETRIES || getArea( simplified[ 0 ], positions ) >= sourceArea * MIN_LOD_AREA ) break;
 
 			}
 
