@@ -1354,8 +1354,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 					}
 
-					// The snapshot is copied into an existing texture, so the texture has to be
-					// allocated first with the default size of the element snapshot.
+					// The snapshot is copied into existing storage, sized to the element snapshot.
 
 					let size;
 
@@ -1367,8 +1366,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 						if ( e.name !== 'InvalidStateError' ) throw e;
 
-						// No paint record for the element yet. Returning early keeps the
-						// texture marked for upload, so the copy is retried on the next frame.
+						// No paint record yet. The texture stays marked for upload and is retried next frame.
 						canvas.requestPaint();
 						return;
 
@@ -1389,8 +1387,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 					}
 
-					// Pass the destination size. It forces the copy to exactly fill the
-					// allocated texture, independently of how the canvas is sized.
+					// The destination size makes the copy fill the texture regardless of the canvas size.
 					_gl.texElementSubImage2D( _gl.TEXTURE_2D, 0, 0, 0, image, { width, height } );
 
 					_gl.texParameteri( _gl.TEXTURE_2D, _gl.TEXTURE_MIN_FILTER, _gl.LINEAR );

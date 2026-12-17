@@ -704,8 +704,7 @@ class WebGLTextureUtils {
 
 			if ( typeof gl.texElementSubImage2D === 'function' ) {
 
-				// The snapshot is copied into an existing texture, so the texture has to be
-				// allocated first with the default size of the element snapshot.
+				// The snapshot is copied into existing storage, sized to the element snapshot.
 
 				const canvas = gl.canvas;
 				const element = options.image;
@@ -743,8 +742,7 @@ class WebGLTextureUtils {
 
 					gl.texImage2D( gl.TEXTURE_2D, 0, gl.RGBA8, elementWidth, elementHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null );
 
-					// Only level 0 is defined. Unlike immutable storage, mutable storage needs an
-					// explicit max level to stay complete with mipmap minification filters.
+					// Only level 0 is defined, so mutable storage needs an explicit max level to stay complete.
 					gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0 );
 
 					textureData.htmlWidth = elementWidth;
@@ -752,8 +750,7 @@ class WebGLTextureUtils {
 
 				}
 
-				// Always pass the destination size. It forces the copy to exactly fill the
-				// allocated texture, independently of how the canvas is sized.
+				// The destination size makes the copy fill the texture regardless of the canvas size.
 				gl.texElementSubImage2D( gl.TEXTURE_2D, 0, 0, 0, element, { width: elementWidth, height: elementHeight } );
 
 			}
