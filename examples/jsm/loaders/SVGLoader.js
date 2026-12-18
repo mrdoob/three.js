@@ -732,10 +732,10 @@ class SVGLoader extends Loader {
 
 				for ( let j = 0; j < selectorList.length; j ++ ) {
 
-					stylesheets[ selectorList[ j ] ] = Object.assign(
-						stylesheets[ selectorList[ j ] ] || {},
+					stylesheets.set( selectorList[ j ], Object.assign(
+						stylesheets.get( selectorList[ j ] ) || {},
 						definitions
-					);
+					) );
 
 				}
 
@@ -1039,7 +1039,7 @@ class SVGLoader extends Loader {
 			const gradientNodes = xml.querySelectorAll( 'linearGradient, radialGradient' );
 			const ATTRS = [ 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy', 'gradientUnits', 'gradientTransform', 'spreadMethod' ];
 
-			const parsed = {};
+			const parsed = new Map();
 
 			for ( const node of gradientNodes ) {
 
@@ -1087,17 +1087,17 @@ class SVGLoader extends Loader {
 
 				}
 
-				parsed[ id ] = entry;
+				parsed.set( id, entry );
 
 			}
 
 			function inherit( id, visited ) {
 
-				const entry = parsed[ id ];
+				const entry = parsed.get( id );
 				if ( ! entry || visited.has( id ) ) return entry;
 				visited.add( id );
 
-				if ( entry.href && parsed[ entry.href ] ) {
+				if ( entry.href && parsed.has( entry.href ) ) {
 
 					const parent = inherit( entry.href, visited );
 					if ( parent ) {
@@ -1117,11 +1117,10 @@ class SVGLoader extends Loader {
 
 			}
 
-			for ( const id in parsed ) inherit( id, new Set() );
+			for ( const id of parsed.keys() ) inherit( id, new Set() );
 
-			for ( const id in parsed ) {
+			for ( const [ id, entry ] of parsed ) {
 
-				const entry = parsed[ id ];
 				const a = entry.attrs;
 				const units = a.gradientUnits === 'userSpaceOnUse' ? 'userSpaceOnUse' : 'objectBoundingBox';
 
@@ -1190,7 +1189,7 @@ class SVGLoader extends Loader {
 
 				for ( let i = 0; i < classSelectors.length; i ++ ) {
 
-					stylesheetStyles = Object.assign( stylesheetStyles, stylesheets[ '.' + classSelectors[ i ] ] );
+					stylesheetStyles = Object.assign( stylesheetStyles, stylesheets.get( '.' + classSelectors[ i ] ) );
 
 				}
 
@@ -1198,7 +1197,7 @@ class SVGLoader extends Loader {
 
 			if ( node.hasAttribute( 'id' ) ) {
 
-				stylesheetStyles = Object.assign( stylesheetStyles, stylesheets[ '#' + node.getAttribute( 'id' ) ] );
+				stylesheetStyles = Object.assign( stylesheetStyles, stylesheets.get( '#' + node.getAttribute( 'id' ) ) );
 
 			}
 
@@ -2106,8 +2105,8 @@ class SVGLoader extends Loader {
 		//
 
 		const paths = [];
-		const stylesheets = {};
-		const gradients = {};
+		const stylesheets = new Map();
+		const gradients = Object.create( null );
 
 		const transformStack = [];
 

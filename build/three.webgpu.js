@@ -3,9 +3,9 @@
  * Copyright 2010-2026 Three.js Authors
  * SPDX-License-Identifier: MIT
  */
-import { Material, LineBasicMaterial, LineDashedMaterial, NoBlending, warnOnce, MeshNormalMaterial, SRGBColorSpace, CubeTexture, EquirectangularReflectionMapping, EquirectangularRefractionMapping, CubeReflectionMapping, CubeRefractionMapping, warn, AddOperation, MixOperation, MultiplyOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, BackSide, MeshStandardMaterial, MeshPhysicalMaterial, MeshToonMaterial, MeshMatcapMaterial, SpriteMaterial, PointsMaterial, Vector2, ShadowMaterial, DynamicDrawUsage, Uint32BufferAttribute, Uint16BufferAttribute, error, ByteType, UnsignedByteType, ShortType, UnsignedShortType, HalfFloatType, IntType, UnsignedIntType, FloatType, AlphaFormat, RedFormat, RedIntegerFormat, DepthFormat, DepthStencilFormat, RGFormat, RGIntegerFormat, RGBFormat, RGBIntegerFormat, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt248Type, UnsignedInt5999Type, UnsignedInt101111Type, getByteLength, DoubleSide, Vector4, DepthTexture, ColorManagement, SRGBTransfer, Vector3, Mesh, SphereGeometry, Color, Matrix2, Matrix3, Matrix4, NormalBlending, RenderTarget, LinearFilter, LinearMipmapNearestFilter, NearestMipmapLinearFilter, LinearMipmapLinearFilter, REVISION, Data3DTexture, Texture, Plane, EventDispatcher, PerspectiveCamera, ArrayCamera, PlaneGeometry, RGBAFormat, FrontSide, CustomBlending, AddEquation, ZeroFactor, CylinderGeometry, Quaternion, WebXRController, RAD2DEG, FramebufferTexture, Frustum, FrustumArray, NoToneMapping, PCFShadowMap, PCFSoftShadowMap, Scene, RenderObjectRefreshType, VSMShadowMap, yieldToMain, NoColorSpace, createCanvasElement, DataTexture, RGBAIntegerFormat, MaxEquation, MinEquation, ReverseSubtractEquation, SubtractEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcAlphaFactor, SrcColorFactor, OneFactor, CullFaceNone, CullFaceBack, CullFaceFront, MaterialBlending, MultiplyBlending, SubtractiveBlending, AdditiveBlending, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessEqualDepth, LessDepth, AlwaysDepth, NeverDepth, ReversedDepthFuncs, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, RG11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, RED_GREEN_RGTC2_Format, SIGNED_RED_GREEN_RGTC2_Format, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, NearestMipmapNearestFilter, NearestFilter, NotEqualCompare, GreaterCompare, GreaterEqualCompare, EqualCompare, LessEqualCompare, LessCompare, AlwaysCompare, NeverCompare, LinearTransfer, WebGLCoordinateSystem, Compatibility, isTypedArray, NotEqualStencilFunc, GreaterStencilFunc, GreaterEqualStencilFunc, EqualStencilFunc, LessEqualStencilFunc, LessStencilFunc, AlwaysStencilFunc, NeverStencilFunc, DecrementWrapStencilOp, IncrementWrapStencilOp, DecrementStencilOp, IncrementStencilOp, InvertStencilOp, ReplaceStencilOp, ZeroStencilOp, KeepStencilOp, WebGPUCoordinateSystem, SpotLight, PointLight, DirectionalLight, RectAreaLight, AmbientLight, HemisphereLight, LinearToneMapping, ReinhardToneMapping, CineonToneMapping, ACESFilmicToneMapping, AgXToneMapping, NeutralToneMapping, Group, Loader, FileLoader, MaterialLoader, ObjectLoader } from './three.core.js';
+import { Material, LineBasicMaterial, LineDashedMaterial, NoBlending, warnOnce, MeshNormalMaterial, SRGBColorSpace, CubeTexture, EquirectangularReflectionMapping, EquirectangularRefractionMapping, CubeReflectionMapping, CubeRefractionMapping, warn, AddOperation, MixOperation, MultiplyOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, BackSide, MeshStandardMaterial, MeshPhysicalMaterial, MeshToonMaterial, MeshMatcapMaterial, SpriteMaterial, PointsMaterial, Vector2, ShadowMaterial, Vector3, DynamicDrawUsage, Uint32BufferAttribute, Uint16BufferAttribute, error, ByteType, UnsignedByteType, ShortType, UnsignedShortType, HalfFloatType, IntType, UnsignedIntType, FloatType, AlphaFormat, RedFormat, RedIntegerFormat, DepthFormat, DepthStencilFormat, RGFormat, RGIntegerFormat, RGBFormat, RGBIntegerFormat, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt248Type, UnsignedInt5999Type, UnsignedInt101111Type, getByteLength, DoubleSide, Vector4, DepthTexture, ColorManagement, SRGBTransfer, Mesh, SphereGeometry, Color, Matrix2, Matrix3, Matrix4, NormalBlending, RenderTarget, LinearFilter, LinearMipmapNearestFilter, NearestMipmapLinearFilter, LinearMipmapLinearFilter, REVISION, Data3DTexture, Texture, Plane, EventDispatcher, PerspectiveCamera, ArrayCamera, PlaneGeometry, RGBAFormat, FrontSide, CustomBlending, AddEquation, ZeroFactor, CylinderGeometry, Quaternion, WebXRController, RAD2DEG, FramebufferTexture, Frustum, FrustumArray, NoToneMapping, PCFShadowMap, PCFSoftShadowMap, Scene, RenderObjectRefreshType, VSMShadowMap, yieldToMain, NoColorSpace, createCanvasElement, DataTexture, RGBAIntegerFormat, MaxEquation, MinEquation, ReverseSubtractEquation, SubtractEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcAlphaFactor, SrcColorFactor, OneFactor, CullFaceNone, CullFaceBack, CullFaceFront, MaterialBlending, MultiplyBlending, SubtractiveBlending, AdditiveBlending, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessEqualDepth, LessDepth, AlwaysDepth, NeverDepth, ReversedDepthFuncs, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, RG11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, RED_GREEN_RGTC2_Format, SIGNED_RED_GREEN_RGTC2_Format, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, NearestMipmapNearestFilter, NearestFilter, NotEqualCompare, GreaterCompare, GreaterEqualCompare, EqualCompare, LessEqualCompare, LessCompare, AlwaysCompare, NeverCompare, LinearTransfer, WebGLCoordinateSystem, Compatibility, isTypedArray, NotEqualStencilFunc, GreaterStencilFunc, GreaterEqualStencilFunc, EqualStencilFunc, LessEqualStencilFunc, LessStencilFunc, AlwaysStencilFunc, NeverStencilFunc, DecrementWrapStencilOp, IncrementWrapStencilOp, DecrementStencilOp, IncrementStencilOp, InvertStencilOp, ReplaceStencilOp, ZeroStencilOp, KeepStencilOp, WebGPUCoordinateSystem, SpotLight, PointLight, DirectionalLight, RectAreaLight, AmbientLight, HemisphereLight, LinearToneMapping, ReinhardToneMapping, CineonToneMapping, ACESFilmicToneMapping, AgXToneMapping, NeutralToneMapping, Group, Loader, FileLoader, MaterialLoader, ObjectLoader } from './three.core.js';
 export { AdditiveAnimationBlendMode, AnimationAction, AnimationClip, AnimationLoader, AnimationMixer, AnimationObjectGroup, AnimationUtils, ArcCurve, ArrowHelper, AttachedBindMode, Audio, AudioAnalyser, AudioContext, AudioListener, AudioLoader, AxesHelper, BasicDepthPacking, BasicShadowMap, BatchedMesh, BezierInterpolant, Bone, BooleanKeyframeTrack, Box2, Box3, Box3Helper, BoxGeometry, BoxHelper, BufferAttribute, BufferGeometry, BufferGeometryLoader, Cache, Camera, CameraHelper, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Clock, ColorKeyframeTrack, CompressedArrayTexture, CompressedCubeTexture, CompressedTexture, CompressedTextureLoader, ConeGeometry, Controls, CubeCamera, CubeDepthTexture, CubeTextureLoader, CubicBezierCurve, CubicBezierCurve3, CubicInterpolant, CullFaceFrontBack, Curve, CurvePath, CustomToneMapping, Cylindrical, DataArrayTexture, DataTextureLoader, DataUtils, DefaultLoadingManager, DetachedBindMode, DirectionalLightHelper, DiscreteInterpolant, DodecahedronGeometry, DynamicCopyUsage, DynamicReadUsage, EdgesGeometry, EllipseCurve, Euler, ExternalTexture, ExtrudeGeometry, Float16BufferAttribute, Float32BufferAttribute, Fog, FogExp2, GLBufferAttribute, GLSL1, GLSL3, GridHelper, HTMLTexture, HemisphereLightHelper, IcosahedronGeometry, ImageBitmapLoader, ImageLoader, ImageUtils, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, Int16BufferAttribute, Int32BufferAttribute, Int8BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Interpolant, InterpolateBezier, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InterpolationSamplingMode, InterpolationSamplingType, KeyframeTrack, LOD, LatheGeometry, Layers, Light, LightProbe, LightShadow, Line, Line3, LineCurve, LineCurve3, LineLoop, LineSegments, LinearInterpolant, LinearMipMapLinearFilter, LinearMipMapNearestFilter, LinearSRGBColorSpace, LoaderUtils, LoadingManager, LoopOnce, LoopPingPong, LoopRepeat, MOUSE, MathUtils, MeshDepthMaterial, MeshDistanceMaterial, NearestMipMapLinearFilter, NearestMipMapNearestFilter, NoNormalPacking, NormalAnimationBlendMode, NormalGAPacking, NormalRGPacking, NumberKeyframeTrack, Object3D, ObjectSpaceNormalMap, OctahedronGeometry, OrthographicCamera, Path, PlaneHelper, PointLightHelper, Points, PolarGridHelper, PolyhedronGeometry, PositionalAudio, PropertyBinding, PropertyMixer, QuadraticBezierCurve, QuadraticBezierCurve3, QuaternionKeyframeTrack, QuaternionLinearInterpolant, RGBADepthPacking, RGBDepthPacking, RGDepthPacking, RawShaderMaterial, Ray, Raycaster, RenderTarget3D, RingGeometry, ShaderMaterial, Shape, ShapeGeometry, ShapePath, ShapeUtils, Skeleton, SkeletonHelper, SkinnedMesh, Source, Sphere, Spherical, SphericalHarmonics3, SplineCurve, SpotLightHelper, Sprite, StaticCopyUsage, StaticDrawUsage, StaticReadUsage, StereoCamera, StreamCopyUsage, StreamDrawUsage, StreamReadUsage, StringKeyframeTrack, TOUCH, TangentSpaceNormalMap, TetrahedronGeometry, TextureLoader, TextureSource, TextureUtils, Timer, TimestampQuery, TorusGeometry, TorusKnotGeometry, Triangle, TriangleFanDrawMode, TriangleStripDrawMode, TrianglesDrawMode, TubeGeometry, UVMapping, Uint8BufferAttribute, Uint8ClampedBufferAttribute, Uniform, UniformsGroup, VectorKeyframeTrack, VideoFrameTexture, VideoTexture, WebGL3DRenderTarget, WebGLArrayRenderTarget, WebGLRenderTarget, WireframeGeometry, WrapAroundEnding, ZeroCurvatureEnding, ZeroSlopeEnding, getConsoleFunction, log, setConsoleFunction } from './three.core.js';
-import { NodeMaterial, float, materialLineDashOffset, materialLineScale, materialLineDashSize, materialLineGapSize, dashSize, gapSize, varying, attribute, varyingProperty, Fn, cameraProjectionMatrix, vec2, vec4, modelViewMatrix, viewport, If, positionGeometry, mix, vec3, materialLineWidth, screenDPR, uv, smoothstep, diffuseColor, viewportOpaqueMipTexture, cameraProjectionMatrixInverse, modelWorldMatrixInverse, cameraWorldMatrix, positionLocal, positionPrevious, materialOpacity, colorSpaceToWorking, packNormalToRGB, normalView, Node, cubeTexture, NodeUpdateType, CubeRenderTarget, nodeProxy, LightingNode, materialEnvRotation, materialSpecularStrength, materialReflectivity, negateOnBackSide, normalViewGeometry, materialLightMap, BRDF_Lambert, positionViewDirection, F_Schlick, specularColor, shininess, materialShininess, materialSpecular, iridescenceThickness, iridescenceIOR, metalness, Schlick_to_F0, cameraPosition, positionWorld, normalWorld, roughness, diffuseContribution, specularColorBlended, specularF90, modelWorldMatrix, cameraViewMatrix, ior, thickness, attenuationColor, attenuationDistance, dispersion, transmission, DFGLUT, EON_DirectionalAlbedo, diffuseRoughness, iridescence, EnvironmentBRDF_MultiScattering, BRDF_Sheen, sheenRoughness, sheen, clearcoatNormalView, BRDF_GGX, clearcoatRoughness, retroreflectivity, BRDF_EON, positionView, LTC_Uv, mat3, LTC_Evaluate, EnvironmentBRDF, clearcoat, pow4, Loop, length, refract, normalize, div, cameraViewport, screenSize, log2, textureBicubicLevel, log, exp, viewportMipTexture, clamp, pmremTexture, isolate, materialEnvIntensity, bentNormalView, materialMetalness, materialRoughness, getRoughness, materialIOR, materialSpecularColor, materialSpecularIntensity, min, pow2, materialDiffuseRoughness, materialClearcoat, materialClearcoatRoughness, materialSheen, materialSheenRoughness, materialRetroreflectivity, materialIridescence, materialIridescenceIOR, materialIridescenceThickness, materialAnisotropy, anisotropy, alphaT, anisotropyT, TBNViewMatrix, anisotropyB, materialTransmission, materialThickness, materialAttenuationDistance, materialAttenuationColor, materialDispersion, materialClearcoatNormal, subBuild, materialReference, matcapUV, reference$1 as reference, materialRotation, rotate, materialPointSize, viewportSize, uniform, renderGroup, property, modelRadius, viewZToOrthographicDepth, cameraFar, cameraNear, linearDepth, LTC_Evaluate_Volume, hashString, hashArray, ChainMap, Color4, backgroundIntensity, backgroundBlurriness, backgroundRotation, normalWorldGeometry, stack, getTextureType, shaderStages, mergeContext, getTypeFromLength, setCurrentStack, FunctionNode, ParameterNode, isArrayAsParameter, defaultBuildStages, getCurrentStack, texture3D, texture, AnalyticLightNode, lightTargetDirection, lightPosition, lightProjectionUV, getDistanceAttenuation, textureSize, remap, atan, lightShadowMatrix, sub, acos, saturate, max, lightViewPosition, StackTrace, textureMatrix, screenUV, reference as reference$1, fog, densityFogFactor, rangeFogFactor, builtin, LightsNode, context, renderOutput, InspectorBase, highpModelViewMatrix, highpModelNormalViewMatrix, QuadMesh, CodeNode, TextureNode, vectorComponents, NodeAccess, VarNode, ExpressionNode, PointLightNode, linearToneMapping, reinhardToneMapping, cineonToneMapping, acesFilmicToneMapping, agxToneMapping, neutralToneMapping, output, StorageBufferAttribute } from './three.nodes.js';
+import { NodeMaterial, float, materialLineDashOffset, materialLineScale, materialLineDashSize, materialLineGapSize, dashSize, gapSize, varying, attribute, varyingProperty, Fn, cameraProjectionMatrix, vec2, vec4, modelViewMatrix, viewport, If, positionGeometry, mix, vec3, materialLineWidth, screenDPR, uv, smoothstep, diffuseColor, viewportOpaqueMipTexture, cameraProjectionMatrixInverse, modelWorldMatrixInverse, cameraWorldMatrix, positionLocal, positionPrevious, materialOpacity, colorSpaceToWorking, packNormalToRGB, normalView, Node, cubeTexture, NodeUpdateType, CubeRenderTarget, nodeProxy, LightingNode, materialEnvRotation, materialSpecularStrength, materialReflectivity, negateOnBackSide, normalViewGeometry, materialLightMap, BRDF_Lambert, positionViewDirection, F_Schlick, specularColor, shininess, materialShininess, materialSpecular, iridescenceThickness, iridescenceIOR, metalness, Schlick_to_F0, cameraPosition, positionWorld, normalWorld, roughness, diffuseContribution, specularColorBlended, specularF90, modelWorldMatrix, cameraViewMatrix, ior, thickness, attenuationColor, attenuationDistance, dispersion, transmission, DFGLUT, EON_DirectionalAlbedo, diffuseRoughness, iridescence, EnvironmentBRDF_MultiScattering, BRDF_Sheen, sheenRoughness, sheen, clearcoatNormalView, BRDF_GGX, clearcoatRoughness, retroreflectivity, BRDF_EON, positionView, LTC_Uv, mat3, LTC_Evaluate, EnvironmentBRDF, clearcoat, pow4, Loop, length, refract, normalize, div, cameraViewport, screenSize, log2, textureBicubicLevel, log, exp, viewportMipTexture, clamp, pmremTexture, isolate, materialEnvIntensity, bentNormalView, materialMetalness, materialRoughness, getRoughness, materialIOR, materialSpecularColor, materialSpecularIntensity, min, pow2, materialDiffuseRoughness, materialClearcoat, materialClearcoatRoughness, materialSheen, materialSheenRoughness, materialRetroreflectivity, materialIridescence, materialIridescenceIOR, materialIridescenceThickness, materialAnisotropy, anisotropy, alphaT, anisotropyT, TBNViewMatrix, anisotropyB, materialTransmission, materialThickness, materialAttenuationDistance, materialAttenuationColor, materialDispersion, materialClearcoatNormal, subBuild, materialReference, matcapUV, reference$1 as reference, materialRotation, rotate, materialPointSize, viewportSize, uniform, renderGroup, property, max, depthToViewZ, cameraNear, cameraFar, Discard, Break, LTC_Evaluate_Volume, BasicPointShadowFilter, BasicShadowFilter, VSMShadowFilter, hashString, hashArray, ChainMap, Color4, backgroundIntensity, backgroundBlurriness, backgroundRotation, normalWorldGeometry, stack, getTextureType, shaderStages, mergeContext, getTypeFromLength, setCurrentStack, FunctionNode, ParameterNode, isArrayAsParameter, defaultBuildStages, getCurrentStack, texture3D, texture, AnalyticLightNode, lightTargetDirection, lightPosition, lightProjectionUV, getDistanceAttenuation, textureSize, remap, atan, lightShadowMatrix, sub, acos, saturate, lightViewPosition, StackTrace, textureMatrix, screenUV, reference as reference$1, fog, densityFogFactor, rangeFogFactor, builtin, LightsNode, context, renderOutput, InspectorBase, highpModelViewMatrix, highpModelNormalViewMatrix, QuadMesh, CodeNode, TextureNode, vectorComponents, NodeAccess, VarNode, ExpressionNode, PointLightNode, linearToneMapping, reinhardToneMapping, cineonToneMapping, acesFilmicToneMapping, agxToneMapping, neutralToneMapping, output, StorageBufferAttribute } from './three.nodes.js';
 export { AONode, ArrayElementNode, ArrayNode, AssignNode, AtomicFunctionNode, AttributeNode, BarrierNode, BitcastNode, BitcountNode, BlendMode, BufferAttributeNode, BufferNode, BuiltinNode, BumpMapNode, BypassNode, ClippingNode, ColorSpaceNode, ComputeBuiltinNode, ComputeNode, ConditionalNode, ConstNode, ContextNode, ConvertNode, CubeTextureNode, DebugNode, DeferredNode, EventNode, FlipNode, FrontFacingNode, FunctionCallNode, FunctionOverloadingNode, IndexNode, InputNode, InspectorNode, IrradianceNode, IsolateNode, JoinNode, LightingContextNode, LoopNode, MRTNode, MaterialNode, MaterialReferenceNode, MathNode, MaxMipLevelNode, MemberNode, ModelNode, NodeError, NodeMaterialObserver, NodeShaderStage, NodeType, NodeUtils, NormalMapNode, Object3DNode, OperatorNode, OutputStructNode, OverrideContextNode, PMREMGenerator, PMREMNode, PackFloatNode, Packed4x8IntegerNode, PassNode, PointShadowNode, PointUVNode, PropertyNode, RTTNode, RangeNode, ReferenceAttributeNode, ReferenceBaseNode, ReferenceNode, ReflectorNode, RenderOutputNode, RendererReferenceNode, RendererUtils, RotateNode, SampleNode, SetNode, ShadowBaseNode, ShadowNode, SplitNode, StackNode, StorageBufferNode, StorageInstancedBufferAttribute, StorageStructNode, StorageTexture3DNode, StorageTextureNode, StructNode, StructTypeNode, SubBuildNode, SubgroupFunctionNode, Three_Nodes as TSL, Texture3DNode, TextureSizeNode, ToneMappingNode, ToonOutlinePassNode, UniformArrayNode, UniformGroupNode, UniformNode, UnpackFloatNode, UserDataNode, VaryingNode, VelocityNode, VertexColorNode, ViewportDepthNode, ViewportDepthTextureNode, ViewportSharedTextureNode, ViewportTextureNode, WorkgroupInfoNode, defaultShaderStages } from './three.nodes.js';
 
 /**
@@ -1399,6 +1399,19 @@ class BasicLightMapNode extends LightingNode {
  * process.
  */
 class LightingModel {
+
+	/**
+	 * Whether the lighting model is required for the given lights. By default,
+	 * it is skipped if there are no lights.
+	 *
+	 * @param {LightsNode} lightsNode - The lights node.
+	 * @return {boolean} Whether the lighting model is required or not.
+	 */
+	isRequired( lightsNode ) {
+
+		return lightsNode.hasLights !== false;
+
+	}
 
 	/**
 	 * This method is intended for setting up lighting model and context data
@@ -4788,14 +4801,50 @@ class ShadowNodeMaterial extends NodeMaterial {
 
 }
 
-const scatteringDensity = property( 'vec3' );
-const linearDepthRay = property( 'float' ); // always assigned a scalar (see `start()`) - not a per-channel value
+const incomingLight = property( 'vec3' );
 const outgoingRayLight = property( 'vec3' );
+
+const boundingBoxMin = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).min ) );
+const boundingBoxMax = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).max ) );
+
+// Henyey-Greenstein phase function, normalized so that isotropic scattering ( g = 0 ) returns 1
+
+const henyeyGreenstein = /*@__PURE__*/ Fn( ( [ cosTheta, g ] ) => {
+
+	const g2 = g.mul( g );
+
+	return g2.oneMinus().div( g2.add( 1 ).sub( g.mul( 2 ).mul( cosTheta ) ).pow( 1.5 ) );
+
+}, { cosTheta: 'float', g: 'float', return: 'float' } );
+
+// a single sample is enough, the steps of the ray already smooth the shadow
+
+const volumetricShadowFilter = /*@__PURE__*/ Fn( ( { depthTexture, shadowCoord, depthLayer, bd3D, dp } ) => {
+
+	if ( bd3D ) return BasicPointShadowFilter( { depthTexture, bd3D, dp } );
+
+	const filterFn = depthTexture.isDepthTexture ? BasicShadowFilter : VSMShadowFilter;
+
+	return filterFn( { depthTexture, shadowCoord, depthLayer } );
+
+} );
+
+function getBoundingBox( object ) {
+
+	// instanced, batched and skinned meshes have their own bounding box
+
+	const source = object.boundingBox !== undefined ? object : object.geometry;
+
+	if ( source.boundingBox === null ) source.computeBoundingBox();
+
+	return source.boundingBox;
+
+}
 
 /**
  * VolumetricLightingModel class extends the LightingModel to implement volumetric lighting effects.
  * This model calculates the scattering and transmittance of light through a volumetric medium.
- * It dynamically adjusts the direction of the ray based on the camera and object positions.
+ * The rays are marched from the camera to the back of the volume.
  * The model supports custom scattering and depth nodes to enhance the lighting effects.
  *
  * @augments LightingModel
@@ -4806,33 +4855,69 @@ class VolumetricLightingModel extends LightingModel {
 
 		super();
 
+		/**
+		 * The anisotropy of the scattering.
+		 *
+		 * @private
+		 * @type {?Node<float>}
+		 * @default null
+		 */
+		this._anisotropy = null;
+
+		/**
+		 * The direction of the ray in view space, used by the anisotropic scattering.
+		 *
+		 * @private
+		 * @type {?Node<vec3>}
+		 * @default null
+		 */
+		this._viewDirection = null;
+
+	}
+
+	/**
+	 * Volumes also emit and absorb light when there are no lights.
+	 *
+	 * @param {LightsNode} lightsNode - The lights node.
+	 * @return {boolean} Whether the lighting model is required or not.
+	 */
+	isRequired( /*lightsNode*/ ) {
+
+		return true;
+
 	}
 
 	start( builder ) {
 
 		const { material } = builder;
 
-		const startPos = property( 'vec3' );
-		const endPos = property( 'vec3' );
+		// The ends of the ray are fractions of the way from the camera to the back of the volume,
+		// chosen so that all steps are spent on the visible part of the volume.
 
-		// This approach dynamically changes the direction of the ray,
-		// prioritizing the ray from the camera to the object if it is inside the mesh, and from the object to the camera if it is far away.
+		// The near end is where the ray enters the bounding box, or the camera if it is inside.
 
-		const isFrontToBack = property( 'bool' );
+		const cameraPositionLocal = modelWorldMatrixInverse.mul( vec4( cameraPosition, 1 ) ).xyz.toVar();
+		const rayLocal = positionLocal.sub( cameraPositionLocal ).toVar();
 
-		If( cameraPosition.sub( positionWorld ).length().greaterThan( modelRadius.mul( 2 ) ), () => {
+		const entry = min( boundingBoxMin.sub( cameraPositionLocal ).div( rayLocal ), boundingBoxMax.sub( cameraPositionLocal ).div( rayLocal ) ).toVar();
+		const near = max( entry.x, entry.y, entry.z ).clamp().toVar();
 
-			startPos.assign( cameraPosition );
-			endPos.assign( positionWorld );
-			isFrontToBack.assign( true );
+		const startPos = mix( cameraPosition, positionWorld, near ).toVar();
 
-		} ).Else( () => {
+		// The far end is the back of the volume or the opaque scene, whichever comes first.
 
-			startPos.assign( positionWorld );
-			endPos.assign( cameraPosition );
-			isFrontToBack.assign( false );
+		let endPos = positionWorld;
 
-		} );
+		if ( material.depthNode !== null ) {
+
+			const sceneViewZ = depthToViewZ( material.depthNode, cameraNear, cameraFar, builder.camera );
+			const far = sceneViewZ.div( positionView.z ).min( 1 ).toVar();
+
+			Discard( far.lessThanEqual( near ) ); // the opaque scene hides the volume
+
+			endPos = mix( cameraPosition, positionWorld, far ).toVar();
+
+		}
 
 		//
 
@@ -4846,11 +4931,16 @@ class VolumetricLightingModel extends LightingModel {
 		const distTravelled = float( 0.0 ).toVar();
 		const transmittance = vec3( 1 ).toVar();
 
-		if ( material.offsetNode ) {
+		if ( material.offsetNode !== null ) {
 
-			// reduce banding
+			distTravelled.addAssign( float( material.offsetNode ).mul( stepSize ) ); // reduce banding
 
-			distTravelled.addAssign( material.offsetNode.mul( stepSize ) );
+		}
+
+		if ( material.scatteringAnisotropyNode !== null ) {
+
+			this._anisotropy = float( material.scatteringAnisotropyNode ).clamp( -0.99, 0.99 );
+			this._viewDirection = positionViewDirection.negate();
 
 		}
 
@@ -4859,66 +4949,50 @@ class VolumetricLightingModel extends LightingModel {
 			const positionRay = startPos.add( rayDir.mul( distTravelled ) );
 			const positionViewRay = cameraViewMatrix.mul( vec4( positionRay, 1 ) ).xyz;
 
-			if ( material.depthNode !== null ) {
-
-				linearDepthRay.assign( viewZToOrthographicDepth( positionViewRay.z, cameraNear, cameraFar ) );
-
-				builder.context.sceneDepthNode = linearDepth( material.depthNode ).toVar();
-
-			}
-
 			builder.context.positionWorld = positionRay;
 			builder.context.shadowPositionWorld = positionRay;
+			builder.context.shadowFilter = volumetricShadowFilter;
 			builder.context.positionView = positionViewRay;
 
-			scatteringDensity.assign( 0 );
-
-			let scatteringNode;
-			let scatteringEmissiveNode;
-
-			if ( material.scatteringNode ) {
-
-				scatteringNode = material.scatteringNode( { positionRay } );
-
-			}
-
-			if ( material.scatteringEmissiveNode ) {
-
-				scatteringEmissiveNode = material.scatteringEmissiveNode( { positionRay } );
-
-			}
+			incomingLight.assign( 0 );
 
 			super.start( builder );
 
-			if ( scatteringNode ) {
+			// the density absorbs light whether the volume is lit or not
 
-				scatteringDensity.mulAssign( scatteringNode );
+			const density = vec3( material.scatteringNode ? material.scatteringNode( { positionRay } ) : 1 ).mul( 0.01 ).toVar();
 
-			}
+			const stepLight = incomingLight.mul( density ).toVar();
 
-			const stepLight = scatteringDensity.mul( 0.01 ).toVar();
+			if ( material.scatteringEmissiveNode ) {
 
-			if ( scatteringEmissiveNode ) {
-
-				stepLight.addAssign( scatteringEmissiveNode.mul( 0.01 ) );
+				stepLight.addAssign( material.scatteringEmissiveNode( { positionRay } ).mul( 0.01 ) );
 
 			}
 
 			// beer's law
 
-			const falloff = scatteringDensity.mul( .01 ).negate().mul( stepSize ).exp();
+			const opticalDepth = density.mul( stepSize ).toVar();
+			const falloff = opticalDepth.negate().exp().toVar();
 
-			If( isFrontToBack, () => {
+			// integrate the light over the step, part of it is absorbed before leaving the step
 
-				outgoingRayLight.addAssign( stepLight.mul( transmittance ).mul( stepSize ) );
+			stepLight.mulAssign( opticalDepth.greaterThan( 1e-3 ).select( falloff.oneMinus().div( opticalDepth ), 1 ).mul( stepSize ) );
 
-			} ).Else( () => {
-
-				outgoingRayLight.assign( outgoingRayLight.mul( falloff ).add( stepLight.mul( stepSize ) ) );
-
-			} );
-
+			outgoingRayLight.addAssign( stepLight.mul( transmittance ) );
 			transmittance.mulAssign( falloff );
+
+			// stop when nothing behind is visible, in WebGL a break can disable the mipmaps used in the loop
+
+			if ( builder.renderer.backend.isWebGPUBackend === true ) {
+
+				If( max( transmittance.x, transmittance.y, transmittance.z ).lessThan( 1e-4 ), () => {
+
+					Break();
+
+				} );
+
+			}
 
 			// move along the ray
 
@@ -4926,31 +5000,14 @@ class VolumetricLightingModel extends LightingModel {
 
 		} );
 
+		// the light is already premultiplied by the coverage of the volume
 
-
-	}
-
-	scatteringLight( lightColor, builder ) {
-
-		const sceneDepthNode = builder.context.sceneDepthNode;
-
-		if ( sceneDepthNode ) {
-
-			If( sceneDepthNode.greaterThanEqual( linearDepthRay ), () => {
-
-				scatteringDensity.addAssign( lightColor );
-
-			} );
-
-		} else {
-
-			scatteringDensity.addAssign( lightColor );
-
-		}
+		outgoingRayLight.mulAssign( diffuseColor.a );
+		diffuseColor.a.mulAssign( transmittance.dot( vec3( 1 / 3 ) ).oneMinus() );
 
 	}
 
-	direct( { lightNode, lightColor }, builder ) {
+	direct( { lightNode, lightColor, lightDirection } ) {
 
 		// Ignore non-analytical lights and lights with infinite distance
 
@@ -4966,7 +5023,13 @@ class VolumetricLightingModel extends LightingModel {
 
 		}
 
-		this.scatteringLight( directLight, builder );
+		if ( this._anisotropy !== null ) {
+
+			directLight.mulAssign( henyeyGreenstein( lightDirection.dot( this._viewDirection ), this._anisotropy ) );
+
+		}
+
+		incomingLight.addAssign( directLight );
 
 	}
 
@@ -4981,7 +5044,7 @@ class VolumetricLightingModel extends LightingModel {
 
 		const directLight = lightColor.xyz.mul( LTC_Evaluate_Volume( { P, p0, p1, p2, p3 } ) ).pow( 1.5 );
 
-		this.scatteringLight( directLight, builder );
+		incomingLight.addAssign( directLight );
 
 	}
 
@@ -4998,8 +5061,12 @@ class VolumetricLightingModel extends LightingModel {
  * point, spot and rect area lights; directional, ambient and environment
  * lighting are ignored.
  *
+ * The rays start where they enter the bounding box of the geometry, or at the
+ * camera if it is inside.
+ *
  * If {@link NodeMaterial#depthNode} is set, it is interpreted as the scene
- * depth used to occlude the rays.
+ * depth at which the rays end, so that all steps are spent on the visible
+ * part of the volume.
  *
  * @augments NodeMaterial
  */
@@ -5049,18 +5116,43 @@ class VolumeNodeMaterial extends NodeMaterial {
 
 		/**
 		 * Function used for scattering calculations. It receives `{ positionRay }`,
-		 * the current ray position in world space, and returns the scattering
-		 * density for that raymarching step.
+		 * the current ray position in world space, and returns the density of
+		 * the volume for that raymarching step. The density defines how much
+		 * light is scattered and how much of what is behind is absorbed.
 		 *
 		 * @type {?(Function|FunctionNode)}
 		 * @default null
 		 */
 		this.scatteringNode = null;
 
+		/**
+		 * Function used for emissive calculations. It receives `{ positionRay }`,
+		 * the current ray position in world space, and returns the light emitted
+		 * by the volume for that raymarching step, regardless of the lights in
+		 * the scene.
+		 *
+		 * @type {?(Function|FunctionNode)}
+		 * @default null
+		 */
+		this.scatteringEmissiveNode = null;
+
+		/**
+		 * Defines how much light is scattered forward or backward, in the range
+		 * `[-1,1]`. The volume looks brighter when looking towards a light with
+		 * positive values, and away from it with negative values. By default, light
+		 * is scattered equally in all directions. Ignored by rect area lights.
+		 *
+		 * @type {?Node<float>}
+		 * @default null
+		 */
+		this.scatteringAnisotropyNode = null;
+
 		this.lights = true;
 
 		this.transparent = true;
 		this.side = BackSide;
+
+		this.premultipliedAlpha = true;
 
 		this.depthTest = false;
 		this.depthWrite = false;
@@ -5072,6 +5164,12 @@ class VolumeNodeMaterial extends NodeMaterial {
 	setupLightingModel() {
 
 		return new VolumetricLightingModel();
+
+	}
+
+	setupPremultipliedAlpha( builder, outputNode ) {
+
+		return outputNode; // the lighting model returns premultiplied light
 
 	}
 

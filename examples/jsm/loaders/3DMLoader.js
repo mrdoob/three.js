@@ -534,7 +534,7 @@ class Rhino3dmLoader extends Loader {
 
 		if ( renderEnvironment ) {
 
-			const extension = files[ renderEnvironment.file ].extension;
+			const extension = files.get( renderEnvironment.file ).extension;
 			const EnvironmentLoader = extension === 'exr' ? EXRLoader : extension === 'hdr' ? HDRLoader : TextureLoader;
 
 			new EnvironmentLoader().setPriority( this.priority ).setCache( this.cache ).load( this._fileURL( files, renderEnvironment.file ), function ( texture ) {
@@ -552,7 +552,7 @@ class Rhino3dmLoader extends Loader {
 
 	_fileURL( files, name ) {
 
-		const file = files[ name ];
+		const file = files.get( name );
 		if ( file.url === undefined ) file.url = URL.createObjectURL( new Blob( [ file.bytes ], { type: file.mimeType } ) );
 		return file.url;
 
@@ -1226,7 +1226,7 @@ function Rhino3dmWorker() {
 
 		}
 
-		for ( const file of Object.values( data.files ) ) transfer.add( file.bytes.buffer );
+		for ( const file of data.files.values() ) transfer.add( file.bytes.buffer );
 
 		return Array.from( transfer );
 
@@ -1269,10 +1269,10 @@ function Rhino3dmWorker() {
 
 		const name = file.filename;
 
-		if ( ! files[ name ] ) {
+		if ( ! files.has( name ) ) {
 
 			const extension = baseName( name ).split( '.' ).pop();
-			files[ name ] = { bytes: file.toByteArray(), mimeType: mimeTypes[ extension ] || 'application/octet-stream', extension };
+			files.set( name, { bytes: file.toByteArray(), mimeType: mimeTypes[ extension ] || 'application/octet-stream', extension } );
 
 		}
 
@@ -1287,7 +1287,7 @@ function Rhino3dmWorker() {
 		if ( ! doc ) throw new Error( 'THREE.3DMLoader: Not a 3dm file, or the file could not be read.' );
 
 		const findFile = embeddedFileLookup( doc );
-		const files = {};
+		const files = new Map();
 
 		// Tables are indexed by component index: iteration skips deleted components, so array position and
 		// attributes.layerIndex / materialIndex can disagree.

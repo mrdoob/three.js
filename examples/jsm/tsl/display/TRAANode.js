@@ -1,5 +1,5 @@
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
-import { float, Fn, max, texture, uniform, uv, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, safeClamp } from 'three/tsl';
+import { float, Fn, max, texture, uniform, uv, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, clampHalfFloat } from 'three/tsl';
 import { clipAABB, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
 import { haltonSequence } from '../../math/Halton.js';
 import { Reprojection } from '../../utils/Reprojection.js';
@@ -433,10 +433,10 @@ class TRAANode extends Node {
 
 			for ( const [ x, y ] of offsets ) {
 
-				// Use safeClamp() to prevent NaN, negative and infinite values from propagating.
+				// Use clampHalfFloat() to prevent NaN, negative and infinite values from propagating.
 				// The load is clamped since it can read outside the image at the viewport edges.
 				const neighborTexel = ivec2( positionTexel ).add( ivec2( x, y ) ).clamp( ivec2( 0 ), maxTexel );
-				const neighbor = safeClamp( this.beautyNode.load( neighborTexel ) );
+				const neighbor = clampHalfFloat( this.beautyNode.load( neighborTexel ) );
 				moment1.addAssign( neighbor );
 				moment2.addAssign( neighbor.pow2() );
 
@@ -491,8 +491,8 @@ class TRAANode extends Node {
 
 			// sample the current and previous colors, clamped since a NaN or infinite value would never leave the history
 
-			const currentColor = safeClamp( this.beautyNode.sample( uvNode ) );
-			const historyColor = safeClamp( historyNode.sample( historyUV ) );
+			const currentColor = clampHalfFloat( this.beautyNode.sample( uvNode ) );
+			const historyColor = clampHalfFloat( historyNode.sample( historyUV ) );
 
 			// increase the weight towards the current frame under motion
 

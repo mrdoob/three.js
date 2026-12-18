@@ -192,7 +192,7 @@ export const interleavedGradientNoise = /*@__PURE__*/ Fn( ( [ position ] ) => {
  * @param {Node<vec4>} color - The color to clamp.
  * @return {Node<vec4>} The clamped color.
  */
-export const safeClamp = /*@__PURE__*/ Fn( ( [ color ] ) => {
+export const clampHalfFloat = /*@__PURE__*/ Fn( ( [ color ] ) => {
 
 	return color.clamp( 0, 65504 );
 
