@@ -1,5 +1,5 @@
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
-import { float, Fn, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, safeClamp } from 'three/tsl';
+import { float, Fn, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, clampHalfFloat } from 'three/tsl';
 import { clipAABB, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
 import { haltonSequence } from '../../math/Halton.js';
 import { Reprojection } from '../../utils/Reprojection.js';
@@ -519,9 +519,9 @@ class TAAUNode extends Node {
 				const taper = d2.mul( 0.25 ).oneMinus().max( 0 );
 				const w = d2.oneMinus().mul( taper.pow2() ).mul( taper );
 
-				// Use safeClamp() to prevent NaN, negative and infinite values from propagating.
+				// Use clampHalfFloat() to prevent NaN, negative and infinite values from propagating.
 				// The tap keeps its position for the weight, the read is clamped to the image.
-				const c = safeClamp( this.beautyNode.load( tap.clamp( ivec2( 0 ), ivec2( inputSize ).sub( 1 ) ) ) );
+				const c = clampHalfFloat( this.beautyNode.load( tap.clamp( ivec2( 0 ), ivec2( inputSize ).sub( 1 ) ) ) );
 
 				if ( x === 0 && y === 0 ) {
 
@@ -561,7 +561,7 @@ class TAAUNode extends Node {
 			const minColor = mean.sub( variance );
 			const maxColor = mean.add( variance );
 
-			const historyColor = safeClamp( historyNode.sample( historyUV ) );
+			const historyColor = clampHalfFloat( historyNode.sample( historyUV ) );
 			const clippedHistoryColor = clipAABB( mean.clamp( minColor, maxColor ), historyColor, minColor, maxColor );
 
 			// Current weight. Under TAAU a single input frame covers less of

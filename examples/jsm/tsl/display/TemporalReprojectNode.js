@@ -1,4 +1,4 @@
-import { EPSILON, Fn, If, abs, convertToTexture, dFdx, dFdy, dot, exp, float, floor, fwidth, getViewPosition, ivec2, luminance, max, min, mix, nodeObject, normalize, outputStruct, passTexture, screenCoordinate, select, smoothstep, sqrt, struct, texture, textureLoad, uniform, unpackRGBToNormal, uv, vec2, vec3, vec4, velocity, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, isBackgroundDepth, safeClamp } from 'three/tsl';
+import { EPSILON, Fn, If, abs, convertToTexture, dFdx, dFdy, dot, exp, float, floor, fwidth, getViewPosition, ivec2, luminance, max, min, mix, nodeObject, normalize, outputStruct, passTexture, screenCoordinate, select, smoothstep, sqrt, struct, texture, textureLoad, uniform, unpackRGBToNormal, uv, vec2, vec3, vec4, velocity, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, isBackgroundDepth, clampHalfFloat } from 'three/tsl';
 import { HalfFloatType, Matrix4, RedFormat, NodeMaterial, NodeUpdateType, QuadMesh, RenderTarget, RendererUtils, Node, Vector2 } from 'three/webgpu';
 import { Reprojection } from '../../utils/Reprojection.js';
 import { ENV_RAY_LENGTH, ENV_RAY_LENGTH_THRESHOLD } from '../utils/SpecularHelpers.js';
@@ -163,7 +163,7 @@ const collectNeighborhood = Fn( ( [ beautyTexture, beautyTexel, inputColor, flic
 
 	for ( const [ x, y ] of offsets ) {
 
-		const neighbor = safeClamp( textureLoad( beautyTexture, beautyTexel.add( ivec2( x, y ) ) ) ).toVar();
+		const neighbor = clampHalfFloat( textureLoad( beautyTexture, beautyTexel.add( ivec2( x, y ) ) ) ).toVar();
 
 		const c = vec4( rgbToYCoCg( dampenForVarianceClip( neighbor.rgb, flickerSuppression ) ), neighbor.a );
 		moment1.addAssign( c );
@@ -235,7 +235,7 @@ const createSampleBilinearTap = ( normalDecode ) => Fn( ( [
 	worldNormal
 ] ) => {
 
-	const color = safeClamp( textureLoad( historyTexture, tapCoord ) );
+	const color = clampHalfFloat( textureLoad( historyTexture, tapCoord ) );
 	const frameWeight = textureLoad( historyFrameWeightTexture, tapCoord ).r;
 	const reprojDepth = textureLoad( previousDepthNode, tapCoord ).r;
 	const reprojViewPos = getViewPosition( vec2( tapCoord ).add( 0.5 ).div( resolution ), reprojDepth, previousProjectionMatrixInverse );
@@ -719,7 +719,7 @@ class TemporalReprojectNode extends Node {
 			const beautySize = this.beautyNode.size();
 			const beautyTexel = beautyTexelFromScreen( screenTexel, beautySize, this._resolution );
 
-			return safeClamp( textureLoad( this.beautyNode, beautyTexel ) );
+			return clampHalfFloat( textureLoad( this.beautyNode, beautyTexel ) );
 
 		} );
 
@@ -746,7 +746,7 @@ class TemporalReprojectNode extends Node {
 			const beautySize = this.beautyNode.size();
 			const beautyTexel = beautyTexelFromScreen( screenTexel, beautySize, this._resolution );
 
-			const inputColor = safeClamp( textureLoad( this.beautyNode, beautyTexel ) ).toVar();
+			const inputColor = clampHalfFloat( textureLoad( this.beautyNode, beautyTexel ) ).toVar();
 			const viewNormal = this.normalDecode( textureLoad( this.normalNode, screenTexel ) ).toVar();
 
 			// 3×3 neighbourhood: the variance-clip box and the SSR ray-length stats.
