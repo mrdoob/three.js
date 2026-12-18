@@ -283,11 +283,11 @@ IncidentLight directLight;
 
 	#endif
 
-	vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, geometryNormal, material.roughness );
+	vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness );
 
 	#ifdef USE_RETROREFLECTION
 
-		radiance = mix( radiance, getIndirectLightRadiance( geometryViewDir, radianceNormal, geometryNormal, material.roughness ), saturate( material.retroreflectivity ) );
+		radiance = mix( radiance, getIndirectLightRadiance( geometryViewDir, radianceNormal, material.roughness ), saturate( material.retroreflectivity ) );
 
 	#endif
 
@@ -295,7 +295,7 @@ IncidentLight directLight;
 
 	#ifdef USE_CLEARCOAT
 
-		clearcoatRadiance += getIndirectLightRadiance( reflect( - geometryViewDir, geometryClearcoatNormal ), geometryClearcoatNormal, geometryClearcoatNormal, material.clearcoatRoughness );
+		clearcoatRadiance += getIndirectLightRadiance( reflect( - geometryViewDir, geometryClearcoatNormal ), geometryClearcoatNormal, material.clearcoatRoughness );
 
 	#endif
 
