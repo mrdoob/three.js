@@ -43,6 +43,7 @@
 
 			const params = {
 				catmullRom: true,
+				subpixelCorrection: true,
 				resolutionScale: 0.5,
 				motion: 'zoom',
 				texture: 'text'
@@ -109,6 +110,7 @@
 
 				const gui = renderer.inspector.createParameters( 'Settings' );
 				gui.add( params, 'catmullRom' ).name( 'catmull-rom' ).onChange( updatePostprocessing );
+				gui.add( params, 'subpixelCorrection' ).name( 'subpixel correction' ).onChange( updatePostprocessing );
 				gui.add( params, 'resolutionScale', 0.25, 1, 0.05 ).name( 'resolution' ).onChange( updatePostprocessing );
 				gui.add( params, 'motion', Object.keys( motions ) ).onChange( resetCube );
 				gui.add( params, 'texture', Object.keys( textures ) ).onChange( ( value ) => cube.material.map = textures[ value ] );
@@ -150,6 +152,7 @@
 
 				taauNode = taau( scenePass.getTextureNode( 'output' ), scenePass.getTextureNode( 'depth' ), scenePass.getTextureNode( 'velocity' ), camera );
 				taauNode.historySampling = params.catmullRom ? 'catmull-rom' : 'linear';
+				taauNode.useSubpixelCorrection = params.subpixelCorrection;
 
 				renderPipeline.outputNode = taauNode;
 				renderPipeline.needsUpdate = true;
