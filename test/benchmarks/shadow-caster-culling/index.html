@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - shadow caster culling benchmark</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<style>
+			body { margin: 0; background: #111; color: #fff; font: 13px monospace; }
+			#info { position: absolute; padding: 12px; background: #111d; z-index: 1; }
+			canvas { display: block; }
+		</style>
+	</head>
+	<body>
+		<div id="info">
+			<strong>ShadowCasterVolume Benchmark</strong>
+			<pre id="results">Running...</pre>
+		</div>
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../../../src/Three.WebGPU.js",
+					"three/webgpu": "../../../src/Three.WebGPU.js",
+					"three/tsl": "../../../src/Three.TSL.js"
+				}
+			}
+		</script>
+		<script type="module">
+			import * as THREE from 'three/webgpu';
+			import { ShadowCasterVolume } from '../../../src/lights/ShadowCasterVolume.js';
+			import ShadowNode from '../../../src/nodes/lighting/ShadowNode.js';
+
+			const query = new URLSearchParams( window.location.search );
+			const scenarioName = query.get( 'scenario' ) || 'closeup-standard';
+			const rounds = parseInt( query.get( 'rounds' ) || '6', 10 );
+			const framesPerBlock = parseInt( query.get( 'frames' ) || '15', 10 );
+			const warmupFrames = parseInt( query.get( 'warmup' ) || '24', 10 );
+
+			const scenarios = {
+				'closeup-standard': {
+					geometry: 'standard',
+					mapSize: 2048,
+					far: 85,
+					cameraPos: [ - 120, 9, 130 ],
+					cameraTarget: [ - 145, 3, 105 ]
+				},
+				'closeup-highpoly': {
+					geometry: 'highpoly',
+					mapSize: 2048,
+					far: 85,
+					cameraPos: [ - 120, 9, 130 ],
+					cameraTarget: [ - 145, 3, 105 ]
+				},
+				'medium-standard': {
+					geometry: 'standard',
+					mapSize: 2048,
+					far: 450,
+					cameraPos: [ - 6, 11, 28 ],
+					cameraTarget: [ - 6, 2, - 8 ]
+				},
+				'medium-highpoly': {
+					geometry: 'highpoly',
+					mapSize: 2048,
+					far: 450,
+					cameraPos: [ - 6, 11, 28 ],
+					cameraTarget: [ - 6, 2, - 8 ]
+				},
+				'overview-worstcase': {
+					geometry: 'standard',
+					mapSize: 2048,
+					far: 1200,
+					cameraPos: [ 0, 260, 290 ],
+					cameraTarget: [ 0, 0, 0 ]
+				}
+			};
+
+			const config = scenarios[ scenarioName ];
+			const resultsEl = document.getElementById( 'results' );
+
+			const renderer = new THREE.WebGPURenderer( { antialias: false } );
+			renderer.setPixelRatio( 1 );
+			renderer.setSize( 800, 600 );
+			renderer.shadowMap.enabled = true;
+			document.body.appendChild( renderer.domElement );
+			await renderer.init();
+
+			const shadowGpuTimer = new THREE.GPUTimer( renderer );
+
+			// Instrument ShadowNode to measure the exact shadow pass CPU time (including setCasterVolume)
+			// and the exact single-pass GPU duration without CPU submission gaps to the main pass.
+			let lastShadowCpuMs = 0;
+			let lastShadowGpuPromise = null;
+			let measureShadowPass = false;
+
+			const origUpdateShadow = ShadowNode.prototype.updateShadow;
+			ShadowNode.prototype.updateShadow = function ( frame ) {
+
+				if ( measureShadowPass ) {
+
+					const t0 = performance.now();
+					shadowGpuTimer.begin();
+					origUpdateShadow.call( this, frame );
+					lastShadowGpuPromise = shadowGpuTimer.end();
+					lastShadowCpuMs = performance.now() - t0;
+
+				} else {
+
+					origUpdateShadow.call( this, frame );
+
+				}
+
+			};
+
+			const scene = new THREE.Scene();
+			scene.background = new THREE.Color( 0x1e2536 );
+
+			const camera = new THREE.PerspectiveCamera( 50, 800 / 600, 0.5, config.far );
+			camera.position.fromArray( config.cameraPos );
+			camera.lookAt( ...config.cameraTarget );
+			camera.updateMatrixWorld();
+
+			scene.add( new THREE.HemisphereLight( 0xbcd4ff, 0x3b352e, 0.9 ) );
+
+			const dirLight = new THREE.DirectionalLight( 0xfff3dc, 3.2 );
+			dirLight.position.set( 120, 95, 70 );
+			dirLight.castShadow = true;
+			dirLight.shadow.cullToCamera = false;
+			dirLight.shadow.autoUpdate = true;
+			dirLight.shadow.mapSize.set( config.mapSize, config.mapSize );
+			dirLight.shadow.camera.near = 10;
+			dirLight.shadow.camera.far = 520;
+			dirLight.shadow.camera.left = - 210;
+			dirLight.shadow.camera.right = 210;
+			dirLight.shadow.camera.top = 210;
+			dirLight.shadow.camera.bottom = - 210;
+			dirLight.shadow.bias = - 0.0005;
+			scene.add( dirLight );
+
+			const ground = new THREE.Mesh(
+				new THREE.PlaneGeometry( 700, 700 ),
+				new THREE.MeshStandardMaterial( { color: 0x556070, roughness: 0.9 } )
+			);
+			ground.rotation.x = - Math.PI / 2;
+			ground.receiveShadow = true;
+			scene.add( ground );
+
+			const geometry = config.geometry === 'highpoly'
+				? new THREE.TorusKnotGeometry( 1.25, 0.36, 128, 32 )
+				: new THREE.CylinderGeometry( 0.85, 1.05, 5.5, 12 );
+
+			const trianglesPerMesh = geometry.index ? geometry.index.count / 3 : geometry.attributes.position.count / 3;
+			const material = new THREE.MeshStandardMaterial( { color: 0xd98a5b, roughness: 0.55 } );
+
+			let shadowCastersDrawn = 0;
+
+			const countCaster = () => {
+
+				shadowCastersDrawn ++;
+
+			};
+
+			const GRID_SIZE = 45;
+			const SPACING = 7.5;
+			const HALF_EXTENT = ( GRID_SIZE - 1 ) * SPACING * 0.5;
+			const casters = [];
+
+			for ( let ix = 0; ix < GRID_SIZE; ix ++ ) {
+
+				for ( let iz = 0; iz < GRID_SIZE; iz ++ ) {
+
+					const x = ix * SPACING - HALF_EXTENT;
+					const z = iz * SPACING - HALF_EXTENT;
+
+					if ( Math.abs( x + 6 ) < 12 && Math.abs( z - 6 ) < 16 ) continue;
+
+					const seed = ( ix * 73 + iz * 151 ) % 100;
+					const scaleY = 0.7 + ( seed / 100 ) * 1.6;
+
+					const mesh = new THREE.Mesh( geometry, material );
+					mesh.position.set( x, 2.75 * scaleY, z );
+					mesh.scale.set( 1, scaleY, 1 );
+					mesh.rotation.y = seed * 0.0628;
+					mesh.castShadow = true;
+					mesh.receiveShadow = true;
+					mesh.onBeforeShadow = countCaster;
+					scene.add( mesh );
+					casters.push( mesh );
+
+				}
+
+			}
+
+			// Tall upwind caster outside the medium/close-up view casting a shadow into view.
+			const upwindTower = new THREE.Mesh(
+				new THREE.BoxGeometry( 5, 42, 5 ),
+				new THREE.MeshStandardMaterial( { color: 0xe6c15c, roughness: 0.45 } )
+			);
+			upwindTower.position.set( 38, 21, 24 );
+			upwindTower.castShadow = true;
+			upwindTower.receiveShadow = true;
+			upwindTower.onBeforeShadow = countCaster;
+			scene.add( upwindTower );
+			casters.push( upwindTower );
+
+			scene.updateMatrixWorld( true );
+
+			const nextFrame = () => new Promise( ( resolve ) => requestAnimationFrame( resolve ) );
+
+			// Warm up both modes so shaders, bind groups, V8 JIT, and GPU clocks reach steady state.
+			for ( let i = 0; i < warmupFrames; i ++ ) {
+
+				await nextFrame();
+				dirLight.shadow.cullToCamera = ( i % 2 ) === 1;
+				renderer.render( scene, camera );
+
+			}
+
+			// Pixel-equivalence check inside the same context (off vs on).
+			async function capturePng( cull ) {
+
+				await nextFrame();
+				dirLight.shadow.cullToCamera = cull;
+				shadowCastersDrawn = 0;
+				renderer.render( scene, camera );
+				const copyCanvas = document.createElement( 'canvas' );
+				copyCanvas.width = 800;
+				copyCanvas.height = 600;
+				const ctx = copyCanvas.getContext( '2d' );
+				ctx.drawImage( renderer.domElement, 0, 0 );
+				return { png: copyCanvas.toDataURL( 'image/png' ), casters: shadowCastersDrawn };
+
+			}
+
+			const snapOff = await capturePng( false );
+			const snapOn = await capturePng( true );
+			const pixelsIdentical = snapOff.png === snapOn.png;
+
+			// Isolated CPU cost of building the volume and testing every caster once.
+			const volume = new ShadowCasterVolume();
+			const lightDir = new THREE.Vector3().setFromMatrixPosition( dirLight.target.matrixWorld )
+				.sub( new THREE.Vector3().setFromMatrixPosition( dirLight.matrixWorld ) ).normalize();
+
+			const microIters = 200;
+			const microStart = performance.now();
+
+			for ( let iter = 0; iter < microIters; iter ++ ) {
+
+				volume.setFromCamera( camera, lightDir );
+
+				for ( let i = 0; i < casters.length; i ++ ) {
+
+					volume.intersectsObject( casters[ i ] );
+
+				}
+
+			}
+
+			const cullCpuCostMs = ( performance.now() - microStart ) / microIters;
+
+			// Interleaved A/B measurement inside the same steady-state page.
+			const samples = {
+				off: { frameCpu: [], shadowCpu: [], shadowGpu: [], casters: [] },
+				on: { frameCpu: [], shadowCpu: [], shadowGpu: [], casters: [] }
+			};
+
+			const modes = [ 'off', 'on' ];
+
+			for ( let round = 0; round < rounds; round ++ ) {
+
+				const order = round % 2 === 0 ? modes : [ 'on', 'off' ];
+
+				for ( const mode of order ) {
+
+					dirLight.shadow.cullToCamera = mode === 'on';
+					const gpuPromises = [];
+
+					for ( let f = 0; f < framesPerBlock; f ++ ) {
+
+						await nextFrame();
+						shadowCastersDrawn = 0;
+						lastShadowCpuMs = 0;
+						lastShadowGpuPromise = null;
+						measureShadowPass = true;
+
+						const t0 = performance.now();
+						renderer.render( scene, camera );
+						const frameCpu = performance.now() - t0;
+
+						measureShadowPass = false;
+
+						samples[ mode ].frameCpu.push( frameCpu );
+						samples[ mode ].shadowCpu.push( lastShadowCpuMs );
+						samples[ mode ].casters.push( shadowCastersDrawn );
+						if ( lastShadowGpuPromise !== null ) gpuPromises.push( lastShadowGpuPromise );
+
+					}
+
+					const resolved = await Promise.all( gpuPromises );
+
+					for ( const r of resolved ) {
+
+						if ( r !== null ) samples[ mode ].shadowGpu.push( r.delta );
+
+					}
+
+				}
+
+			}
+
+			const median = ( arr ) => {
+
+				if ( arr.length === 0 ) return null;
+				const sorted = [ ...arr ].sort( ( a, b ) => a - b );
+				return sorted[ Math.floor( sorted.length / 2 ) ];
+
+			};
+
+			let adapterInfo = null;
+
+			if ( renderer.backend.isWebGPUBackend ) {
+
+				try {
+
+					const adapter = await navigator.gpu.requestAdapter();
+					if ( adapter && adapter.info ) {
+
+						adapterInfo = {
+							vendor: adapter.info.vendor,
+							architecture: adapter.info.architecture,
+							device: adapter.info.device,
+							description: adapter.info.description
+						};
+
+					}
+
+				} catch { /* ignore */ }
+
+			}
+
+			const metrics = {
+				scenario: scenarioName,
+				backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL fallback',
+				adapterInfo,
+				totalCasters: casters.length,
+				trianglesPerMesh,
+				pixelsIdentical,
+				castersOff: median( samples.off.casters ),
+				castersOn: median( samples.on.casters ),
+				minCastersOff: Math.min( ...samples.off.casters ),
+				minCastersOn: Math.min( ...samples.on.casters ),
+				cullCpuCostMs,
+				frameCpuOffMs: median( samples.off.frameCpu ),
+				frameCpuOnMs: median( samples.on.frameCpu ),
+				shadowCpuOffMs: median( samples.off.shadowCpu ),
+				shadowCpuOnMs: median( samples.on.shadowCpu ),
+				shadowGpuOffMs: median( samples.off.shadowGpu ),
+				shadowGpuOnMs: median( samples.on.shadowGpu )
+			};
+
+			window.benchmarkResults = metrics;
+			resultsEl.textContent = JSON.stringify( metrics, null, 2 );
+		</script>
+	</body>
+</html>

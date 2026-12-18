@@ -2,6 +2,7 @@ import { Vector3 } from '../math/Vector3.js';
 import { Sphere } from '../math/Sphere.js';
 
 const _corners = /*@__PURE__*/ Array.from( { length: 8 }, () => new Vector3() );
+const _origin = /*@__PURE__*/ new Vector3();
 const _a = /*@__PURE__*/ new Vector3();
 const _b = /*@__PURE__*/ new Vector3();
 const _c = /*@__PURE__*/ new Vector3();
@@ -12,35 +13,41 @@ const _right = /*@__PURE__*/ new Vector3();
 const _up = /*@__PURE__*/ new Vector3();
 const _forward = /*@__PURE__*/ new Vector3();
 const _sphere = /*@__PURE__*/ new Sphere();
+const _faces = [];
+const _facing = [ 0, 0, 0, 0, 0, 0 ];
 
-// The two faces of the frustum's box that meet along each of its twelve edges, and the two corners they share.
-// Faces and corners are numbered as in `_setFaces` and `setFromCamera`.
+// Flat index tables for the frustum's 6 faces (near, left, right, top, bottom, far) and 12 edges.
+const _faceCorners = [
+	3, 2, 0, 7, 6, 2, 0, 4, 5,
+	2, 6, 4, 5, 7, 3, 4, 6, 7
+];
 const _adjacentFaces = [
-	[ 0, 2 ], [ 0, 4 ], [ 0, 1 ], [ 0, 3 ],
-	[ 2, 3 ], [ 4, 2 ], [ 1, 4 ], [ 3, 1 ],
-	[ 2, 5 ], [ 4, 5 ], [ 1, 5 ], [ 3, 5 ],
+	0, 2, 0, 4, 0, 1, 0, 3,
+	2, 3, 4, 2, 1, 4, 3, 1,
+	2, 5, 4, 5, 1, 5, 3, 5
 ];
 const _edgeCorners = [
-	[ 0, 1 ], [ 1, 3 ], [ 3, 2 ], [ 2, 0 ],
-	[ 0, 4 ], [ 1, 5 ], [ 3, 7 ], [ 2, 6 ],
-	[ 4, 5 ], [ 5, 7 ], [ 7, 6 ], [ 6, 4 ],
-];
-// Three corners of each face, in the order the edge table expects: near, left, right, top, bottom, far.
-const _faceCorners = [
-	[ 3, 2, 0 ], [ 7, 6, 2 ], [ 0, 4, 5 ],
-	[ 2, 6, 4 ], [ 5, 7, 3 ], [ 4, 6, 7 ],
+	0, 1, 1, 3, 3, 2, 2, 0,
+	0, 4, 1, 5, 3, 7, 2, 6,
+	4, 5, 5, 7, 7, 6, 6, 4
 ];
 
-/**
- * Adds to `planes` the plane through three points, facing away from `inside`.
- *
- * @private
- * @param {Array<number>} planes - The flat list of planes to add to.
- * @param {Vector3} p - The first point.
- * @param {Vector3} q - The second point.
- * @param {Vector3} r - The third point.
- * @param {Vector3} inside - A point inside the volume.
- */
+function _setCorners( distance, first, tanX, tanY, skewX, skewY ) {
+
+	const x = tanX * distance;
+	const y = tanY * distance;
+	const corner = _corners[ first ];
+
+	// Where the right and top faces meet, then the other three corners of the face.
+	corner.copy( _origin ).addScaledVector( _forward, distance )
+		.addScaledVector( _right, x * ( 1 + skewX ) ).addScaledVector( _up, y * ( 1 + skewY ) );
+
+	_corners[ first + 1 ].copy( corner ).addScaledVector( _up, - 2 * y );
+	_corners[ first + 2 ].copy( corner ).addScaledVector( _right, - 2 * x );
+	_corners[ first + 3 ].copy( _corners[ first + 1 ] ).addScaledVector( _right, - 2 * x );
+
+}
+
 function _addPlane( planes, p, q, r, inside ) {
 
 	_normal.copy( q ).sub( p ).cross( _ac.copy( r ).sub( p ) );
@@ -66,12 +73,10 @@ function _addPlane( planes, p, q, r, inside ) {
  * The region an object has to be in to be able to cast a shadow into what a camera sees.
  *
  * It is the camera's frustum swept toward a directional light: the faces of the frustum's box that look away
- * from the light, and a plane through each edge where the box turns away from the light, containing that edge
- * and the light's direction. Anything inside it can cast a shadow into the frustum, and nothing else can. The
- * volume does not end toward the light, so no assumption about the height of the casters or the ground is needed.
+ * from (or parallel to) the light, and a plane through each silhouette edge containing that edge and the
+ * light's direction. The volume is open toward the light, so no assumption about caster height is needed.
  *
- * Shadow maps use it to skip the casters whose shadows cannot reach the view. This is Unreal Engine's shadow
- * caster culling (`ComputeShadowCullingVolume`).
+ * This is Unreal Engine's shadow caster culling (`ComputeShadowCullingVolume`).
  */
 class ShadowCasterVolume {
 
@@ -82,7 +87,7 @@ class ShadowCasterVolume {
 
 		/**
 		 * The bounding planes as a flat list of `normal.x, normal.y, normal.z, distance`, with the normals
-		 * pointing outward. Empty until `setFromCamera` succeeds.
+		 * pointing inward. Empty until `setFromCamera` succeeds.
 		 *
 		 * @type {Array<number>}
 		 */
@@ -113,9 +118,8 @@ class ShadowCasterVolume {
 		_right.set( matrixWorld[ 0 ], matrixWorld[ 1 ], matrixWorld[ 2 ] );
 		_up.set( matrixWorld[ 4 ], matrixWorld[ 5 ], matrixWorld[ 6 ] );
 		_forward.set( - matrixWorld[ 8 ], - matrixWorld[ 9 ], - matrixWorld[ 10 ] );
+		_origin.set( matrixWorld[ 12 ], matrixWorld[ 13 ], matrixWorld[ 14 ] );
 
-		// Half-width and half-height of the frustum per unit of distance along the view axis, and the skew of
-		// an off-center projection.
 		const tanX = 1 / projection[ 0 ];
 		const tanY = 1 / projection[ 5 ];
 		const skewX = projection[ 8 ];
@@ -126,67 +130,40 @@ class ShadowCasterVolume {
 
 		if ( ! ( far > near ) || ! ( tanX > 0 ) || ! ( tanY > 0 ) ) return false;
 
-		const setCorners = ( distance, first ) => {
-
-			const x = tanX * distance;
-			const y = tanY * distance;
-			const corner = _corners[ first ];
-
-			// Where the right and top faces meet, then the other three corners of the face.
-			corner.copy( camera.position ).addScaledVector( _forward, distance )
-				.addScaledVector( _right, x * ( 1 - skewX ) ).addScaledVector( _up, y * ( 1 - skewY ) );
-
-			_corners[ first + 1 ].copy( corner ).addScaledVector( _up, - 2 * y );
-			_corners[ first + 2 ].copy( corner ).addScaledVector( _right, - 2 * x );
-			_corners[ first + 3 ].copy( _corners[ first + 1 ] ).addScaledVector( _right, - 2 * x );
-
-		};
-
-		setCorners( near, 0 );
-		setCorners( far, 4 );
+		_setCorners( near, 0, tanX, tanY, skewX, skewY );
+		_setCorners( far, 4, tanX, tanY, skewX, skewY );
 
 		_centre.copy( _corners[ 0 ] ).add( _corners[ 7 ] ).multiplyScalar( 0.5 );
 
-		// The six faces of the box, and how much each one looks along the light.
-		const faces = [];
+		_faces.length = 0;
 
-		for ( const [ x, y, z ] of _faceCorners ) {
+		for ( let i = 0; i < 18; i += 3 ) {
 
-			_addPlane( faces, _corners[ x ], _corners[ y ], _corners[ z ], _centre );
-
-		}
-
-		const facing = [];
-
-		for ( let i = 0; i < 6; i ++ ) {
-
-			facing.push( faces[ i * 4 ] * lightDirection.x + faces[ i * 4 + 1 ] * lightDirection.y + faces[ i * 4 + 2 ] * lightDirection.z );
+			_addPlane( _faces, _corners[ _faceCorners[ i ] ], _corners[ _faceCorners[ i + 1 ] ], _corners[ _faceCorners[ i + 2 ] ], _centre );
 
 		}
 
-		// The faces that look away from the light bound the volume on the far side of the box.
 		for ( let i = 0; i < 6; i ++ ) {
 
-			if ( facing[ i ] < 0 ) {
+			const o = i * 4;
+			const f = _faces[ o ] * lightDirection.x + _faces[ o + 1 ] * lightDirection.y + _faces[ o + 2 ] * lightDirection.z;
 
-				planes.push( faces[ i * 4 ], faces[ i * 4 + 1 ], faces[ i * 4 + 2 ], faces[ i * 4 + 3 ] );
+			_facing[ i ] = Math.abs( f ) < 1e-12 ? 0 : f;
+
+			if ( _facing[ i ] <= 0 ) {
+
+				planes.push( _faces[ o ], _faces[ o + 1 ], _faces[ o + 2 ], _faces[ o + 3 ] );
 
 			}
 
 		}
 
-		// Where two neighbouring faces turn away from each other with regard to the light, their shared edge is
-		// on the silhouette of the box: a plane through the edge and the light's direction completes the volume.
-		for ( let i = 0; i < 12; i ++ ) {
+		for ( let i = 0; i < 24; i += 2 ) {
 
-			const [ faceA, faceB ] = _adjacentFaces[ i ];
+			if ( _facing[ _adjacentFaces[ i ] ] * _facing[ _adjacentFaces[ i + 1 ] ] >= 0 ) continue;
 
-			if ( facing[ faceA ] * facing[ faceB ] >= 0 ) continue;
-
-			const [ start, end ] = _edgeCorners[ i ];
-
-			_a.copy( _corners[ start ] );
-			_b.copy( _corners[ end ] );
+			_a.copy( _corners[ _edgeCorners[ i ] ] );
+			_b.copy( _corners[ _edgeCorners[ i + 1 ] ] );
 			_c.copy( _a ).addScaledVector( lightDirection, _a.distanceTo( _b ) );
 
 			_addPlane( planes, _a, _b, _c, _centre );
@@ -205,16 +182,19 @@ class ShadowCasterVolume {
 	 */
 	intersectsSphere( sphere ) {
 
-		const { planes } = this;
+		const planes = this.planes;
 
 		if ( planes.length === 0 ) return false;
 
 		const centre = sphere.center;
+		const cx = centre.x;
+		const cy = centre.y;
+		const cz = centre.z;
 		const margin = - sphere.radius;
 
-		for ( let i = 0; i < planes.length; i += 4 ) {
+		for ( let i = 0, l = planes.length; i < l; i += 4 ) {
 
-			if ( planes[ i ] * centre.x + planes[ i + 1 ] * centre.y + planes[ i + 2 ] * centre.z + planes[ i + 3 ] < margin ) return false;
+			if ( planes[ i ] * cx + planes[ i + 1 ] * cy + planes[ i + 2 ] * cz + planes[ i + 3 ] < margin ) return false;
 
 		}
 
@@ -233,8 +213,6 @@ class ShadowCasterVolume {
 
 		if ( object.frustumCulled === false ) return true;
 
-		const geometry = object.geometry;
-
 		if ( object.boundingSphere !== undefined ) {
 
 			if ( object.boundingSphere === null ) object.computeBoundingSphere();
@@ -242,6 +220,10 @@ class ShadowCasterVolume {
 			_sphere.copy( object.boundingSphere ).applyMatrix4( object.matrixWorld );
 
 		} else {
+
+			const geometry = object.geometry;
+
+			if ( geometry === undefined ) return true;
 
 			if ( geometry.boundingSphere === null ) geometry.computeBoundingSphere();
 

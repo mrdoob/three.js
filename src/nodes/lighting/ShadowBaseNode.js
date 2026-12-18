@@ -12,6 +12,7 @@ const _shadowMaterialLib = /*@__PURE__*/ new WeakMap();
 const _shadowRenderObjectLibrary = /*@__PURE__*/ new ChainMap();
 const _shadowRenderObjectKeys = [];
 const _lightPosition = /*@__PURE__*/ new Vector3();
+const _lightDirection = /*@__PURE__*/ new Vector3();
 
 /**
  * Retrieves or creates a shadow material for the given light source.
@@ -178,19 +179,12 @@ class ShadowBaseNode extends Node {
 
 		/**
 		 * The region casters have to be in when the light's shadow is culled to the camera's view.
+		 * Created lazily when `cullToCamera` is enabled.
 		 *
-		 * @type {ShadowCasterVolume}
+		 * @type {?ShadowCasterVolume}
 		 * @private
 		 */
-		this._casterVolume = new ShadowCasterVolume();
-
-		/**
-		 * The direction in which the light travels.
-		 *
-		 * @type {Vector3}
-		 * @private
-		 */
-		this._lightDirection = new Vector3();
+		this._casterVolume = null;
 
 		/**
 		 * Overwritten since shadows are updated by default per render.
@@ -271,10 +265,16 @@ class ShadowBaseNode extends Node {
 
 		if ( cull === false ) return false;
 
-		// The light travels from the light toward its target.
-		this._lightDirection.setFromMatrixPosition( light.target.matrixWorld ).sub( _lightPosition.setFromMatrixPosition( light.matrixWorld ) ).normalize();
+		if ( this._casterVolume === null ) {
 
-		if ( this._casterVolume.setFromCamera( camera, this._lightDirection ) === false ) return false;
+			this._casterVolume = new ShadowCasterVolume();
+
+		}
+
+		// The light travels from the light toward its target.
+		_lightDirection.setFromMatrixPosition( light.target.matrixWorld ).sub( _lightPosition.setFromMatrixPosition( light.matrixWorld ) ).normalize();
+
+		if ( this._casterVolume.setFromCamera( camera, _lightDirection ) === false ) return false;
 
 		renderObjectFunction.casterVolume = this._casterVolume;
 
