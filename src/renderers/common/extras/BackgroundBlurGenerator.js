@@ -13,7 +13,8 @@ import { CubeReflectionMapping, CubeRefractionMapping, LinearFilter } from '../.
 // The largest face size of a blurred environment.
 const MAX_SIZE = 256;
 
-// The largest face size the environment is captured at.
+// The face sizes the environment is captured at, depending on its resolution.
+const MIN_SOURCE_SIZE = 256;
 const MAX_SOURCE_SIZE = 512;
 
 /**
@@ -63,8 +64,8 @@ class BackgroundBlurGenerator {
 		// The result shrinks as the blur widens, so that sigma measures 1.5 to 3 of its texels.
 		const size = Math.min( Math.max( floorPowerOfTwo( 6 / sigma ), 16 ), MAX_SIZE );
 
-		// The source is read at twice the resolution of the result, up to the size of the result.
-		const sourceSize = Math.min( 2 * size, MAX_SIZE );
+		// The source is read at twice the resolution of the result, and at 256 pixels at most.
+		const sourceSize = Math.min( 2 * size, MIN_SOURCE_SIZE );
 		const spacing = 2 / sourceSize;
 		const texel = 2 / size;
 
@@ -149,7 +150,7 @@ class BackgroundBlurGenerator {
 			const image = texture.image;
 			const isCubeMap = texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping;
 			const detail = isCubeMap ? ( image[ 0 ].width || image[ 0 ].image.width ) : image.width / 8;
-			const size = Math.min( Math.max( floorPowerOfTwo( detail ), MAX_SIZE ), MAX_SOURCE_SIZE );
+			const size = Math.min( Math.max( floorPowerOfTwo( detail ), MIN_SOURCE_SIZE ), MAX_SOURCE_SIZE );
 
 			if ( this._sourceTarget !== null && this._sourceTarget.width !== size ) {
 
