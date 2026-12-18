@@ -46,7 +46,6 @@
 			import { BrightnessContrastShader } from 'three/addons/shaders/BrightnessContrastShader.js';
 			import { ColorCorrectionShader } from 'three/addons/shaders/ColorCorrectionShader.js';
 			import { ColorifyShader } from 'three/addons/shaders/ColorifyShader.js';
-			import { HorizontalBlurShader } from 'three/addons/shaders/HorizontalBlurShader.js';
 			import { HorizontalTiltShiftShader } from 'three/addons/shaders/HorizontalTiltShiftShader.js';
 			import { HueSaturationShader } from 'three/addons/shaders/HueSaturationShader.js';
 			import { KaleidoShader } from 'three/addons/shaders/KaleidoShader.js';
@@ -55,7 +54,6 @@
 			import { SepiaShader } from 'three/addons/shaders/SepiaShader.js';
 			import { TechnicolorShader } from 'three/addons/shaders/TechnicolorShader.js';
 			import { TriangleBlurShader } from 'three/addons/shaders/TriangleBlurShader.js';
-			import { VerticalBlurShader } from 'three/addons/shaders/VerticalBlurShader.js';
 			import { VerticalTiltShiftShader } from 'three/addons/shaders/VerticalTiltShiftShader.js';
 			import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
 
@@ -100,18 +98,6 @@
 					gui.add( pass, 'threshold', 0, 2 );
 
 					return [ pass ];
-
-				},
-
-				'Blur': ( gui ) => {
-
-					const horizontal = new ShaderPass( HorizontalBlurShader );
-					const vertical = new ShaderPass( VerticalBlurShader );
-
-					gui.add( horizontal.uniforms.h, 'value', 0, 0.01 ).name( 'horizontal' );
-					gui.add( vertical.uniforms.v, 'value', 0, 0.01 ).name( 'vertical' );
-
-					return [ horizontal, vertical ];
 
 				},
 
