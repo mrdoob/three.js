@@ -6,6 +6,7 @@ const _startEnd = /*@__PURE__*/ new Vector3();
 
 const _d1 = /*@__PURE__*/ new Vector3();
 const _d2 = /*@__PURE__*/ new Vector3();
+const _cross = /*@__PURE__*/ new Vector3();
 const _r = /*@__PURE__*/ new Vector3();
 const _c1 = /*@__PURE__*/ new Vector3();
 const _c2 = /*@__PURE__*/ new Vector3();
@@ -245,14 +246,25 @@ class Line3 {
 				// The general nondegenerate case starts here
 
 				const b = _d1.dot( _d2 );
-				const denom = a * e - b * b; // Always nonnegative
+				let denom = a * e - b * b;
+				let numerator = b * f - c * e;
+
+				// For nearly parallel segments, cancellation can erase the intersection.
+				// Use the equivalent cross products when sin²(angle) is small.
+				if ( denom <= Math.sqrt( Number.EPSILON ) * a * e ) {
+
+					_cross.crossVectors( _d1, _d2 );
+					denom = _cross.lengthSq();
+					numerator = _r.crossVectors( _d2, _r ).dot( _cross );
+
+				}
 
 				// If segments not parallel, compute closest point on L1 to L2 and
 				// clamp to segment S1. Else pick arbitrary s (here 0)
 
 				if ( denom !== 0 ) {
 
-					s = clamp( ( b * f - c * e ) / denom, 0, 1 );
+					s = clamp( numerator / denom, 0, 1 );
 
 				} else {
 
