@@ -198,7 +198,9 @@ function _getBlurMaterial() {
 
 			vec3 a = abs( tap );
 
-			return textureLod( envMap, tap, level - 2.0 * log2( max( a.x, max( a.y, a.z ) ) ) ).rgb;
+			float m = max( a.x, max( a.y, a.z ) );
+
+			return textureLod( envMap, tap, m < 1.0 ? level - 2.0 * log2( m ) : level ).rgb;
 
 		}
 

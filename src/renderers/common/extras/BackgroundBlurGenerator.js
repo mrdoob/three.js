@@ -214,9 +214,11 @@ function _getBlurMaterial() {
 		// Taps read a coarser level there, so that they do not skip texels.
 		const sampleSource = ( tap ) => {
 
-			const a = abs( tap );
+			const a = abs( tap ).toVar();
+			const m = max( max( a.x, a.y ), a.z ).toVar();
+			const lod = select( m.lessThan( 1.0 ), level.sub( log2( m ).mul( 2.0 ) ), level );
 
-			return envMap.sample( tap ).level( level.sub( log2( max( max( a.x, a.y ), a.z ) ).mul( 2.0 ) ) ).rgb;
+			return envMap.sample( tap ).level( lod ).rgb;
 
 		};
 
