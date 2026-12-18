@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 	<head>
-		<title>three.js webgpu - light baking</title>
+		<title>three.js webgpu - lightmap baking</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
-		<meta property="og:title" content="three.js webgpu - light baking">
+		<meta property="og:title" content="three.js webgpu - lightmap baking">
 		<meta property="og:type" content="website">
-		<meta property="og:url" content="https://threejs.org/examples/webgpu_lightmap_baking.html">
-		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_lightmap_baking.jpg">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_baking_lightmap.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_baking_lightmap.jpg">
 		<link type="text/css" rel="stylesheet" href="example.css">
 	</head>
 	<body>
@@ -16,7 +16,7 @@
 			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
 
 			<div class="title-wrapper">
-				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Light Baking</span>
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Lightmap Baking</span>
 			</div>
 
 			<small>Progressively bake and denoise ray traced radiosity (<a href="https://github.com/gkjohnson/three-mesh-bvh" target="_blank" rel="noopener">three-mesh-bvh</a>) diffuse irradiance into a UV atlas by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a>, with stitched seams and filled gutters.<br/><span id="status"></span></small>
@@ -119,7 +119,7 @@
 
 				// GUI
 
-				const gui = renderer.inspector.createParameters( 'Light Baking' );
+				const gui = renderer.inspector.createParameters( 'Lightmap Baking' );
 				gui.add( params, 'scene', Object.keys( scenes ) ).name( 'Scene' ).onChange( setScene );
 				gui.add( params, 'resolution', phone ? [ 256, 1024, 2048 ] : [ 256, 1024, 2048, 4096 ] ).name( 'Light Map Resolution' ).onChange( requestBake );
 				gui.add( params, 'denoise' ).name( 'Denoise' ).onChange( requestBake );
