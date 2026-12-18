@@ -77,7 +77,17 @@ void main() {
 	#else
 
 		vec3 direction = backgroundRotation * vWorldDirection;
-		vec4 texColor = backgroundBlurriness > 0.0 ? sampleBlurred( direction ) : textureCube( envMap, direction );
+		vec4 texColor;
+
+		if ( backgroundBlurriness > 0.0 ) {
+
+			texColor = sampleBlurred( direction );
+
+		} else {
+
+			texColor = textureCube( envMap, direction );
+
+		}
 
 	#endif
 
