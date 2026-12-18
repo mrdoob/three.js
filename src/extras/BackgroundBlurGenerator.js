@@ -90,7 +90,7 @@ class BackgroundBlurGenerator {
 		uniforms.sigma.value = bakeSigma;
 		uniforms.level.value = Math.log2( sourceTarget.width / sourceSize );
 		uniforms.spacing.value = spacing;
-		uniforms.radius.value = size > 16 ? 12 * sourceSize / size : 0;
+		uniforms.radius.value = size > 16 ? Math.ceil( 4 * bakeSigma / spacing ) : 0; // four sigma, or zero for the wide blur
 
 		this._cubeMapGenerator.render( renderTarget, 0, this._blurMaterial );
 
