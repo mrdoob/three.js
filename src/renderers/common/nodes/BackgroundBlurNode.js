@@ -1,6 +1,5 @@
 import Node from '../../../nodes/core/Node.js';
 import { cubeTexture } from '../../../nodes/accessors/CubeTextureNode.js';
-import { positionWorldDirection } from '../../../nodes/accessors/Position.js';
 import { cubeTextureBicubic } from '../../../nodes/utils/CubeTextureBicubic.js';
 import { NodeUpdateType } from '../../../nodes/core/constants.js';
 import { nodeObject } from '../../../nodes/tsl/TSLBase.js';
@@ -127,9 +126,9 @@ class BackgroundBlurNode extends Node {
 
 		this.updateBefore( builder );
 
-		const uvNode = builder.context.getUV ? builder.context.getUV( this._cubeTextureNode, builder ) : positionWorldDirection;
+		// The background provides the direction.
 
-		return cubeTextureBicubic( this._cubeTextureNode, uvNode );
+		return cubeTextureBicubic( this._cubeTextureNode, builder.context.getUV( this._cubeTextureNode, builder ) );
 
 	}
 
