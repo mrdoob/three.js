@@ -206,7 +206,6 @@ export * from './postprocessing/SSAARenderPass.js';
 export * from './postprocessing/SSAOPass.js';
 export * from './postprocessing/SavePass.js';
 export * from './postprocessing/ShaderPass.js';
-export * from './postprocessing/TAARenderPass.js';
 export * from './postprocessing/TexturePass.js';
 export * from './postprocessing/UnrealBloomPass.js';
 
