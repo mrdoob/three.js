@@ -82,6 +82,10 @@ class BackgroundBlurNode extends Node {
 		const texture = scene.background;
 		const blurriness = scene.backgroundBlurriness;
 
+		// Renderer.compileAsync() can build the node with another scene than the one it belongs to.
+
+		if ( texture === null || texture.isTexture !== true ) return;
+
 		if ( this._texture !== texture || this._version !== texture.pmremVersion || this._blurriness !== blurriness ) {
 
 			const image = texture.image;
