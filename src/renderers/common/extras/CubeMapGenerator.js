@@ -25,7 +25,8 @@ const _uniformsMap = new WeakMap();
 
 /**
  * Renders node materials into the faces of cube render targets and copies
- * equirectangular or cube textures into them. Used by {@link PMREMGenerator}.
+ * equirectangular or cube textures into them. Used by {@link PMREMGenerator}
+ * and {@link BackgroundBlurGenerator}.
  *
  * @private
  */

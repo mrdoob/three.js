@@ -54,7 +54,7 @@ class BackgroundBlurGenerator {
 		// The result shrinks as the blur widens, so that sigma measures 1.5 to 3 of its texels.
 		const size = Math.min( Math.max( floorPowerOfTwo( 6 / sigma ), 16 ), MAX_SIZE );
 
-		// The source is read at twice the resolution of the result, and at 256 pixels at most.
+		// The source is read at twice the resolution of the result, and no finer than the smallest capture.
 		const sourceSize = Math.min( 2 * size, MIN_SOURCE_SIZE );
 		const spacing = 2 / sourceSize;
 		const texel = 2 / size;
@@ -139,6 +139,7 @@ class BackgroundBlurGenerator {
 
 			// Capture at the size where the copy reads every texel, and let the mipmaps average them:
 			// the four samples it takes per texel resolve an equirectangular map of twice the size.
+			// Equirectangular maps wider than 4096 pixels and cube faces above 1024 are read in part.
 
 			const image = texture.image;
 			const isCubeMap = texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping;
@@ -216,13 +217,13 @@ function _getBlurMaterial() {
 						float theta = atan( sqrt( r2 ) );
 						float weight = exp( k * theta * theta ) * inversesqrt( ( 1.0 + r2 ) * ( 1.0 + r2 ) * ( 1.0 + r2 ) );
 
-						color += weight * textureCubeLodEXT( envMap, direction + offset.x * tangent + offset.y * bitangent, level ).rgb;
+						color += weight * textureLod( envMap, direction + offset.x * tangent + offset.y * bitangent, level ).rgb;
 						weightSum += weight;
 
 						// Mirrored taps share Gaussian and solid angle weights.
 						if ( j > 0 ) {
 
-							color += weight * textureCubeLodEXT( envMap, direction + offset.x * tangent - offset.y * bitangent, level ).rgb;
+							color += weight * textureLod( envMap, direction + offset.x * tangent - offset.y * bitangent, level ).rgb;
 							weightSum += weight;
 
 						}
@@ -248,13 +249,13 @@ function _getBlurMaterial() {
 							float theta = acos( clamp( dot( direction, d * inversesqrt( r2 ) ), - 1.0, 1.0 ) );
 							float weight = exp( k * theta * theta ) * solidAngle;
 
-							color += weight * textureCubeLodEXT( envMap, d, level ).rgb;
+							color += weight * textureLod( envMap, d, level ).rgb;
 							weightSum += weight;
 
 							theta = PI - theta;
 							weight = exp( k * theta * theta ) * solidAngle;
 
-							color += weight * textureCubeLodEXT( envMap, - d, level ).rgb;
+							color += weight * textureLod( envMap, - d, level ).rgb;
 							weightSum += weight;
 
 						}

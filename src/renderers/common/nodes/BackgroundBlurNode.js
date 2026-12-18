@@ -49,7 +49,7 @@ class BackgroundBlurNode extends Node {
 		 */
 		this.updateBeforeType = NodeUpdateType.RENDER;
 
-		// A placeholder until the first bake.
+		// A placeholder until the first bake. Like the bakes, it is sampled as a render target texture.
 
 		const image = { width: 1, height: 1 };
 		const defaultTexture = new CubeTexture( [ image, image, image, image, image, image ] );

@@ -43,8 +43,8 @@ export const cubeTextureBicubic = ( textureNode, directionNode ) => Fn( () => {
 	const t1 = i.add( 1.5 ).add( f.mul( f ).mul( f ).div( s1.mul( 6 ) ) ).div( size ).toVar();
 	const tap = ( t ) => textureNode.sample( cubeDirection( axis, side, t ) ).rgb;
 	const color = mix(
-		mix( tap( vec2( t0.x, t0.y ) ), tap( vec2( t1.x, t0.y ) ), s1.x ),
-		mix( tap( vec2( t0.x, t1.y ) ), tap( vec2( t1.x, t1.y ) ), s1.x ),
+		mix( tap( t0 ), tap( vec2( t1.x, t0.y ) ), s1.x ),
+		mix( tap( vec2( t0.x, t1.y ) ), tap( t1 ), s1.x ),
 		s1.y
 	).toVar();
 

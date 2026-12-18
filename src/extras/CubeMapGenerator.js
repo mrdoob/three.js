@@ -17,7 +17,8 @@ import { WebGLCubeRenderTarget } from '../renderers/WebGLCubeRenderTarget.js';
 
 /**
  * Renders shader materials into the faces of cube render targets and copies
- * equirectangular or cube textures into them. Used by {@link PMREMGenerator}.
+ * equirectangular or cube textures into them. Used by {@link PMREMGenerator}
+ * and {@link BackgroundBlurGenerator}.
  *
  * @private
  */

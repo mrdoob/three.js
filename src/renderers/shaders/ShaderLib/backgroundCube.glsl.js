@@ -17,8 +17,8 @@ void main() {
 
 export const fragment = /* glsl */`
 
-uniform float backgroundIntensity;
 uniform float backgroundBlurriness;
+uniform float backgroundIntensity;
 uniform mat3 backgroundRotation;
 
 varying vec3 vWorldDirection;
@@ -54,8 +54,8 @@ vec4 sampleBlurred( vec3 direction ) {
 	vec2 t0 = ( i + 0.5 - q * q * q / ( 6.0 * s0 ) ) / size;
 	vec2 t1 = ( i + 1.5 + f * f * f / ( 6.0 * s1 ) ) / size;
 	vec4 color = mix(
-		mix( textureCube( envMap, cubeDirection( axis, side, vec2( t0.x, t0.y ) ) ), textureCube( envMap, cubeDirection( axis, side, vec2( t1.x, t0.y ) ) ), s1.x ),
-		mix( textureCube( envMap, cubeDirection( axis, side, vec2( t0.x, t1.y ) ) ), textureCube( envMap, cubeDirection( axis, side, vec2( t1.x, t1.y ) ) ), s1.x ),
+		mix( textureCube( envMap, cubeDirection( axis, side, t0 ) ), textureCube( envMap, cubeDirection( axis, side, vec2( t1.x, t0.y ) ) ), s1.x ),
+		mix( textureCube( envMap, cubeDirection( axis, side, vec2( t0.x, t1.y ) ) ), textureCube( envMap, cubeDirection( axis, side, t1 ) ), s1.x ),
 		s1.y
 	);
 
