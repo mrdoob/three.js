@@ -630,9 +630,11 @@ class TAAUNode extends Node {
 
 		this._resolveMaterial.contextNode = sharedContext;
 		this._resolveMaterial.fragmentNode = resolve();
+		this._resolveMaterial.needsUpdate = true;
 
 		this._seedMaterial.contextNode = sharedContext;
 		this._seedMaterial.fragmentNode = this.beautyNode.sample( uv() );
+		this._seedMaterial.needsUpdate = true;
 
 		return this._textureNode;
 

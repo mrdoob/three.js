@@ -19,7 +19,7 @@
 				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>TAAU</span>
 			</div>
 
-			<small>Temporal Anti-Aliasing Upscaling at native resolution.</small>
+			<small>Temporal Anti-Aliasing Upscaling with sub-pixel correction.</small>
 		</div>
 
 		<script type="importmap">
@@ -43,6 +43,11 @@
 
 			let camera, scene, renderer, renderPipeline;
 			let index = 0;
+
+			const params = {
+				resolutionScale: 1,
+				subpixelCorrection: true
+			};
 
 			init();
 
@@ -84,6 +89,7 @@
 
 				renderPipeline = new THREE.RenderPipeline( renderer );
 				const scenePass = pass( scene, camera );
+				scenePass.setResolutionScale( params.resolutionScale );
 				scenePass.setMRT( mrt( {
 					output: output,
 					velocity: velocity
@@ -98,8 +104,24 @@
 				const scenePassVelocity = scenePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
 				const taauNode = taau( scenePassColor, scenePassDepth, scenePassVelocity, camera );
-			
+				taauNode.useSubpixelCorrection = params.subpixelCorrection;
+
 				renderPipeline.outputNode = taauNode;
+
+				// gui
+
+				const gui = renderer.inspector.createParameters( 'Settings' );
+				gui.add( params, 'resolutionScale', 0.25, 1, 0.05 ).name( 'resolution' ).onChange( ( value ) => {
+
+					scenePass.setResolutionScale( value );
+
+				} );
+				gui.add( params, 'subpixelCorrection' ).name( 'subpixel correction' ).onChange( ( value ) => {
+
+					taauNode.useSubpixelCorrection = value;
+					renderPipeline.needsUpdate = true;
+
+				} );
 
 				//
 
