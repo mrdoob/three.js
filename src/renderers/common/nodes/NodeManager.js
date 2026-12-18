@@ -4,6 +4,7 @@ import NodeBuilderState from './NodeBuilderState.js';
 import NodeMaterial from '../../../materials/nodes/NodeMaterial.js';
 import { cubeMapNode } from '../../../nodes/utils/CubeMapNode.js';
 import { backgroundBlur } from './BackgroundBlurNode.js';
+import BackgroundBlurGenerator from '../extras/BackgroundBlurGenerator.js';
 import { NodeFrame, NodeUpdateType, StackTrace } from '../../../nodes/Nodes.js';
 import { renderGroup, cubeTexture, texture, textureMatrix, fog, rangeFogFactor, densityFogFactor, reference, pmremTexture, screenUV, uniform, vec3 } from '../../../nodes/TSL.js';
 import { builtin } from '../../../nodes/accessors/BuiltinNode.js';
@@ -87,6 +88,14 @@ class NodeManager extends DataMap {
 		 * @type {Object<string,WeakMap>}
 		 */
 		this.cacheLib = {};
+
+		/**
+		 * The generator of the blurred backgrounds, created when a scene needs one.
+		 *
+		 * @type {?BackgroundBlurGenerator}
+		 * @default null
+		 */
+		this.backgroundBlurGenerator = null;
 
 	}
 
@@ -531,7 +540,13 @@ class NodeManager extends DataMap {
 
 				if ( isEnvironmentMap && scene.backgroundBlurriness > 0 && background.isPMREMTexture === false ) {
 
-					backgroundNode = this.getCacheNode( 'backgroundBlur', scene, () => backgroundBlur( scene ) );
+					backgroundNode = this.getCacheNode( 'backgroundBlur', scene, () => {
+
+						if ( this.backgroundBlurGenerator === null ) this.backgroundBlurGenerator = new BackgroundBlurGenerator( this.renderer );
+
+						return backgroundBlur( scene, this.backgroundBlurGenerator );
+
+					} );
 
 				} else {
 
@@ -984,6 +999,13 @@ class NodeManager extends DataMap {
 		this.nodeFrame = new NodeFrame();
 		this.nodeBuilderCache = new Map();
 		this.cacheLib = {};
+
+		if ( this.backgroundBlurGenerator !== null ) {
+
+			this.backgroundBlurGenerator.dispose();
+			this.backgroundBlurGenerator = null;
+
+		}
 
 	}
 

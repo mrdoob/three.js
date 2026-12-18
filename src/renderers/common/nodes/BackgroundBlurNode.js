@@ -4,9 +4,6 @@ import { cubeTextureBicubic } from '../../../nodes/utils/CubeTextureBicubic.js';
 import { NodeUpdateType } from '../../../nodes/core/constants.js';
 import { nodeObject } from '../../../nodes/tsl/TSLBase.js';
 import { CubeTexture } from '../../../textures/CubeTexture.js';
-import BackgroundBlurGenerator from '../extras/BackgroundBlurGenerator.js';
-
-const _generators = new WeakMap();
 
 /**
  * Represents the blurred background of a scene: an angular Gaussian blur of
@@ -28,8 +25,9 @@ class BackgroundBlurNode extends Node {
 	 * Constructs a new background blur node.
 	 *
 	 * @param {Scene} scene - The scene whose background is blurred.
+	 * @param {BackgroundBlurGenerator} generator - The generator that bakes the blur. It belongs to the renderer.
 	 */
-	constructor( scene ) {
+	constructor( scene, generator ) {
 
 		super( 'vec3' );
 
@@ -39,6 +37,13 @@ class BackgroundBlurNode extends Node {
 		 * @type {Scene}
 		 */
 		this.scene = scene;
+
+		/**
+		 * The generator that bakes the blur.
+		 *
+		 * @type {BackgroundBlurGenerator}
+		 */
+		this.generator = generator;
 
 		/**
 		 * The `updateBeforeType` is set to `NodeUpdateType.RENDER`.
@@ -59,7 +64,6 @@ class BackgroundBlurNode extends Node {
 
 		// The current bake and what it has been made from.
 
-		this._generator = null;
 		this._renderTarget = null;
 		this._texture = null;
 		this._version = 0;
@@ -67,7 +71,7 @@ class BackgroundBlurNode extends Node {
 
 		this._onTextureDispose = () => {
 
-			this._generator.release( this._texture );
+			this.generator.release( this._texture );
 
 			this._texture.removeEventListener( 'dispose', this._onTextureDispose );
 			this._texture = null;
@@ -81,7 +85,7 @@ class BackgroundBlurNode extends Node {
 
 	}
 
-	updateBefore( { renderer } ) {
+	updateBefore() {
 
 		const texture = this.scene.background;
 		const blurriness = this.scene.backgroundBlurriness;
@@ -93,15 +97,6 @@ class BackgroundBlurNode extends Node {
 
 			if ( ! isReady ) return;
 
-			let generator = _generators.get( renderer );
-
-			if ( generator === undefined ) {
-
-				generator = new BackgroundBlurGenerator( renderer );
-				_generators.set( renderer, generator );
-
-			}
-
 			if ( this._texture !== texture ) {
 
 				if ( this._texture !== null ) this._texture.removeEventListener( 'dispose', this._onTextureDispose );
@@ -110,8 +105,7 @@ class BackgroundBlurNode extends Node {
 
 			}
 
-			this._generator = generator;
-			this._renderTarget = generator.fromTexture( texture, blurriness, this._renderTarget );
+			this._renderTarget = this.generator.fromTexture( texture, blurriness, this._renderTarget );
 			this._texture = texture;
 			this._version = texture.pmremVersion;
 			this._blurriness = blurriness;
@@ -124,7 +118,7 @@ class BackgroundBlurNode extends Node {
 
 	setup( builder ) {
 
-		this.updateBefore( builder );
+		this.updateBefore();
 
 		// The background provides the direction.
 
@@ -132,18 +126,8 @@ class BackgroundBlurNode extends Node {
 
 	}
 
-	dispose() {
-
-		if ( this._texture !== null ) this._onTextureDispose();
-
-		this._defaultTexture.dispose();
-
-		super.dispose();
-
-	}
-
 }
 
 export default BackgroundBlurNode;
 
-export const backgroundBlur = ( scene ) => nodeObject( new BackgroundBlurNode( scene ) );
+export const backgroundBlur = ( scene, generator ) => nodeObject( new BackgroundBlurNode( scene, generator ) );
