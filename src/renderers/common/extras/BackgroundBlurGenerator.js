@@ -43,7 +43,6 @@ class BackgroundBlurGenerator {
 		this._sourceVersion = 0;
 
 		this._blurMaterial = null;
-		this._wideBlurMaterial = null;
 
 	}
 
@@ -95,31 +94,21 @@ class BackgroundBlurGenerator {
 
 		const sourceTarget = this._getSourceTarget( texture );
 
-		let material;
+		if ( this._blurMaterial === null ) {
 
-		if ( size > 16 ) {
-
-			if ( this._blurMaterial === null ) this._blurMaterial = _getBlurMaterial( false );
-
-			material = this._blurMaterial;
-
-		} else {
-
-			if ( this._wideBlurMaterial === null ) this._wideBlurMaterial = _getBlurMaterial( true );
-
-			material = this._wideBlurMaterial;
+			this._blurMaterial = _getBlurMaterial();
 
 		}
 
-		const uniforms = getUniforms( material );
+		const uniforms = getUniforms( this._blurMaterial );
 
 		uniforms.envMap.value = sourceTarget.texture;
 		uniforms.sigma.value = bakeSigma;
 		uniforms.level.value = Math.log2( sourceTarget.width / sourceSize );
 		uniforms.spacing.value = spacing;
-		uniforms.radius.value = 12 * sourceSize / size;
+		uniforms.radius.value = size > 16 ? 12 * sourceSize / size : 0;
 
-		this._cubeMapGenerator.render( renderTarget, 0, material );
+		this._cubeMapGenerator.render( renderTarget, 0, this._blurMaterial );
 
 		renderer.setMRT( currentMRT );
 
@@ -135,7 +124,6 @@ class BackgroundBlurGenerator {
 
 		if ( this._sourceTarget !== null ) this._sourceTarget.dispose();
 		if ( this._blurMaterial !== null ) this._blurMaterial.dispose();
-		if ( this._wideBlurMaterial !== null ) this._wideBlurMaterial.dispose();
 
 		this._cubeMapGenerator.dispose();
 
@@ -189,7 +177,7 @@ class BackgroundBlurGenerator {
 
 }
 
-function _getBlurMaterial( wide ) {
+function _getBlurMaterial() {
 
 	const uniforms = {
 		envMap: cubeTexture(),
@@ -207,7 +195,7 @@ function _getBlurMaterial( wide ) {
 		const color = vec3( 0.0 ).toVar();
 		const weightSum = float( 0.0 ).toVar();
 
-		if ( wide === false ) {
+		If( radius.greaterThan( 0 ), () => {
 
 			const up = select( abs( direction.z ).lessThan( 0.999 ), vec3( 0.0, 0.0, 1.0 ), vec3( 1.0, 0.0, 0.0 ) );
 			const tangent = normalize( cross( up, direction ) ).toVar();
@@ -241,7 +229,7 @@ function _getBlurMaterial( wide ) {
 
 			} );
 
-		} else {
+		} ).Else( () => {
 
 			const n = 32;
 
@@ -271,13 +259,13 @@ function _getBlurMaterial( wide ) {
 
 			} );
 
-		}
+		} );
 
 		return vec4( color.div( weightSum ), 1.0 );
 
 	} )();
 
-	return createCubeMaterial( wide ? 'Background Blur / Wide Gaussian' : 'Background Blur / Gaussian', uniforms, fragmentNode );
+	return createCubeMaterial( 'Background Blur / Gaussian', uniforms, fragmentNode );
 
 }
 
