@@ -196,7 +196,7 @@ function _getBlurMaterial() {
 
 			vec3 direction = normalize( vWorldDirection );
 			float spacing = 2.0 / float( sourceSize );
-			float k = - 0.5 / ( sigma * sigma );
+			float falloff = - 0.5 / ( sigma * sigma );
 			vec3 color = vec3( 0.0 );
 			float weightSum = 0.0;
 
@@ -215,7 +215,7 @@ function _getBlurMaterial() {
 						vec2 offset = vec2( float( i ), float( j ) ) * spacing;
 						float r2 = dot( offset, offset );
 						float theta = atan( sqrt( r2 ) );
-						float weight = exp( k * theta * theta ) * inversesqrt( ( 1.0 + r2 ) * ( 1.0 + r2 ) * ( 1.0 + r2 ) );
+						float weight = exp( falloff * theta * theta ) * inversesqrt( ( 1.0 + r2 ) * ( 1.0 + r2 ) * ( 1.0 + r2 ) );
 
 						color += weight * textureLod( envMap, direction + offset.x * tangent + offset.y * bitangent, level ).rgb;
 						weightSum += weight;
@@ -247,13 +247,13 @@ function _getBlurMaterial() {
 							float r2 = dot( d, d );
 							float solidAngle = inversesqrt( r2 * r2 * r2 );
 							float theta = acos( clamp( dot( direction, d * inversesqrt( r2 ) ), - 1.0, 1.0 ) );
-							float weight = exp( k * theta * theta ) * solidAngle;
+							float weight = exp( falloff * theta * theta ) * solidAngle;
 
 							color += weight * textureLod( envMap, d, level ).rgb;
 							weightSum += weight;
 
 							theta = PI - theta;
-							weight = exp( k * theta * theta ) * solidAngle;
+							weight = exp( falloff * theta * theta ) * solidAngle;
 
 							color += weight * textureLod( envMap, - d, level ).rgb;
 							weightSum += weight;

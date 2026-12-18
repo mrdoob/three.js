@@ -206,7 +206,7 @@ function _getBlurMaterial() {
 		const { envMap, sigma, level, sourceSize, radius } = uniforms;
 		const direction = positionWorldDirection;
 		const spacing = float( 2.0 ).div( float( sourceSize ) ).toVar();
-		const k = float( - 0.5 ).div( sigma.mul( sigma ) ).toVar();
+		const falloff = float( - 0.5 ).div( sigma.mul( sigma ) ).toVar();
 		const color = vec3( 0.0 ).toVar();
 		const weightSum = float( 0.0 ).toVar();
 
@@ -226,7 +226,7 @@ function _getBlurMaterial() {
 				const r2 = dot( offset, offset ).toVar();
 
 				const theta = atan( sqrt( r2 ) );
-				const weight = exp( k.mul( theta.mul( theta ) ) ).mul( inverseSqrt( r2.add( 1.0 ).pow( 3.0 ) ) ).toVar();
+				const weight = exp( falloff.mul( theta.mul( theta ) ) ).mul( inverseSqrt( r2.add( 1.0 ).pow( 3.0 ) ) ).toVar();
 
 				const tap = direction.add( tangent.mul( offset.x ) ).add( bitangent.mul( offset.y ) );
 
@@ -256,13 +256,13 @@ function _getBlurMaterial() {
 				const solidAngle = inverseSqrt( r2.mul( r2 ).mul( r2 ) ).toVar();
 
 				const theta = acos( clamp( dot( direction, d.mul( inverseSqrt( r2 ) ) ), - 1.0, 1.0 ) ).toVar();
-				const weight = exp( k.mul( theta.mul( theta ) ) ).mul( solidAngle ).toVar();
+				const weight = exp( falloff.mul( theta.mul( theta ) ) ).mul( solidAngle ).toVar();
 
 				color.addAssign( envMap.sample( d ).level( level ).rgb.mul( weight ) );
 				weightSum.addAssign( weight );
 
 				theta.assign( float( Math.PI ).sub( theta ) );
-				weight.assign( exp( k.mul( theta.mul( theta ) ) ).mul( solidAngle ) );
+				weight.assign( exp( falloff.mul( theta.mul( theta ) ) ).mul( solidAngle ) );
 
 				color.addAssign( envMap.sample( d.negate() ).level( level ).rgb.mul( weight ) );
 				weightSum.addAssign( weight );
