@@ -91,7 +91,6 @@
 	"webgl_postprocessing_sobel": [ "edge detection" ],
 	"webgl_postprocessing_ssaa": [ "anti-aliasing" ],
 	"webgl_postprocessing_ssao": [ "ambient occlusion" ],
-	"webgl_postprocessing_taa": [ "anti-aliasing" ],
 	"webgl_postprocessing_unreal_bloom": [ "glow" ],
 	"webgl_postprocessing_unreal_bloom_selective": [ "glow" ],
 	"webgl_raycaster_bvh": [ "community", "three-mesh-bvh" ],
