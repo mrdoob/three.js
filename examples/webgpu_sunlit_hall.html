@@ -79,7 +79,7 @@
 			const EYE = 1.65;
 			const PLANT_X = 5.95; // a pot on each side, every 10 m
 			const DOOR = { x: 1.2, height: 3.2 }; // half its width, and its height
-			const LOGO = { y: 4.3, height: 3.6, bar: 0.082 }; // on the end wall
+			const RING = { y: 3.9, radius: 1.8, bar: 0.082 }; // on the end wall
 
 			const _haltonOffsets = haltonSequence( 2, 3, 32 );
 
@@ -615,7 +615,7 @@
 				// Wall-washer: grazing light from the top cove and from a floor slot.
 				const top = smoothstep( HALL.height - 2.2, HALL.height - 0.9, p.y ).pow( 4 );
 				const bottom = smoothstep( 0, 1.2, p.y ).oneMinus().pow( 3 ).mul( 0.6 );
-				material.emissiveNode = color( AMBER ).mul( base ).mul( top.add( bottom ).add( logoGlow().mul( 1.8 ) ) ).mul( interiorLights ).mul( 0.75 );
+				material.emissiveNode = color( AMBER ).mul( base ).mul( top.add( bottom ).add( ringGlow().mul( 1.8 ) ) ).mul( interiorLights ).mul( 0.75 );
 
 				return material;
 
@@ -1320,22 +1320,22 @@
 					[ - PLANT_X, - 7.5, 'paddle' ], [ - PLANT_X, 2.5, 'palm' ], [ - PLANT_X, 12.5, 'sword' ], [ - PLANT_X, - 17.5, 'sword' ]
 				] );
 
-				// The three.js logo in blackened steel, standing off the end wall and
-				// lit from behind.
+				// A ring of blackened steel, standing off the end wall and lit from
+				// behind.
 
-				const logoSteel = steelFrame.clone();
-				const edge = normalWorldGeometry.z.abs().oneMinus(); // the sides of the bars catch that light
-				logoSteel.emissiveNode = color( AMBER ).mul( edge ).mul( smoothstep( - L + 0.17, - L + 0.08, positionWorld.z ) ).mul( interiorLights ).mul( 0.5 );
+				const ringSteel = steelFrame.clone();
+				const edge = normalWorldGeometry.z.abs().oneMinus(); // the sides of the bar catch that light
+				ringSteel.emissiveNode = color( AMBER ).mul( edge ).mul( smoothstep( - L + 0.17, - L + 0.08, positionWorld.z ) ).mul( interiorLights ).mul( 0.5 );
 
-				const logo = new THREE.Mesh( logoGeometry(), logoSteel );
-				logo.position.set( 0, LOGO.y, - L + 0.1 );
-				logo.castShadow = logo.receiveShadow = true;
-				scene.add( logo );
+				const ring = new THREE.Mesh( ringGeometry(), ringSteel );
+				ring.position.set( 0, RING.y, - L + 0.1 );
+				ring.castShadow = ring.receiveShadow = true;
+				scene.add( ring );
 
 			}
 
 			// The entrance: two leaves of blackened steel plates.
-			// Like the logo at the other end, it is lit from behind.
+			// Like the ring at the other end, it is lit from behind.
 
 			function addDoor() {
 
@@ -1377,96 +1377,28 @@
 
 			}
 
-			// Corners of the logo on the wall plane (from files/icon.svg), centred.
+			// A flat ring: a disc with its centre cut out, so the bevel runs around
+			// both edges.
 
-			function logoCorners() {
+			function ringGeometry() {
 
-				const scale = LOGO.height / 174.94;
+				const half = RING.bar / 2;
 
-				return [[ 63.02, 200.61 ], [ 193.037, 75.544 ], [ 19.807, 25.67 ]].map( ( [ x, y ] ) => new THREE.Vector2( ( x - 106.42 ) * scale, ( 113.14 - y ) * scale ) );
+				const shape = new THREE.Shape().absarc( 0, 0, RING.radius + half, 0, Math.PI * 2 );
+				shape.holes.push( new THREE.Path().absarc( 0, 0, RING.radius - half, 0, Math.PI * 2 ) );
 
-			}
-
-			// A triangular frame split into 4 x 4 cells: one rounded outline with
-			// the 16 cells cut out, so the bevel runs around every bar.
-
-			function logoGeometry() {
-
-				const [ a, b, c ] = logoCorners();
-				const half = LOGO.bar / 2;
-
-				const shape = new THREE.Shape();
-				const corners = [ a, b, c ];
-
-				for ( let i = 0; i < 3; i ++ ) {
-
-					const p = corners[ i ], previous = corners[ ( i + 2 ) % 3 ], next = corners[ ( i + 1 ) % 3 ];
-					const start = Math.atan2( p.y - previous.y, p.x - previous.x ) - Math.PI / 2;
-					const end = Math.atan2( next.y - p.y, next.x - p.x ) - Math.PI / 2;
-					shape.absarc( p.x, p.y, half, start, end, false );
-
-				}
-
-				const node = ( i, j ) => new THREE.Vector2().copy( a ).addScaledVector( b.clone().sub( a ), i / 4 ).addScaledVector( c.clone().sub( a ), j / 4 );
-
-				const cut = ( ...cell ) => {
-
-					// Pull the cell in by half a bar: scale it about its incentre.
-					const sides = cell.map( ( _, i ) => cell[ ( i + 1 ) % 3 ].distanceTo( cell[ ( i + 2 ) % 3 ] ) );
-					const perimeter = sides[ 0 ] + sides[ 1 ] + sides[ 2 ];
-					const incentre = new THREE.Vector2();
-					cell.forEach( ( p, i ) => incentre.addScaledVector( p, sides[ i ] / perimeter ) );
-					const inradius = Math.abs( THREE.ShapeUtils.area( cell ) ) * 2 / perimeter;
-
-					shape.holes.push( new THREE.Path( cell.map( ( p ) => p.clone().sub( incentre ).multiplyScalar( 1 - half / inradius ).add( incentre ) ) ) );
-
-				};
-
-				for ( let i = 0; i < 4; i ++ ) {
-
-					for ( let j = 0; j < 4 - i; j ++ ) {
-
-						cut( node( i, j ), node( i + 1, j ), node( i, j + 1 ) );
-						if ( i + j < 3 ) cut( node( i + 1, j ), node( i + 1, j + 1 ), node( i, j + 1 ) );
-
-					}
-
-				}
-
-				return new THREE.ExtrudeGeometry( shape, { depth: 0.05, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 10 } );
+				return new THREE.ExtrudeGeometry( shape, { depth: 0.05, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 128 } );
 
 			}
 
-			// Light the logo throws on the wall behind it, falling off with the
-			// distance to its bars.
+			// Light the ring throws on the wall behind it, falling off with the
+			// distance to its bar.
 
-			function logoGlow() {
+			function ringGlow() {
 
-				const [ a, b, c ] = logoCorners();
-				const p = positionWorld.xy.sub( vec2( 0, LOGO.y ) );
+				const p = positionWorld.xy.sub( vec2( 0, RING.y ) );
 
-				let outside = float( 0 );
-				let toSide = float( 1e3 );
-				let toBar = float( 1e3 );
-
-				for ( const [ from, to, apex ] of [[ a, b, c ], [ b, c, a ], [ c, a, b ]] ) {
-
-					// Height above one side: bars every quarter of it.
-					const normal = new THREE.Vector2( from.y - to.y, to.x - from.x ).normalize();
-					const height = normal.dot( apex.clone().sub( from ) );
-					const q = p.sub( vec2( from.x, from.y ) );
-					const h = dot( q, vec2( normal.x, normal.y ) );
-
-					const side = to.clone().sub( from );
-					const along = vec2( side.x, side.y );
-					toSide = min( toSide, q.sub( along.mul( dot( q, along ).div( side.lengthSq() ).clamp() ) ).length() );
-
-					outside = max( outside, step( h, 0 ) );
-					toBar = min( toBar, abs( fract( h.div( height / 4 ).add( 0.5 ) ).sub( 0.5 ) ).mul( height / 4 ) );
-
-				}
-
-				return exp( mix( toBar, toSide, outside ).mul( - 7 ) );
+				return exp( p.length().sub( RING.radius ).abs().mul( - 7 ) );
 
 			}
 
