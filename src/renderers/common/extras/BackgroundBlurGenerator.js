@@ -2,7 +2,7 @@ import { positionWorldDirection } from '../../../nodes/accessors/Position.js';
 import { uniform } from '../../../nodes/core/UniformNode.js';
 import { cubeTexture } from '../../../nodes/accessors/CubeTextureNode.js';
 import { Fn, If, float, vec2, vec3, vec4 } from '../../../nodes/tsl/TSLBase.js';
-import { abs, acos, atan, clamp, cross, dot, exp, inverseSqrt, normalize, sqrt } from '../../../nodes/math/MathNode.js';
+import { abs, acos, atan, clamp, cross, dot, exp, inverseSqrt, log2, max, normalize, sqrt } from '../../../nodes/math/MathNode.js';
 import { select } from '../../../nodes/math/ConditionalNode.js';
 import { Loop } from '../../../nodes/utils/LoopNode.js';
 
@@ -210,6 +210,16 @@ function _getBlurMaterial() {
 		const color = vec3( 0.0 ).toVar();
 		const weightSum = float( 0.0 ).toVar();
 
+		// The texels of a cube map get smaller towards the edges of a face.
+		// Taps read a coarser level there, so that they do not skip texels.
+		const sampleSource = ( tap ) => {
+
+			const a = abs( tap );
+
+			return envMap.sample( tap ).level( level.sub( log2( max( max( a.x, a.y ), a.z ) ).mul( 2.0 ) ) ).rgb;
+
+		};
+
 		If( radius.greaterThan( 0 ), () => {
 
 			const up = select( abs( direction.z ).lessThan( 0.999 ), vec3( 0.0, 0.0, 1.0 ), vec3( 1.0, 0.0, 0.0 ) );
@@ -228,16 +238,16 @@ function _getBlurMaterial() {
 				const theta = atan( sqrt( r2 ) );
 				const weight = exp( falloff.mul( theta.mul( theta ) ) ).mul( inverseSqrt( r2.add( 1.0 ).pow( 3.0 ) ) ).toVar();
 
-				const tap = direction.add( tangent.mul( offset.x ) ).add( bitangent.mul( offset.y ) );
+				const tap = direction.add( tangent.mul( offset.x ) ).add( bitangent.mul( offset.y ) ).toVar();
 
-				color.addAssign( envMap.sample( tap ).level( level ).rgb.mul( weight ) );
+				color.addAssign( sampleSource( tap ).mul( weight ) );
 				weightSum.addAssign( weight );
 
 				// Mirrored taps share Gaussian and solid angle weights.
 				If( j.greaterThan( 0 ), () => {
 
-					const mirroredTap = direction.add( tangent.mul( offset.x ) ).sub( bitangent.mul( offset.y ) );
-					color.addAssign( envMap.sample( mirroredTap ).level( level ).rgb.mul( weight ) );
+					const mirroredTap = direction.add( tangent.mul( offset.x ) ).sub( bitangent.mul( offset.y ) ).toVar();
+					color.addAssign( sampleSource( mirroredTap ).mul( weight ) );
 					weightSum.addAssign( weight );
 
 				} );

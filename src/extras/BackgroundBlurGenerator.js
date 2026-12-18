@@ -192,6 +192,16 @@ function _getBlurMaterial() {
 
 		varying vec3 vWorldDirection;
 
+		// The texels of a cube map get smaller towards the edges of a face.
+		// Taps read a coarser level there, so that they do not skip texels.
+		vec3 sampleSource( vec3 tap ) {
+
+			vec3 a = abs( tap );
+
+			return textureLod( envMap, tap, level - 2.0 * log2( max( a.x, max( a.y, a.z ) ) ) ).rgb;
+
+		}
+
 		void main() {
 
 			vec3 direction = normalize( vWorldDirection );
@@ -217,13 +227,13 @@ function _getBlurMaterial() {
 						float theta = atan( sqrt( r2 ) );
 						float weight = exp( falloff * theta * theta ) * inversesqrt( ( 1.0 + r2 ) * ( 1.0 + r2 ) * ( 1.0 + r2 ) );
 
-						color += weight * textureLod( envMap, direction + offset.x * tangent + offset.y * bitangent, level ).rgb;
+						color += weight * sampleSource( direction + offset.x * tangent + offset.y * bitangent );
 						weightSum += weight;
 
 						// Mirrored taps share Gaussian and solid angle weights.
 						if ( j > 0 ) {
 
-							color += weight * textureLod( envMap, direction + offset.x * tangent - offset.y * bitangent, level ).rgb;
+							color += weight * sampleSource( direction + offset.x * tangent - offset.y * bitangent );
 							weightSum += weight;
 
 						}
