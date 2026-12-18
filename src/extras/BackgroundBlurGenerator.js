@@ -89,7 +89,7 @@ class BackgroundBlurGenerator {
 		uniforms.envMap.value = sourceTarget.texture;
 		uniforms.sigma.value = bakeSigma;
 		uniforms.level.value = Math.log2( sourceTarget.width / sourceSize );
-		uniforms.spacing.value = spacing;
+		uniforms.sourceSize.value = sourceSize;
 		uniforms.radius.value = size > 16 ? Math.ceil( 4 * bakeSigma / spacing ) : 0; // four sigma, or zero for the wide blur
 
 		this._cubeMapGenerator.render( renderTarget, 0, this._blurMaterial );
@@ -177,7 +177,7 @@ function _getBlurMaterial() {
 		'envMap': { value: null },
 		'sigma': { value: 0 },
 		'level': { value: 0 },
-		'spacing': { value: 0 },
+		'sourceSize': { value: 0 },
 		'radius': { value: 0 }
 	}, /* glsl */`
 
@@ -186,7 +186,7 @@ function _getBlurMaterial() {
 		uniform samplerCube envMap;
 		uniform float sigma;
 		uniform float level;
-		uniform float spacing;
+		uniform int sourceSize;
 		uniform int radius;
 
 		varying vec3 vWorldDirection;
@@ -194,6 +194,7 @@ function _getBlurMaterial() {
 		void main() {
 
 			vec3 direction = normalize( vWorldDirection );
+			float spacing = 2.0 / float( sourceSize );
 			float k = - 0.5 / ( sigma * sigma );
 			vec3 color = vec3( 0.0 );
 			float weightSum = 0.0;
@@ -232,27 +233,33 @@ function _getBlurMaterial() {
 
 			} else {
 
-				// Wide blurs pair every texel of the 32-pixel source mip with its antipode.
-				for ( int t = 0; t < 3 * 32 * 32; t ++ ) {
+				// Wide blurs pair every texel of the source with its antipode.
+				for ( int axis = 0; axis < 3; axis ++ ) {
 
-					int axis = t / ( 32 * 32 );
-					int texel = t - axis * 32 * 32;
-					vec2 st = ( vec2( float( texel % 32 ), float( texel / 32 ) ) + 0.5 ) / 32.0 * 2.0 - 1.0;
+					for ( int y = 0; y < sourceSize; y ++ ) {
 
-					vec3 d = axis == 0 ? vec3( 1.0, st ) : axis == 1 ? vec3( st.x, 1.0, st.y ) : vec3( st, 1.0 );
-					float r2 = dot( d, d );
-					float solidAngle = inversesqrt( r2 * r2 * r2 );
-					float theta = acos( clamp( dot( direction, d * inversesqrt( r2 ) ), - 1.0, 1.0 ) );
-					float weight = exp( k * theta * theta ) * solidAngle;
+						for ( int x = 0; x < sourceSize; x ++ ) {
 
-					color += weight * textureCubeLodEXT( envMap, d, level ).rgb;
-					weightSum += weight;
+							vec2 st = ( vec2( float( x ), float( y ) ) + 0.5 ) * spacing - 1.0;
 
-					theta = PI - theta;
-					weight = exp( k * theta * theta ) * solidAngle;
+							vec3 d = axis == 0 ? vec3( 1.0, st ) : axis == 1 ? vec3( st.x, 1.0, st.y ) : vec3( st, 1.0 );
+							float r2 = dot( d, d );
+							float solidAngle = inversesqrt( r2 * r2 * r2 );
+							float theta = acos( clamp( dot( direction, d * inversesqrt( r2 ) ), - 1.0, 1.0 ) );
+							float weight = exp( k * theta * theta ) * solidAngle;
 
-					color += weight * textureCubeLodEXT( envMap, - d, level ).rgb;
-					weightSum += weight;
+							color += weight * textureCubeLodEXT( envMap, d, level ).rgb;
+							weightSum += weight;
+
+							theta = PI - theta;
+							weight = exp( k * theta * theta ) * solidAngle;
+
+							color += weight * textureCubeLodEXT( envMap, - d, level ).rgb;
+							weightSum += weight;
+
+						}
+
+					}
 
 				}
 

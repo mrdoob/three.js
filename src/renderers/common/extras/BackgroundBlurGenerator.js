@@ -106,7 +106,7 @@ class BackgroundBlurGenerator {
 		uniforms.envMap.value = sourceTarget.texture;
 		uniforms.sigma.value = bakeSigma;
 		uniforms.level.value = Math.log2( sourceTarget.width / sourceSize );
-		uniforms.spacing.value = spacing;
+		uniforms.sourceSize.value = sourceSize;
 		uniforms.radius.value = size > 16 ? Math.ceil( 4 * bakeSigma / spacing ) : 0; // four sigma, or zero for the wide blur
 
 		this._cubeMapGenerator.render( renderTarget, 0, this._blurMaterial );
@@ -196,14 +196,15 @@ function _getBlurMaterial() {
 		envMap: cubeTexture(),
 		sigma: uniform( 0 ),
 		level: uniform( 0 ),
-		spacing: uniform( 0 ),
+		sourceSize: uniform( 0, 'int' ),
 		radius: uniform( 0, 'int' )
 	};
 
 	const fragmentNode = Fn( () => {
 
-		const { envMap, sigma, level, spacing, radius } = uniforms;
+		const { envMap, sigma, level, sourceSize, radius } = uniforms;
 		const direction = positionWorldDirection;
+		const spacing = float( 2.0 ).div( float( sourceSize ) ).toVar();
 		const k = float( - 0.5 ).div( sigma.mul( sigma ) ).toVar();
 		const color = vec3( 0.0 ).toVar();
 		const weightSum = float( 0.0 ).toVar();
@@ -244,15 +245,10 @@ function _getBlurMaterial() {
 
 		} ).Else( () => {
 
-			const n = 32;
+			// Wide blurs pair every texel of the source with its antipode.
+			Loop( 3, sourceSize, sourceSize, ( { i: axis, j: y, k: x } ) => {
 
-			// Wide blurs pair every texel of the 32-pixel source mip with its antipode.
-			Loop( 3 * n * n, ( { i: t } ) => {
-
-				const axis = t.div( n * n ).toVar();
-				const texel = t.sub( axis.mul( n * n ) ).toVar();
-
-				const st = vec2( float( texel.mod( n ) ), float( texel.div( n ) ) ).add( 0.5 ).div( n ).mul( 2.0 ).sub( 1.0 ).toVar();
+				const st = vec2( float( x ), float( y ) ).add( 0.5 ).mul( spacing ).sub( 1.0 ).toVar();
 
 				const d = select( axis.equal( 0 ), vec3( 1.0, st ), select( axis.equal( 1 ), vec3( st.x, 1.0, st.y ), vec3( st, 1.0 ) ) ).toVar();
 				const r2 = dot( d, d ).toVar();
