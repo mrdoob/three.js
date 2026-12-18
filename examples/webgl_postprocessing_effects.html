@@ -37,12 +37,14 @@
 			import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 			import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
 			import { DotScreenPass } from 'three/addons/postprocessing/DotScreenPass.js';
+			import { FilmPass } from 'three/addons/postprocessing/FilmPass.js';
 			import { GlitchPass } from 'three/addons/postprocessing/GlitchPass.js';
 			import { HalftonePass } from 'three/addons/postprocessing/HalftonePass.js';
 			import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 			import { BleachBypassShader } from 'three/addons/shaders/BleachBypassShader.js';
 			import { BrightnessContrastShader } from 'three/addons/shaders/BrightnessContrastShader.js';
+			import { ColorCorrectionShader } from 'three/addons/shaders/ColorCorrectionShader.js';
 			import { ColorifyShader } from 'three/addons/shaders/ColorifyShader.js';
 			import { HorizontalBlurShader } from 'three/addons/shaders/HorizontalBlurShader.js';
 			import { HorizontalTiltShiftShader } from 'three/addons/shaders/HorizontalTiltShiftShader.js';
@@ -52,6 +54,7 @@
 			import { RGBShiftShader } from 'three/addons/shaders/RGBShiftShader.js';
 			import { SepiaShader } from 'three/addons/shaders/SepiaShader.js';
 			import { TechnicolorShader } from 'three/addons/shaders/TechnicolorShader.js';
+			import { TriangleBlurShader } from 'three/addons/shaders/TriangleBlurShader.js';
 			import { VerticalBlurShader } from 'three/addons/shaders/VerticalBlurShader.js';
 			import { VerticalTiltShiftShader } from 'three/addons/shaders/VerticalTiltShiftShader.js';
 			import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
@@ -125,6 +128,23 @@
 
 				},
 
+				'Color Correction': ( gui ) => {
+
+					const pass = new ShaderPass( ColorCorrectionShader );
+					pass.uniforms.powRGB.value.set( 1.4, 1.45, 1.45 );
+					pass.uniforms.mulRGB.value.set( 1.1, 1.1, 1.1 );
+
+					gui.add( pass.uniforms.powRGB.value, 'x', 0.5, 3 ).name( 'power r' );
+					gui.add( pass.uniforms.powRGB.value, 'y', 0.5, 3 ).name( 'power g' );
+					gui.add( pass.uniforms.powRGB.value, 'z', 0.5, 3 ).name( 'power b' );
+					gui.add( pass.uniforms.mulRGB.value, 'x', 0, 2 ).name( 'multiply r' );
+					gui.add( pass.uniforms.mulRGB.value, 'y', 0, 2 ).name( 'multiply g' );
+					gui.add( pass.uniforms.mulRGB.value, 'z', 0, 2 ).name( 'multiply b' );
+
+					return [ pass ];
+
+				},
+
 				'Colorify': ( gui ) => {
 
 					const pass = new ShaderPass( ColorifyShader );
@@ -141,6 +161,17 @@
 
 					gui.add( pass.uniforms.scale, 'value', 0.1, 4 ).name( 'scale' );
 					gui.add( pass.uniforms.angle, 'value', 0, Math.PI ).name( 'angle' );
+
+					return [ pass ];
+
+				},
+
+				'Film': ( gui ) => {
+
+					const pass = new FilmPass();
+
+					gui.add( pass.uniforms.intensity, 'value', 0, 1 ).name( 'intensity' );
+					gui.add( pass.uniforms.grayscale, 'value' ).name( 'grayscale' );
 
 					return [ pass ];
 
@@ -239,6 +270,20 @@
 						vertical.uniforms.r.value = value;
 
 					} );
+
+					return [ horizontal, vertical ];
+
+				},
+
+				'Triangle Blur': ( gui ) => {
+
+					const horizontal = new ShaderPass( TriangleBlurShader );
+					const vertical = new ShaderPass( TriangleBlurShader );
+					horizontal.uniforms.delta.value.set( 0.02, 0 );
+					vertical.uniforms.delta.value.set( 0, 0.02 );
+
+					gui.add( horizontal.uniforms.delta.value, 'x', 0, 0.1 ).name( 'horizontal' );
+					gui.add( vertical.uniforms.delta.value, 'y', 0, 0.1 ).name( 'vertical' );
 
 					return [ horizontal, vertical ];
 
