@@ -91,7 +91,9 @@ class HemisphereLightNode extends AnalyticLightNode {
 			// Box filtered over the pixel footprint, so the horizon doesn't alias on smooth surfaces
 			const pixelHalfWidth = vec2( dotRL.dFdx(), dotRL.dFdy() ).length().mul( 0.5 );
 			const lobeWidth2 = t.pow2().mul( dotRL.pow2().oneMinus() );
-			const hemiSpecularWeight = dotRL.div( dotRL.add( pixelHalfWidth ).pow2().add( lobeWidth2 ).sqrt().add( dotRL.sub( pixelHalfWidth ).pow2().add( lobeWidth2 ).sqrt() ).max( 2e-4 ) ).add( 0.5 ).saturate();
+			const upper = dotRL.add( pixelHalfWidth ).pow2().add( lobeWidth2 ).sqrt();
+			const lower = dotRL.sub( pixelHalfWidth ).pow2().add( lobeWidth2 ).sqrt();
+			const hemiSpecularWeight = dotRL.div( upper.add( lower ).max( 2e-4 ) ).add( 0.5 ).saturate();
 
 			return mix( groundColorNode, colorNode, hemiSpecularWeight ).div( Math.PI );
 
