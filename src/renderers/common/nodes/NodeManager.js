@@ -531,8 +531,7 @@ class NodeManager extends DataMap {
 
 				if ( isEnvironmentMap && scene.backgroundBlurriness > 0 && background.isPMREMTexture === false ) {
 
-					backgroundNode = this.getCacheNode( 'backgroundBlur', scene, () => backgroundBlur( background ) );
-					backgroundNode.sourceTexture = background;
+					backgroundNode = this.getCacheNode( 'backgroundBlur', scene, () => backgroundBlur( scene ) );
 
 				} else {
 
@@ -573,12 +572,6 @@ class NodeManager extends DataMap {
 				sceneData.backgroundNode = backgroundNode;
 				sceneData.background = background;
 				sceneData.backgroundBlurriness = scene.backgroundBlurriness;
-
-			}
-
-			if ( sceneData.backgroundNode && sceneData.backgroundNode.isBackgroundBlurNode === true ) {
-
-				sceneData.backgroundNode.amount = scene.backgroundBlurriness;
 
 			}
 

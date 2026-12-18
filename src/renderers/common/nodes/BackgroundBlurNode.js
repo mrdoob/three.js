@@ -10,8 +10,9 @@ import BackgroundBlurGenerator from '../extras/BackgroundBlurGenerator.js';
 const _generators = new WeakMap();
 
 /**
- * Represents the blurred background of a scene: an angular Gaussian blur of an
- * environment map that is baked again whenever the texture or the amount changes.
+ * Represents the blurred background of a scene: an angular Gaussian blur of
+ * `Scene.background` that is baked again whenever the texture or
+ * `Scene.backgroundBlurriness` changes.
  *
  * @private
  * @augments Node
@@ -27,35 +28,18 @@ class BackgroundBlurNode extends Node {
 	/**
 	 * Constructs a new background blur node.
 	 *
-	 * @param {Texture} sourceTexture - The equirectangular or cube texture to blur.
+	 * @param {Scene} scene - The scene whose background is blurred.
 	 */
-	constructor( sourceTexture ) {
+	constructor( scene ) {
 
 		super( 'vec3' );
 
 		/**
-		 * The equirectangular or cube texture to blur.
+		 * The scene whose background is blurred.
 		 *
-		 * @type {Texture}
+		 * @type {Scene}
 		 */
-		this.sourceTexture = sourceTexture;
-
-		/**
-		 * The blur amount in the `[0, 1]` range, see `Scene.backgroundBlurriness`.
-		 *
-		 * @type {number}
-		 * @default 0
-		 */
-		this.amount = 0;
-
-		/**
-		 * This flag can be used for type testing.
-		 *
-		 * @type {boolean}
-		 * @readonly
-		 * @default true
-		 */
-		this.isBackgroundBlurNode = true;
+		this.scene = scene;
 
 		/**
 		 * The `updateBeforeType` is set to `NodeUpdateType.RENDER`.
@@ -79,7 +63,7 @@ class BackgroundBlurNode extends Node {
 		this._renderTarget = null;
 		this._texture = null;
 		this._version = 0;
-		this._amount = 0;
+		this._blurriness = 0;
 
 		this._onTextureDispose = () => {
 
@@ -97,10 +81,10 @@ class BackgroundBlurNode extends Node {
 
 	updateBefore( { renderer } ) {
 
-		const texture = this.sourceTexture;
-		const amount = this.amount;
+		const texture = this.scene.background;
+		const blurriness = this.scene.backgroundBlurriness;
 
-		if ( this._texture !== texture || this._version !== texture.pmremVersion || this._amount !== amount ) {
+		if ( this._texture !== texture || this._version !== texture.pmremVersion || this._blurriness !== blurriness ) {
 
 			const image = texture.image;
 			const isReady = image && ( texture.isCubeTexture === true ? ( image.length === 6 && image.includes( undefined ) === false ) : image.height > 0 );
@@ -124,10 +108,10 @@ class BackgroundBlurNode extends Node {
 
 			}
 
-			this._renderTarget = generator.fromTexture( texture, amount, this._renderTarget );
+			this._renderTarget = generator.fromTexture( texture, blurriness, this._renderTarget );
 			this._texture = texture;
 			this._version = texture.pmremVersion;
-			this._amount = amount;
+			this._blurriness = blurriness;
 
 			this._cubeTextureNode.value = this._renderTarget.texture;
 
@@ -159,4 +143,4 @@ class BackgroundBlurNode extends Node {
 
 export default BackgroundBlurNode;
 
-export const backgroundBlur = ( texture ) => nodeObject( new BackgroundBlurNode( texture ) );
+export const backgroundBlur = ( scene ) => nodeObject( new BackgroundBlurNode( scene ) );
