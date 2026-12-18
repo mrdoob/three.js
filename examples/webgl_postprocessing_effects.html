@@ -59,7 +59,7 @@
 			let camera, scene, renderer, group;
 
 			const params = {
-				effect: 'RGB Shift'
+				effect: 'Halftone'
 			};
 
 			// Each effect creates its passes and adds its parameters to the given folder.
@@ -115,11 +115,11 @@
 				'Brightness Contrast': ( gui ) => {
 
 					const pass = new ShaderPass( BrightnessContrastShader );
-					pass.uniforms.brightness.value = 0.05;
-					pass.uniforms.contrast.value = 0.05;
+					pass.uniforms.brightness.value = 0.1;
+					pass.uniforms.contrast.value = 0.3;
 
-					gui.add( pass.uniforms.brightness, 'value', - 0.5, 0.5 ).name( 'brightness' );
-					gui.add( pass.uniforms.contrast, 'value', - 0.5, 0.5 ).name( 'contrast' );
+					gui.add( pass.uniforms.brightness, 'value', 0, 1 ).name( 'brightness' );
+					gui.add( pass.uniforms.contrast, 'value', 0, 1 ).name( 'contrast' );
 
 					return [ pass ];
 
@@ -159,6 +159,7 @@
 				'Halftone': ( gui ) => {
 
 					const pass = new HalftonePass();
+					pass.uniforms.radius.value = 25;
 					pass.uniforms.blending.value = 0.5;
 
 					gui.add( pass.uniforms.radius, 'value', 1, 25 ).name( 'radius' );
