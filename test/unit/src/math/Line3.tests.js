@@ -215,6 +215,25 @@ export default QUnit.module( 'Maths', () => {
 
 		} );
 
+		QUnit.test( 'distanceSqToLine3 with nearly parallel segments', ( assert ) => {
+
+			const a = new Line3( new Vector3(), new Vector3( 1e8, 0, 0 ) );
+			const b = new Line3( new Vector3( 0, - 0.5, 0 ), new Vector3( 1e8, 0.5, 0 ) );
+			const c1 = new Vector3();
+			const c2 = new Vector3();
+
+			assert.strictEqual( a.distanceSqToLine3( b, c1, c2 ), 0 );
+			assert.ok( c1.equals( new Vector3( 5e7, 0, 0 ) ) );
+			assert.ok( c2.equals( c1 ) );
+
+			b.start.z = b.end.z = 2;
+
+			assert.strictEqual( b.distanceSqToLine3( a, c1, c2 ), 4 );
+			assert.ok( c1.equals( new Vector3( 5e7, 0, 2 ) ) );
+			assert.ok( c2.equals( new Vector3( 5e7, 0, 0 ) ) );
+
+		} );
+
 		QUnit.test( 'distanceSqToLine3', ( assert ) => {
 
 			const line1 = new Line3();
