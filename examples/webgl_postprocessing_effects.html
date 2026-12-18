@@ -32,6 +32,7 @@
 
 			import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+			import { UltraHDRLoader } from 'three/addons/loaders/UltraHDRLoader.js';
 
 			import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 			import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
@@ -39,7 +40,6 @@
 			import { HalftonePass } from 'three/addons/postprocessing/HalftonePass.js';
 			import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
-			import { BleachBypassShader } from 'three/addons/shaders/BleachBypassShader.js';
 			import { BrightnessContrastShader } from 'three/addons/shaders/BrightnessContrastShader.js';
 			import { ColorifyShader } from 'three/addons/shaders/ColorifyShader.js';
 			import { HorizontalBlurShader } from 'three/addons/shaders/HorizontalBlurShader.js';
@@ -76,23 +76,13 @@
 
 				},
 
-				'Bleach Bypass': ( gui ) => {
-
-					const pass = new ShaderPass( BleachBypassShader );
-
-					gui.add( pass.uniforms.opacity, 'value', 0, 1 ).name( 'opacity' );
-
-					return [ pass ];
-
-				},
-
 				'Bloom': ( gui ) => {
 
-					const pass = new UnrealBloomPass( new THREE.Vector2( window.innerWidth, window.innerHeight ), 1, 0.4, 0.85 );
+					const pass = new UnrealBloomPass( new THREE.Vector2( window.innerWidth, window.innerHeight ), 1, 0.4, 1 );
 
 					gui.add( pass, 'strength', 0, 3 );
 					gui.add( pass, 'radius', 0, 1 );
-					gui.add( pass, 'threshold', 0, 1 );
+					gui.add( pass, 'threshold', 0, 2 );
 
 					return [ pass ];
 
@@ -113,7 +103,8 @@
 				'Brightness Contrast': ( gui ) => {
 
 					const pass = new ShaderPass( BrightnessContrastShader );
-					pass.uniforms.contrast.value = 0.1;
+					pass.uniforms.brightness.value = 0.05;
+					pass.uniforms.contrast.value = 0.05;
 
 					gui.add( pass.uniforms.brightness, 'value', - 0.5, 0.5 ).name( 'brightness' );
 					gui.add( pass.uniforms.contrast, 'value', - 0.5, 0.5 ).name( 'contrast' );
@@ -253,22 +244,23 @@
 				camera.position.z = 9;
 
 				scene = new THREE.Scene();
+				scene.backgroundRotation.y = 1; // bring the sun into view
+				scene.environmentRotation.y = 1;
 
-				const textureLoader = new THREE.TextureLoader();
+				new UltraHDRLoader().load( 'textures/equirectangular/spruit_sunrise_4k.hdr.jpg', function ( texture ) {
 
-				const background = textureLoader.load( 'textures/cube/SwedishRoyalCastle/pz.jpg' );
-				background.colorSpace = THREE.SRGBColorSpace;
-				scene.background = background;
+					texture.mapping = THREE.EquirectangularReflectionMapping;
 
-				scene.add( new THREE.AmbientLight( 0xffffff, 0.5 ) );
+					scene.background = texture;
+					scene.environment = texture;
 
-				const light = new THREE.DirectionalLight( 0xffffff, 3 );
-				light.position.set( 0, - 0.1, 1 );
-				scene.add( light );
+				} );
 
 				group = new THREE.Group();
 				group.position.y = - 0.5;
 				scene.add( group );
+
+				const textureLoader = new THREE.TextureLoader();
 
 				const map = textureLoader.load( 'models/gltf/LeePerrySmith/Map-COL.jpg' );
 				map.colorSpace = THREE.SRGBColorSpace;
@@ -294,6 +286,7 @@
 				renderer.setPixelRatio( window.devicePixelRatio );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				renderer.setAnimationLoop( animate );
+				renderer.toneMapping = THREE.NeutralToneMapping;
 				document.body.appendChild( renderer.domElement );
 
 				//
