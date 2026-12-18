@@ -36,16 +36,22 @@
 			import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 			import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
 			import { GlitchPass } from 'three/addons/postprocessing/GlitchPass.js';
+			import { HalftonePass } from 'three/addons/postprocessing/HalftonePass.js';
 			import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 			import { BleachBypassShader } from 'three/addons/shaders/BleachBypassShader.js';
+			import { BrightnessContrastShader } from 'three/addons/shaders/BrightnessContrastShader.js';
 			import { ColorifyShader } from 'three/addons/shaders/ColorifyShader.js';
 			import { HorizontalBlurShader } from 'three/addons/shaders/HorizontalBlurShader.js';
+			import { HorizontalTiltShiftShader } from 'three/addons/shaders/HorizontalTiltShiftShader.js';
+			import { HueSaturationShader } from 'three/addons/shaders/HueSaturationShader.js';
 			import { KaleidoShader } from 'three/addons/shaders/KaleidoShader.js';
 			import { MirrorShader } from 'three/addons/shaders/MirrorShader.js';
 			import { RGBShiftShader } from 'three/addons/shaders/RGBShiftShader.js';
 			import { SepiaShader } from 'three/addons/shaders/SepiaShader.js';
+			import { TechnicolorShader } from 'three/addons/shaders/TechnicolorShader.js';
 			import { VerticalBlurShader } from 'three/addons/shaders/VerticalBlurShader.js';
+			import { VerticalTiltShiftShader } from 'three/addons/shaders/VerticalTiltShiftShader.js';
 			import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
 
 			let camera, scene, renderer, group;
@@ -53,6 +59,191 @@
 			const params = {
 				effect: 'RGB Shift'
 			};
+
+			// Each effect creates its passes and adds its parameters to the given folder.
+
+			const effects = {
+
+				'None': () => [],
+
+				'Afterimage': ( gui ) => {
+
+					const pass = new AfterimagePass();
+
+					gui.add( pass, 'damp', 0.8, 1 );
+
+					return [ pass ];
+
+				},
+
+				'Bleach Bypass': ( gui ) => {
+
+					const pass = new ShaderPass( BleachBypassShader );
+
+					gui.add( pass.uniforms.opacity, 'value', 0, 1 ).name( 'opacity' );
+
+					return [ pass ];
+
+				},
+
+				'Bloom': ( gui ) => {
+
+					const pass = new UnrealBloomPass( new THREE.Vector2( window.innerWidth, window.innerHeight ), 1, 0.4, 0.85 );
+
+					gui.add( pass, 'strength', 0, 3 );
+					gui.add( pass, 'radius', 0, 1 );
+					gui.add( pass, 'threshold', 0, 1 );
+
+					return [ pass ];
+
+				},
+
+				'Blur': ( gui ) => {
+
+					const horizontal = new ShaderPass( HorizontalBlurShader );
+					const vertical = new ShaderPass( VerticalBlurShader );
+
+					gui.add( horizontal.uniforms.h, 'value', 0, 0.01 ).name( 'horizontal' );
+					gui.add( vertical.uniforms.v, 'value', 0, 0.01 ).name( 'vertical' );
+
+					return [ horizontal, vertical ];
+
+				},
+
+				'Brightness Contrast': ( gui ) => {
+
+					const pass = new ShaderPass( BrightnessContrastShader );
+					pass.uniforms.contrast.value = 0.1;
+
+					gui.add( pass.uniforms.brightness, 'value', - 0.5, 0.5 ).name( 'brightness' );
+					gui.add( pass.uniforms.contrast, 'value', - 0.5, 0.5 ).name( 'contrast' );
+
+					return [ pass ];
+
+				},
+
+				'Colorify': ( gui ) => {
+
+					const pass = new ShaderPass( ColorifyShader );
+
+					gui.addColor( pass.uniforms.color, 'value' ).name( 'color' );
+
+					return [ pass ];
+
+				},
+
+				'Glitch': ( gui ) => {
+
+					const pass = new GlitchPass();
+
+					gui.add( pass, 'goWild' );
+
+					return [ pass ];
+
+				},
+
+				'Halftone': ( gui ) => {
+
+					const pass = new HalftonePass();
+					pass.uniforms.blending.value = 0.5;
+
+					gui.add( pass.uniforms.radius, 'value', 1, 25 ).name( 'radius' );
+					gui.add( pass.uniforms.blending, 'value', 0, 1 ).name( 'blending' );
+
+					return [ pass ];
+
+				},
+
+				'Hue Saturation': ( gui ) => {
+
+					const pass = new ShaderPass( HueSaturationShader );
+					pass.uniforms.saturation.value = 0.4;
+
+					gui.add( pass.uniforms.hue, 'value', - 1, 1 ).name( 'hue' );
+					gui.add( pass.uniforms.saturation, 'value', - 1, 1 ).name( 'saturation' );
+
+					return [ pass ];
+
+				},
+
+				'Kaleido': ( gui ) => {
+
+					const pass = new ShaderPass( KaleidoShader );
+
+					gui.add( pass.uniforms.sides, 'value', 2, 12, 1 ).name( 'sides' );
+					gui.add( pass.uniforms.angle, 'value', 0, Math.PI * 2 ).name( 'angle' );
+
+					return [ pass ];
+
+				},
+
+				'Mirror': ( gui ) => {
+
+					const pass = new ShaderPass( MirrorShader );
+
+					gui.add( pass.uniforms.side, 'value', { 'Left': 0, 'Right': 1, 'Top': 2, 'Bottom': 3 } ).name( 'side' );
+
+					return [ pass ];
+
+				},
+
+				'RGB Shift': ( gui ) => {
+
+					const pass = new ShaderPass( RGBShiftShader );
+
+					gui.add( pass.uniforms.amount, 'value', 0, 0.05 ).name( 'amount' );
+					gui.add( pass.uniforms.angle, 'value', 0, Math.PI * 2 ).name( 'angle' );
+
+					return [ pass ];
+
+				},
+
+				'Sepia': ( gui ) => {
+
+					const pass = new ShaderPass( SepiaShader );
+
+					gui.add( pass.uniforms.amount, 'value', 0, 1 ).name( 'amount' );
+
+					return [ pass ];
+
+				},
+
+				'Technicolor': () => [ new ShaderPass( TechnicolorShader ) ],
+
+				'Tilt Shift': ( gui ) => {
+
+					const horizontal = new ShaderPass( HorizontalTiltShiftShader );
+					const vertical = new ShaderPass( VerticalTiltShiftShader );
+					horizontal.uniforms.h.value = 0.01;
+					vertical.uniforms.v.value = 0.01;
+
+					gui.add( horizontal.uniforms.h, 'value', 0, 0.02 ).name( 'horizontal' );
+					gui.add( vertical.uniforms.v, 'value', 0, 0.02 ).name( 'vertical' );
+					gui.add( horizontal.uniforms.r, 'value', 0, 1 ).name( 'position' ).onChange( ( value ) => {
+
+						vertical.uniforms.r.value = value;
+
+					} );
+
+					return [ horizontal, vertical ];
+
+				},
+
+				'Vignette': ( gui ) => {
+
+					const pass = new ShaderPass( VignetteShader );
+
+					gui.add( pass.uniforms.offset, 'value', 0, 2 ).name( 'offset' );
+					gui.add( pass.uniforms.darkness, 'value', 0, 2 ).name( 'darkness' );
+
+					return [ pass ];
+
+				}
+
+			};
+
+			const passes = new Map();
+			const folders = new Map();
 
 			init();
 
@@ -107,33 +298,33 @@
 
 				//
 
-				const effects = {
-					'None': [],
-					'Afterimage': [ new AfterimagePass() ],
-					'Bleach Bypass': [ new ShaderPass( BleachBypassShader ) ],
-					'Bloom': [ new UnrealBloomPass( new THREE.Vector2( window.innerWidth, window.innerHeight ), 1, 0.4, 0.85 ) ],
-					'Blur': [ new ShaderPass( HorizontalBlurShader ), new ShaderPass( VerticalBlurShader ) ],
-					'Colorify': [ new ShaderPass( ColorifyShader ) ],
-					'Glitch': [ new GlitchPass() ],
-					'Kaleido': [ new ShaderPass( KaleidoShader ) ],
-					'Mirror': [ new ShaderPass( MirrorShader ) ],
-					'RGB Shift': [ new ShaderPass( RGBShiftShader ) ],
-					'Sepia': [ new ShaderPass( SepiaShader ) ],
-					'Vignette': [ new ShaderPass( VignetteShader ) ]
-				};
-
-				renderer.setEffects( effects[ params.effect ] );
-
-				//
-
 				const gui = new GUI();
-				gui.add( params, 'effect', Object.keys( effects ) ).onChange( function ( value ) {
+				gui.add( params, 'effect', Object.keys( effects ) ).onChange( setEffect );
 
-					renderer.setEffects( effects[ value ] );
+				for ( const name in effects ) {
 
-				} );
+					const folder = gui.addFolder( 'Parameters' );
+
+					passes.set( name, effects[ name ]( folder ) );
+					folders.set( name, folder );
+
+				}
+
+				setEffect( params.effect );
 
 				window.addEventListener( 'resize', onWindowResize );
+
+			}
+
+			function setEffect( name ) {
+
+				for ( const [ key, folder ] of folders ) {
+
+					folder.show( key === name && folder.controllers.length > 0 );
+
+				}
+
+				renderer.setEffects( passes.get( name ) );
 
 			}
 
