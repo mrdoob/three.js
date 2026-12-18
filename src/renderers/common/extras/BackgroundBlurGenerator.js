@@ -118,6 +118,18 @@ class BackgroundBlurGenerator {
 	}
 
 	/**
+	 * Forgets the capture of a texture, so that it is captured again the next
+	 * time it is blurred. Must be called when the texture is disposed.
+	 *
+	 * @param {Texture} texture - The disposed texture.
+	 */
+	release( texture ) {
+
+		if ( this._sourceTexture === texture ) this._sourceTexture = null;
+
+	}
+
+	/**
 	 * Frees the GPU-related resources allocated by this instance. The blurred
 	 * environments it returned belong to the caller and are not disposed.
 	 */

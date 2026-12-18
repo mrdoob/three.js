@@ -60,12 +60,15 @@ class BackgroundBlurNode extends Node {
 
 		// The current bake and what it has been made from.
 
+		this._generator = null;
 		this._renderTarget = null;
 		this._texture = null;
 		this._version = 0;
 		this._blurriness = 0;
 
 		this._onTextureDispose = () => {
+
+			this._generator.release( this._texture );
 
 			this._texture.removeEventListener( 'dispose', this._onTextureDispose );
 			this._texture = null;
@@ -108,6 +111,7 @@ class BackgroundBlurNode extends Node {
 
 			}
 
+			this._generator = generator;
 			this._renderTarget = generator.fromTexture( texture, blurriness, this._renderTarget );
 			this._texture = texture;
 			this._version = texture.pmremVersion;
