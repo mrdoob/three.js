@@ -97,16 +97,17 @@ class BackgroundBlurNode extends Node {
 
 			if ( ! isReady ) return;
 
+			this._renderTarget = this.generator.fromTexture( texture, blurriness, this._renderTarget );
+
 			if ( this._texture !== texture ) {
 
 				if ( this._texture !== null ) this._texture.removeEventListener( 'dispose', this._onTextureDispose );
 
 				texture.addEventListener( 'dispose', this._onTextureDispose );
+				this._texture = texture;
 
 			}
 
-			this._renderTarget = this.generator.fromTexture( texture, blurriness, this._renderTarget );
-			this._texture = texture;
 			this._version = texture.pmremVersion;
 			this._blurriness = blurriness;
 

@@ -101,16 +101,17 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 
 			if ( blurGenerator === null ) blurGenerator = new BackgroundBlurGenerator( renderer );
 
+			entry.renderTarget = blurGenerator.fromTexture( texture, blurriness, entry.renderTarget );
+
 			if ( entry.texture !== texture ) {
 
 				if ( entry.texture !== null ) entry.texture.removeEventListener( 'dispose', entry.onTextureDispose );
 
 				texture.addEventListener( 'dispose', entry.onTextureDispose );
+				entry.texture = texture;
 
 			}
 
-			entry.renderTarget = blurGenerator.fromTexture( texture, blurriness, entry.renderTarget );
-			entry.texture = texture;
 			entry.version = texture.pmremVersion;
 			entry.blurriness = blurriness;
 
