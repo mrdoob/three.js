@@ -531,7 +531,7 @@ class NodeManager extends DataMap {
 
 		if ( background ) {
 
-			const forceUpdate = ( scene.backgroundBlurriness === 0 && sceneData.backgroundBlurriness > 0 ) || ( scene.backgroundBlurriness > 0 && sceneData.backgroundBlurriness === 0 );
+			const forceUpdate = ( scene.backgroundBlurriness > 0 ) !== ( sceneData.backgroundBlurriness > 0 );
 
 			if ( sceneData.background !== background || forceUpdate ) {
 
