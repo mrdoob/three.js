@@ -102,6 +102,7 @@
 	"webgl_shadowmap_csm": [ "cascade" ],
 	"webgl_shadowmap_viewer": [ "directional", "spot" ],
 	"webgl_tonemapping": [ "gltf" ],
+	"webgpu_baking_lightprobes": [ "global illumination", "indirect diffuse" ],
 	"webgpu_baking_vertex": [ "global illumination", "compute", "three-mesh-bvh" ],
 	"webgpu_clearcoat": [ "anisotropy" ],
 	"webgpu_compute_audio": [ "gpgpu" ],

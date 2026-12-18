@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - light probe baking</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - light probe baking">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_baking_lightprobes.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_baking_lightprobes.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+		<style>
+
+			#controls {
+				position: fixed;
+				bottom: 20px;
+				left: 0;
+				width: 100%;
+				text-align: center;
+				pointer-events: none;
+			}
+
+			#controls button {
+				pointer-events: auto;
+			}
+
+			#progressBar {
+				display: block;
+				margin: 0 auto 10px;
+			}
+
+		</style>
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Light Probe Baking</span>
+			</div>
+
+			<small>Light baked into a light probe grid with voxel ray tracing.</small>
+		</div>
+
+		<div id="controls">
+			<progress id="progressBar" value="0" max="1"></progress>
+			<button id="resetButton">Reset</button>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
+			import { LightProbeGridVoxelBaker } from 'three/addons/lighting/LightProbeGridVoxelBaker.js';
+
+			let camera, scene, renderer, torusKnot, probeBaker;
+
+			// tube, tubularSegments, radialSegments, p, q ( thin enough for light to get between the strands )
+			// the sign of q picks the twist that splits most quads along their short diagonal, which shades smoother
+
+			const knots = [
+				[ 0.3, 128, 32, 1, - 3 ],
+				[ 0.26, 180, 28, 2, - 3 ],
+				[ 0.2, 224, 20, 2, - 5 ],
+				[ 0.23, 160, 24, 1, - 4 ],
+				[ 0.2, 220, 22, 3, 2 ],
+				[ 0.18, 256, 20, 3, - 4 ]
+			];
+
+			const materials = [];
+
+			const progressBar = document.getElementById( 'progressBar' );
+
+			init();
+
+			async function init() {
+
+				camera = new THREE.PerspectiveCamera( 70, window.innerWidth / window.innerHeight, 0.1, 100 );
+				camera.position.z = 4.5;
+
+				scene = new THREE.Scene();
+
+				// torus knot
+
+				torusKnot = new THREE.Mesh( new THREE.BufferGeometry(), new THREE.MeshLambertMaterial() );
+				scene.add( torusKnot );
+
+				// room, lit by its unlit emissive ceiling
+
+				for ( let i = 0; i < 6; i ++ ) {
+
+					const material = i === 2
+						? new THREE.MeshBasicMaterial( { side: THREE.BackSide } )
+						: new THREE.MeshLambertMaterial( { side: THREE.BackSide } );
+
+					materials.push( material );
+
+				}
+
+				const box = new THREE.Mesh( new THREE.BoxGeometry( 3, 3, 3 ), materials );
+				scene.add( box );
+
+				// light probe grid
+
+				const probes = new LightProbeGrid( 3, 3, 3, 16, 16, 16 );
+				scene.add( probes );
+
+				probeBaker = new LightProbeGridVoxelBaker( probes, {
+					voxelSize: 3 / 64,
+					rays: 512,
+					bounces: 4,
+					layersPerFrame: 4,
+					seeds: [[ 1.3, 1.3, 1.3 ]]
+				} );
+
+				//
+
+				renderer = new THREE.WebGPURenderer( { antialias: true } );
+				renderer.toneMapping = THREE.NeutralToneMapping;
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				document.body.appendChild( renderer.domElement );
+
+				await renderer.init();
+
+				reset();
+
+				const controls = new OrbitControls( camera, renderer.domElement );
+				controls.minDistance = 1;
+				controls.maxDistance = 10;
+
+				document.getElementById( 'resetButton' ).addEventListener( 'click', reset );
+
+				window.addEventListener( 'resize', onWindowResize );
+
+				renderer.setAnimationLoop( animate );
+
+			}
+
+			function reset() {
+
+				const knot = knots.shift();
+				knots.push( knot );
+
+				torusKnot.geometry.dispose();
+				torusKnot.geometry = new THREE.TorusKnotGeometry( 0.75, ...knot );
+
+				for ( const material of materials ) {
+
+					if ( material.isMeshLambertMaterial ) material.color.setHex( Math.random() * 0xffffff );
+					else material.color.setScalar( 3 );
+
+				}
+
+				probeBaker.voxelizeScene( scene );
+				probeBaker.startBake( renderer, scene );
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate() {
+
+				probeBaker.step( renderer );
+				progressBar.value = probeBaker.progress;
+
+				renderer.render( scene, camera );
+
+			}
+
+		</script>
+
+	</body>
+</html>

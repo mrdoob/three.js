@@ -302,6 +302,7 @@
 		"webgpu_backdrop_area",
 		"webgpu_backdrop_water",
 		"webgpu_baking_lightmap",
+		"webgpu_baking_lightprobes",
 		"webgpu_baking_vertex",
 		"webgpu_camera",
 		"webgpu_camera_array",

@@ -61,6 +61,7 @@ const exceptionList = [
 
 	// Incremental light probe baking
 	'webgl_lightprobes_sponza',
+	'webgpu_baking_lightprobes',
 	'webgpu_generator_city', // Sub-pixel coverage of thin high-contrast geometry edges differs across rasterizers #33817
 	'webgpu_lightprobes_sponza',
 
