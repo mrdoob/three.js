@@ -38,7 +38,11 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 
 		if ( background && background.isTexture ) {
 
-			if ( scene.backgroundBlurriness > 0 && background.isPMREMTexture === false ) {
+			const mapping = background.mapping;
+
+			const isEnvironmentMap = ( mapping === CubeReflectionMapping || mapping === CubeRefractionMapping || mapping === EquirectangularReflectionMapping || mapping === EquirectangularRefractionMapping );
+
+			if ( isEnvironmentMap && scene.backgroundBlurriness > 0 && background.isPMREMTexture === false ) {
 
 				background = getBlurred( scene );
 
@@ -59,12 +63,6 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 	function getBlurred( scene ) {
 
 		const texture = scene.background;
-		const mapping = texture.mapping;
-
-		const isEquirectMap = ( mapping === EquirectangularReflectionMapping || mapping === EquirectangularRefractionMapping );
-		const isCubeMap = ( mapping === CubeReflectionMapping || mapping === CubeRefractionMapping );
-
-		if ( isEquirectMap === false && isCubeMap === false ) return texture;
 
 		let entry = blurredMaps.get( scene );
 
@@ -95,7 +93,7 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 		if ( entry.texture !== texture || entry.version !== texture.pmremVersion || entry.blurriness !== blurriness ) {
 
 			const image = texture.image;
-			const isReady = image && ( isCubeMap ? ( image.length === 6 && image.includes( undefined ) === false ) : image.height > 0 );
+			const isReady = image && ( texture.isCubeTexture === true ? ( image.length === 6 && image.includes( undefined ) === false ) : image.height > 0 );
 
 			if ( ! isReady ) return null; // image not yet ready. try again next frame
 
