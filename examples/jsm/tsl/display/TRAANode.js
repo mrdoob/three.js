@@ -1,5 +1,5 @@
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
-import { float, Fn, max, texture, uniform, uv, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, clampHalfFloat, depthToViewZ } from 'three/tsl';
+import { float, Fn, max, texture, uniform, uv, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, clampHalfFloat } from 'three/tsl';
 import { clipAABB, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
 import { haltonSequence } from '../../math/Halton.js';
 import { Reprojection } from '../../utils/Reprojection.js';
@@ -494,24 +494,13 @@ class TRAANode extends Node {
 
 			if ( this.usePreviousViewZ ) {
 
-				// Compare the expected and visible surface depths in the previous camera's view space.
-				const { x: near, y: far } = this._reprojection.previousCameraNearFar;
-				const sampledDepth = this._reprojection.previousDepthNode.sample( historyUV ).r;
-				const sampledDistance = depthToViewZ( sampledDepth, near, far, this.camera ).negate();
+				const depth = this.depthNode.load( closestPositionTexel ).r;
+				const depthTest = this._reprojection.getMotionDepthTest( historyUV, depth, surfaceVelocity.w, this._cameraNearFar );
 
-				// The previous view z of the surface is its current view z minus the change since then.
-				const currentViewZ = depthToViewZ( this.depthNode.load( closestPositionTexel ).r, this._cameraNearFar.x, this._cameraNearFar.y, this.camera );
-				const expectedDistance = currentViewZ.sub( surfaceVelocity.w ).negate().toConst();
-
-				// Allow for depth precision and subpixel reprojection.
-				const relativeTolerance = 0.002;
-				const tolerance = expectedDistance.mul( relativeTolerance );
-				isDisocclusion = expectedDistance.sub( sampledDistance ).greaterThan( tolerance );
+				isDisocclusion = depthTest.isDisocclusion;
 
 				// A surface outside the previous camera's clip range has no history, even on edges.
-				isValidHistoryPosition = isValidHistoryPosition.and( expectedDistance.greaterThan( 0 ) )
-					.and( expectedDistance.greaterThanEqual( near.mul( 1 - relativeTolerance ) ) )
-					.and( expectedDistance.lessThanEqual( far.mul( 1 + relativeTolerance ) ) );
+				isValidHistoryPosition = isValidHistoryPosition.and( depthTest.isInRange );
 
 			} else {
 

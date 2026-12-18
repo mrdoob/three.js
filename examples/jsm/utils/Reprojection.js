@@ -1,5 +1,5 @@
 import { DepthTexture, RenderTarget, Vector2 } from 'three/webgpu';
-import { getViewPosition, projectionDepth, texture, uniform, vec2, vec4, viewZToOrthographicDepth, viewZToPerspectiveDepth } from 'three/tsl';
+import { depthToViewZ, getViewPosition, projectionDepth, texture, uniform, vec2, vec4, viewZToOrthographicDepth, viewZToPerspectiveDepth } from 'three/tsl';
 
 /**
  * Maps the current frame to the previous one, for effects that reuse data of the
@@ -141,6 +141,43 @@ class Reprojection {
 		return this.camera.isOrthographicCamera
 			? viewZToOrthographicDepth( viewZ, cameraNearFar.x, cameraNearFar.y )
 			: viewZToPerspectiveDepth( viewZ, cameraNearFar.x, cameraNearFar.y );
+
+	}
+
+	/**
+	 * Compares the depth a moving surface had in the previous frame with the depth visible there,
+	 * as distances in the previous camera's view space.
+	 *
+	 * @param {Node<vec2>} historyUV - The UV of the surface in the previous frame.
+	 * @param {Node<float>} depth - The depth of the surface in the current frame.
+	 * @param {Node<float>} velocityViewZ - The change of the surface's view z since the previous frame.
+	 * @param {Node<vec2>} cameraNearFar - The camera's current near and far values.
+	 * @return {{isDisocclusion: Node<bool>, isInRange: Node<bool>, depthDelta: Node<float>}} Whether the surface was hidden,
+	 * whether it was in the previous camera's clip range, and how far it was behind the visible one in normalized depth.
+	 */
+	getMotionDepthTest( historyUV, depth, velocityViewZ, cameraNearFar ) {
+
+		const { x: near, y: far } = this.previousCameraNearFar;
+
+		const sampledDistance = depthToViewZ( this.previousDepthNode.sample( historyUV ).r, near, far, this.camera ).negate().toConst();
+
+		// the previous view z of the surface is its current view z minus the change since then
+
+		const viewZ = depthToViewZ( depth, cameraNearFar.x, cameraNearFar.y, this.camera );
+		const expectedDistance = viewZ.sub( velocityViewZ ).negate().toConst();
+
+		// allow for depth precision and subpixel reprojection
+
+		const relativeTolerance = 0.002;
+
+		const toDepth = this.camera.isOrthographicCamera ? viewZToOrthographicDepth : viewZToPerspectiveDepth;
+
+		return {
+			isDisocclusion: expectedDistance.sub( sampledDistance ).greaterThan( expectedDistance.mul( relativeTolerance ) ),
+			isInRange: expectedDistance.greaterThanEqual( near.mul( 1 - relativeTolerance ) )
+				.and( expectedDistance.lessThanEqual( far.mul( 1 + relativeTolerance ) ) ),
+			depthDelta: toDepth( expectedDistance.negate(), near, far ).sub( toDepth( sampledDistance.negate(), near, far ) )
+		};
 
 	}
 
