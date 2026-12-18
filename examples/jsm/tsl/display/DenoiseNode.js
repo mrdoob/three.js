@@ -1612,7 +1612,7 @@ function createMaterial( name, count, body ) {
 
 	const outputs = struct( layout );
 
-	const result = Fn( () => outputs( ...body().slice( 0, count ) ) )().toConst();
+	const result = Fn( () => outputs( ...body().slice( 0, count ) ) )();
 
 	material.fragmentNode = outputStruct( ...Object.keys( layout ).map( ( name ) => result.get( name ) ) );
 

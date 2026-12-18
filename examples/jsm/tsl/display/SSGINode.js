@@ -671,7 +671,7 @@ class SSGINode extends Node {
 
 		} );
 
-		const result = gi().toConst();
+		const result = gi();
 
 		this._material.contextNode = context( builder.getSharedContext() );
 		this._material.fragmentNode = outputStruct( result.w, result.xyz );
