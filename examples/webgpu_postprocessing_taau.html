@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 	<head>
-		<title>three.js webgpu - postprocessing traa</title>
+		<title>three.js webgpu - postprocessing taau</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
-		<meta property="og:title" content="three.js webgpu - postprocessing traa">
+		<meta property="og:title" content="three.js webgpu - postprocessing taau">
 		<meta property="og:type" content="website">
-		<meta property="og:url" content="https://threejs.org/examples/webgpu_postprocessing_traa.html">
-		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_postprocessing_traa.jpg">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_postprocessing_taau.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_postprocessing_taau.jpg">
 		<link type="text/css" rel="stylesheet" href="example.css">
 	</head>
 	<body>
@@ -16,10 +16,10 @@
 			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
 
 			<div class="title-wrapper">
-				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>TRAA</span>
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>TAAU</span>
 			</div>
 
-			<small>Temporal Reprojection Anti-Aliasing.</small>
+			<small>Temporal Anti-Aliasing Upscaling at native resolution.</small>
 		</div>
 
 		<script type="importmap">
@@ -37,7 +37,7 @@
 
 			import * as THREE from 'three/webgpu';
 			import { mrt, output, pass, velocity } from 'three/tsl';
-			import { traa } from 'three/addons/tsl/display/TRAANode.js';
+			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 
@@ -97,9 +97,9 @@
 				} );
 				const scenePassVelocity = scenePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
-				const traaNode = traa( scenePassColor, scenePassDepth, scenePassVelocity, camera );
+				const taauNode = taau( scenePassColor, scenePassDepth, scenePassVelocity, camera );
 			
-				renderPipeline.outputNode = traaNode;
+				renderPipeline.outputNode = taauNode;
 
 				//
 

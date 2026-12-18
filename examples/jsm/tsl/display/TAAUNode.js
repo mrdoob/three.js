@@ -1,5 +1,5 @@
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
-import { float, Fn, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, clampHalfFloat } from 'three/tsl';
+import { float, Fn, max, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, clampHalfFloat } from 'three/tsl';
 import { clipAABB, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
 import { haltonSequence } from '../../math/Halton.js';
 import { Reprojection } from '../../utils/Reprojection.js';
@@ -134,6 +134,16 @@ class TAAUNode extends Node {
 		 * @default 0.025
 		 */
 		this.currentFrameWeight = 0.025;
+
+		/**
+		 * Whether to increase the weight of the current frame when the velocity is more subpixel.
+		 * This reduces blurriness under motion, but can introduce a square pattern artifact.
+		 * Only used when the input has the output resolution.
+		 *
+		 * @type {boolean}
+		 * @default true
+		 */
+		this.useSubpixelCorrection = true;
 
 		/**
 		 * The jitter index selects the current camera offset value.
@@ -444,6 +454,16 @@ class TAAUNode extends Node {
 
 		}
 
+		// Returns the amount of subpixel (expressed within [0, 1]) in the velocity.
+		const subpixelCorrection = Fn( ( [ velocityUV, textureSize ] ) => {
+
+			const velocityTexel = velocityUV.mul( textureSize );
+			const phase = velocityTexel.fract().abs();
+			const weight = max( phase, phase.oneMinus() );
+			return weight.x.mul( weight.y ).oneMinus().div( 0.75 );
+
+		}, { velocityUV: 'vec2', textureSize: 'ivec2', return: 'float' } );
+
 		const historyNode = this._historyTextureNode;
 
 		// --- TAAU resolve ---
@@ -587,7 +607,17 @@ class TAAUNode extends Node {
 
 			const sampleWeight = hasCoverage.select( sumWeight.mul( kernelScale.x.mul( kernelScale.y ) ), 0 );
 
-			const currentWeight = sampleWeight.mul( this.currentFrameWeight ).toVar();
+			const currentWeight = float( this.currentFrameWeight ).toVar();
+
+			if ( this.useSubpixelCorrection ) {
+
+				// Resampling the history at a subpixel offset blurs it, so rely more on the current frame.
+				const correction = subpixelCorrection( uvNode.sub( historyUV ), historyNode.size() ).mul( 0.25 );
+				currentWeight.addAssign( kernelScale.x.greaterThan( 1 ).select( 0, correction ) );
+
+			}
+
+			currentWeight.mulAssign( sampleWeight );
 			currentWeight.assign( hasValidHistory.select( currentWeight.add( motionFactor ).saturate(), 1 ) );
 
 			return flickerReduction( currentColor, lockedHistoryColor, currentWeight );
