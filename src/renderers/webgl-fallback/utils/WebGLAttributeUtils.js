@@ -194,6 +194,8 @@ class WebGLAttributeUtils {
 	 */
 	createAttribute( attribute, bufferType ) {
 
+		if ( attribute.isGPUOnly === true ) throw new Error( 'THREE.WebGLBackend: GPU-only storage buffers require WebGPU.' );
+
 		const backend = this.backend;
 		const { gl } = backend;
 

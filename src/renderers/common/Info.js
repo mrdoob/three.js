@@ -580,6 +580,8 @@ class Info {
 
 		if ( attribute.array ) {
 
+			if ( attribute.isGPUOnly === true ) return attribute.count * attribute.itemSize * attribute.array.BYTES_PER_ELEMENT;
+
 			return attribute.array.byteLength;
 
 		} else if ( attribute.count && attribute.itemSize ) {

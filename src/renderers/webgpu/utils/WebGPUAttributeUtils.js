@@ -147,6 +147,7 @@ class WebGPUAttributeUtils {
 
 			const device = backend.device;
 
+			const gpuOnly = bufferAttribute.isGPUOnly === true;
 			let array = bufferAttribute.array;
 
 			// WGSL has no 8 or 16 bit integer types and vertex strides must be a multiple of 4 bytes,
@@ -211,9 +212,9 @@ class WebGPUAttributeUtils {
 
 				const itemSize = bufferAttribute.itemSize;
 
-				const paddedArray = new array.constructor( bufferAttribute.count * paddedItemSize );
+				const paddedArray = gpuOnly ? array : new array.constructor( bufferAttribute.count * paddedItemSize );
 
-				copyPaddedItems( array, paddedArray, bufferAttribute.count, itemSize, paddedItemSize );
+				if ( ! gpuOnly ) copyPaddedItems( array, paddedArray, bufferAttribute.count, itemSize, paddedItemSize );
 
 				if ( bufferAttribute.isStorageBufferAttribute || bufferAttribute.isStorageInstancedBufferAttribute ) {
 
@@ -234,7 +235,7 @@ class WebGPUAttributeUtils {
 			}
 
 			// total buffer size must be a multiple of 4
-			const byteLength = array.byteLength;
+			const byteLength = gpuOnly ? bufferAttribute.count * bufferAttribute.itemSize * array.BYTES_PER_ELEMENT : array.byteLength;
 			const size = byteLength + ( ( 4 - ( byteLength % 4 ) ) % 4 );
 
 			_bufferDescriptor.label = bufferAttribute.name;
@@ -245,7 +246,8 @@ class WebGPUAttributeUtils {
 
 			_bufferDescriptor.reset();
 
-			writeBufferAligned( device, buffer, array, 0, array.length );
+			// WebGPU buffers start zero-initialized and GPU-only attributes have no CPU data.
+			if ( ! gpuOnly ) writeBufferAligned( device, buffer, array, 0, array.length );
 
 			bufferData.buffer = buffer;
 
@@ -266,6 +268,8 @@ class WebGPUAttributeUtils {
 		const bufferAttribute = backend.getBufferAttribute( attribute );
 		const bufferData = backend.get( bufferAttribute );
 		const buffer = backend.get( bufferAttribute ).buffer;
+
+		if ( bufferAttribute.isGPUOnly === true ) return;
 
 		let array = bufferAttribute.array;
 
