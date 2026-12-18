@@ -15,7 +15,8 @@ const cubeDirection = /*@__PURE__*/ Fn( ( [ axis, side, uv ] ) => {
 } );
 
 /**
- * Reconstructs a cube texture with four bilinear samples.
+ * Samples a cube texture with a cubic B-spline filter, folded into four
+ * bilinear samples. Corners, where three faces meet, blend to a bilinear sample.
  *
  * @private
  * @param {CubeTextureNode} textureNode - The cube texture.
@@ -61,4 +62,4 @@ export const cubeTextureBicubic = ( textureNode, directionNode ) => Fn( () => {
 
 	return color;
 
-} )().context( { forceUVContext: false } );
+} )();
