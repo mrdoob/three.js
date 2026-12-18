@@ -220,9 +220,13 @@ function _getBlurMaterial() {
 
 				// Weight tangent-plane taps by angular Gaussian and solid angle.
 				// Uniform bounds prevent loop unrolling.
+				int radius2 = radius * radius;
+
 				for ( int i = - radius; i <= radius; i ++ ) {
 
-					for ( int j = 0; j <= radius; j ++ ) {
+					int jMax = int( sqrt( float( radius2 - i * i ) + 0.5 ) );
+
+					for ( int j = 0; j <= jMax; j ++ ) {
 
 						vec2 offset = vec2( float( i ), float( j ) ) * spacing;
 						float r2 = dot( offset, offset );
