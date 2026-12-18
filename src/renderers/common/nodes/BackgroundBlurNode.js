@@ -10,6 +10,10 @@ import { CubeTexture } from '../../../textures/CubeTexture.js';
  * `Scene.background` that is baked again whenever the texture or
  * `Scene.backgroundBlurriness` changes.
  *
+ * The node reads the scene it is rendered with instead of holding it. The
+ * background texture keeps the node alive through its dispose listener, and
+ * must not keep a discarded scene alive with it.
+ *
  * @private
  * @augments Node
  */
@@ -24,19 +28,11 @@ class BackgroundBlurNode extends Node {
 	/**
 	 * Constructs a new background blur node.
 	 *
-	 * @param {Scene} scene - The scene whose background is blurred.
 	 * @param {BackgroundBlurGenerator} generator - The generator that bakes the blur. It belongs to the renderer.
 	 */
-	constructor( scene, generator ) {
+	constructor( generator ) {
 
 		super( 'vec3' );
-
-		/**
-		 * The scene whose background is blurred.
-		 *
-		 * @type {Scene}
-		 */
-		this.scene = scene;
 
 		/**
 		 * The generator that bakes the blur.
@@ -85,10 +81,10 @@ class BackgroundBlurNode extends Node {
 
 	}
 
-	updateBefore() {
+	updateBefore( { scene } ) {
 
-		const texture = this.scene.background;
-		const blurriness = this.scene.backgroundBlurriness;
+		const texture = scene.background;
+		const blurriness = scene.backgroundBlurriness;
 
 		if ( this._texture !== texture || this._version !== texture.pmremVersion || this._blurriness !== blurriness ) {
 
@@ -119,7 +115,7 @@ class BackgroundBlurNode extends Node {
 
 	setup( builder ) {
 
-		this.updateBefore();
+		this.updateBefore( builder );
 
 		// The background provides the direction.
 
@@ -131,4 +127,4 @@ class BackgroundBlurNode extends Node {
 
 export default BackgroundBlurNode;
 
-export const backgroundBlur = ( scene, generator ) => nodeObject( new BackgroundBlurNode( scene, generator ) );
+export const backgroundBlur = ( generator ) => nodeObject( new BackgroundBlurNode( generator ) );

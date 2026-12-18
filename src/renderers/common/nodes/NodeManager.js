@@ -544,7 +544,7 @@ class NodeManager extends DataMap {
 
 						if ( this.backgroundBlurGenerator === null ) this.backgroundBlurGenerator = new BackgroundBlurGenerator( this.renderer );
 
-						return backgroundBlur( scene, this.backgroundBlurGenerator );
+						return backgroundBlur( this.backgroundBlurGenerator );
 
 					} );
 
