@@ -27,10 +27,10 @@ export const cubeTextureBicubic = ( textureNode, directionNode ) => Fn( () => {
 	const a = abs( direction ).toVar();
 	const axis = select( a.x.greaterThan( a.z ).and( a.x.greaterThan( a.y ) ), 0, select( a.z.greaterThan( a.y ), 2, 1 ) ).toVar();
 	const d = direction.div( max( max( a.x, a.y ), a.z ) ).toVar();
-	const side = select( axis.equal( 0 ), d.x, select( axis.equal( 1 ), d.y, d.z ) );
+	const side = select( axis.equal( 0 ), d.x, select( axis.equal( 1 ), d.y, d.z ) ).toVar();
 	const uv = select( axis.equal( 0 ), d.yz, select( axis.equal( 1 ), d.zx, d.xy ) ).mul( 0.5 ).add( 0.5 ).toVar();
 	const size = float( textureSize( textureNode, 0 ).x ).toVar();
-	const p = uv.mul( size ).sub( 0.5 );
+	const p = uv.mul( size ).sub( 0.5 ).toVar();
 	const i = floor( p ).toVar();
 	const f = p.sub( i ).toVar();
 
