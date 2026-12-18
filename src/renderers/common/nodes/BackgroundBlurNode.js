@@ -124,11 +124,7 @@ class BackgroundBlurNode extends Node {
 
 			}
 
-			// One ninth of blurriness is a sigma of 0.9 degrees, and every further ninth doubles it.
-			const t = amount * 9 - 1;
-			const sigma = ( t < 0 ? Math.max( t + 1, 0 ) : Math.pow( 2, t ) ) / 64;
-
-			this._renderTarget = generator.fromTexture( texture, sigma, this._renderTarget );
+			this._renderTarget = generator.fromTexture( texture, amount, this._renderTarget );
 			this._texture = texture;
 			this._version = texture.pmremVersion;
 			this._amount = amount;

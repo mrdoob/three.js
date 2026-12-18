@@ -51,11 +51,15 @@ class BackgroundBlurGenerator {
 	 * Blurs an equirectangular or cube texture.
 	 *
 	 * @param {Texture} texture - The equirectangular or cube texture.
-	 * @param {number} sigma - The blur radius in radians.
+	 * @param {number} blurriness - The blur amount in the `[0, 1]` range, see `Scene.backgroundBlurriness`.
 	 * @param {?CubeRenderTarget} [renderTarget=null] - A previous result to reuse. It is replaced when the blur needs another size.
 	 * @return {CubeRenderTarget} The blurred environment.
 	 */
-	fromTexture( texture, sigma, renderTarget = null ) {
+	fromTexture( texture, blurriness, renderTarget = null ) {
+
+		// One ninth of blurriness is a sigma of 0.9 degrees, and every further ninth doubles it.
+		const t = blurriness * 9 - 1;
+		const sigma = ( t < 0 ? Math.max( t + 1, 0 ) : Math.pow( 2, t ) ) / 64;
 
 		// The result shrinks as the blur widens, so that sigma measures 1.5 to 3 of its texels.
 		const size = Math.min( Math.max( floorPowerOfTwo( 6 / sigma ), 16 ), MAX_SIZE );

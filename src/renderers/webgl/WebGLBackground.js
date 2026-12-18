@@ -107,11 +107,7 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 
 			}
 
-			// One ninth of blurriness is a sigma of 0.9 degrees, and every further ninth doubles it.
-			const t = blurriness * 9 - 1;
-			const sigma = ( t < 0 ? Math.max( t + 1, 0 ) : Math.pow( 2, t ) ) / 64;
-
-			entry.renderTarget = blurGenerator.fromTexture( texture, sigma, entry.renderTarget );
+			entry.renderTarget = blurGenerator.fromTexture( texture, blurriness, entry.renderTarget );
 			entry.texture = texture;
 			entry.version = texture.pmremVersion;
 			entry.blurriness = blurriness;
