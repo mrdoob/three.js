@@ -25,6 +25,8 @@ varying vec3 vWorldDirection;
 
 #include <envmap_common_pars_fragment>
 
+#ifndef ENVMAP_TYPE_PMREM
+
 vec3 cubeDirection( int axis, float side, vec2 uv ) {
 
 	vec2 st = 2.0 * uv - 1.0;
@@ -67,6 +69,8 @@ vec4 sampleBlurred( vec3 direction ) {
 	return color;
 
 }
+
+#endif
 
 void main() {
 
