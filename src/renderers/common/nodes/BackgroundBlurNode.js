@@ -77,21 +77,21 @@ class BackgroundBlurNode extends Node {
 
 	}
 
-	updateBefore( { scene } ) {
+	updateBefore( { renderer, scene } ) {
+
+		// do not bake the blur during precompilation
+
+		if ( renderer._precompilationState !== null ) return false;
 
 		const texture = scene.background;
 		const blurriness = scene.backgroundBlurriness;
-
-		// Renderer.compileAsync() can build the node with another scene than the one it belongs to.
-
-		if ( texture === null || texture.isTexture !== true ) return;
 
 		if ( this._texture !== texture || this._version !== texture.pmremVersion || this._blurriness !== blurriness ) {
 
 			const image = texture.image;
 			const isReady = image && ( texture.isCubeTexture === true ? ( image.length === 6 && image.includes( undefined ) === false ) : image.height > 0 );
 
-			if ( ! isReady ) return;
+			if ( ! isReady ) return false;
 
 			this._renderTarget = this.generator.fromTexture( texture, blurriness, this._renderTarget );
 
