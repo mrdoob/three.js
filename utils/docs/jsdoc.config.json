@@ -33,7 +33,6 @@
             "examples/jsm/materials/LDrawConditionalLineNodeMaterial.js",
             "examples/jsm/misc/ProgressiveLightMapGPU.js",
             "examples/jsm/modifiers/CurveModifierGPU.js",
-            "examples/jsm/objects/Water2.js",
             "examples/jsm/objects/Water2Mesh.js",
             "examples/jsm/offscreen",
             "examples/jsm/utils/ShadowMapViewerGPU.js"
