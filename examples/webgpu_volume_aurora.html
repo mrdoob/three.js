@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - volumetric aurora</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - volumetric aurora">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_volume_aurora.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_volume_aurora.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Volumetric Aurora</span>
+			</div>
+
+			<small>An emissive volume in a scene without lights.</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { Fn, abs, cameraPosition, color, exp, float, floor, fract, interleavedGradientNoise, mix, normalWorld, normalWorldGeometry, pass, positionWorld, range, reflector, screenCoordinate, smoothstep, texture, time, uniform, uv, vec2, vec3 } from 'three/tsl';
+
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+
+			import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js';
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
+
+			const LAYER_REFLECTION = 1;
+
+			let camera, scene, renderer, renderPipeline, controls;
+
+			init();
+
+			async function init() {
+
+				camera = new THREE.PerspectiveCamera( 60, window.innerWidth / window.innerHeight, 0.5, 1500 );
+				camera.position.set( 0, 5, 120 );
+
+				scene = new THREE.Scene();
+
+				const noiseTexture = await new THREE.TextureLoader().loadAsync( 'textures/noises/perlin/rgb-256x256.png' );
+				noiseTexture.wrapS = THREE.RepeatWrapping;
+				noiseTexture.wrapT = THREE.RepeatWrapping;
+
+				const noise = ( position ) => texture( noiseTexture, position, 0 ).rgb;
+
+				// Sky
+
+				const horizonColor = color( 0x123238 );
+
+				scene.backgroundNode = mix( horizonColor, color( 0x02040c ), smoothstep( 0, 0.5, normalWorldGeometry.y ) );
+
+				const starMaterial = new THREE.SpriteNodeMaterial( { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } );
+				starMaterial.positionNode = range( new THREE.Vector3( - 1, 0, - 1 ), new THREE.Vector3( 1, 1, 1 ) ).normalize().mul( 700 );
+				starMaterial.scaleNode = range( 1, 2.6 );
+				starMaterial.colorNode = mix( color( 0x9dbcff ), color( 0xffe2c4 ), range( 0, 1 ) ).mul( range( 0.1, 1 ).pow( 3 ) ).mul( 2 );
+				starMaterial.opacityNode = smoothstep( 0.5, 0, uv().distance( 0.5 ) );
+
+				const stars = new THREE.Sprite( starMaterial );
+				stars.count = 4000;
+				stars.frustumCulled = false;
+				scene.add( stars );
+
+				// Aurora
+
+				const intensity = uniform( 1 );
+				const speed = uniform( 2 );
+
+				const BOTTOM = 55, HEIGHT = 70;
+
+				const auroraMaterial = new THREE.VolumeNodeMaterial();
+				auroraMaterial.steps = 80;
+				auroraMaterial.blending = THREE.AdditiveBlending;
+				auroraMaterial.depthTest = true;
+				auroraMaterial.offsetNode = interleavedGradientNoise( screenCoordinate );
+
+				// It neither scatters nor absorbs light, it only glows
+
+				auroraMaterial.scatteringNode = () => float( 0 );
+
+				auroraMaterial.scatteringEmissiveNode = Fn( ( { positionRay } ) => {
+
+					const drift = time.mul( speed ).mul( 0.004 );
+
+					// Parallel arcs, bent into folds
+
+					const bend = noise( positionRay.xz.mul( 0.0011 ).add( drift ) ).r.sub( 0.5 ).mul( 2.2 )
+						.add( noise( positionRay.xz.mul( 0.005 ).sub( drift.mul( 2 ) ) ).g.sub( 0.5 ).mul( 0.35 ) );
+
+					const arcs = positionRay.x.div( 110 ).add( bend ).toVar();
+					const arc = floor( arcs );
+					const curtain = exp( abs( fract( arcs ).sub( 0.5 ) ).mul( - 26 ) );
+
+					// Brighter patches and thin vertical rays run along them
+
+					const patches = smoothstep( 0.35, 0.7, noise( vec2( positionRay.z.mul( 0.0017 ).add( drift ), arc.mul( 0.37 ) ) ).b );
+					const rays = noise( vec2( positionRay.z.mul( 0.012 ).sub( drift.mul( 3 ) ), arc.mul( 0.13 ).add( drift ) ) ).r;
+
+					// Sharp at the bottom, fading towards the top
+
+					const height = positionRay.y.sub( BOTTOM ).div( HEIGHT ).toVar();
+					const fade = smoothstep( 0, 0.08, height ).mul( exp( height.mul( - 4 ).div( rays.mul( 1.4 ).add( 0.3 ) ) ) ).mul( smoothstep( 1, 0.7, height ) );
+
+					const green = mix( color( 0xff3f8f ), color( 0x2bff88 ), smoothstep( 0, 0.12, height ) );
+					const tint = mix( green, color( 0x6a3cff ), smoothstep( 0.2, 0.8, height ) );
+
+					return tint.mul( curtain ).mul( patches ).mul( fade ).mul( rays.mul( 1.5 ).add( 0.2 ) ).mul( intensity ).mul( 16 );
+
+				} );
+
+				const aurora = new THREE.Mesh( new THREE.BoxGeometry( 700, HEIGHT, 700 ), auroraMaterial );
+				aurora.position.y = BOTTOM + HEIGHT / 2;
+
+				// The aurora has its own scene, rendered at a lower resolution
+
+				const auroraScene = new THREE.Scene();
+				auroraScene.add( aurora );
+
+				// Mountains
+
+				const mountainMaterial = new THREE.MeshBasicNodeMaterial();
+
+				const snow = smoothstep( 0.55, 0.9, normalWorld.y ).mul( smoothstep( 0, 25, positionWorld.y ) );
+				const haze = smoothstep( 100, 900, positionWorld.distance( cameraPosition ) );
+
+				mountainMaterial.colorNode = mix( mix( color( 0x010306 ), color( 0x1c5a50 ), snow ), horizonColor, haze );
+
+				scene.add( new THREE.Mesh( createMountains(), mountainMaterial ) );
+
+				// Lake
+
+				const reflection = reflector( { resolutionScale: 0.5 } );
+				reflection.target.rotateX( - Math.PI / 2 );
+				scene.add( reflection.target );
+
+				const view = cameraPosition.sub( positionWorld );
+				const ripples = noise( positionWorld.xz.mul( 0.03 ).add( time.mul( 0.006 ) ) ).rg.add( noise( positionWorld.xz.mul( 0.11 ).sub( time.mul( 0.01 ) ) ).gb ).sub( 1 );
+
+				reflection.uvNode = reflection.uvNode.add( ripples.mul( vec2( 0.012, 0.05 ) ) );
+
+				const fresnel = view.normalize().y.oneMinus().pow( 4 );
+
+				const lakeMaterial = new THREE.MeshBasicNodeMaterial();
+				lakeMaterial.colorNode = vec3( 0.001, 0.004, 0.008 ).add( reflection.rgb.mul( fresnel.mul( 0.85 ).add( 0.05 ) ) );
+
+				const lake = new THREE.Mesh( new THREE.PlaneGeometry( 1000, 1000 ), lakeMaterial );
+				lake.rotation.x = - Math.PI / 2;
+				scene.add( lake );
+
+				// Only the camera of the reflection sees the aurora in the scene
+
+				const auroraReflection = aurora.clone();
+				auroraReflection.layers.set( LAYER_REFLECTION );
+				scene.add( auroraReflection );
+
+				reflection.reflector.getVirtualCamera( camera ).layers.enable( LAYER_REFLECTION );
+
+				// Renderer
+
+				renderer = new THREE.WebGPURenderer( { antialias: true } );
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.setAnimationLoop( animate );
+				renderer.toneMapping = THREE.ACESFilmicToneMapping;
+				renderer.inspector = new Inspector();
+				document.body.appendChild( renderer.domElement );
+
+				// Render Pipeline
+
+				renderPipeline = new THREE.RenderPipeline( renderer );
+
+				const scenePass = pass( scene, camera );
+
+				const auroraPass = pass( auroraScene, camera );
+				auroraPass.setResolutionScale( 0.4 );
+
+				// A light blur hides the dithering of the low resolution
+
+				renderPipeline.outputNode = scenePass.add( gaussianBlur( auroraPass, 0.5, 1 ) );
+
+				// Controls
+
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.target.set( 0, 32, 0 );
+				controls.enableDamping = true;
+				controls.minDistance = 60;
+				controls.maxDistance = 200;
+				controls.maxPolarAngle = Math.PI * 0.55;
+				controls.update();
+
+				// GUI
+
+				const gui = renderer.inspector.createParameters( 'Aurora' );
+				gui.add( intensity, 'value', 0, 3 ).name( 'intensity' );
+				gui.add( speed, 'value', 0, 5 ).name( 'speed' );
+				gui.add( auroraMaterial, 'steps', 10, 80, 1 );
+				gui.add( { resolution: auroraPass.getResolutionScale() }, 'resolution', 0.1, 1 ).onChange( ( value ) => auroraPass.setResolutionScale( value ) );
+
+				window.addEventListener( 'resize', onWindowResize );
+
+			}
+
+			function createMountains() {
+
+				const geometry = new THREE.PlaneGeometry( 1000, 1000, 255, 255 ).rotateX( - Math.PI / 2 );
+				const position = geometry.attributes.position;
+				const perlin = new ImprovedNoise();
+
+				for ( let i = 0; i < position.count; i ++ ) {
+
+					const x = position.getX( i );
+					const z = position.getZ( i );
+
+					let ridges = 0;
+
+					for ( let octave = 0, scale = 0.008, amplitude = 1; octave < 6; octave ++, scale *= 2.1, amplitude *= 0.42 ) {
+
+						ridges += ( 1 - Math.abs( perlin.noise( x * scale, octave * 7.3, z * scale ) ) * 2.4 ) * amplitude;
+
+					}
+
+					// Leave room for the lake
+
+					const shore = THREE.MathUtils.smoothstep( Math.hypot( x, z ), 170, 400 );
+
+					position.setY( i, shore * Math.max( ridges, 0 ) ** 1.5 * 26 - 3 );
+
+				}
+
+				geometry.computeVertexNormals();
+
+				return geometry;
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate() {
+
+				controls.update();
+
+				renderPipeline.render();
+
+			}
+
+		</script>
+	</body>
+</html>

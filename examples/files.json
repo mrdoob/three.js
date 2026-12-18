@@ -539,6 +539,7 @@
 		"webgpu_upscaling_taau",
 		"webgpu_video_frame",
 		"webgpu_video_panorama",
+		"webgpu_volume_aurora",
 		"webgpu_volume_caustics",
 		"webgpu_volume_cloud",
 		"webgpu_volume_fire",

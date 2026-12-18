@@ -7,6 +7,19 @@
 class LightingModel {
 
 	/**
+	 * Whether the lighting model is required for the given lights. By default,
+	 * it is skipped if there are no lights.
+	 *
+	 * @param {LightsNode} lightsNode - The lights node.
+	 * @return {boolean} Whether the lighting model is required or not.
+	 */
+	isRequired( lightsNode ) {
+
+		return lightsNode.hasLights !== false;
+
+	}
+
+	/**
 	 * This method is intended for setting up lighting model and context data
 	 * which are later used in the evaluation process.
 	 *
