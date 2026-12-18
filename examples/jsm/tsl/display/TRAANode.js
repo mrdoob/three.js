@@ -1,6 +1,6 @@
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
-import { float, Fn, max, texture, uniform, uv, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, clampHalfFloat } from 'three/tsl';
-import { clipAABB, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
+import { float, Fn, texture, uniform, uv, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, clampHalfFloat } from 'three/tsl';
+import { clipAABB, flickerReduction, sampleCurrentDepth, subpixelCorrection } from '../utils/TAAUtils.js';
 import { haltonSequence } from '../../math/Halton.js';
 import { Reprojection } from '../../utils/Reprojection.js';
 
@@ -451,16 +451,6 @@ class TRAANode extends Node {
 			return clipAABB( mean.clamp( minColor, maxColor ), historyColor, minColor, maxColor );
 
 		} );
-
-		// Returns the amount of subpixel (expressed within [0, 1]) in the velocity.
-		const subpixelCorrection = Fn( ( [ velocityUV, textureSize ] ) => {
-
-			const velocityTexel = velocityUV.mul( textureSize );
-			const phase = velocityTexel.fract().abs();
-			const weight = max( phase, phase.oneMinus() );
-			return weight.x.mul( weight.y ).oneMinus().div( 0.75 );
-
-		}, { velocityUV: 'vec2', textureSize: 'ivec2', return: 'float' } );
 
 		const historyNode = this._historyTextureNode;
 

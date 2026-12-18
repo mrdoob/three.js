@@ -62,6 +62,25 @@ export const flickerReduction = Fn( ( [ currentColor, historyColor, currentWeigh
 } );
 
 /**
+ * Returns the amount of subpixel (expressed within [0, 1]) in the velocity.
+ *
+ * @tsl
+ * @private
+ * @function
+ * @param {Node<vec2>} velocityUV - The velocity in uv space.
+ * @param {Node<ivec2>} textureSize - The size of the history texture.
+ * @return {Node<float>} The subpixel amount.
+ */
+export const subpixelCorrection = Fn( ( [ velocityUV, textureSize ] ) => {
+
+	const velocityTexel = velocityUV.mul( textureSize );
+	const phase = velocityTexel.fract().abs();
+	const weight = max( phase, phase.oneMinus() );
+	return weight.x.mul( weight.y ).oneMinus().div( 0.75 );
+
+}, { velocityUV: 'vec2', textureSize: 'ivec2', return: 'float' } );
+
+/**
  * Samples the 3×3 neighborhood of the given texel position in the depth buffer and returns
  * the closest depth, its texel position and the farthest depth. Reversed and logarithmic depth
  * values are converted to perspective depth.
