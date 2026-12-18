@@ -1,0 +1,280 @@
+import { positionWorldDirection } from '../../../nodes/accessors/Position.js';
+import { uniform } from '../../../nodes/core/UniformNode.js';
+import { cubeTexture } from '../../../nodes/accessors/CubeTextureNode.js';
+import { Fn, If, float, vec2, vec3, vec4 } from '../../../nodes/tsl/TSLBase.js';
+import { abs, acos, atan, clamp, cross, dot, exp, inverseSqrt, normalize, sqrt } from '../../../nodes/math/MathNode.js';
+import { select } from '../../../nodes/math/ConditionalNode.js';
+import { Loop } from '../../../nodes/utils/LoopNode.js';
+
+import { floorPowerOfTwo } from '../../../math/MathUtils.js';
+import CubeMapGenerator, { createCubeRenderTarget, createCubeMaterial, getUniforms } from './CubeMapGenerator.js';
+import { CubeReflectionMapping, CubeRefractionMapping, LinearFilter } from '../../../constants.js';
+
+// The largest face size of a blurred environment.
+const MAX_SIZE = 256;
+
+// The largest face size the environment is captured at.
+const MAX_SOURCE_SIZE = 512;
+
+/**
+ * Blurs an environment map with an angular Gaussian. The result is a cube render
+ * target sized to the blur, between 16 and 256 pixels, that is meant to be read
+ * with a cubic filter.
+ *
+ * The renderer uses it for `Scene.backgroundBlurriness`.
+ *
+ * @private
+ */
+class BackgroundBlurGenerator {
+
+	/**
+	 * Constructs a new background blur generator.
+	 *
+	 * @param {Renderer} renderer - The renderer.
+	 */
+	constructor( renderer ) {
+
+		this._renderer = renderer;
+
+		this._cubeMapGenerator = new CubeMapGenerator( renderer, 'Background Blur' );
+
+		this._sourceTarget = null;
+		this._sourceTexture = null;
+		this._sourceVersion = 0;
+
+		this._blurMaterial = null;
+		this._wideBlurMaterial = null;
+
+	}
+
+	/**
+	 * Blurs an equirectangular or cube texture.
+	 *
+	 * @param {Texture} texture - The equirectangular or cube texture.
+	 * @param {number} sigma - The blur radius in radians.
+	 * @param {?CubeRenderTarget} [renderTarget=null] - A previous result to reuse. It is replaced when the blur needs another size.
+	 * @return {CubeRenderTarget} The blurred environment.
+	 */
+	fromTexture( texture, sigma, renderTarget = null ) {
+
+		// The result shrinks as the blur widens, so that sigma measures 1.5 to 3 of its texels.
+		const size = Math.min( Math.max( floorPowerOfTwo( 6 / sigma ), 16 ), MAX_SIZE );
+
+		// The source is read at twice the resolution of the result, up to the size of the result.
+		const sourceSize = Math.min( 2 * size, MAX_SIZE );
+		const spacing = 2 / sourceSize;
+		const texel = 2 / size;
+
+		// Remove the variance added by source interpolation and cubic reconstruction.
+		const bakeSigma = Math.max( Math.sqrt( Math.max( sigma * sigma - texel * texel / 3 - spacing * spacing / 6, 0 ) ), 0.25 * texel );
+
+		if ( renderTarget !== null && renderTarget.width !== size ) {
+
+			renderTarget.dispose();
+			renderTarget = null;
+
+		}
+
+		if ( renderTarget === null ) {
+
+			renderTarget = createCubeRenderTarget( size, false, false );
+			renderTarget.texture.minFilter = LinearFilter;
+
+		}
+
+		// The blur can run while a render with multiple render targets is in progress.
+
+		const renderer = this._renderer;
+		const currentMRT = renderer.getMRT();
+
+		renderer.setMRT( null );
+
+		const sourceTarget = this._getSourceTarget( texture );
+
+		let material;
+
+		if ( size > 16 ) {
+
+			if ( this._blurMaterial === null ) this._blurMaterial = _getBlurMaterial( false );
+
+			material = this._blurMaterial;
+
+		} else {
+
+			if ( this._wideBlurMaterial === null ) this._wideBlurMaterial = _getBlurMaterial( true );
+
+			material = this._wideBlurMaterial;
+
+		}
+
+		const uniforms = getUniforms( material );
+
+		uniforms.envMap.value = sourceTarget.texture;
+		uniforms.sigma.value = bakeSigma;
+		uniforms.level.value = Math.log2( sourceTarget.width / sourceSize );
+		uniforms.spacing.value = spacing;
+		uniforms.radius.value = 12 * sourceSize / size;
+
+		this._cubeMapGenerator.render( renderTarget, 0, material );
+
+		renderer.setMRT( currentMRT );
+
+		return renderTarget;
+
+	}
+
+	/**
+	 * Frees the GPU-related resources allocated by this instance. The blurred
+	 * environments it returned belong to the caller and are not disposed.
+	 */
+	dispose() {
+
+		if ( this._sourceTarget !== null ) this._sourceTarget.dispose();
+		if ( this._blurMaterial !== null ) this._blurMaterial.dispose();
+		if ( this._wideBlurMaterial !== null ) this._wideBlurMaterial.dispose();
+
+		this._cubeMapGenerator.dispose();
+
+		this._sourceTexture = null;
+
+	}
+
+	/**
+	 * Returns the mipmapped cube map the blur reads from, capturing the texture
+	 * into it when it is not the one captured last.
+	 *
+	 * @private
+	 * @param {Texture} texture - The equirectangular or cube texture.
+	 * @return {CubeRenderTarget} The source.
+	 */
+	_getSourceTarget( texture ) {
+
+		if ( this._sourceTexture !== texture || this._sourceVersion !== texture.pmremVersion ) {
+
+			// Capture at the size where the copy reads every texel, and let the mipmaps average them:
+			// the four samples it takes per texel resolve an equirectangular map of twice the size.
+
+			const image = texture.image;
+			const isCubeMap = texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping;
+			const detail = isCubeMap ? ( image[ 0 ].width || image[ 0 ].image.width ) : image.width / 8;
+			const size = Math.min( Math.max( floorPowerOfTwo( detail ), MAX_SIZE ), MAX_SOURCE_SIZE );
+
+			if ( this._sourceTarget !== null && this._sourceTarget.width !== size ) {
+
+				this._sourceTarget.dispose();
+				this._sourceTarget = null;
+
+			}
+
+			if ( this._sourceTarget === null ) {
+
+				this._sourceTarget = createCubeRenderTarget( size, true, false );
+
+			}
+
+			this._cubeMapGenerator.fromTexture( texture, this._sourceTarget );
+
+			this._sourceTexture = texture;
+			this._sourceVersion = texture.pmremVersion;
+
+		}
+
+		return this._sourceTarget;
+
+	}
+
+}
+
+function _getBlurMaterial( wide ) {
+
+	const uniforms = {
+		envMap: cubeTexture(),
+		sigma: uniform( 0 ),
+		level: uniform( 0 ),
+		spacing: uniform( 0 ),
+		radius: uniform( 0, 'int' )
+	};
+
+	const fragmentNode = Fn( () => {
+
+		const { envMap, sigma, level, spacing, radius } = uniforms;
+		const direction = positionWorldDirection;
+		const k = float( - 0.5 ).div( sigma.mul( sigma ) ).toVar();
+		const color = vec3( 0.0 ).toVar();
+		const weightSum = float( 0.0 ).toVar();
+
+		if ( wide === false ) {
+
+			const up = select( abs( direction.z ).lessThan( 0.999 ), vec3( 0.0, 0.0, 1.0 ), vec3( 1.0, 0.0, 0.0 ) );
+			const tangent = normalize( cross( up, direction ) ).toVar();
+			const bitangent = cross( direction, tangent ).toVar();
+
+			// Weight tangent-plane taps by angular Gaussian and solid angle.
+			// Uniform bounds prevent loop unrolling.
+			const range = { start: radius.negate(), end: radius, condition: '<=' };
+
+			Loop( range, { start: 0, end: radius, condition: '<=' }, ( { i, j } ) => {
+
+				const offset = vec2( float( i ), float( j ) ).mul( spacing ).toVar();
+				const r2 = dot( offset, offset ).toVar();
+
+				const theta = atan( sqrt( r2 ) );
+				const weight = exp( k.mul( theta.mul( theta ) ) ).mul( inverseSqrt( r2.add( 1.0 ).pow( 3.0 ) ) ).toVar();
+
+				const tap = direction.add( tangent.mul( offset.x ) ).add( bitangent.mul( offset.y ) );
+
+				color.addAssign( envMap.sample( tap ).level( level ).rgb.mul( weight ) );
+				weightSum.addAssign( weight );
+
+				// Mirrored taps share Gaussian and solid angle weights.
+				If( j.greaterThan( 0 ), () => {
+
+					const mirroredTap = direction.add( tangent.mul( offset.x ) ).sub( bitangent.mul( offset.y ) );
+					color.addAssign( envMap.sample( mirroredTap ).level( level ).rgb.mul( weight ) );
+					weightSum.addAssign( weight );
+
+				} );
+
+			} );
+
+		} else {
+
+			const n = 32;
+
+			// Wide blurs pair every texel of the 32-pixel source mip with its antipode.
+			Loop( 3 * n * n, ( { i: t } ) => {
+
+				const axis = t.div( n * n ).toVar();
+				const texel = t.sub( axis.mul( n * n ) ).toVar();
+
+				const st = vec2( float( texel.mod( n ) ), float( texel.div( n ) ) ).add( 0.5 ).div( n ).mul( 2.0 ).sub( 1.0 ).toVar();
+
+				const d = select( axis.equal( 0 ), vec3( 1.0, st ), select( axis.equal( 1 ), vec3( st.x, 1.0, st.y ), vec3( st, 1.0 ) ) ).toVar();
+				const r2 = dot( d, d ).toVar();
+				const solidAngle = inverseSqrt( r2.mul( r2 ).mul( r2 ) ).toVar();
+
+				const theta = acos( clamp( dot( direction, d.mul( inverseSqrt( r2 ) ) ), - 1.0, 1.0 ) ).toVar();
+				const weight = exp( k.mul( theta.mul( theta ) ) ).mul( solidAngle ).toVar();
+
+				color.addAssign( envMap.sample( d ).level( level ).rgb.mul( weight ) );
+				weightSum.addAssign( weight );
+
+				theta.assign( float( Math.PI ).sub( theta ) );
+				weight.assign( exp( k.mul( theta.mul( theta ) ) ).mul( solidAngle ) );
+
+				color.addAssign( envMap.sample( d.negate() ).level( level ).rgb.mul( weight ) );
+				weightSum.addAssign( weight );
+
+			} );
+
+		}
+
+		return vec4( color.div( weightSum ), 1.0 );
+
+	} )();
+
+	return createCubeMaterial( wide ? 'Background Blur / Wide Gaussian' : 'Background Blur / Gaussian', uniforms, fragmentNode );
+
+}
+
+export default BackgroundBlurGenerator;

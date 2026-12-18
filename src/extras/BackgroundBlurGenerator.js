@@ -1,0 +1,251 @@
+import { CubeReflectionMapping, CubeRefractionMapping, LinearFilter } from '../constants.js';
+import { floorPowerOfTwo } from '../math/MathUtils.js';
+import { CubeMapGenerator, createCubeRenderTarget, createCubeMaterial } from './CubeMapGenerator.js';
+
+// The largest face size of a blurred environment.
+const MAX_SIZE = 256;
+
+// The largest face size the environment is captured at.
+const MAX_SOURCE_SIZE = 512;
+
+/**
+ * Blurs an environment map with an angular Gaussian. The result is a cube render
+ * target sized to the blur, between 16 and 256 pixels, that is meant to be read
+ * with a cubic filter.
+ *
+ * The renderer uses it for `Scene.backgroundBlurriness`.
+ *
+ * @private
+ */
+class BackgroundBlurGenerator {
+
+	/**
+	 * Constructs a new background blur generator.
+	 *
+	 * @param {WebGLRenderer} renderer - The renderer.
+	 */
+	constructor( renderer ) {
+
+		this._cubeMapGenerator = new CubeMapGenerator( renderer, 'BackgroundBlur' );
+
+		this._sourceTarget = null;
+		this._sourceTexture = null;
+		this._sourceVersion = 0;
+
+		this._blurMaterial = null;
+
+	}
+
+	/**
+	 * Blurs an equirectangular or cube texture.
+	 *
+	 * @param {Texture} texture - The equirectangular or cube texture.
+	 * @param {number} sigma - The blur radius in radians.
+	 * @param {?WebGLCubeRenderTarget} [renderTarget=null] - A previous result to reuse. It is replaced when the blur needs another size.
+	 * @return {WebGLCubeRenderTarget} The blurred environment.
+	 */
+	fromTexture( texture, sigma, renderTarget = null ) {
+
+		// The result shrinks as the blur widens, so that sigma measures 1.5 to 3 of its texels.
+		const size = Math.min( Math.max( floorPowerOfTwo( 6 / sigma ), 16 ), MAX_SIZE );
+
+		// The source is read at twice the resolution of the result, up to the size of the result.
+		const sourceSize = Math.min( 2 * size, MAX_SIZE );
+		const spacing = 2 / sourceSize;
+		const texel = 2 / size;
+
+		// Remove the variance added by source interpolation and cubic reconstruction.
+		const bakeSigma = Math.max( Math.sqrt( Math.max( sigma * sigma - texel * texel / 3 - spacing * spacing / 6, 0 ) ), 0.25 * texel );
+
+		if ( renderTarget !== null && renderTarget.width !== size ) {
+
+			renderTarget.dispose();
+			renderTarget = null;
+
+		}
+
+		if ( renderTarget === null ) {
+
+			renderTarget = createCubeRenderTarget( size, false, false );
+			renderTarget.texture.minFilter = LinearFilter;
+
+		}
+
+		const sourceTarget = this._getSourceTarget( texture );
+
+		if ( this._blurMaterial === null ) {
+
+			this._blurMaterial = _getBlurMaterial();
+
+		}
+
+		const uniforms = this._blurMaterial.uniforms;
+
+		uniforms.envMap.value = sourceTarget.texture;
+		uniforms.sigma.value = bakeSigma;
+		uniforms.level.value = Math.log2( sourceTarget.width / sourceSize );
+		uniforms.spacing.value = spacing;
+		uniforms.radius.value = size > 16 ? 12 * sourceSize / size : 0;
+
+		this._cubeMapGenerator.render( renderTarget, 0, this._blurMaterial );
+
+		return renderTarget;
+
+	}
+
+	/**
+	 * Frees the GPU-related resources allocated by this instance. The blurred
+	 * environments it returned belong to the caller and are not disposed.
+	 */
+	dispose() {
+
+		if ( this._sourceTarget !== null ) this._sourceTarget.dispose();
+		if ( this._blurMaterial !== null ) this._blurMaterial.dispose();
+
+		this._cubeMapGenerator.dispose();
+
+		this._sourceTexture = null;
+
+	}
+
+	/**
+	 * Returns the mipmapped cube map the blur reads from, capturing the texture
+	 * into it when it is not the one captured last.
+	 *
+	 * @private
+	 * @param {Texture} texture - The equirectangular or cube texture.
+	 * @return {WebGLCubeRenderTarget} The source.
+	 */
+	_getSourceTarget( texture ) {
+
+		if ( this._sourceTexture !== texture || this._sourceVersion !== texture.pmremVersion ) {
+
+			// Capture at the size where the copy reads every texel, and let the mipmaps average them:
+			// the four samples it takes per texel resolve an equirectangular map of twice the size.
+
+			const image = texture.image;
+			const isCubeMap = texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping;
+			const detail = isCubeMap ? ( image[ 0 ].width || image[ 0 ].image.width ) : image.width / 8;
+			const size = Math.min( Math.max( floorPowerOfTwo( detail ), MAX_SIZE ), MAX_SOURCE_SIZE );
+
+			if ( this._sourceTarget !== null && this._sourceTarget.width !== size ) {
+
+				this._sourceTarget.dispose();
+				this._sourceTarget = null;
+
+			}
+
+			if ( this._sourceTarget === null ) {
+
+				this._sourceTarget = createCubeRenderTarget( size, true, false );
+
+			}
+
+			this._cubeMapGenerator.fromTexture( texture, this._sourceTarget );
+
+			this._sourceTexture = texture;
+			this._sourceVersion = texture.pmremVersion;
+
+		}
+
+		return this._sourceTarget;
+
+	}
+
+}
+
+function _getBlurMaterial() {
+
+	return createCubeMaterial( 'BackgroundBlur', {
+		'envMap': { value: null },
+		'sigma': { value: 0 },
+		'level': { value: 0 },
+		'spacing': { value: 0 },
+		'radius': { value: 0 }
+	}, /* glsl */`
+
+		#include <common>
+
+		uniform samplerCube envMap;
+		uniform float sigma;
+		uniform float level;
+		uniform float spacing;
+		uniform int radius;
+
+		varying vec3 vWorldDirection;
+
+		void main() {
+
+			vec3 direction = normalize( vWorldDirection );
+			float k = - 0.5 / ( sigma * sigma );
+			vec3 color = vec3( 0.0 );
+			float weightSum = 0.0;
+
+			if ( radius > 0 ) {
+
+				vec3 up = abs( direction.z ) < 0.999 ? vec3( 0.0, 0.0, 1.0 ) : vec3( 1.0, 0.0, 0.0 );
+				vec3 tangent = normalize( cross( up, direction ) );
+				vec3 bitangent = cross( direction, tangent );
+
+				// Weight tangent-plane taps by angular Gaussian and solid angle.
+				// Uniform bounds prevent loop unrolling.
+				for ( int i = - radius; i <= radius; i ++ ) {
+
+					for ( int j = 0; j <= radius; j ++ ) {
+
+						vec2 offset = vec2( float( i ), float( j ) ) * spacing;
+						float r2 = dot( offset, offset );
+						float theta = atan( sqrt( r2 ) );
+						float weight = exp( k * theta * theta ) * inversesqrt( ( 1.0 + r2 ) * ( 1.0 + r2 ) * ( 1.0 + r2 ) );
+
+						color += weight * textureCubeLodEXT( envMap, direction + offset.x * tangent + offset.y * bitangent, level ).rgb;
+						weightSum += weight;
+
+						// Mirrored taps share Gaussian and solid angle weights.
+						if ( j > 0 ) {
+
+							color += weight * textureCubeLodEXT( envMap, direction + offset.x * tangent - offset.y * bitangent, level ).rgb;
+							weightSum += weight;
+
+						}
+
+					}
+
+				}
+
+			} else {
+
+				// Wide blurs pair every texel of the 32-pixel source mip with its antipode.
+				for ( int t = 0; t < 3 * 32 * 32; t ++ ) {
+
+					int axis = t / ( 32 * 32 );
+					int texel = t - axis * 32 * 32;
+					vec2 st = ( vec2( float( texel % 32 ), float( texel / 32 ) ) + 0.5 ) / 32.0 * 2.0 - 1.0;
+
+					vec3 d = axis == 0 ? vec3( 1.0, st ) : axis == 1 ? vec3( st.x, 1.0, st.y ) : vec3( st, 1.0 );
+					float r2 = dot( d, d );
+					float solidAngle = inversesqrt( r2 * r2 * r2 );
+					float theta = acos( clamp( dot( direction, d * inversesqrt( r2 ) ), - 1.0, 1.0 ) );
+					float weight = exp( k * theta * theta ) * solidAngle;
+
+					color += weight * textureCubeLodEXT( envMap, d, level ).rgb;
+					weightSum += weight;
+
+					theta = PI - theta;
+					weight = exp( k * theta * theta ) * solidAngle;
+
+					color += weight * textureCubeLodEXT( envMap, - d, level ).rgb;
+					weightSum += weight;
+
+				}
+
+			}
+
+			gl_FragColor = vec4( color / weightSum, 1.0 );
+
+		}
+	` );
+
+}
+
+export { BackgroundBlurGenerator };

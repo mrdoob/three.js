@@ -1,4 +1,5 @@
-import { BackSide, FrontSide, SRGBTransfer } from '../../constants.js';
+import { BackSide, CubeReflectionMapping, CubeRefractionMapping, EquirectangularReflectionMapping, EquirectangularRefractionMapping, FrontSide, SRGBTransfer } from '../../constants.js';
+import { BackgroundBlurGenerator } from '../../extras/BackgroundBlurGenerator.js';
 import { BoxGeometry } from '../../geometries/BoxGeometry.js';
 import { PlaneGeometry } from '../../geometries/PlaneGeometry.js';
 import { ShaderMaterial } from '../../materials/ShaderMaterial.js';
@@ -28,18 +29,98 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 	let currentBackgroundVersion = 0;
 	let currentTonemapping = null;
 
+	let blurredMaps = new WeakMap();
+	let blurGenerator = null;
+
 	function getBackground( scene ) {
 
 		let background = scene.isScene === true ? scene.background : null;
 
 		if ( background && background.isTexture ) {
 
-			const usePMREM = scene.backgroundBlurriness > 0; // use PMREM if the user wants to blur the background
-			background = environments.get( background, usePMREM );
+			if ( scene.backgroundBlurriness > 0 && background.isPMREMTexture === false ) {
+
+				background = getBlurred( scene );
+
+			} else {
+
+				background = environments.get( background );
+
+			}
 
 		}
 
 		return background;
+
+	}
+
+	// Blurred cube map for Scene.backgroundBlurriness, baked again when the background or the blurriness changes.
+
+	function getBlurred( scene ) {
+
+		const texture = scene.background;
+		const mapping = texture.mapping;
+
+		const isEquirectMap = ( mapping === EquirectangularReflectionMapping || mapping === EquirectangularRefractionMapping );
+		const isCubeMap = ( mapping === CubeReflectionMapping || mapping === CubeRefractionMapping );
+
+		if ( isEquirectMap === false && isCubeMap === false ) return texture;
+
+		let entry = blurredMaps.get( scene );
+
+		if ( entry === undefined ) {
+
+			entry = {
+				texture: null,
+				version: 0,
+				blurriness: 0,
+				renderTarget: null,
+				onTextureDispose: function () {
+
+					entry.texture.removeEventListener( 'dispose', entry.onTextureDispose );
+					entry.texture = null;
+
+					entry.renderTarget.dispose();
+					entry.renderTarget = null;
+
+				}
+			};
+
+			blurredMaps.set( scene, entry );
+
+		}
+
+		const blurriness = scene.backgroundBlurriness;
+
+		if ( entry.texture !== texture || entry.version !== texture.pmremVersion || entry.blurriness !== blurriness ) {
+
+			const image = texture.image;
+			const isReady = image && ( isCubeMap ? ( image.length === 6 && image.includes( undefined ) === false ) : image.height > 0 );
+
+			if ( ! isReady ) return null; // image not yet ready. try again next frame
+
+			if ( blurGenerator === null ) blurGenerator = new BackgroundBlurGenerator( renderer );
+
+			if ( entry.texture !== texture ) {
+
+				if ( entry.texture !== null ) entry.texture.removeEventListener( 'dispose', entry.onTextureDispose );
+
+				texture.addEventListener( 'dispose', entry.onTextureDispose );
+
+			}
+
+			// One ninth of blurriness is a sigma of 0.9 degrees, and every further ninth doubles it.
+			const t = blurriness * 9 - 1;
+			const sigma = ( t < 0 ? Math.max( t + 1, 0 ) : Math.pow( 2, t ) ) / 64;
+
+			entry.renderTarget = blurGenerator.fromTexture( texture, sigma, entry.renderTarget );
+			entry.texture = texture;
+			entry.version = texture.pmremVersion;
+			entry.blurriness = blurriness;
+
+		}
+
+		return entry.renderTarget.texture;
 
 	}
 
@@ -261,6 +342,15 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 			planeMesh.material.dispose();
 
 			planeMesh = undefined;
+
+		}
+
+		blurredMaps = new WeakMap();
+
+		if ( blurGenerator !== null ) {
+
+			blurGenerator.dispose();
+			blurGenerator = null;
 
 		}
 
