@@ -240,7 +240,6 @@ export * from './shaders/SSAOShader.js';
 export * from './shaders/SepiaShader.js';
 export * from './shaders/SobelOperatorShader.js';
 export * from './shaders/ToonShader.js';
-export * from './shaders/TriangleBlurShader.js';
 export * from './shaders/VelocityShader.js';
 export * from './shaders/VerticalBlurShader.js';
 export * from './shaders/VignetteShader.js';
