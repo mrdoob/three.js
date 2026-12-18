@@ -27,12 +27,10 @@ varying vec3 vWorldDirection;
 
 #ifndef ENVMAP_TYPE_PMREM
 
+// Samples beyond the edges of a face continue in its plane.
 vec3 cubeDirection( int axis, float side, vec2 uv ) {
 
-	vec2 st = 2.0 * uv - 1.0;
-	vec2 over = min( max( abs( st ) - 1.0, 0.0 ), 0.75 );
-	vec2 p = clamp( st, - 1.0, 1.0 ) / ( ( 1.0 - over.x ) * ( 1.0 - over.y ) );
-	vec3 d = vec3( p, side );
+	vec3 d = vec3( 2.0 * uv - 1.0, side );
 	return axis == 0 ? d.zxy : axis == 1 ? d.yzx : d;
 
 }
@@ -55,18 +53,11 @@ vec4 sampleBlurred( vec3 direction ) {
 	vec2 q = 1.0 - f;
 	vec2 t0 = ( i + 0.5 - q * q * q / ( 6.0 * s0 ) ) / size;
 	vec2 t1 = ( i + 1.5 + f * f * f / ( 6.0 * s1 ) ) / size;
-	vec4 color = mix(
+	return mix(
 		mix( textureCube( envMap, cubeDirection( axis, side, t0 ) ), textureCube( envMap, cubeDirection( axis, side, vec2( t1.x, t0.y ) ) ), s1.x ),
 		mix( textureCube( envMap, cubeDirection( axis, side, vec2( t0.x, t1.y ) ) ), textureCube( envMap, cubeDirection( axis, side, t1 ) ), s1.x ),
 		s1.y
 	);
-
-	// Blend to bilinear where three face grids meet.
-	vec2 st = abs( 2.0 * uv - 1.0 );
-	float texel = 2.0 / size;
-	float corner = smoothstep( texel, 2.0 * texel, 1.0 - min( st.x, st.y ) );
-	if ( corner < 1.0 ) color = mix( textureCube( envMap, direction ), color, corner );
-	return color;
 
 }
 
