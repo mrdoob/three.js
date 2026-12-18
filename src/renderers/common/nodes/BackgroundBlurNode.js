@@ -1,4 +1,4 @@
-import TempNode from '../../../nodes/core/TempNode.js';
+import Node from '../../../nodes/core/Node.js';
 import { cubeTexture } from '../../../nodes/accessors/CubeTextureNode.js';
 import { positionWorldDirection } from '../../../nodes/accessors/Position.js';
 import { cubeTextureBicubic } from '../../../nodes/utils/CubeTextureBicubic.js';
@@ -108,9 +108,9 @@ function _getBlurredCubemap( node, renderer ) {
  * Caches the angular Gaussian blur used by scene backgrounds.
  *
  * @private
- * @augments TempNode
+ * @augments Node
  */
-class BackgroundBlurNode extends TempNode {
+class BackgroundBlurNode extends Node {
 
 	static get type() {
 
