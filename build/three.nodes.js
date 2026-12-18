@@ -13005,6 +13005,16 @@ class StackNode extends Node {
 		this._currentCond = null;
 
 		/**
+		 * The number of nodes of the stack after the last `If()`, so `ElseIf()`
+		 * knows the nodes that its condition added to the stack.
+		 *
+		 * @private
+		 * @type {number}
+		 * @default 0
+		 */
+		this._condStackLength = 0;
+
+		/**
 		 * The expression node. Only
 		 * relevant for Switch/Case.
 		 *
@@ -13133,6 +13143,33 @@ class StackNode extends Node {
 	}
 
 	/**
+	 * Removes the last nodes added to the stack with {@link StackNode#addToStack}.
+	 *
+	 * @private
+	 * @param {number} count - The number of nodes to remove.
+	 * @return {Array<Node>} The removed nodes.
+	 */
+	_removeLastNodes( count ) {
+
+		let index = this.nodes.length - count;
+
+		if ( this._currentNode && count > 0 ) {
+
+			// the nodes were added after the current node
+
+			const nodeData = this._nodeDataLibrary.get( this._currentNode );
+
+			nodeData.delta -= count;
+
+			index = this.nodes.indexOf( this._currentNode ) + nodeData.delta + 1;
+
+		}
+
+		return this.nodes.splice( index, count );
+
+	}
+
+	/**
 	 * Represent an `if` statement in TSL.
 	 *
 	 * @param {Node} boolNode - Represents the condition.
@@ -13144,7 +13181,11 @@ class StackNode extends Node {
 		const methodNode = new ShaderNode( method );
 		this._currentCond = select( boolNode, methodNode );
 
-		return this.addToStack( this._currentCond );
+		this.addToStack( this._currentCond );
+
+		this._condStackLength = this.nodes.length;
+
+		return this;
 
 	}
 
@@ -13160,7 +13201,29 @@ class StackNode extends Node {
 		const methodNode = new ShaderNode( method );
 		const ifNode = select( boolNode, methodNode );
 
-		this._currentCond.elseNode = ifNode;
+		// The condition is created before this method is called, so the nodes that it added to the stack, e.g. an atomic
+		// function, are after the `If()`. They are part of the "else" block: `Else( () => { ...; If( boolNode, method ) } )`.
+
+		const condNodes = this._removeLastNodes( this.nodes.length - this._condStackLength );
+
+		if ( condNodes.length > 0 ) {
+
+			this.Else( () => {
+
+				const stack = getCurrentStack();
+
+				for ( const node of condNodes ) stack.addToStack( node );
+
+				return ifNode;
+
+			} );
+
+		} else {
+
+			this._currentCond.elseNode = ifNode;
+
+		}
+
 		this._currentCond = ifNode;
 
 		return this;
@@ -29241,9 +29304,17 @@ class NodeMaterial extends Material {
 
 		let outgoingLightNode = this.setupOutgoingLight( builder );
 
-		if ( lightsNode && ( materialLightings.length > 0 || lightsNode.hasLights !== false ) ) {
+		let lightingModel = null;
+		let needsLighting = false;
 
-			const lightingModel = this.setupLightingModel( builder ) || null;
+		if ( lightsNode ) {
+
+			lightingModel = this.setupLightingModel( builder ) || null;
+			needsLighting = materialLightings.length > 0 || ( lightingModel !== null ? lightingModel.isRequired( lightsNode ) : lightsNode.hasLights !== false );
+
+		}
+
+		if ( needsLighting ) {
 
 			outgoingLightNode = lightingContext( lightsNode, lightingModel, materialLightings, backdropNode, backdropAlphaNode );
 
@@ -37106,6 +37177,14 @@ const _shadowFilterLib = [ BasicShadowFilter, PCFShadowFilter, null /* PCFSoftSh
 
 //
 
+// the output of a shadow node is shared between the materials, so the filter of the context must be chosen inside Fn()
+
+const shadowFilter = /*@__PURE__*/ Fn( ( { filterFn, depthTexture, shadowCoord, shadow, depthLayer }, { context } ) => {
+
+	return ( context.shadowFilter || filterFn )( { depthTexture, shadowCoord, shadow, depthLayer } );
+
+} );
+
 let _rendererState;
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 
@@ -37253,7 +37332,7 @@ class ShadowNode extends ShadowBaseNode {
 			.and( shadowCoord.y.lessThanEqual( 1 ) )
 			.and( shadowCoord.z.lessThanEqual( 1 ) );
 
-		const shadowNode = filterFn( { depthTexture, shadowCoord, shadow, depthLayer } );
+		const shadowNode = shadowFilter( { filterFn, depthTexture, shadowCoord, shadow, depthLayer } );
 
 		return frustumTest.select( shadowNode, float( 1 ) );
 
@@ -37970,7 +38049,7 @@ const pointShadowFilter = /*@__PURE__*/ Fn( ( { filterFn, depthTexture, shadowCo
 		const dp = getDepth( viewZ.div( distance ) );
 
 		// percentage-closer filtering using cube texture sampling
-		result.assign( filterFn( { depthTexture, bd3D, dp, distance, shadow } ) );
+		result.assign( ( builder.context.shadowFilter || filterFn )( { depthTexture, bd3D, dp, distance, shadow } ) );
 
 	} );
 

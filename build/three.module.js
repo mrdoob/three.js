@@ -5094,6 +5094,8 @@ function setValueV1i( gl, v ) {
 
 	const cache = this.cache;
 
+	v = Number( v ); // cast booleans to numbers to keep cache numeric, see #36011
+
 	if ( cache[ 0 ] === v ) return;
 
 	gl.uniform1i( this.addr, v );
