@@ -1,4 +1,5 @@
-import { BackSide, DoubleSide, ObjectSpaceNormalMap, TangentSpaceNormalMap, NoToneMapping, NormalBlending, SRGBTransfer, RGFormat, RG11_EAC_Format, RED_GREEN_RGTC2_Format } from '../../constants.js';
+import { BasicShadowMap, BackSide, DoubleSide, ObjectSpaceNormalMap, TangentSpaceNormalMap, NoToneMapping, NormalBlending, SRGBTransfer, RGFormat, RG11_EAC_Format, RED_GREEN_RGTC2_Format } from '../../constants.js';
+import { Material } from '../../materials/Material.js';
 import { Layers } from '../../core/Layers.js';
 import { WebGLProgram } from './WebGLProgram.js';
 import { WebGLShaderCache } from './WebGLShaderCache.js';
@@ -53,7 +54,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 	function getParameters( material, lights, shadows, scene, object, lightProbeGrids ) {
 
-		const fog = scene.fog;
+		const fog = material.fog === true ? scene.fog : null;
 		const geometry = object.geometry;
 		const environment = ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) ? scene.environment : null;
 
@@ -61,6 +62,9 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 		const envMap = environments.get( material.envMap || environment, usePMREM );
 
 		const shaderID = shaderIDs[ material.type ];
+		// Custom shaders and hooks may use light chunks even on unlit materials.
+		const needsLights = ! shaderID || materialNeedsLights( material ) === true ||
+			material.onBeforeCompile !== Material.prototype.onBeforeCompile;
 
 		// heuristics to create shader parameters according to lights in the scene
 		// (not to blow over maxLights budget)
@@ -346,29 +350,29 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 			morphTargetsCount: morphTargetsCount,
 			morphTextureStride: morphTextureStride,
 
-			numSunLights: lights.sun.length,
-			numDirLights: lights.directional.length,
-			numPointLights: lights.point.length,
-			numSpotLights: lights.spot.length,
-			numSpotLightMaps: lights.spotLightMap.length,
-			numRectAreaLights: lights.rectArea.length,
-			numHemiLights: lights.hemi.length,
+			numSunLights: needsLights ? lights.sun.length : 0,
+			numDirLights: needsLights ? lights.directional.length : 0,
+			numPointLights: needsLights ? lights.point.length : 0,
+			numSpotLights: needsLights ? lights.spot.length : 0,
+			numSpotLightMaps: needsLights ? lights.spotLightMap.length : 0,
+			numRectAreaLights: needsLights ? lights.rectArea.length : 0,
+			numHemiLights: needsLights ? lights.hemi.length : 0,
 
-			numSunLightShadows: lights.sunShadowMap.length,
-			numDirLightShadows: lights.directionalShadowMap.length,
-			numPointLightShadows: lights.pointShadowMap.length,
-			numSpotLightShadows: lights.spotShadowMap.length,
-			numSpotLightShadowsWithMaps: lights.numSpotLightShadowsWithMaps,
+			numSunLightShadows: needsLights ? lights.sunShadowMap.length : 0,
+			numDirLightShadows: needsLights ? lights.directionalShadowMap.length : 0,
+			numPointLightShadows: needsLights ? lights.pointShadowMap.length : 0,
+			numSpotLightShadows: needsLights ? lights.spotShadowMap.length : 0,
+			numSpotLightShadowsWithMaps: needsLights ? lights.numSpotLightShadowsWithMaps : 0,
 
-			numLightProbeGrids: lightProbeGrids.filter( grid => grid.texture !== null ).length,
+			numLightProbeGrids: needsLights ? lightProbeGrids.filter( grid => grid.texture !== null ).length : 0,
 
 			numClippingPlanes: clipping.numPlanes,
 			numClipIntersection: clipping.numIntersection,
 
 			dithering: material.dithering,
 
-			shadowMapEnabled: renderer.shadowMap.enabled && shadows.length > 0,
-			shadowMapType: renderer.shadowMap.type,
+			shadowMapEnabled: needsLights && renderer.shadowMap.enabled && shadows.length > 0,
+			shadowMapType: needsLights ? renderer.shadowMap.type : BasicShadowMap,
 
 			toneMapping: toneMapping,
 
@@ -701,4 +705,12 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 }
 
-export { WebGLPrograms };
+function materialNeedsLights( material ) {
+
+	return material.isMeshLambertMaterial || material.isMeshToonMaterial || material.isMeshPhongMaterial ||
+		material.isMeshStandardMaterial || material.isShadowMaterial ||
+		( material.isShaderMaterial && material.lights === true );
+
+}
+
+export { WebGLPrograms, materialNeedsLights };
