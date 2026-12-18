@@ -152,7 +152,6 @@ export * from './misc/MD2Character.js';
 export * from './misc/MD2CharacterComplex.js';
 export * from './misc/MorphAnimMesh.js';
 export * from './misc/MorphBlendMesh.js';
-export * from './misc/ProgressiveLightMap.js';
 export * from './misc/RollerCoaster.js';
 export * from './misc/Sculptor.js';
 export * from './misc/TileCreasedNormalsPlugin.js';

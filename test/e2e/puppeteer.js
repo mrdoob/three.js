@@ -46,7 +46,6 @@ const exceptionList = [
 	// Need more time to render
 	'css3d_mixed',
 	'webgl_loader_3dtiles',
-	'webgl_shadowmap_progressive',
 	'webgpu_baking_lightmap',
 	'webgpu_materials_matcap',
 	'webgpu_meshlets_city',
