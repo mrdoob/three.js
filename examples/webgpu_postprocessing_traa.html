@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 	<head>
-		<title>three.js webgpu - postprocessing taau</title>
+		<title>three.js webgpu - postprocessing traa</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
-		<meta property="og:title" content="three.js webgpu - postprocessing taau">
+		<meta property="og:title" content="three.js webgpu - postprocessing traa">
 		<meta property="og:type" content="website">
-		<meta property="og:url" content="https://threejs.org/examples/webgpu_postprocessing_taau.html">
-		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_postprocessing_taau.jpg">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_postprocessing_traa.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_postprocessing_traa.jpg">
 		<link type="text/css" rel="stylesheet" href="example.css">
 	</head>
 	<body>
@@ -16,10 +16,10 @@
 			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
 
 			<div class="title-wrapper">
-				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>TAAU</span>
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>TRAA</span>
 			</div>
 
-			<small>Temporal Anti-Aliasing Upscaling with sub-pixel correction.</small>
+			<small>Temporal Reprojection Anti-Aliasing.</small>
 		</div>
 
 		<script type="importmap">
@@ -37,17 +37,12 @@
 
 			import * as THREE from 'three/webgpu';
 			import { mrt, output, pass, velocity } from 'three/tsl';
-			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
+			import { traa } from 'three/addons/tsl/display/TRAANode.js';
 
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 
 			let camera, scene, renderer, renderPipeline;
 			let index = 0;
-
-			const params = {
-				resolutionScale: 1,
-				subpixelCorrection: true
-			};
 
 			init();
 
@@ -89,7 +84,6 @@
 
 				renderPipeline = new THREE.RenderPipeline( renderer );
 				const scenePass = pass( scene, camera );
-				scenePass.setResolutionScale( params.resolutionScale );
 				scenePass.setMRT( mrt( {
 					output: output,
 					velocity: velocity
@@ -103,25 +97,9 @@
 				} );
 				const scenePassVelocity = scenePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
-				const taauNode = taau( scenePassColor, scenePassDepth, scenePassVelocity, camera );
-				taauNode.useSubpixelCorrection = params.subpixelCorrection;
-
-				renderPipeline.outputNode = taauNode;
-
-				// gui
-
-				const gui = renderer.inspector.createParameters( 'Settings' );
-				gui.add( params, 'resolutionScale', 0.25, 1, 0.05 ).name( 'resolution' ).onChange( ( value ) => {
-
-					scenePass.setResolutionScale( value );
-
-				} );
-				gui.add( params, 'subpixelCorrection' ).name( 'subpixel correction' ).onChange( ( value ) => {
-
-					taauNode.useSubpixelCorrection = value;
-					renderPipeline.needsUpdate = true;
-
-				} );
+				const traaNode = traa( scenePassColor, scenePassDepth, scenePassVelocity, camera );
+			
+				renderPipeline.outputNode = traaNode;
 
 				//
 
