@@ -1,6 +1,6 @@
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
 import { float, Fn, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, clampHalfFloat } from 'three/tsl';
-import { clipAABB, flickerReduction, sampleCurrentDepth, subpixelCorrection } from '../utils/TAAUtils.js';
+import { clipAABB, flickerReduction, sampleCatmullRom, sampleCurrentDepth, subpixelCorrection } from '../utils/TAAUtils.js';
 import { haltonSequence } from '../../math/Halton.js';
 import { Reprojection } from '../../utils/Reprojection.js';
 
@@ -144,6 +144,15 @@ class TAAUNode extends Node {
 		 * @default true
 		 */
 		this.useSubpixelCorrection = true;
+
+		/**
+		 * The filter used to sample the history. `'linear'` is a single bilinear fetch that blurs the
+		 * image under motion. `'catmull-rom'` uses five fetches and keeps it sharp.
+		 *
+		 * @type {('linear'|'catmull-rom')}
+		 * @default 'catmull-rom'
+		 */
+		this.historySampling = 'catmull-rom';
 
 		/**
 		 * The jitter index selects the current camera offset value.
@@ -571,7 +580,7 @@ class TAAUNode extends Node {
 			const minColor = mean.sub( variance );
 			const maxColor = mean.add( variance );
 
-			const historyColor = clampHalfFloat( historyNode.sample( historyUV ) );
+			const historyColor = clampHalfFloat( this.historySampling === 'catmull-rom' ? sampleCatmullRom( historyNode, historyUV, vec2( historyNode.size() ) ) : historyNode.sample( historyUV ) );
 			const clippedHistoryColor = clipAABB( mean.clamp( minColor, maxColor ), historyColor, minColor, maxColor );
 
 			// Current weight. Under TAAU a single input frame covers less of
