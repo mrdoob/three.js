@@ -258,7 +258,6 @@ export * from './shaders/SSAOShader.js';
 export * from './shaders/SSRShader.js';
 export * from './shaders/SepiaShader.js';
 export * from './shaders/SobelOperatorShader.js';
-export * from './shaders/SubsurfaceScatteringShader.js';
 export * from './shaders/TechnicolorShader.js';
 export * from './shaders/ToonShader.js';
 export * from './shaders/TriangleBlurShader.js';

@@ -61,7 +61,6 @@
 	"webgl_materials_modified": [ "onBeforeCompile" ],
 	"webgl_materials_physical_clearcoat": [ "anisotropy" ],
 	"webgl_materials_physical_transmission": [ "alpha" ],
-	"webgl_materials_subsurface_scattering": [ "derivatives", "translucency" ],
 	"webgl_materials_texture_canvas": [ "paint" ],
 	"webgl_materials_texture_filters": [ "mipmap" ],
 	"webgl_materials_wireframe": [ "derivatives" ],
