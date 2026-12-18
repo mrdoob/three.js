@@ -322,7 +322,17 @@ class TileShadowNode extends ShadowBaseNode {
 
 		const sceneName = scene.name;
 		scene.name = 'Tiled Shadow Map';
-		renderer.render( scene, this.cameraArray );
+
+		if ( renderer._precompilationState !== null ) {
+
+			renderer._queueCompilation( scene, this.cameraArray );
+
+		} else {
+
+			renderer.render( scene, this.cameraArray );
+
+		}
+
 		scene.name = sceneName;
 		renderer.setRenderObjectFunction( currentRenderObjectFunction );
 
@@ -347,6 +357,17 @@ class TileShadowNode extends ShadowBaseNode {
 		}
 
 		_cameraLayers.length = 0;
+
+	}
+
+	/**
+	 * Queues tiled shadow pass pipelines for precompilation during `Renderer.compileAsync()`.
+	 *
+	 * @param {NodeFrame} frame - A reference to the current node frame.
+	 */
+	compileShadow( frame ) {
+
+		this.updateShadow( frame );
 
 	}
 

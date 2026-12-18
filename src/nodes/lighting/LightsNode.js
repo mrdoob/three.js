@@ -354,6 +354,18 @@ class LightsNode extends Node {
 
 	}
 
+	/**
+	 * Returns the lighting node associated with the given light, if it has been created.
+	 *
+	 * @param {Light} light - The light object.
+	 * @return {?LightingNode} The lighting node, or `null` if none exists yet.
+	 */
+	getLightNode( light ) {
+
+		return _lightsNodeRef.get( light ) || null;
+
+	}
+
 	getLightNodes( builder ) {
 
 		const nodeData = builder.getDataFromNode( this );

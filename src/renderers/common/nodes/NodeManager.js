@@ -427,7 +427,7 @@ class NodeManager extends DataMap {
 	 */
 	getCustomProgramCacheKey( material, scene ) {
 
-		if ( material === scene.overrideMaterial ) {
+		if ( material === scene.overrideMaterial || this.renderer._currentSourceMaterial !== null ) {
 
 			// override materials can't be cached since they dynamically change node properties
 

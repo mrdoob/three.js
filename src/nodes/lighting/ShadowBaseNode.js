@@ -253,6 +253,14 @@ class ShadowBaseNode extends Node {
 	updateShadow( /*frame*/ ) {}
 
 	/**
+	 * Queues shadow pass pipelines for precompilation during `Renderer.compileAsync()`
+	 * without rendering the shadow map. Subclasses can override this to opt in.
+	 *
+	 * @param {NodeFrame} frame - A reference to the current node frame.
+	 */
+	compileShadow( /*frame*/ ) {}
+
+	/**
 	 * Returns `true` if the shadow map must be rendered for the given frame. The shadow
 	 * map is rendered once per camera and frame. Renders nested in the one that has
 	 * updated the shadow map in the current frame share it.
@@ -286,9 +294,23 @@ class ShadowBaseNode extends Node {
 	 */
 	updateBefore( frame ) {
 
-		// do not render shadow maps during precompilation
+		// do not render shadow maps during precompilation; queue shadow pipelines instead
 
-		if ( frame.renderer._precompilationState !== null ) return false;
+		const precompilationState = frame.renderer._precompilationState;
+
+		if ( precompilationState !== null ) {
+
+			if ( precompilationState.compiledShadows.has( this ) === false ) {
+
+				precompilationState.compiledShadows.add( this );
+
+				this.compileShadow( frame );
+
+			}
+
+			return false;
+
+		}
 
 		const { shadow } = this;
 

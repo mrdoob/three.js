@@ -784,6 +784,16 @@ class Renderer {
 		this._precompilationState = null;
 
 		/**
+		 * Monotonically decreasing negative render ID used during `compileAsync()`
+		 * so `NodeUpdateType.RENDER` nodes run without colliding with real `render()` IDs.
+		 *
+		 * @private
+		 * @type {number}
+		 * @default 0
+		 */
+		this._precompileRenderId = 0;
+
+		/**
 		 * The compute nodes being compiled by `compileComputeAsync()`, mapped to the node
 		 * version being compiled and its compilation, so later calls can wait on it.
 		 *
@@ -1074,7 +1084,157 @@ class Renderer {
 
 		const compilationPromises = [];
 
+		precompilationState.compilationPromises = compilationPromises;
+		precompilationState.compiledShadows = new Set();
+		precompilationState.compileTarget = scene;
+		precompilationState.targetScene = sceneRef;
+		precompilationState.renderId = -- this._precompileRenderId;
+
+		const lightsNode = this._queueCompilation( scene, camera, targetScene, precompilationState );
+
+		// Process compilation work items sequentially and yield to the main thread after a
+		// time budget to keep animation smooth. Pipelines are compiled in parallel while
+		// the next items are processed.
+
+		const mainPassCount = compilationPromises.length;
+		let loaded = 0;
+
+		const scheduler = new CompileScheduler();
+		const compilingPipelines = new Set();
+
+		const onLoaded = () => {
+
+			loaded ++;
+
+			if ( onProgress !== null ) {
+
+				onProgress( new ProgressEvent( 'progress', { lengthComputable: true, loaded, total: compilationPromises.length } ) );
+
+			}
+
+		};
+
+		let queuedExistingShadows = false;
+
+		for ( let i = 0; i < compilationPromises.length; i ++ ) {
+
+			const item = compilationPromises[ i ];
+
+			if ( item.computeNodes !== undefined ) {
+
+				// compute work queued by the drawing pipeline, e.g. its culling
+
+				await this.compileComputeAsync( item.computeNodes );
+
+				onLoaded();
+
+			} else {
+
+				const pipelinePromises = [];
+
+				// each item is compiled with the state of the render call that queued it, e.g. a nested render into another target
+
+				const itemPrecompilationState = item.precompilationState;
+				itemPrecompilationState.item = item;
+
+				this._beginPreCompile( itemPrecompilationState );
+
+				try {
+
+					const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
+					renderObject.drawRange = item.object.geometry.drawRange;
+					renderObject.group = item.group;
+
+					this._nodes.updateBefore( renderObject );
+					this._geometries.updateForRender( renderObject );
+					this._nodes.updateForRender( renderObject );
+					this._bindings.updateForRender( renderObject );
+					this._pipelines.getForRender( renderObject, pipelinePromises );
+					this._nodes.updateAfter( renderObject );
+
+				} finally {
+
+					this._finishPreCompile();
+
+				}
+
+				if ( pipelinePromises.length > 0 ) {
+
+					const promise = Promise.all( pipelinePromises ).then( () => {
+
+						compilingPipelines.delete( promise );
+						onLoaded();
+
+					} );
+
+					compilingPipelines.add( promise );
+
+					while ( compilingPipelines.size >= _maxCompilingPipelines ) await Promise.race( compilingPipelines );
+
+				} else {
+
+					onLoaded();
+
+				}
+
+				if ( scheduler.needsYield() ) await scheduler.yield();
+
+			}
+
+			// When precompiling a single object against an existing scene, shadow-casting objects
+			// that do not receive shadows will not trigger ShadowNode.updateBefore() on their own.
+			// Queue them against any already-initialized shadow nodes of the target scene's lights.
+
+			if ( queuedExistingShadows === false && i + 1 === mainPassCount && this.shadowMap.enabled === true && scene !== targetScene ) {
+
+				queuedExistingShadows = true;
+				this._queueExistingShadows( lightsNode, sceneRef, camera, precompilationState );
+
+			}
+
+		}
+
+		await Promise.all( compilingPipelines );
+
+	}
+
+	/**
+	 * Projects the given scene or 3D object and queues its render items into the active
+	 * precompilation list without issuing any GPU draw commands.
+	 *
+	 * @private
+	 * @param {Object3D} scene - The scene or 3D object to queue.
+	 * @param {Camera} camera - The camera used for projection.
+	 * @param {?Scene} [targetScene=null] - Optional target scene for lights and caching.
+	 * @param {?Object} [precompilationState=null] - Precompilation state, or `null` for nested passes.
+	 * @return {LightsNode} The lights node of the queued render list.
+	 */
+	_queueCompilation( scene, camera, targetScene = null, precompilationState = null ) {
+
+		const isNested = this._precompilationState !== null;
+
+		if ( precompilationState === null ) {
+
+			precompilationState = this._getPrecompilationState();
+
+			if ( precompilationState.compileTarget !== null && scene === precompilationState.targetScene && precompilationState.compileTarget !== precompilationState.targetScene ) {
+
+				targetScene = scene;
+				scene = precompilationState.compileTarget;
+
+			}
+
+		}
+
+		if ( targetScene === null ) targetScene = scene;
+
+		// Use the actual scene for caching when compiling individual objects
+		// This ensures cache keys match between compileAsync and render
+		const sceneRef = ( scene.isScene === true ) ? scene : ( targetScene.isScene === true ) ? targetScene : _scene;
+
 		this._beginPreCompile( precompilationState );
+
+		if ( isNested === true ) this.lighting.beginRender( sceneRef );
 
 		try {
 
@@ -1090,21 +1250,14 @@ class Renderer {
 
 			const renderContext = this._renderContexts.get( renderTarget, this._mrt, this._callDepth, camera );
 
-			const nodeFrame = this._nodes.nodeFrame;
-
 			this._currentRenderContext = renderContext;
-			this._currentRenderObjectFunction = this.renderObject;
+			this._currentRenderObjectFunction = this._renderObjectFunction || this.renderObject;
 
 			this._handleObjectFunction = this._createObjectPipeline;
 
-			this._compilationPromises = compilationPromises;
-
-			nodeFrame.renderId ++;
+			this._compilationPromises = precompilationState.compilationPromises;
 
 			//
-
-			renderContext.depth = this.depth;
-			renderContext.stencil = this.stencil;
 
 			if ( ! renderContext.clippingContext ) renderContext.clippingContext = new ClippingContext();
 			renderContext.clippingContext.updateGlobal( sceneRef, camera );
@@ -1156,11 +1309,19 @@ class Renderer {
 
 				renderContext.textures = renderTargetData.textures;
 				renderContext.depthTexture = renderTargetData.depthTexture;
+				renderContext.width = renderTargetData.width;
+				renderContext.height = renderTargetData.height;
+				renderContext.renderTarget = renderTarget;
+				renderContext.depth = renderTarget.depthBuffer;
+				renderContext.stencil = renderTarget.stencilBuffer;
 
 			} else {
 
 				renderContext.textures = null;
 				renderContext.depthTexture = null;
+				renderContext.renderTarget = null;
+				renderContext.depth = this.depth;
+				renderContext.stencil = this.stencil;
 
 			}
 
@@ -1186,100 +1347,73 @@ class Renderer {
 			if ( this.opaque === true && opaqueObjects.length > 0 ) this._renderObjects( opaqueObjects, camera, sceneRef, lightsNode );
 			if ( this.transparent === true && transparentObjects.length > 0 ) this._renderTransparents( transparentObjects, transparentDoublePassObjects, camera, sceneRef, lightsNode );
 
+			return lightsNode;
+
 		} finally {
+
+			if ( isNested === true ) this.lighting.finishRender( sceneRef );
 
 			this._finishPreCompile();
 
 		}
 
-		// Process compilation work items sequentially and yield to the main thread after a
-		// time budget to keep animation smooth. Pipelines are compiled in parallel while
-		// the next items are processed.
+	}
 
-		const total = compilationPromises.length;
-		let loaded = 0;
+	/**
+	 * Queues shadow pass compilations against already-initialized shadow nodes in the given
+	 * lights node. Used when precompiling individual objects against an existing target scene.
+	 *
+	 * @private
+	 * @param {LightsNode} lightsNode - The lights node of the target scene.
+	 * @param {Scene} sceneRef - The target scene.
+	 * @param {Camera} camera - The main camera.
+	 * @param {Object} precompilationState - The active precompilation state.
+	 */
+	_queueExistingShadows( lightsNode, sceneRef, camera, precompilationState ) {
 
-		const scheduler = new CompileScheduler();
-		const compilingPipelines = new Set();
+		const lights = lightsNode.getBuiltinLights();
 
-		const onLoaded = () => {
+		if ( lights.length === 0 ) return;
 
-			loaded ++;
+		this._beginPreCompile( precompilationState );
 
-			if ( onProgress !== null ) {
+		try {
 
-				onProgress( new ProgressEvent( 'progress', { lengthComputable: true, loaded, total } ) );
+			const nodeFrame = this._nodes.getNodeFrame( this, sceneRef, null, camera );
 
-			}
+			for ( const light of lights ) {
 
-		};
+				if ( light.castShadow !== true ) continue;
 
-		for ( const item of compilationPromises ) {
+				const lightNode = lightsNode.getLightNode( light );
 
-			if ( item.computeNodes !== undefined ) {
+				if ( lightNode === null || lightNode.shadowNode === null ) continue;
 
-				// compute work queued by the drawing pipeline, e.g. its culling
+				const shadowNode = lightNode.shadowNode;
 
-				await this.compileComputeAsync( item.computeNodes );
+				if ( shadowNode._shadowNodes !== undefined && shadowNode.camera !== null ) {
 
-				onLoaded();
+					shadowNode.updateBefore( nodeFrame );
 
-				continue;
+					for ( const childShadowNode of shadowNode._shadowNodes ) {
 
-			}
+						if ( childShadowNode.shadowMap !== null ) childShadowNode.updateBefore( nodeFrame );
 
-			const pipelinePromises = [];
+					}
 
-			// each item is compiled with the state of the render call that queued it, e.g. a nested render into another target
+				} else if ( shadowNode.shadowMap !== null ) {
 
-			const itemPrecompilationState = item.precompilationState;
-			itemPrecompilationState.item = item;
+					shadowNode.updateBefore( nodeFrame );
 
-			this._beginPreCompile( itemPrecompilationState );
-
-			try {
-
-				const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
-				renderObject.drawRange = item.object.geometry.drawRange;
-				renderObject.group = item.group;
-
-				this._nodes.updateBefore( renderObject );
-				this._geometries.updateForRender( renderObject );
-				this._nodes.updateForRender( renderObject );
-				this._bindings.updateForRender( renderObject );
-				this._pipelines.getForRender( renderObject, pipelinePromises );
-				this._nodes.updateAfter( renderObject );
-
-			} finally {
-
-				this._finishPreCompile();
+				}
 
 			}
 
-			if ( pipelinePromises.length > 0 ) {
+		} finally {
 
-				const promise = Promise.all( pipelinePromises ).then( () => {
-
-					compilingPipelines.delete( promise );
-					onLoaded();
-
-				} );
-
-				compilingPipelines.add( promise );
-
-				while ( compilingPipelines.size >= _maxCompilingPipelines ) await Promise.race( compilingPipelines );
-
-			} else {
-
-				onLoaded();
-
-			}
-
-			if ( scheduler.needsYield() ) await scheduler.yield();
+			this._finishPreCompile();
 
 		}
-
-		await Promise.all( compilingPipelines );
 
 	}
 
@@ -1291,6 +1425,8 @@ class Renderer {
 	 */
 	_getPrecompilationState() {
 
+		const activeState = this._precompilationState;
+
 		return {
 			renderTarget: this._renderTarget,
 			activeCubeFace: this._activeCubeFace,
@@ -1298,7 +1434,12 @@ class Renderer {
 			mrt: this._mrt,
 			contextNode: this.contextNode,
 			renderContext: this._currentRenderContext,
-			item: null
+			item: null,
+			compilationPromises: activeState !== null ? activeState.compilationPromises : null,
+			compiledShadows: activeState !== null ? activeState.compiledShadows : null,
+			compileTarget: activeState !== null ? activeState.compileTarget : null,
+			targetScene: activeState !== null ? activeState.targetScene : null,
+			renderId: activeState !== null ? activeState.renderId : null
 		};
 
 	}
@@ -1326,6 +1467,13 @@ class Renderer {
 		precompilationState.previousCompilationPromises = this._compilationPromises;
 		precompilationState.previousRenderId = this._nodes.nodeFrame.renderId;
 		precompilationState.previousPrecompilationState = this._precompilationState;
+		precompilationState.previousSourceMaterial = this._currentSourceMaterial;
+
+		if ( precompilationState.renderId !== null ) {
+
+			this._nodes.nodeFrame.renderId = precompilationState.renderId;
+
+		}
 
 		this.setRenderTarget( renderTarget, activeCubeFace, activeMipmapLevel );
 		this.setMRT( mrt );
@@ -1333,11 +1481,55 @@ class Renderer {
 
 		if ( item !== null ) {
 
+			const material = item.material;
+
 			// apply the material side the work item was queued with since the renderer changes the side
 			// temporarily, e.g. for the back and front pass of double-sided transparent materials
 
-			precompilationState.materialSide = item.material.side;
-			item.material.side = item.side;
+			precompilationState.materialSide = material.side;
+			material.side = item.side;
+
+			if ( material.isNodeMaterial === true ) {
+
+				precompilationState.materialVertexNode = material.vertexNode;
+				material.vertexNode = item.vertexNode;
+
+			}
+
+			if ( item.overrideState !== null ) {
+
+				const overrideState = item.overrideState;
+
+				this._currentSourceMaterial = overrideState.sourceMaterial;
+
+				precompilationState.previousOverrideState = {
+					colorNode: material.isNodeMaterial === true ? material.colorNode : null,
+					depthNode: material.isNodeMaterial === true ? material.depthNode : null,
+					positionNode: material.isNodeMaterial === true ? material.positionNode : null,
+					alphaTest: material._alphaTest,
+					alphaMap: material.alphaMap,
+					displacementMap: material.displacementMap,
+					displacementScale: material.displacementScale,
+					displacementBias: material.displacementBias,
+					transparent: material.transparent
+				};
+
+				if ( material.isNodeMaterial === true ) {
+
+					material.colorNode = overrideState.colorNode;
+					material.depthNode = overrideState.depthNode;
+					material.positionNode = overrideState.positionNode;
+
+				}
+
+				material._alphaTest = overrideState.alphaTest;
+				material.alphaMap = overrideState.alphaMap;
+				material.displacementMap = overrideState.displacementMap;
+				material.displacementScale = overrideState.displacementScale;
+				material.displacementBias = overrideState.displacementBias;
+				material.transparent = overrideState.transparent;
+
+			}
 
 		}
 
@@ -1364,13 +1556,48 @@ class Renderer {
 		this.setMRT( precompilationState.previousMRT );
 		this.contextNode = precompilationState.previousContextNode;
 
-		if ( precompilationState.item !== null ) precompilationState.item.material.side = precompilationState.materialSide;
+		if ( precompilationState.item !== null ) {
+
+			const item = precompilationState.item;
+			const material = item.material;
+
+			material.side = precompilationState.materialSide;
+
+			if ( material.isNodeMaterial === true ) {
+
+				material.vertexNode = precompilationState.materialVertexNode;
+
+			}
+
+			if ( item.overrideState !== null ) {
+
+				const previousOverrideState = precompilationState.previousOverrideState;
+
+				if ( material.isNodeMaterial === true ) {
+
+					material.colorNode = previousOverrideState.colorNode;
+					material.depthNode = previousOverrideState.depthNode;
+					material.positionNode = previousOverrideState.positionNode;
+
+				}
+
+				material._alphaTest = previousOverrideState.alphaTest;
+				material.alphaMap = previousOverrideState.alphaMap;
+				material.displacementMap = previousOverrideState.displacementMap;
+				material.displacementScale = previousOverrideState.displacementScale;
+				material.displacementBias = previousOverrideState.displacementBias;
+				material.transparent = previousOverrideState.transparent;
+
+			}
+
+		}
 
 		this._currentRenderContext = precompilationState.previousRenderContext;
 		this._currentRenderObjectFunction = precompilationState.previousRenderObjectFunction;
 		this._handleObjectFunction = precompilationState.previousHandleObjectFunction;
 		this._compilationPromises = precompilationState.previousCompilationPromises;
 		this._nodes.nodeFrame.renderId = precompilationState.previousRenderId;
+		this._currentSourceMaterial = precompilationState.previousSourceMaterial;
 
 		this._callDepth --;
 
@@ -4059,9 +4286,12 @@ class Renderer {
 		let materialDepthNode;
 		let materialPositionNode;
 		let materialSide;
+		let materialAlphaTest;
+		let materialAlphaMap;
 		let materialDisplacementMap;
 		let materialDisplacementScale;
 		let materialDisplacementBias;
+		let materialTransparent;
 
 		const previousSourceMaterial = this._currentSourceMaterial;
 
@@ -4084,9 +4314,12 @@ class Renderer {
 			materialDepthNode = ( overrideMaterial.isNodeMaterial ) ? overrideMaterial.depthNode : null;
 			materialPositionNode = ( overrideMaterial.isNodeMaterial ) ? overrideMaterial.positionNode : null;
 			materialSide = scene.overrideMaterial.side;
+			materialAlphaTest = overrideMaterial._alphaTest;
+			materialAlphaMap = overrideMaterial.alphaMap;
 			materialDisplacementMap = overrideMaterial.displacementMap;
 			materialDisplacementScale = overrideMaterial.displacementScale;
 			materialDisplacementBias = overrideMaterial.displacementBias;
+			materialTransparent = overrideMaterial.transparent;
 
 			if ( material.positionNode && material.positionNode.isNode ) {
 
@@ -4155,9 +4388,12 @@ class Renderer {
 			scene.overrideMaterial.depthNode = materialDepthNode;
 			scene.overrideMaterial.positionNode = materialPositionNode;
 			scene.overrideMaterial.side = materialSide;
+			scene.overrideMaterial._alphaTest = materialAlphaTest;
+			scene.overrideMaterial.alphaMap = materialAlphaMap;
 			scene.overrideMaterial.displacementMap = materialDisplacementMap;
 			scene.overrideMaterial.displacementScale = materialDisplacementScale;
 			scene.overrideMaterial.displacementBias = materialDisplacementBias;
+			scene.overrideMaterial.transparent = materialTransparent;
 
 		}
 
@@ -4274,11 +4510,27 @@ class Renderer {
 	_createObjectPipeline( object, material, scene, camera, lightsNode, group, clippingContext, passId ) {
 
 		// Store work items instead of promises - will be processed sequentially.
-		// The side is stored since the renderer might have changed it temporarily.
+		// Temporary material overrides (side, vertexNode, overrideMaterial dressing) are captured
+		// so they can be restored when the deferred item is compiled.
+		const overrideState = this._currentSourceMaterial !== null ? {
+			sourceMaterial: this._currentSourceMaterial,
+			colorNode: material.isNodeMaterial === true ? material.colorNode : null,
+			depthNode: material.isNodeMaterial === true ? material.depthNode : null,
+			positionNode: material.isNodeMaterial === true ? material.positionNode : null,
+			alphaTest: material._alphaTest,
+			alphaMap: material.alphaMap,
+			displacementMap: material.displacementMap,
+			displacementScale: material.displacementScale,
+			displacementBias: material.displacementBias,
+			transparent: material.transparent
+		} : null;
+
 		this._compilationPromises.push( {
 			object,
 			material,
 			side: material.side,
+			vertexNode: material.isNodeMaterial === true ? material.vertexNode : null,
+			overrideState,
 			scene,
 			camera,
 			lightsNode,

@@ -673,9 +673,28 @@ class ShadowNode extends ShadowBaseNode {
 
 		scene.name = `Shadow Map / ${ light.name || 'ID ' + light.id }`;
 
-		renderer.render( scene, shadow.camera );
+		if ( renderer._precompilationState !== null ) {
+
+			renderer._queueCompilation( scene, shadow.camera );
+
+		} else {
+
+			renderer.render( scene, shadow.camera );
+
+		}
 
 		scene.name = currentSceneName;
+
+	}
+
+	/**
+	 * Queues shadow pass pipelines for precompilation during `Renderer.compileAsync()`.
+	 *
+	 * @param {NodeFrame} frame - A reference to the current node frame.
+	 */
+	compileShadow( frame ) {
+
+		this.updateShadow( frame );
 
 	}
 
