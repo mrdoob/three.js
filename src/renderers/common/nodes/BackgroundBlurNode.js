@@ -10,10 +10,6 @@ import { CubeTexture } from '../../../textures/CubeTexture.js';
  * `Scene.background` that is baked again whenever the texture or
  * `Scene.backgroundBlurriness` changes.
  *
- * The node reads the scene it is rendered with instead of holding it. The
- * background texture keeps the node alive through its dispose listener, and
- * must not keep a discarded scene alive with it.
- *
  * @private
  * @augments Node
  */
