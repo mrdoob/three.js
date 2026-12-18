@@ -36,10 +36,12 @@
 
 			import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 			import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
+			import { DotScreenPass } from 'three/addons/postprocessing/DotScreenPass.js';
 			import { GlitchPass } from 'three/addons/postprocessing/GlitchPass.js';
 			import { HalftonePass } from 'three/addons/postprocessing/HalftonePass.js';
 			import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
+			import { BleachBypassShader } from 'three/addons/shaders/BleachBypassShader.js';
 			import { BrightnessContrastShader } from 'three/addons/shaders/BrightnessContrastShader.js';
 			import { ColorifyShader } from 'three/addons/shaders/ColorifyShader.js';
 			import { HorizontalBlurShader } from 'three/addons/shaders/HorizontalBlurShader.js';
@@ -71,6 +73,16 @@
 					const pass = new AfterimagePass();
 
 					gui.add( pass, 'damp', 0.8, 1 );
+
+					return [ pass ];
+
+				},
+
+				'Bleach Bypass': ( gui ) => {
+
+					const pass = new ShaderPass( BleachBypassShader );
+
+					gui.add( pass.uniforms.opacity, 'value', 0, 1 ).name( 'opacity' );
 
 					return [ pass ];
 
@@ -118,6 +130,17 @@
 					const pass = new ShaderPass( ColorifyShader );
 
 					gui.addColor( pass.uniforms.color, 'value' ).name( 'color' );
+
+					return [ pass ];
+
+				},
+
+				'Dot Screen': ( gui ) => {
+
+					const pass = new DotScreenPass();
+
+					gui.add( pass.uniforms.scale, 'value', 0.1, 4 ).name( 'scale' );
+					gui.add( pass.uniforms.angle, 'value', 0, Math.PI ).name( 'angle' );
 
 					return [ pass ];
 
