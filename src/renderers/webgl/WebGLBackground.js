@@ -34,7 +34,7 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 
 		if ( background && background.isTexture ) {
 
-			if ( scene.backgroundBlurriness > 0 ) {
+			if ( scene.backgroundBlurriness > 0 && background.isPMREMTexture === false ) {
 
 				background = environments.getBlurred( scene );
 

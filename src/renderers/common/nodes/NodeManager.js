@@ -529,7 +529,7 @@ class NodeManager extends DataMap {
 				const isEnvironmentMap = background.isCubeTexture === true || background.mapping === EquirectangularReflectionMapping || background.mapping === EquirectangularRefractionMapping;
 				let backgroundNode;
 
-				if ( isEnvironmentMap && scene.backgroundBlurriness > 0 ) {
+				if ( isEnvironmentMap && scene.backgroundBlurriness > 0 && background.isPMREMTexture === false ) {
 
 					backgroundNode = this.getCacheNode( 'backgroundBlur', scene, () => backgroundBlur( background ) );
 					backgroundNode.sourceTexture = background;

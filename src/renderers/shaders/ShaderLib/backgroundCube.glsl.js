@@ -23,7 +23,7 @@ uniform mat3 backgroundRotation;
 
 varying vec3 vWorldDirection;
 
-uniform samplerCube envMap;
+#include <envmap_common_pars_fragment>
 
 vec3 cubeDirection( int axis, float side, vec2 uv ) {
 
@@ -72,7 +72,7 @@ void main() {
 
 	#ifdef ENVMAP_TYPE_PMREM
 
-		vec4 texColor = textureLod( envMap, backgroundRotation * vWorldDirection, 0.0 );
+		vec4 texColor = textureLod( envMap, backgroundRotation * vWorldDirection, roughnessToMip( backgroundBlurriness ) );
 
 	#else
 
