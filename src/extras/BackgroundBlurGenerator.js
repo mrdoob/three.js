@@ -87,7 +87,7 @@ class BackgroundBlurGenerator {
 		const uniforms = this._blurMaterial.uniforms;
 
 		uniforms.envMap.value = sourceTarget.texture;
-		uniforms.sigma.value = bakeSigma;
+		uniforms.falloff.value = - 0.5 / ( bakeSigma * bakeSigma );
 		uniforms.level.value = Math.log2( sourceTarget.width / sourceSize );
 		uniforms.sourceSize.value = sourceSize;
 		uniforms.radius.value = size > 16 ? Math.ceil( 4 * bakeSigma / spacing ) : 0; // four sigma, or zero for the wide blur
@@ -176,7 +176,7 @@ function _getBlurMaterial() {
 
 	return createCubeMaterial( 'BackgroundBlur', {
 		'envMap': { value: null },
-		'sigma': { value: 0 },
+		'falloff': { value: 0 },
 		'level': { value: 0 },
 		'sourceSize': { value: 0 },
 		'radius': { value: 0 }
@@ -185,7 +185,7 @@ function _getBlurMaterial() {
 		#include <common>
 
 		uniform samplerCube envMap;
-		uniform float sigma;
+		uniform float falloff;
 		uniform float level;
 		uniform int sourceSize;
 		uniform int radius;
@@ -208,7 +208,6 @@ function _getBlurMaterial() {
 
 			vec3 direction = normalize( vWorldDirection );
 			float spacing = 2.0 / float( sourceSize );
-			float falloff = - 0.5 / ( sigma * sigma );
 			vec3 color = vec3( 0.0 );
 			float weightSum = 0.0;
 
@@ -225,21 +224,25 @@ function _getBlurMaterial() {
 				for ( int i = - radius; i <= radius; i ++ ) {
 
 					int jMax = int( sqrt( float( radius2 - i * i ) + 0.5 ) );
+					float ox = float( i ) * spacing;
+					vec3 row = direction + ox * tangent;
 
 					for ( int j = 0; j <= jMax; j ++ ) {
 
-						vec2 offset = vec2( float( i ), float( j ) ) * spacing;
-						float r2 = dot( offset, offset );
+						float oy = float( j ) * spacing;
+						float r2 = ox * ox + oy * oy;
 						float theta = atan( sqrt( r2 ) );
-						float weight = exp( falloff * theta * theta ) * inversesqrt( ( 1.0 + r2 ) * ( 1.0 + r2 ) * ( 1.0 + r2 ) );
+						float invR = inversesqrt( 1.0 + r2 );
+						float weight = exp( falloff * theta * theta ) * invR * invR * invR;
+						vec3 dy = oy * bitangent;
 
-						color += weight * sampleSource( direction + offset.x * tangent + offset.y * bitangent );
+						color += weight * sampleSource( row + dy );
 						weightSum += weight;
 
 						// Mirrored taps share Gaussian and solid angle weights.
 						if ( j > 0 ) {
 
-							color += weight * sampleSource( direction + offset.x * tangent - offset.y * bitangent );
+							color += weight * sampleSource( row - dy );
 							weightSum += weight;
 
 						}

@@ -104,7 +104,7 @@ class BackgroundBlurGenerator {
 		const uniforms = getUniforms( this._blurMaterial );
 
 		uniforms.envMap.value = sourceTarget.texture;
-		uniforms.sigma.value = bakeSigma;
+		uniforms.falloff.value = - 0.5 / ( bakeSigma * bakeSigma );
 		uniforms.level.value = Math.log2( sourceTarget.width / sourceSize );
 		uniforms.sourceSize.value = sourceSize;
 		uniforms.radius.value = size > 16 ? Math.ceil( 4 * bakeSigma / spacing ) : 0; // four sigma, or zero for the wide blur
@@ -195,7 +195,7 @@ function _getBlurMaterial() {
 
 	const uniforms = {
 		envMap: cubeTexture(),
-		sigma: uniform( 0 ),
+		falloff: uniform( 0 ),
 		level: uniform( 0 ),
 		sourceSize: uniform( 0, 'int' ),
 		radius: uniform( 0, 'int' )
@@ -203,10 +203,9 @@ function _getBlurMaterial() {
 
 	const fragmentNode = Fn( () => {
 
-		const { envMap, sigma, level, sourceSize, radius } = uniforms;
+		const { envMap, falloff, level, sourceSize, radius } = uniforms;
 		const direction = positionWorldDirection;
 		const spacing = float( 2.0 ).div( float( sourceSize ) ).toVar();
-		const falloff = float( - 0.5 ).div( sigma.mul( sigma ) ).toVar();
 		const color = vec3( 0.0 ).toVar();
 		const weightSum = float( 0.0 ).toVar();
 
@@ -235,16 +234,20 @@ function _getBlurMaterial() {
 			Loop( { start: radius.negate(), end: radius, condition: '<=' }, ( { i } ) => {
 
 				const jMax = int( sqrt( float( radius2.sub( i.mul( i ) ) ).add( 0.5 ) ) ).toVar();
+				const ox = float( i ).mul( spacing ).toVar();
+				const row = direction.add( tangent.mul( ox ) ).toVar();
 
 				Loop( { start: 0, end: jMax, name: 'j', condition: '<=' }, ( { j } ) => {
 
-					const offset = vec2( float( i ), float( j ) ).mul( spacing ).toVar();
-					const r2 = dot( offset, offset ).toVar();
+					const oy = float( j ).mul( spacing ).toVar();
+					const r2 = ox.mul( ox ).add( oy.mul( oy ) ).toVar();
 
-					const theta = atan( sqrt( r2 ) );
-					const weight = exp( falloff.mul( theta.mul( theta ) ) ).mul( inverseSqrt( r2.add( 1.0 ).pow( 3.0 ) ) ).toVar();
+					const theta = atan( sqrt( r2 ) ).toVar();
+					const invR = inverseSqrt( r2.add( 1.0 ) ).toVar();
+					const weight = exp( falloff.mul( theta.mul( theta ) ) ).mul( invR.mul( invR ).mul( invR ) ).toVar();
+					const dy = bitangent.mul( oy ).toVar();
 
-					const tap = direction.add( tangent.mul( offset.x ) ).add( bitangent.mul( offset.y ) ).toVar();
+					const tap = row.add( dy ).toVar();
 
 					color.addAssign( sampleSource( tap ).mul( weight ) );
 					weightSum.addAssign( weight );
@@ -252,7 +255,7 @@ function _getBlurMaterial() {
 					// Mirrored taps share Gaussian and solid angle weights.
 					If( j.greaterThan( 0 ), () => {
 
-						const mirroredTap = direction.add( tangent.mul( offset.x ) ).sub( bitangent.mul( offset.y ) ).toVar();
+						const mirroredTap = row.sub( dy ).toVar();
 						color.addAssign( sampleSource( mirroredTap ).mul( weight ) );
 						weightSum.addAssign( weight );
 
