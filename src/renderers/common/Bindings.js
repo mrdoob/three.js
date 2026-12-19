@@ -240,7 +240,7 @@ class Bindings extends DataMap {
 	}
 
 	/**
-	 * Updates only the shared bind groups of the given render object.
+	 * Updates only the shared uniform buffers of the given render object.
 	 *
 	 * @param {RenderObject} renderObject - The render object.
 	 */
