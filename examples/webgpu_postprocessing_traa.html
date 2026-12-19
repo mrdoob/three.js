@@ -97,6 +97,9 @@
 				} );
 				const scenePassVelocity = scenePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
+				const velocityTexture = scenePass.getTexture( 'velocity' );
+				velocityTexture.format = THREE.RGFormat;
+
 				const traaNode = traa( scenePassColor, scenePassDepth, scenePassVelocity, camera );
 			
 				renderPipeline.outputNode = traaNode;
