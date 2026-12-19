@@ -1,0 +1,3385 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - sunlit hall</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - sunlit hall">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_demo_hall.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_demo_hall.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Sunlit Hall</span>
+			</div>
+
+			<small>
+				Volumetric sunlight, baked light probes, planar reflections and caustics.<br />
+				Click to look around, WASD to move, Shift to run.
+			</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import {
+				Fn, If, uniform, property, vogelDiskSample, vec2, vec3, vec4, float, color, mix, smoothstep, abs, min, max, pow, dot, fract, floor, hash, rand,
+				positionWorld, positionWorldDirection, normalView, positionViewDirection, screenUV, screenCoordinate, screenSize,
+				pass, mrt, output, velocity, interleavedGradientNoise, texture3D, fwidth, sign, positionLocal, uv,
+				reflector, time, renderOutput, texture, step, exp, varying, instanceIndex, refract,
+				normalWorldGeometry, normalMap, positionView, cameraPosition, linearDepth, viewportDepthTexture, viewportSharedTexture, cameraNear, cameraFar,
+				atan, cos, rtt, textureSize, perspectiveDepthToViewZ,
+				dFdx, dFdy, cross,
+				positionGeometry, normalGeometry, normalLocal,
+				mx_noise_float, reflect, getScreenPosition, cameraViewMatrix, cameraProjectionMatrix,
+				attribute, frontFacing, normalWorld
+			} from 'three/tsl';
+
+			import WebGPU from 'three/addons/capabilities/WebGPU.js';
+			import { traa } from 'three/addons/tsl/display/TRAANode.js';
+			import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+			import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+			import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
+			import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
+			import { haltonSequence } from 'three/addons/math/Halton.js';
+			import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+			// Layers: 0 = solid world (baked into probes, seen by the mirror),
+			// 1 = haze volume, 2 = water. The main camera sees all of them.
+
+			const LAYER_HAZE = 1;
+			const LAYER_WATER = 2;
+
+			// Hall interior bounds (metres).
+
+			const HALL = { x: 6.7, z: 19.7, height: 9 };
+			const CHANNEL = { x: 2.6, z: 14, depth: 2.0 }; // the pool's inner half-extents and depth
+			const WATER_Y = - 0.12;
+			const WATER_DEPTH = CHANNEL.depth + WATER_Y;
+			const EYE = 1.65;
+			const PLANT_X = 5.95; // a pot on each side, every 10 m
+			const DOOR = { x: 1.2, height: 3.2 }; // half its width, and its height
+			const RING = { y: 3.9, radius: 1.8, bar: 0.082 }; // on the end wall
+
+			const _haltonOffsets = haltonSequence( 2, 3, 32 );
+
+			const params = {
+				bouncedLight: true,
+				lightShafts: true,
+				hazeResolution: 0.5,
+				reflections: true,
+				traa: true,
+				sunElevation: 18.5,
+				sunAzimuth: - 35,
+				exposure: 1.15,
+				haze: 0.22,
+				bloom: 0.15,
+				grain: 0.035,
+				vignette: 0.55,
+				bounces: 2
+			};
+
+			let renderer, scene, camera, controls, renderPipeline;
+			let sun, hazeMesh, hazePass, water;
+			let hallProbes = null, yardProbes = null, poolProbes = null;
+			let pendingBake = null;
+			let temporalOffset, temporalRotation;
+			let outputTRAA, outputRaw;
+
+			const sunDirection = uniform( new THREE.Vector3() );
+			const sunIrradiance = uniform( new THREE.Color() ); // sun colour x intensity
+			const hazeDensity = uniform( params.haze );
+			const reflectionStrength = uniform( 1 );
+			const causticIntensity = uniform( 6 );
+			const waterClarity = uniform( 1 );
+			const refractionStrength = uniform( 0.035 );
+			const wetness = uniform( 0.49 );
+			const interiorLights = uniform( 1 );
+			const steamAmount = uniform( 1 );
+
+			const AMBER = new THREE.Color( 1.0, 0.6, 0.3 ); // ~2200 K uplights and coves
+			const bloomStrength = uniform( params.bloom );
+			const grainAmount = uniform( params.grain );
+			const vignetteAmount = uniform( params.vignette );
+
+			const colliders = []; // axis-aligned boxes on the XZ plane: [ minX, minZ, maxX, maxZ ]
+			const keys = {};
+			const viewOnly = new Set(); // materials of what is too fine for the probes to see,
+			const bakeOnly = new Set(); // and of what stands in for it while they are baked
+			const moveVelocity = new THREE.Vector3();
+			const timer = new THREE.Timer();
+			let frame = 0;
+			let bobPhase = 0;
+
+			// TODO: Fix example with WebGL backend
+
+			if ( WebGPU.isAvailable() === false ) {
+
+				document.body.appendChild( WebGPU.getErrorMessage() );
+
+				throw new Error( 'No WebGPU support' );
+
+			}
+
+			init();
+
+			// ------------------------------------------------------------------
+			// Procedural materials
+			// ------------------------------------------------------------------
+
+			// Antialiased step( edge, x ): the transition widens with the pixel
+			// footprint, so fine procedural detail doesn't shimmer in motion.
+
+			// One tileable 3D noise texture shared by the haze and the materials:
+			// a single fetch replaces a multi-octave procedural noise.
+
+			let noise3D = null;
+
+			function sharedNoise( coord ) {
+
+				if ( noise3D === null ) noise3D = createNoiseTexture3D();
+
+				return texture3D( noise3D, coord, 0 ).r;
+
+			}
+
+			// Texture-backed stand-ins for mx_noise_float( p ) * 0.5 + 0.5 and
+			// mx_fractal_noise_float( p, 3 or 4 ) * 0.5 + 0.5, with the same feature
+			// size (a tile holds 8 lattice cells) and contrast (standard deviation):
+			// one or two fetches instead of one to four procedural octaves.
+
+			function noise01( p ) {
+
+				return sharedNoise( p.mul( 1 / 8 ) ).sub( 0.5 ).mul( 0.82 ).add( 0.5 );
+
+			}
+
+			function fractal01( p ) {
+
+				const coarse = sharedNoise( p.mul( 1 / 8 ) ).sub( 0.5 ).mul( 0.85 );
+				const fine = sharedNoise( p.mul( 1 / 4 ).add( 0.43 ) ).sub( 0.5 ).mul( 0.42 );
+
+				return coarse.add( fine ).add( 0.5 );
+
+			}
+
+			function aaStep( edge, x ) {
+
+				const d = float( x ).sub( edge );
+				const w = fwidth( d ).max( 1e-5 );
+
+				return smoothstep( w.negate(), w, d );
+
+			}
+
+			// Thin lines every `period` metres along `coord`, `width` wide, fading
+			// to their average coverage once they get smaller than a pixel.
+
+			function lines( coord, period, width ) {
+
+				const d = abs( fract( coord.div( period ).add( 0.5 ) ).sub( 0.5 ) ).mul( period );
+				const w = fwidth( coord ).max( 1e-5 );
+				const hw = width / 2;
+
+				return smoothstep( w.negate().add( hw ), w.add( hw ), d ).oneMinus().mul( min( float( hw ).div( w ), 1 ) );
+
+			}
+
+			// View-space normal tilted by the screen-space gradient of a procedural
+			// height in metres (the bump-mapping construction, without a texture),
+			// so world-space relief needs no UVs. Fine relief (`fine`) is flattened
+			// as the pixel footprint grows: below a few pixels it only sparkles.
+
+			function bumpNormal( height, fine = true ) {
+
+				if ( fine ) height = float( height ).mul( smoothstep( 0.004, 0.012, fwidth( positionWorld ).length() ).oneMinus() );
+
+				const dpdx = dFdx( positionView ), dpdy = dFdy( positionView );
+				const r1 = cross( dpdy, normalView ), r2 = cross( normalView, dpdx );
+				const det = dot( dpdx, r1 );
+				const slope = r1.mul( dFdx( height ) ).add( r2.mul( dFdy( height ) ) ).mul( sign( det ) ).div( abs( det ).max( 1e-12 ) );
+
+				// A step within one pixel reads as a cliff, which would turn the
+				// normal away from the light: limit the tilt.
+				return normalView.sub( slope.div( slope.length().div( 1.5 ).max( 1 ) ) ).normalize();
+
+			}
+
+			// Scattered bug holes: a few cells of a fine grid hold a small round
+			// pit. Returns 0..1 depth; fades out before the pits alias.
+
+			function pits( a, b, cellSize, density ) {
+
+				const cell = vec2( a, b ).div( cellSize );
+				const id = floor( cell );
+				const h = hash( id.x.add( id.y.mul( 57.3 ) ) );
+				const centre = vec2( hash( id.x.mul( 3.1 ).add( id.y.mul( 11.7 ) ) ), hash( id.x.mul( 7.9 ).add( id.y.mul( 2.3 ) ) ) ).mul( 0.5 ).add( 0.25 );
+				const r = fract( cell ).sub( centre ).length();
+				const radius = h.mul( 0.15 ).add( 0.06 );
+				const pit = smoothstep( radius.mul( 0.4 ), radius, r ).oneMinus().mul( step( h, density ) );
+				const footprint = fwidth( cell.x ).add( fwidth( cell.y ) );
+
+				return pit.mul( smoothstep( 0.25, 0.6, footprint ).oneMinus() );
+
+			}
+
+			// Cast concrete, aware of the face it is on: board-formed walls (30 cm
+			// boards, staggered butt joints, tie holes) and plywood-formed soffits
+			// (2.4 x 1.2 m sheets, wood grain, tie holes).
+			// `glow` fakes concealed warm lighting: 'wall' for a cove at the top
+			// of the wall, 'ceiling' for its spill onto the beams near the walls.
+
+			function concreteMaterial( { tint = 0xb4b6b5, glow = null } = {} ) {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+
+				const p = positionWorld;
+				const n = normalWorldGeometry;
+				const soffit = abs( n.y ).greaterThan( 0.5 );
+				const spansX = abs( n.z ).greaterThan( abs( n.x ) );
+
+				const u = soffit.select( p.z, spansX.select( p.x, p.z ) );
+				const v = soffit.select( p.x, p.y );
+
+				// Walls: boards along u, 0.3 m tall. Soffits: sheets 2.4 (u) x 1.2 (v).
+				const panelV = soffit.select( float( 1.2 ), float( 0.3 ) );
+				const row = floor( v.div( panelV ) );
+				const uShift = hash( row.mul( 7.13 ) ).mul( 2.4 ).mul( soffit.select( float( 0 ), float( 1 ) ) );
+				const us = u.add( uShift );
+				const col = floor( us.div( 2.4 ) );
+				const panelTone = hash( row.mul( 31.7 ).add( col.mul( 3.3 ) ) );
+
+				const seams = max( lines( v, panelV, 0.008 ), lines( us, 2.4, 0.006 ) );
+
+				// Tie holes on a 0.6 m grid, in the middle of every other board.
+				const holeCell = vec2( us.div( 0.6 ).add( 0.5 ), v.sub( 0.15 ).div( 0.6 ) );
+				const holeR = fract( holeCell ).sub( 0.5 ).mul( 0.6 ).length();
+				const holes = aaStep( holeR, 0.013 );
+
+				// Mid-scale tone: 2 m blotches and 0.4 m clouds from the shared noise.
+				const large = sharedNoise( p.mul( 0.08 ) ).mul( 0.6 ).add( sharedNoise( p.mul( 0.22 ).add( 0.37 ) ).mul( 0.4 ) );
+				const sand = noise01( p.mul( 9 ) );
+				const grain = noise01( vec3( us.mul( 0.7 ), v.mul( 22 ), panelTone.mul( 9 ) ) );
+				const grainAmount = soffit.select( float( 0.1 ), float( 0.04 ) );
+
+				// Rain-like streaks on walls.
+				const streaks = smoothstep( 0.3, 0.8, noise01( vec3( u.mul( 2.5 ), v.mul( 0.15 ), 3.1 ) ) );
+				const stain = soffit.select( float( 0 ), streaks.mul( 0.12 ) );
+
+				const blotch = soffit.select( float( 0.5 ), float( 0.55 ) );
+				const bugHoles = pits( us, v, 0.03, 0.06 );
+
+				// Soft occlusion into the inside corners of the hall.
+				const toCorner = spansX.select( float( HALL.x ).sub( abs( p.x ) ), float( HALL.z ).sub( abs( p.z ) ) );
+				const corner = soffit.select( float( 1 ), smoothstep( 0.0, 0.4, toCorner ).mul( 0.4 ).add( 0.6 ) );
+
+				// Damp, darker concrete low on the walls, wicking up unevenly.
+				const damp = soffit.select( float( 0 ), smoothstep( 0.0, large.mul( 1.4 ).add( 0.2 ), p.y ).oneMinus().mul( 0.18 ) );
+
+				const base = color( tint )
+					.mul( large.sub( 0.5 ).mul( blotch ).add( 1 ) )
+					.mul( sand.mul( 0.12 ).add( 0.94 ) )
+					.mul( panelTone.mul( 0.1 ).add( 0.95 ) )
+					.mul( grain.sub( 0.5 ).mul( grainAmount ).add( 1 ) )
+					.mul( stain.oneMinus() )
+					.mul( seams.mul( - 0.3 ).add( 1 ) )
+					.mul( holes.mul( - 0.6 ).add( 1 ) )
+					.mul( bugHoles.mul( - 0.25 ).add( 1 ) )
+					.mul( damp.oneMinus() )
+					.mul( corner );
+
+				material.colorNode = base;
+				material.roughnessNode = sand.mul( 0.1 ).add( 0.8 ).add( bugHoles.mul( 0.1 ) );
+
+				// Relief in metres: sand, recessed joints, tie holes and bug holes.
+				const height = sand.mul( 0.0006 ).sub( seams.mul( 0.002 ) ).sub( holes.mul( 0.006 ) ).sub( bugHoles.mul( 0.0015 ) );
+				material.normalNode = bumpNormal( height );
+
+				if ( glow === 'wall' ) {
+
+					// A tight amber wash hugging the cove at the top of the wall.
+					const fall = smoothstep( HALL.height - 1.9, HALL.height - 0.85, p.y ).pow( 4 );
+					// And the halo of the entrance, around its frame.
+					const toDoor = max( vec2( abs( p.x ).sub( DOOR.x + 0.05 ), p.y.sub( DOOR.height + 0.05 ) ), 0 ).length();
+					const halo = exp( toDoor.mul( - 5 ) ).mul( step( HALL.z - 0.01, p.z ) ).mul( step( p.z, HALL.z + 0.01 ) );
+
+					material.emissiveNode = color( AMBER ).mul( fall.add( halo.mul( 0.8 ) ) ).mul( base ).mul( interiorLights ).mul( 1.6 );
+
+				} else if ( glow === 'ceiling' ) {
+
+					const nearWall = smoothstep( HALL.x - 0.8, HALL.x, abs( p.x ) ).pow( 4 );
+					material.emissiveNode = color( AMBER ).mul( nearWall ).mul( base ).mul( interiorLights ).mul( 0.9 );
+
+				}
+
+				return material;
+
+			}
+
+			// Columns cast in lifts of ~0.4 m with uneven, ridged joints, rough
+			// and pitted, washed from below by an in-floor uplight on their pool side.
+
+			function columnMaterial() {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+
+				const p = positionWorld;
+				const local = positionLocal.xz;
+				const angle = atan( local.y, local.x );
+				const arc = angle.mul( 0.36 ); // ~ metres around the shaft
+
+				// The joints wander a few centimetres around the shaft (sampled in
+				// object space, so the noise has no seam where the angle wraps).
+				const wobble = sharedNoise( positionLocal.mul( vec3( 0.6, 0.12, 0.6 ) ).add( p.x.add( p.z ).mul( 0.07 ) ) );
+				const liftY = p.y.add( wobble.sub( 0.5 ).mul( 0.035 ) );
+				const lift = floor( liftY.div( 0.4 ) );
+				const tone = hash( lift.mul( 5.7 ).add( p.x.mul( 0.37 ).add( p.z.mul( 0.11 ) ) ) );
+				const seams = lines( liftY, 0.4, 0.012 );
+
+				const large = sharedNoise( p.mul( 0.14 ).add( 0.53 ) ).mul( 0.5 ).add( wobble.mul( 0.5 ) );
+				const sand = noise01( p.mul( 12 ) );
+
+				const bugHoles = pits( arc, p.y, 0.02, 0.16 );
+
+				// A rough ridge where each pour met the next.
+				const liftT = fract( liftY.div( 0.4 ) );
+				const lip = smoothstep( 0.8, 0.95, liftT ).mul( smoothstep( 0.95, 1, liftT ).oneMinus() ).mul( sand.mul( 0.6 ).add( 0.4 ) );
+
+				const base = color( 0xb7b8b5 )
+					.mul( large.sub( 0.5 ).mul( 0.6 ).add( 1 ) )
+					.mul( sand.mul( 0.2 ).add( 0.9 ) )
+					.mul( tone.mul( 0.14 ).add( 0.93 ) )
+					.mul( seams.mul( - 0.2 ).add( 1 ) )
+					.mul( lip.mul( - 0.12 ).add( 1 ) )
+					.mul( bugHoles.mul( - 0.35 ).add( 1 ) )
+					.mul( smoothstep( 0, 0.3, p.y ).mul( 0.2 ).add( 0.8 ) ); // contact with the floor
+
+				material.colorNode = base;
+				material.roughnessNode = sand.mul( 0.08 ).add( 0.86 ).add( bugHoles.mul( 0.06 ) );
+
+				// No joint at the floor line: its relief would face straight down, into the dark.
+				const height = sand.mul( 0.0015 ).add( lip.mul( 0.003 ) ).sub( seams.mul( 0.0015 ) ).sub( bugHoles.mul( 0.002 ) ).mul( smoothstep( 0.02, 0.12, p.y ) );
+				material.normalNode = bumpNormal( height );
+
+				// Uplight: a narrow amber cone from the fixture at the foot, on the
+				// face turned to the pool, widening as it climbs and gone by ~2.5 m.
+				const centreX = p.x.sub( local.x );
+				const toPool = vec2( sign( centreX ).negate(), 0 );
+				const across = local.normalize().dot( toPool ).acos();
+				const cone = smoothstep( p.y.mul( 0.12 ).add( 0.08 ), p.y.mul( 0.22 ).add( 0.25 ), across ).oneMinus();
+				const fall = smoothstep( 0.0, 2.6, p.y ).oneMinus().pow( 2 ).mul( smoothstep( 0, 0.08, p.y ) );
+
+				material.emissiveNode = color( AMBER ).mul( base ).mul( cone ).mul( fall ).mul( interiorLights ).mul( 3.2 );
+
+				return material;
+
+			}
+
+			// Painted ceiling: each bay between two beams is a panel of 60 cm tiles
+			// in the colours of the floor, framed by a diamond border.
+
+			function ceilingMaterial() {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+
+				const cream = color( 0xe2d8c4 );
+				const navy = color( 0x2c4672 );
+				const terracotta = color( 0xa9603f );
+				const slate = color( 0x9fb0bf );
+
+				const size = 0.6, border = 0.45;
+				const panel = vec2( 6, 1.8 ); // half-size of the tiled field, in whole tiles
+
+				// Beams stand every 5 m: p is centred on the bay.
+				const x = positionWorld.x;
+				const bay = positionWorld.z.sub( 2.5 ).div( 5 ).round();
+				const z = positionWorld.z.sub( 2.5 ).sub( bay.mul( 5 ) );
+
+				// Field: an eight-pointed star in every tile, a flower at its heart,
+				// and discs on the corners that neighbouring tiles complete.
+
+				const cell = vec2( x, z ).div( size );
+				const q = fract( cell ).mul( 2 ).sub( 1 );
+				const a = abs( q );
+				const r = q.length();
+				const petal = cos( atan( q.y, q.x ).mul( 8 ) );
+				const star = min( max( a.x, a.y ), a.x.add( a.y ).mul( Math.SQRT1_2 ) ); // two squares, one turned 45 degrees
+				const toCorner = vec2( 1 ).sub( a ).length();
+
+				let design = mix( cream, slate, aaStep( abs( a.x.add( a.y ).sub( 1 ) ), 0.022 ) );
+				design = mix( design, navy, aaStep( star, 0.62 ) );
+				design = mix( design, cream, aaStep( star, 0.565 ) );
+				design = mix( design, slate, aaStep( star, 0.51 ) );
+				design = mix( design, cream, aaStep( r, petal.mul( 0.08 ).add( 0.4 ) ) );
+				design = mix( design, navy, aaStep( r, petal.mul( 0.08 ).add( 0.33 ) ) );
+				design = mix( design, cream, aaStep( r, 0.17 ) );
+				design = mix( design, terracotta, aaStep( r, 0.12 ) );
+				design = mix( design, navy, aaStep( abs( toCorner.sub( 0.36 ) ), 0.035 ) );
+				design = mix( design, terracotta, aaStep( toCorner, 0.23 ) );
+				design = mix( design, cream, aaStep( toCorner, 0.09 ) );
+
+				// Border: diamonds between two cream fillets, a rosette on the corners.
+
+				const d = abs( vec2( x, z ) ).sub( panel );
+				const dRect = max( d.x, d.y );
+				const across = dRect.div( border / 2 ).sub( 1 );
+				const along = fract( d.x.greaterThan( d.y ).select( z, x ).div( size ) ).mul( 2 ).sub( 1 );
+				const diamond = abs( along ).add( abs( across ) );
+
+				let band = mix( navy, cream, aaStep( diamond, 0.78 ) );
+				band = mix( band, terracotta, aaStep( diamond, 0.4 ) );
+
+				const toRosette = d.div( border / 2 ).sub( 1 ).length();
+				const rosette = mix( mix( mix( navy, cream, aaStep( toRosette, 0.72 ) ), navy, aaStep( toRosette, 0.5 ) ), terracotta, aaStep( toRosette, 0.36 ) );
+				band = mix( band, rosette, step( 0, min( d.x, d.y ) ) );
+				band = mix( band, cream, aaStep( 0.87, abs( across ) ) );
+
+				const inBand = aaStep( 0, dRect ).mul( aaStep( dRect, border ) );
+				const margin = aaStep( border, dRect );
+
+				// Every tile took the glaze a little differently.
+				const id = floor( cell );
+				const tone = hash( id.x.add( id.y.mul( 91.3 ) ).add( bay.mul( 17.7 ) ).add( 500 ) );
+				const joints = max( lines( x, size, 0.006 ), lines( z, size, 0.006 ) ).mul( margin.oneMinus() );
+
+				let base = mix( design.mul( tone.mul( 0.12 ).add( 0.9 ) ), band, inBand );
+				base = mix( base, color( 0xcfc5b2 ), margin );
+				base = mix( base, color( 0x8f8676 ), joints );
+
+				// Soft occlusion where the slab meets the beams and the walls.
+				const toEdge = min( float( 2.25 ).sub( abs( z ) ), float( HALL.x ).sub( abs( x ) ) );
+				base = base.mul( smoothstep( 0, 0.5, toEdge ).mul( 0.35 ).add( 0.65 ) );
+
+				material.colorNode = base;
+				material.roughnessNode = tone.mul( 0.1 ).add( 0.6 );
+
+				// The border stands 6 mm proud of the tiles, the joints are recessed.
+				material.normalNode = bumpNormal( inBand.mul( 0.006 ).sub( joints.mul( 0.003 ) ) );
+
+				// Amber spill from the cove along the long walls.
+				const spill = smoothstep( HALL.x - 1.6, HALL.x, abs( x ) ).pow( 3 );
+				material.emissiveNode = color( AMBER ).mul( spill ).mul( base ).mul( interiorLights ).mul( 0.9 );
+
+				return material;
+
+			}
+
+			// The water on the deck: `puddle` is 1 where it stands, with a smooth,
+			// rounded outline, and `damp` how wet the tiles around are. There is more
+			// of it near the pool. The floor and its reflections both read it.
+
+			function deckWater( xz ) {
+
+				const toPool = max( abs( xz.x ).sub( CHANNEL.x + 0.3 ), abs( xz.y ).sub( CHANNEL.z + 0.3 ) );
+				const splashed = smoothstep( 0.3, 2.4, toPool ).oneMinus().mul( 0.16 );
+
+				const broad = mx_noise_float( xz.mul( 0.75 ) );
+				const lobes = mx_noise_float( xz.mul( 2.3 ).add( 5.7 ) ).mul( 0.28 );
+				const level = broad.add( lobes ).add( splashed ).add( wetness.sub( 0.5 ).mul( 1.5 ) ).sub( 0.26 ).toVar();
+
+				return { damp: smoothstep( - 0.75, - 0.05, level ), puddle: smoothstep( - 0.06, 0.02, level ) };
+
+			}
+
+			function encausticFloorMaterial() {
+
+				const material = new THREE.MeshPhysicalNodeMaterial();
+
+				const p = positionWorld.xz;
+				const p3 = vec3( p.x, 0, p.y );
+
+				const cream = color( 0xebe4d4 );
+				const navy = color( 0x233c6b );
+				const terracotta = color( 0xa85a3c );
+				const slate = color( 0x8196ab );
+
+				// 20 cm cement tiles. The motif is symmetric, so neighbouring tiles
+				// join into rings and diamonds across the joints.
+
+				const size = 0.2;
+				const cell = p.div( size );
+				const id = floor( cell );
+				const f = fract( cell );
+				const q = f.mul( 2 ).sub( 1 );
+				const r = q.length();
+				const theta = atan( q.y, q.x );
+				const star = cos( theta.mul( 8 ) );
+
+				const petals = aaStep( r, star.mul( 0.14 ).add( 0.42 ) );
+				const petalsInner = aaStep( r, star.mul( 0.07 ).add( 0.24 ) );
+				const heart = aaStep( r, 0.09 );
+				const toCorner = vec2( 1 ).sub( abs( q ) ).length();
+				const ring = aaStep( abs( toCorner.sub( 0.52 ) ), 0.07 );
+				const cornerFill = aaStep( toCorner, 0.27 );
+				const diamond = aaStep( abs( abs( q.x ).add( abs( q.y ) ).sub( 1 ) ), 0.03 );
+
+				let design = mix( cream, slate, diamond );
+				design = mix( design, navy, ring );
+				design = mix( design, terracotta, cornerFill );
+				design = mix( design, navy, petals );
+				design = mix( design, cream, petalsInner );
+				design = mix( design, terracotta, heart );
+
+				// Pigment fades unevenly from tile to tile.
+				const tone = hash( id.x.add( id.y.mul( 91.3 ) ) );
+				const fade = fractal01( p3.mul( 0.7 ) );
+				design = mix( design, color( 0xdcd6ca ), fade.mul( 0.22 ) ).mul( tone.mul( 0.07 ).add( 0.95 ) );
+
+				// Around the pool: a drain grate, then a border of navy and cream
+				// triangles, edged with cream lines.
+
+				const ox = CHANNEL.x + 0.3, oz = CHANNEL.z + 0.3;
+				const dx = abs( p.x ).sub( ox ), dz = abs( p.y ).sub( oz );
+				const dRect = max( dx, dz );
+				const along = dx.greaterThan( dz ).select( p.y, p.x );
+
+				const grate = aaStep( 0.02, dRect ).mul( aaStep( dRect, 0.15 ) );
+				// Slots fade to their average before they alias against shadow edges.
+				const slotCoord = along.div( 0.024 );
+				const slots = mix( float( 0.55 ), aaStep( 0.45, fract( slotCoord ) ), smoothstep( 0.2, 0.5, fwidth( slotCoord ) ).oneMinus() );
+				const grateColor = mix( color( 0x26292c ), color( 0x8d9398 ), slots );
+
+				const bandWidth = 0.6;
+				const band = aaStep( 0.15, dRect ).mul( aaStep( dRect, 0.15 + bandWidth ) );
+				const across = dRect.sub( 0.15 ).div( bandWidth / 2 ).sub( 1 );
+				const bu = fract( along.div( bandWidth ) ).mul( 2 ).sub( 1 );
+				const bandDiamond = aaStep( abs( bu ).add( abs( across ) ), 0.8 );
+				const bandEdge = aaStep( 0.88, abs( across ) );
+				const bandColor = mix( mix( navy, cream, bandDiamond ), cream, bandEdge );
+
+				const grout = max( lines( p.x, size, 0.003 ), lines( p.y, size, 0.003 ) ).mul( grate.oneMinus() );
+
+				let base = mix( design, bandColor, band );
+				base = mix( base, color( 0xb8b1a4 ), grout );
+				base = mix( base, grateColor, grate );
+
+				// Wet cement is darker and more saturated, the joints first.
+
+				const { damp, puddle } = deckWater( p );
+				const soaked = damp.mul( grout.mul( 0.3 ).add( 0.7 ) ).add( puddle.mul( 0.3 ) ).min( 1 );
+
+				material.colorNode = base.pow( soaked.mul( 0.4 ).add( 1 ) ).mul( soaked.mul( - 0.38 ).add( 1 ) );
+				material.roughnessNode = mix( tone.mul( 0.08 ).add( 0.34 ).add( grout.mul( 0.4 ) ), float( 0.14 ), soaked );
+				material.metalnessNode = grate.mul( slots ).mul( 0.3 );
+
+				// Soft ambient occlusion where columns, walls and pots meet the floor.
+				const columnZ = p.y.sub( p.y.div( 5 ).round().mul( 5 ) );
+				const toColumn = vec2( abs( p.x ).sub( 4.5 ), columnZ ).length().max( step( 15.5, abs( p.y ) ).mul( 9 ) );
+				const toWall = min( float( HALL.x ).sub( abs( p.x ) ), float( HALL.z ).sub( abs( p.y ) ) );
+				const toPot = vec2( abs( p.x ).sub( PLANT_X ), p.y.sub( 2.5 ).sub( p.y.sub( 2.5 ).div( 10 ).round().mul( 10 ) ) ).length();
+				const contact = smoothstep( 0.42, 0.8, toColumn ).mul( 0.45 ).add( 0.55 ).mul( smoothstep( 0.0, 0.35, toWall ).mul( 0.25 ).add( 0.75 ) ).mul( smoothstep( 0.17, 0.42, toPot ).mul( 0.6 ).add( 0.4 ) );
+
+				material.colorNode = material.colorNode.mul( contact );
+
+				// Amber pool of light around each in-floor uplight.
+				const toFixture = vec2( abs( p.x ).sub( 3.98 ), columnZ ).length();
+				const pool = toFixture.mul( toFixture ).mul( - 40 ).exp().mul( step( abs( p.y ), 15.5 ) );
+				material.emissiveNode = color( AMBER ).mul( base ).mul( pool ).mul( interiorLights ).mul( 1.2 );
+
+				return material;
+
+			}
+
+			function plasterMaterial( tint ) {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+
+				const p = positionWorld;
+				const mottling = fractal01( p.mul( 0.6 ) );
+				const flaking = smoothstep( 0.74, 0.78, fractal01( p.mul( 1.3 ).add( 3 ) ) );
+
+				const base = mix( color( tint ).mul( mottling.mul( 0.3 ).add( 0.85 ) ), color( 0xb3a996 ), flaking.mul( 0.3 ) );
+
+				material.colorNode = base;
+				material.roughness = 0.92;
+
+				// Wall-washer: grazing light from the top cove and from a floor slot.
+				const top = smoothstep( HALL.height - 2.2, HALL.height - 0.9, p.y ).pow( 4 );
+				const bottom = smoothstep( 0, 1.2, p.y ).oneMinus().pow( 3 ).mul( 0.6 );
+				material.emissiveNode = color( AMBER ).mul( base ).mul( top.add( bottom ).add( ringGlow().mul( 1.8 ) ) ).mul( interiorLights ).mul( 0.75 );
+
+				return material;
+
+			}
+
+			function stoneMaterial( tint, roughness, scale = 1 ) {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+
+				const p = positionWorld.mul( scale );
+				const veins = smoothstep( 0.0, 0.05, abs( fractal01( p.mul( vec3( 0.6, 2.5, 0.6 ) ) ).mul( 2 ).sub( 1 ) ) );
+				const pores = smoothstep( 0.55, 0.6, noise01( p.mul( 45 ) ).mul( 2 ).sub( 1 ) );
+
+				material.colorNode = color( tint )
+					.mul( veins.mul( 0.12 ).add( 0.88 ) )
+					.mul( pores.mul( - 0.25 ).add( 1 ) );
+
+				material.roughnessNode = float( roughness ).add( pores.mul( 0.25 ) );
+
+				return material;
+
+			}
+
+			// Blackened steel plates, uneven from the bath, that still catch the light.
+
+			function blackenedSteelMaterial() {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+
+				const p = positionWorld;
+				const bath = fractal01( vec3( p.x.mul( 1.6 ), p.y.mul( 0.8 ), 2 ) ).mul( 0.6 ).add( fractal01( p.mul( 6 ) ).mul( 0.4 ) );
+
+				material.colorNode = mix( color( 0x5c5d5f ), color( 0x7b7873 ), smoothstep( 0.25, 0.75, bath ) );
+				material.roughnessNode = mix( float( 0.5 ), float( 0.32 ), bath );
+
+				return material;
+
+			}
+
+			function grassMaterial() {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+
+				const p = vec3( positionWorld.x, 0, positionWorld.z );
+				const patches = fractal01( p.mul( 0.4 ) );
+				const blades = noise01( p.mul( 30 ) );
+
+				material.colorNode = mix( color( 0x3a4430 ), color( 0x666c4f ), patches ).mul( blades.mul( 0.3 ).add( 0.8 ) );
+				material.roughness = 0.95;
+
+				return material;
+
+			}
+
+			const waterNormalMap = new THREE.TextureLoader().load( 'textures/water/Water_1_M_Normal.jpg' );
+			waterNormalMap.wrapS = waterNormalMap.wrapT = THREE.RepeatWrapping;
+
+			const WATER_TRANSMISSION = vec3( 0.62, 0.9, 0.84 ); // water absorbs red first
+
+			// The waves of the pool, as the slope of the surface. They bend both what
+			// is seen through the water and the light that enters it, and repeat
+			// every WAVE_TILE metres so that a single caustics map serves the pool.
+
+			const WAVE_TILE = 6;
+			const WAVE_COUNT = 16;
+			const WAVE_STEEPNESS = 2.2;
+
+			const waterSlope = Fn( ( [ xz ] ) => {
+
+				const slope = vec2( 0 ).toVar();
+
+				for ( let i = 0; i < WAVE_COUNT; i ++ ) {
+
+					const angle = i * 2.4;
+					const cycles = 4 * Math.pow( 5, i / ( WAVE_COUNT - 1 ) ); // 1.5 m to 30 cm long
+					const k = new THREE.Vector2( Math.round( Math.cos( angle ) * cycles ), Math.round( Math.sin( angle ) * cycles ) ).multiplyScalar( Math.PI * 2 / WAVE_TILE );
+					const speed = Math.sqrt( 9.8 * k.length() ) * 0.35; // deep water waves, slowed down
+
+					const wave = cos( dot( xz, vec2( k.x, k.y ) ).sub( time.mul( speed ) ).add( i * i ) );
+
+					slope.addAssign( vec2( k.x, k.y ).mul( wave.div( k.length() * Math.sqrt( WAVE_COUNT ) ) ) );
+
+				}
+
+				return slope;
+
+			} );
+
+			// Where the sun, refracted by the waves, lands at the depth of the floor,
+			// relative to where a flat surface would send it.
+
+			function refractedOffset( slope, ior ) {
+
+				const land = ( normal ) => {
+
+					const ray = refract( sunDirection.negate(), normal, float( 1 ).div( ior ) );
+
+					return ray.xz.div( ray.y.negate() ).mul( WATER_DEPTH );
+
+				};
+
+				const tilt = slope.mul( refractionStrength ).mul( WAVE_STEEPNESS );
+
+				return land( vec3( tilt.x.negate(), 1, tilt.y.negate() ).normalize() ).sub( land( vec3( 0, 1, 0 ) ) );
+
+			}
+
+			// The caustics: a sheet of light the size of a wave tile, refracted by the
+			// waves onto the floor. It folds over itself, and what it gains in
+			// brightness is what it loses in area.
+
+			let caustics, causticsMap;
+
+			function createCaustics() {
+
+				causticsMap = new THREE.RenderTarget( 1024, 1024, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 } );
+				causticsMap.texture.wrapS = causticsMap.texture.wrapT = THREE.RepeatWrapping;
+
+				const material = new THREE.NodeMaterial();
+				material.blending = THREE.AdditiveBlending;
+				material.side = THREE.DoubleSide;
+				material.depthTest = material.depthWrite = false;
+
+				// One instance per channel: blue bends a little more than red.
+				const channel = vec3( instanceIndex.equal( 0 ), instanceIndex.equal( 1 ), instanceIndex.equal( 2 ) );
+				const ior = float( 1.31 ).add( float( instanceIndex ).mul( 0.023 ) );
+
+				// Wider than the tile, for the light that comes in over its sides.
+				const start = positionGeometry.xy.mul( WAVE_TILE * 1.2 );
+				const end = start.add( refractedOffset( waterSlope( start ), ior ) );
+
+				material.vertexNode = vec4( end.mul( vec2( 2, - 2 ) ).div( WAVE_TILE ), 0, 1 );
+
+				const from = varying( start );
+				const dx = dFdx( from );
+				const dy = dFdy( from );
+				const texel = WAVE_TILE / causticsMap.width;
+
+				material.fragmentNode = vec4( varying( channel ).mul( abs( dx.x.mul( dy.y ).sub( dx.y.mul( dy.x ) ) ) ).div( texel * texel ).min( 40 ), 1 );
+
+				caustics = new THREE.InstancedMesh( new THREE.PlaneGeometry( 1, 1, 256, 256 ), material, 3 );
+				caustics.name = 'Caustics';
+				caustics.frustumCulled = false;
+
+			}
+
+			function renderCaustics() {
+
+				renderer.setRenderTarget( causticsMap );
+				renderer.render( caustics, camera );
+				renderer.setRenderTarget( null );
+
+			}
+
+			// Sunlight under the water, around 1, by where its ray entered and how far
+			// it got: the web comes into focus towards the floor. An intensity of 6 is
+			// what the waves give; more or less only changes the contrast.
+
+			function causticLight( entry, depth ) {
+
+				const focus = depth.div( WATER_DEPTH ).clamp( 0, 1 );
+				const web = texture( causticsMap.texture, entry.div( WAVE_TILE ).add( 0.5 ) ).bias( focus.oneMinus().mul( 4 ) ).rgb;
+
+				return web.sub( 1 ).mul( focus ).mul( causticIntensity.div( 6 ) ).add( 1 ).max( 0.1 );
+
+			}
+
+			// Sun on the pool shell. At this low sun the shadow map, which knows
+			// nothing of refraction, puts the whole shell in the deck's shadow,
+			// while the real light bends down steeply at the surface. So trace
+			// the refracted ray analytically: up to the surface, then along the
+			// sun to the glazed wall, through the openings and past the columns.
+
+			function poolSunlight() {
+
+				const L = sunDirection;
+				const up = refract( L.negate(), vec3( 0, 1, 0 ), 1 / 1.33 ).negate();
+
+				const p = positionWorld;
+				const depth = float( WATER_Y ).sub( p.y );
+				const entry = p.xz.add( up.xz.mul( depth.div( up.y ) ) ); // where the ray enters a flat surface
+
+				// The waves also shift the edges of the patches of light.
+				const shift = refractedOffset( waterSlope( entry ), 1.33 ).mul( depth.div( WATER_DEPTH ) );
+				const s = vec3( entry.sub( shift ), WATER_Y ).xzy;
+				const inPool = step( abs( s.x ), CHANNEL.x - 0.02 ).mul( step( abs( s.z ), CHANNEL.z - 0.02 ) );
+
+				// Height above the coping where the ray crosses the pool edge.
+				const rise = L.y.div( L.x );
+				const clearsEdge = step( 0.05, float( WATER_Y ).add( float( CHANNEL.x + 0.36 ).sub( s.x ).mul( rise ) ) );
+
+				// Openings: 2 m wide every 5 m from z = -17.5, one mullion, two transoms.
+				const throughWindow = ( x ) => {
+
+					const t = float( x ).sub( s.x ).div( L.x );
+					const y = s.y.add( L.y.mul( t ) );
+					const z = s.z.add( L.z.mul( t ) );
+					const local = z.add( 17.5 ).add( 2.5 ).mod( 5 ).sub( 2.5 );
+					const inside = aaStep( abs( local ), 0.95 ).mul( aaStep( 0.03, abs( local ) ) );
+					const rows = aaStep( 0.3, y ).mul( aaStep( y, 7.2 ) ).mul( aaStep( 0.03, abs( y.sub( 3.33 ) ) ) ).mul( aaStep( 0.03, abs( y.sub( 5.43 ) ) ) );
+
+					return inside.mul( rows ).mul( step( z, 18.5 ) ).mul( step( - 18.5, z ) );
+
+				};
+
+				const opening = throughWindow( HALL.x + 0.28 ).mul( throughWindow( HALL.x ) ).mul( throughWindow( HALL.x + 0.6 ) );
+
+				// East colonnade: radius 0.42, every 5 m.
+				const tc = float( 4.5 ).sub( s.x ).div( L.x );
+				const zc = s.z.add( L.z.mul( tc ) );
+				const offAxis = abs( zc.sub( zc.div( 5 ).round().mul( 5 ) ) ).mul( L.x.div( L.xz.length() ) );
+				const pastColumns = aaStep( 0.42, offAxis ).max( step( 17.5, abs( zc ) ) );
+
+				const cosIn = max( dot( normalWorldGeometry, up ), 0 );
+
+				return causticLight( entry, depth ).mul( inPool ).mul( clearsEdge ).mul( opening ).mul( pastColumns ).mul( cosIn );
+
+			}
+
+			function mosaicMaterial() {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+
+				const p = positionWorld;
+				const n = normalWorldGeometry.abs();
+				const isFloor = n.y.greaterThan( 0.5 );
+
+				// Planar coordinates picked by face orientation (the shell is axis-aligned).
+				const coord = isFloor.select( p.xz, n.x.greaterThan( 0.5 ).select( p.zy, p.xy ) );
+
+				const size = 0.05; // 5 cm glass tiles
+				const cell = coord.div( size );
+				const id = floor( cell );
+				const f = fract( cell );
+				const centre = id.add( 0.5 ).mul( size );
+
+				// Detail fades to its average once a tile shrinks to a few pixels.
+				const footprint = fwidth( cell.x ).add( fwidth( cell.y ) );
+				const detail = smoothstep( 0.15, 0.5, footprint ).oneMinus();
+
+				const edge = min( min( f.x, f.y ), min( f.x.oneMinus(), f.y.oneMinus() ) );
+				const inTile = mix( float( 0.88 ), smoothstep( 0.03, 0.09, edge ), detail );
+
+				const r = mix( float( 0.5 ), hash( id.x.add( id.y.mul( 131.7 ) ) ), detail );
+				const r2 = mix( float( 0.5 ), hash( id.x.mul( 17.3 ).add( id.y.mul( 3.1 ) ).add( 7 ) ), detail );
+
+				let tile = mix( color( 0x4aa6c2 ), color( 0x6cc2d6 ), r );
+				tile = mix( tile, color( 0x2d86a8 ), step( 0.86, r2 ) );
+				tile = mix( tile, color( 0xa3dde6 ), step( 0.95, r ) );
+
+				// Lane lines on the floor, made of whole dark tiles, with T ends.
+				const laneWidth = CHANNEL.x * 2 / 3;
+				const toLine = abs( fract( centre.x.div( laneWidth ).add( 0.5 ) ).sub( 0.5 ) ).mul( laneWidth );
+				const endZ = CHANNEL.z - 2;
+				const az = abs( centre.y );
+				const stem = step( toLine, 0.125 ).mul( step( az, endZ ) );
+				const bar = step( toLine, 0.5 ).mul( step( abs( az.sub( endZ ) ), 0.125 ) );
+				const lane = isFloor.select( max( stem, bar ), float( 0 ) );
+				tile = mix( tile, color( 0x1c3e6e ), lane );
+
+				// Chequered band at the waterline on the walls.
+				const band = isFloor.select( float( 0 ), step( - 0.3, p.y ) );
+				// Waterline band: the same 5 cm tiles in deeper aqua and slate.
+				const bandTile = mix( mix( color( 0x2f6f80 ), color( 0x5fa9b5 ), r ), color( 0x3c5866 ), step( 0.7, r2 ) );
+				tile = mix( tile, bandTile, band );
+
+				const albedo = mix( color( 0xd7e2e4 ), tile, inTile );
+
+				material.colorNode = albedo;
+				material.roughnessNode = mix( float( 0.65 ), r2.mul( 0.1 ).add( 0.08 ), inTile );
+
+				// Refracted sun, focused into caustics, and the glow the underwater
+				// lamps throw on the tiles around them.
+				const sunlit = sunIrradiance.mul( poolSunlight() ).mul( WATER_TRANSMISSION ).mul( 0.6 / Math.PI );
+
+				const lampZ = p.z.add( 2.5 ).mod( 5 ).sub( 2.5 );
+				const lampD2 = p.y.add( 0.9 ).pow( 2 ).add( lampZ.pow( 2 ) ).add( float( CHANNEL.x - 0.005 ).sub( abs( p.x ) ).pow( 2 ) );
+				const lampGlow = lampD2.mul( - 6 ).exp().mul( step( abs( p.z ), 12.5 ) ).mul( 1.6 );
+
+				material.emissiveNode = albedo.mul( sunlit.add( color( 0xbff2ff ).mul( lampGlow ) ) );
+
+				return material;
+
+			}
+
+			function waterMaterial( reflection ) {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+
+				// The waves, and the finer ripples of two normal maps drifting across
+				// each other.
+
+				const t = time.mul( 0.03 );
+				const p = positionWorld.xz;
+				const ripplesA = texture( waterNormalMap, p.mul( 0.22 ).add( vec2( t, t.mul( 0.45 ) ) ) );
+				const ripplesB = texture( waterNormalMap, p.mul( 0.37 ).add( vec2( t.mul( - 0.55 ), t.mul( 0.8 ) ) ) );
+				const ripples = ripplesA.add( ripplesB ).mul( 0.5 );
+				const ripple = ripples.xy.mul( 2 ).sub( 1 ).mul( 0.3 ).add( waterSlope( p ).mul( 0.35 ) );
+
+				material.normalNode = normalMap( ripples, vec2( 0.13 ) );
+				// Ripples stretch reflections vertically, as on real water.
+				const view = positionWorld.sub( cameraPosition ).normalize();
+				const ray = vec3( view.x, view.y.abs().max( 0.001 ), view.z );
+				const mirrored = reflection.sample( deckMirrorUV( ray, toHallBounds( ray ) ).add( ripple.mul( vec2( 0.008, 0.026 ) ) ) );
+
+				// What is seen through the surface: the opaque scene behind it,
+				// refracted, then attenuated along the path the view ray travels
+				// in the water (red is absorbed first, so depth turns blue).
+
+				const surfaceDepth = linearDepth();
+				const toMetres = cameraFar.sub( cameraNear ).mul( positionView.length().div( positionView.z.negate() ) );
+
+				const bend = cameraViewMatrix.mul( vec4( ripple.x, 0, ripple.y, 0 ) ).xy.mul( vec2( 1, - 1 ) );
+				const refractUV = screenUV.add( bend.mul( refractionStrength ).mul( 3 ).div( positionView.z.negate() ) ); // weaker with distance
+				const refractedDepth = linearDepth( viewportDepthTexture( refractUV ) );
+				const sampleUV = refractedDepth.greaterThan( surfaceDepth ).select( refractUV, screenUV ); // never refract what is in front
+
+				const path = linearDepth( viewportDepthTexture( sampleUV ) ).sub( surfaceDepth ).mul( toMetres ).max( 0 );
+
+				const transmittance = exp( vec3( 0.26, 0.05, 0.04 ).mul( waterClarity ).mul( path ).negate() );
+				const inScatter = color( 0x5cc6d2 ).mul( 0.45 ).mul( transmittance.g.oneMinus() );
+
+				const transmitted = viewportSharedTexture( sampleUV ).rgb.mul( transmittance ).add( inScatter );
+
+				// Fresnel split between what passes through and what is mirrored.
+
+				const NdotV = max( dot( normalView, positionViewDirection ), 0 );
+				const fresnel = float( 0.02 ).add( float( 0.98 ).mul( pow( NdotV.oneMinus(), 5 ) ) );
+
+				material.transparent = true;
+				material.shadowSide = THREE.FrontSide; // a single plane: cast from the side the sun sees
+				// No direct lighting: the sun's glint comes from the mirrored sky
+				// instead, broken up by the ripples, rather than a blown-out lobe.
+				material.lights = false;
+				material.backdropNode = transmitted.mul( fresnel.oneMinus() );
+				material.emissiveNode = mirrored.rgb.mul( fresnel ).mul( reflectionStrength );
+
+				// Caustics: with shadowMap.transmitted the water writes the light it
+				// lets through into the sun's shadow map, so anything under the
+				// surface receives a focused, animated pattern, still masked by the
+				// window frames and columns.
+
+				material.castShadowNode = Fn( () => {
+
+					return vec4( causticLight( positionWorld.xz, float( WATER_DEPTH ) ).mul( WATER_TRANSMISSION ).mul( 0.4 ), 1 );
+
+				} )();
+
+				return material;
+
+			}
+
+			// Where the mirror, which lies at the level of the deck, shows the point
+			// that a ray reflected by this fragment reaches after `distance`.
+
+			function deckMirrorUV( ray, distance ) {
+
+				const hit = positionWorld.add( ray.mul( distance ) );
+
+				return getScreenPosition( cameraViewMatrix.mul( vec4( hit.x, hit.y.negate(), hit.z, 1 ) ).xyz, cameraProjectionMatrix ).flipX();
+
+			}
+
+			function toHallBounds( ray ) {
+
+				const reach = sign( ray ).mul( vec3( HALL.x, HALL.height, HALL.z ) ).sub( positionWorld ).div( ray );
+
+				return min( reach.x, reach.y, reach.z );
+
+			}
+
+			// The reflections of the deck: a film over the floor that shows a planar
+			// mirror, blurred by the roughness of the tiles, sharper where they are
+			// wet and perfect in the puddles. The stone rim of the pool shares it.
+
+			function filmMaterial( reflection, slope, gloss, wet ) {
+
+				const material = new THREE.MeshBasicNodeMaterial( { transparent: true, depthWrite: false } );
+
+				// The near plane of the mirror is the deck, so its depth is the height
+				// of what is reflected over its distance, up to this scale.
+				const heightScale = uniform( 1 ).onRenderUpdate( () => {
+
+					const { elements } = reflection.reflector.getVirtualCamera( camera ).projectionMatrix;
+
+					return Math.hypot( elements[ 2 ], elements[ 6 ], elements[ 10 ] );
+
+				} );
+
+				material.colorNode = Fn( () => {
+
+					// Along the foot of the walls, stay off the sky that the mirror sees below them.
+					const inset = vec2( 0, float( 2.5 ).div( screenSize.y ) );
+
+					const view = positionWorld.sub( cameraPosition ).normalize().toVar();
+					const forward = cameraViewMatrix.mul( vec4( view, 0 ) ).z.negate();
+
+					// How far the reflected object is: the closer, the sharper.
+					const height = reflection.getDepthNode().sample( screenUV.flipX().add( inset ) ).r.mul( forward ).div( heightScale );
+					const distance = cameraPosition.y.div( view.y.negate().sub( height ).max( 0.01 ) ).sub( positionWorld.distance( cameraPosition ) ).clamp( 0, 40 ).toVar();
+
+					const turn = interleavedGradientNoise( screenCoordinate ).add( temporalOffset ).mul( Math.PI * 2 );
+					const sum = vec4( 0 ).toVar();
+
+					for ( let i = 0; i < 8; i ++ ) {
+
+						const tap = vogelDiskSample( i, 8, turn );
+						const spread = gloss.mul( gloss ).div( tap.dot( tap ).oneMinus().max( 0.15 ).sqrt() ); // GGX
+						const tapSlope = slope.add( tap.mul( spread ) );
+						const ray = reflect( view, vec3( tapSlope.x, 1, tapSlope.y ).normalize() );
+						const light = reflection.sample( deckMirrorUV( vec3( ray.x, ray.y.abs(), ray.z ), distance ).add( inset ) ).rgb;
+
+						// Weighted down by its brightness, a window doesn't sparkle.
+						const weight = float( 1 ).div( light.r.max( light.g, light.b ).mul( gloss ).add( 1 ) );
+						sum.addAssign( vec4( light, 1 ).mul( weight ) );
+
+					}
+
+					return sum.rgb.div( sum.a );
+
+				} )();
+
+				const NdotV = cameraPosition.sub( positionWorld ).normalize().y;
+				const facing = mix( float( 0.05 ), float( 0.16 ), wet ); // lifted, the wet floor should read from eye height
+				const fresnel = facing.add( gloss.oneMinus().sub( facing ).mul( pow( NdotV.oneMinus(), mix( float( 5 ), float( 3 ), wet ) ) ) );
+
+				material.opacityNode = fresnel.mul( reflectionStrength );
+
+				return material;
+
+			}
+
+			function deckFilmMaterial( reflection ) {
+
+				const p = positionWorld.xz;
+				const { damp, puddle } = deckWater( p );
+
+				// Hand-laid tiles are never quite level, until the water covers them.
+				const id = floor( p.div( 0.2 ) );
+				const tilt = vec2( hash( id.x.add( id.y.mul( 91.3 ) ) ), hash( id.x.mul( 57.1 ).add( id.y ) ) ).sub( 0.5 ).mul( 0.012 );
+				const drift = texture( waterNormalMap, p.mul( 0.45 ).add( vec2( time.mul( 0.012 ), time.mul( - 0.008 ) ) ) ).xy.mul( 2 ).sub( 1 ).mul( 0.004 );
+				const slope = mix( tilt, drift, puddle ).toVar();
+
+				const joints = max( lines( p.x, 0.2, 0.004 ), lines( p.y, 0.2, 0.004 ) ).mul( puddle.oneMinus() );
+				const tileRoughness = mix( hash( id.x.add( id.y.mul( 13.7 ) ) ).mul( 0.08 ).add( 0.34 ), float( 0.17 ), damp ).add( joints.mul( 0.2 ) );
+				const gloss = mix( tileRoughness, float( 0.02 ), puddle ).toVar();
+
+				const material = filmMaterial( reflection, slope, gloss, damp.mul( 0.6 ).add( puddle.mul( 0.4 ) ) );
+				material.opacityNode = material.opacityNode.mul( joints.mul( - 0.6 ).add( 1 ) );
+
+				return material;
+
+			}
+
+			// ------------------------------------------------------------------
+			// Scene
+			// ------------------------------------------------------------------
+
+			function addBox( material, minX, minY, minZ, maxX, maxY, maxZ, options = {} ) {
+
+				const { cast = true, receive = true, collide = false, face = null } = options;
+
+				const geometry = new THREE.BoxGeometry( maxX - minX, maxY - minY, maxZ - minZ );
+				if ( face !== null ) geometry.setIndex( Array.from( geometry.index.array.slice( face * 6, face * 6 + 6 ) ) ); // the only side ever seen
+
+				const mesh = new THREE.Mesh( geometry, material );
+				mesh.position.set( ( minX + maxX ) / 2, ( minY + maxY ) / 2, ( minZ + maxZ ) / 2 );
+				mesh.castShadow = cast;
+				mesh.receiveShadow = receive;
+				scene.add( mesh );
+
+				if ( collide ) colliders.push( [ minX, minZ, maxX, maxZ ] );
+
+				return mesh;
+
+			}
+
+			function buildHall() {
+
+				const concrete = concreteMaterial();
+				const wallConcrete = concreteMaterial( { glow: 'wall' } );
+				const soffit = concreteMaterial( { tint: 0xc2c0ba, glow: 'ceiling' } );
+				const columns = columnMaterial();
+				const steelFrame = new THREE.MeshStandardNodeMaterial( { color: 0x34363a, roughness: 0.32, metalness: 0.7 } ); // blackened steel that still catches the light
+				const floorTiles = encausticFloorMaterial();
+				const terracotta = plasterMaterial( 0xc4bcab ); // warm lime plaster
+				const coping = stoneMaterial( 0x9e978c, 0.35 );
+				const travertine = stoneMaterial( 0xcbbd9f, 0.6 );
+
+				const W = HALL.x, L = HALL.z, H = HALL.height;
+				const T = 0.6; // wall thickness
+
+				// Floor slab around a deep pool. The mirror looks up from below the
+				// floor, so the slab and the pool shell keep only the faces that show
+				// (box faces are ordered +x, -x, +y, -y, +z, -z).
+
+				const cx = CHANNEL.x, cz = CHANNEL.z, D = CHANNEL.depth;
+				const pw = 0.3; // pool wall thickness
+				const ox = cx + pw, oz = cz + pw;
+
+				addBox( floorTiles, - W, - 0.3, - L, - ox, 0, L, { face: 2 } );
+				addBox( floorTiles, ox, - 0.3, - L, W, 0, L, { face: 2 } );
+				addBox( floorTiles, - ox, - 0.3, - L, ox, 0, - oz, { face: 2 } );
+				addBox( floorTiles, - ox, - 0.3, oz, ox, 0, L, { face: 2 } );
+
+				// Tiled pool shell.
+
+				const tiles = mosaicMaterial();
+
+				addBox( tiles, - ox, - D - 0.3, - oz, - cx, 0, oz, { face: 0 } );
+				addBox( tiles, cx, - D - 0.3, - oz, ox, 0, oz, { face: 1 } );
+				addBox( tiles, - cx, - D - 0.3, - oz, cx, 0, - cz, { face: 4 } );
+				addBox( tiles, - cx, - D - 0.3, cz, cx, 0, oz, { face: 5 } );
+				addBox( tiles, - cx, - D - 0.3, - cz, cx, - D, cz, { face: 2 } );
+
+				// Stone coping, slightly overhanging the water.
+
+				const c = 0.36, ch = 0.04, o = 0.04;
+				addBox( coping, - cx - c + o, - 0.02, - cz - c + o, - cx + o, ch, cz + c - o );
+				addBox( coping, cx - o, - 0.02, - cz - c + o, cx + c - o, ch, cz + c - o );
+				addBox( coping, - cx + o, - 0.02, - cz - c + o, cx - o, ch, - cz + o );
+				addBox( coping, - cx + o, - 0.02, cz - o, cx - o, ch, cz + c - o );
+				colliders.push( [ - ox, - oz, ox, oz ] );
+
+				// Underwater lamps.
+
+				const lampGeometry = new THREE.CircleGeometry( 0.13, 32 );
+				const lampMaterial = new THREE.MeshBasicNodeMaterial( { color: new THREE.Color( 0.75, 0.95, 1 ).multiplyScalar( 3 ) } );
+
+				for ( let z = - 10; z <= 10; z += 5 ) {
+
+					for ( const side of [ - 1, 1 ] ) {
+
+						const lamp = new THREE.Mesh( lampGeometry, lampMaterial );
+						lamp.position.set( side * ( cx - 0.005 ), - 0.9, z );
+						lamp.rotation.y = - side * Math.PI / 2;
+						scene.add( lamp );
+
+					}
+
+				}
+
+				// Stainless ladder on the east side.
+
+				const steel = new THREE.MeshStandardNodeMaterial( { color: 0xd4d8db, roughness: 0.18, metalness: 0.0 } );
+				const railCurve = new THREE.CatmullRomCurve3( [
+					new THREE.Vector3( - 0.12, - 1.45, 0 ),
+					new THREE.Vector3( - 0.12, - 0.2, 0 ),
+					new THREE.Vector3( - 0.06, 0.55, 0 ),
+					new THREE.Vector3( 0.18, 0.86, 0 ),
+					new THREE.Vector3( 0.42, 0.78, 0 ),
+					new THREE.Vector3( 0.52, 0.35, 0 ),
+					new THREE.Vector3( 0.53, 0.03, 0 )
+				] );
+				const railGeometry = new THREE.TubeGeometry( railCurve, 80, 0.022, 12 );
+				const stepGeometry = new THREE.BoxGeometry( 0.08, 0.025, 0.5 );
+
+				const ladder = new THREE.Group();
+				ladder.position.set( cx, 0, 8.5 );
+
+				for ( const dz of [ - 0.26, 0.26 ] ) {
+
+					const rail = new THREE.Mesh( railGeometry, steel );
+					rail.position.z = dz;
+					rail.castShadow = true;
+					ladder.add( rail );
+
+				}
+
+				for ( const y of [ - 0.3, - 0.65, - 1.0, - 1.35 ] ) {
+
+					const tread = new THREE.Mesh( stepGeometry, steel );
+					tread.position.set( - 0.14, y, 0 );
+					tread.castShadow = true;
+					ladder.add( tread );
+
+				}
+
+				scene.add( ladder );
+
+				// West wall: solid.
+
+				// Walls run into the slab and the roof and overlap at the corners, so
+				// no joint is left for the shadow bias to open. The end walls stop
+				// 2 cm short of the outer faces, and the roof overhangs, so no two
+				// visible faces are coplanar.
+
+				const E = W + T - 0.02;
+
+				addBox( wallConcrete, - W - T, - 0.3, - L - T, - W, H + 0.2, L + T );
+
+				// North wall: warm plaster that bleeds colour into the room.
+
+				addBox( terracotta, - E, - 0.3, - L - T + 0.02, E, H + 0.2, - L );
+
+				// South wall, around the entrance.
+
+				addBox( wallConcrete, - E, - 0.3, L, - 1.2, H + 0.2, L + T - 0.02 );
+				addBox( wallConcrete, 1.2, - 0.3, L, E, H + 0.2, L + T - 0.02 );
+				addBox( wallConcrete, - 1.2, 3.2, L, 1.2, H + 0.2, L + T - 0.02 );
+				addDoor();
+
+				// East wall: tall openings with mullions and transoms.
+
+				const openings = [];
+				for ( let i = 0; i < 8; i ++ ) openings.push( - 17.5 + i * 5 );
+
+				// A low sill lets the late sun reach the deck right below the glass.
+				const sill = 0.3, head = 7.2, halfWidth = 1.0;
+
+				addBox( concrete, W, - 0.3, - L - T, W + T, sill, L + T );
+				addBox( wallConcrete, W, head, - L - T, W + T, H + 0.2, L + T );
+
+				let z0 = - L - T;
+
+				for ( const zc of openings ) {
+
+					addBox( wallConcrete, W, sill, z0, W + T, head, zc - halfWidth );
+					z0 = zc + halfWidth;
+
+					// Slim black steel frame: one mullion, two transoms, a perimeter.
+
+					addBox( steelFrame, W + 0.25, sill, zc - 0.03, W + 0.31, head, zc + 0.03 );
+					addBox( steelFrame, W + 0.25, 3.3, zc - halfWidth, W + 0.31, 3.36, zc + halfWidth );
+					addBox( steelFrame, W + 0.25, 5.4, zc - halfWidth, W + 0.31, 5.46, zc + halfWidth );
+					addBox( steelFrame, W + 0.25, sill, zc - halfWidth, W + 0.31, head, zc - halfWidth + 0.05 );
+					addBox( steelFrame, W + 0.25, sill, zc + halfWidth - 0.05, W + 0.31, head, zc + halfWidth );
+
+				}
+
+				addBox( wallConcrete, W, sill, z0, W + T, head, L + T );
+
+				// Roof slab and deep transverse beams.
+
+				addBox( ceilingMaterial(), - W - T - 0.05, H, - L - T - 0.05, W + T + 0.05, H + 0.4, L + T + 0.05 );
+
+				for ( let z = - 15; z <= 15; z += 5 ) {
+
+					addBox( soffit, - W, H - 0.8, z - 0.25, W, H, z + 0.25 );
+
+				}
+
+				// Concealed LED coves where the long walls meet the soffit.
+
+				const led = new THREE.MeshBasicNodeMaterial();
+				led.colorNode = color( AMBER ).mul( interiorLights ).mul( 4 );
+
+				for ( const side of [ - 1, 1 ] ) {
+
+					addBox( led, side * ( W - 0.02 ) - 0.02, H - 0.84, - L, side * ( W - 0.02 ) + 0.02, H - 0.8, L, { cast: false, receive: false } );
+
+				}
+
+				addBox( led, - W, H - 0.84, - L + 0.02, W, H - 0.8, - L + 0.06, { cast: false, receive: false } );
+
+				// Two rows of columns under the beams.
+
+				// Columns run 15 cm into the slab: a coplanar base leaves a bias-wide
+				// gap in the shadow map at the foot.
+				const columnGeometry = new THREE.CylinderGeometry( 0.4, 0.425, H - 0.8 + 0.15, 48 );
+				const uplightGeometry = new THREE.CircleGeometry( 0.05, 24 );
+
+				for ( let z = - 15; z <= 15; z += 5 ) {
+
+					for ( const x of [ - 4.5, 4.5 ] ) {
+
+						const column = new THREE.Mesh( columnGeometry, columns );
+						column.position.set( x, ( H - 0.8 - 0.15 ) / 2, z );
+						column.castShadow = true;
+						column.receiveShadow = true;
+						scene.add( column );
+
+						colliders.push( [ x - 0.65, z - 0.65, x + 0.65, z + 0.65 ] );
+
+						// The in-floor uplight that washes it.
+
+						const fixture = new THREE.Mesh( uplightGeometry, led );
+						fixture.rotation.x = - Math.PI / 2;
+						fixture.position.set( x - Math.sign( x ) * 0.52, 0.003, z );
+						scene.add( fixture );
+
+					}
+
+				}
+
+				// Benches along the west wall.
+
+				for ( const z of [ - 12.5, - 2.5, 7.5 ] ) {
+
+					// A thick slab on two block legs.
+					addBox( travertine, - W + 0.45, 0.34, z - 1.1, - W + 1.0, 0.46, z + 1.1, { collide: true } );
+					addBox( travertine, - W + 0.5, - 0.12, z - 0.95, - W + 0.95, 0.34, z - 0.8 );
+					addBox( travertine, - W + 0.5, - 0.12, z + 0.8, - W + 0.95, 0.34, z + 0.95 );
+
+				}
+
+				// Loungers in front of the windows, plants between them.
+
+				for ( const z of [ - 12.5, - 2.5, 7.5 ] ) addLounger( 5.75, z );
+				addPlants( [
+					[ PLANT_X, - 7.5, 'palm' ], [ PLANT_X, 2.5, 'paddle' ], [ PLANT_X, 12.5, 'palm' ], [ PLANT_X, - 17.5, 'paddle' ],
+					[ - PLANT_X, - 7.5, 'paddle' ], [ - PLANT_X, 2.5, 'palm' ], [ - PLANT_X, 12.5, 'sword' ], [ - PLANT_X, - 17.5, 'sword' ]
+				] );
+
+				// A ring of blackened steel, standing off the end wall and lit from
+				// behind.
+
+				const ringSteel = steelFrame.clone();
+				const edge = normalWorldGeometry.z.abs().oneMinus(); // the sides of the bar catch that light
+				ringSteel.emissiveNode = color( AMBER ).mul( edge ).mul( smoothstep( - L + 0.17, - L + 0.08, positionWorld.z ) ).mul( interiorLights ).mul( 0.5 );
+
+				const ring = new THREE.Mesh( ringGeometry(), ringSteel );
+				ring.position.set( 0, RING.y, - L + 0.1 );
+				ring.castShadow = ring.receiveShadow = true;
+				scene.add( ring );
+
+			}
+
+			// The entrance: two leaves of blackened steel plates.
+			// Like the ring at the other end, it is lit from behind.
+
+			function addDoor() {
+
+				const steel = new THREE.MeshStandardNodeMaterial( { color: 0x43454a, roughness: 0.35, metalness: 0.2 } );
+				const plates = blackenedSteelMaterial();
+
+				const pulls = new THREE.MeshStandardNodeMaterial( { color: 0xb9bcbf, roughness: 0.3 } ); // stainless, like the ladder
+
+				const L = HALL.z, W = DOOR.x, H = DOOR.height;
+
+				// The frame, lapped over the edges of the opening.
+
+				addBox( steel, - W - 0.05, H - 0.05, L - 0.03, W + 0.05, H + 0.05, L + 0.2 );
+				addBox( steel, - W - 0.05, - 0.3, L - 0.03, W + 0.05, 0.006, L + 0.2 );
+				addBox( steel, - W, 0, L + 0.1, W, H, L + 0.14 ); // keeps the daylight out of the gaps
+
+				for ( const side of [ - 1, 1 ] ) {
+
+					const add = ( material, x0, y0, z0, x1, y1, z1 ) => addBox( material, side > 0 ? x0 : - x1, y0, L + z0, side > 0 ? x1 : - x0, y1, L + z1 );
+
+					add( steel, W - 0.05, 0, - 0.03, W + 0.05, H - 0.05, 0.2 );
+
+					// The leaf: three plates with open joints, on a core.
+
+					const x0 = 0.004, x1 = W - 0.056, y0 = 0.014, y1 = H - 0.056;
+					const joints = [ y0, 0.3, 2.2, y1 ];
+
+					add( steel, x0, y0, 0.05, x1, y1, 0.1 );
+
+					for ( let i = 0; i < 3; i ++ ) add( plates, x0, joints[ i ] + 0.008, 0.01, x1, joints[ i + 1 ] - 0.008, 0.05 );
+
+					// A long square pull on two posts, and the hinges.
+
+					add( pulls, 0.1, 0.75, - 0.07, 0.13, 2.05, - 0.04 );
+					for ( const y of [ 0.95, 1.83 ] ) add( pulls, 0.105, y, - 0.04, 0.125, y + 0.02, 0.02 );
+					for ( const y of [ 0.35, 1.6, 2.85 ] ) add( steel, W - 0.062, y - 0.07, - 0.012, W - 0.044, y + 0.07, 0.02 );
+
+				}
+
+			}
+
+			// A flat ring: a disc with its centre cut out, so the bevel runs around
+			// both edges.
+
+			function ringGeometry() {
+
+				const half = RING.bar / 2;
+
+				const shape = new THREE.Shape().absarc( 0, 0, RING.radius + half, 0, Math.PI * 2 );
+				shape.holes.push( new THREE.Path().absarc( 0, 0, RING.radius - half, 0, Math.PI * 2 ) );
+
+				return new THREE.ExtrudeGeometry( shape, { depth: 0.05, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 128 } );
+
+			}
+
+			// Light the ring throws on the wall behind it, falling off with the
+			// distance to its bar.
+
+			function ringGlow() {
+
+				const p = positionWorld.xy.sub( vec2( 0, RING.y ) );
+
+				return exp( p.length().sub( RING.radius ).abs().mul( - 7 ) );
+
+			}
+
+			const teak = new THREE.MeshStandardNodeMaterial( { color: 0x8a5a36, roughness: 0.55 } );
+			const linen = new THREE.MeshStandardNodeMaterial( { color: 0xebe6dc, roughness: 0.9 } );
+
+			function addLounger( x, z ) {
+
+				const group = new THREE.Group();
+				group.position.set( x, 0, z );
+
+				const part = ( material, w, h, d, px, py, pz, rx = 0 ) => {
+
+					const mesh = new THREE.Mesh( new THREE.BoxGeometry( w, h, d ), material );
+					mesh.position.set( px, py, pz );
+					mesh.rotation.x = rx;
+					mesh.castShadow = mesh.receiveShadow = true;
+					group.add( mesh );
+
+				};
+
+				part( teak, 0.7, 0.06, 1.95, 0, 0.3, 0 );
+				for ( const [ lx, lz ] of [[ - 0.3, - 0.9 ], [ 0.3, - 0.9 ], [ - 0.3, 0.9 ], [ 0.3, 0.9 ]] ) part( teak, 0.06, 0.42, 0.06, lx, 0.09, lz );
+				part( linen, 0.64, 0.07, 1.25, 0, 0.365, 0.3 );
+				part( teak, 0.66, 0.05, 0.72, 0, 0.56, - 0.6, 0.75 );
+				part( linen, 0.62, 0.06, 0.66, 0, 0.6, - 0.57, 0.75 );
+
+				const towel = new THREE.Mesh( new THREE.CylinderGeometry( 0.075, 0.075, 0.42, 20 ), linen );
+				towel.rotation.z = Math.PI / 2;
+				towel.position.set( 0, 0.47, 0.72 );
+				towel.castShadow = true;
+				group.add( towel );
+
+				scene.add( group );
+				colliders.push( [ x - 0.4, z - 1.0, x + 0.4, z + 1.0 ] );
+
+			}
+
+			// Potted plants, modelled leaf by leaf: ribbons and tubes grown along
+			// stalks that bend under their own weight. All plants end up in one
+			// geometry with one material; `leaf` tells the shader what each leaf
+			// is: [ kind, tone, openness, dryness ].
+
+			const LEAFLET = 0, PADDLE = 1, SWORD = 2, STALK = 3;
+
+			function createPlantBuilder() {
+
+				const positions = [], uvs = [], traits = [], indices = [];
+
+				const vertex = ( point, u, v, trait ) => {
+
+					positions.push( point.x, point.y, point.z );
+					uvs.push( u, v );
+					traits.push( ...trait );
+
+				};
+
+				// Joins consecutive rows of `columns` vertices, appended last.
+
+				const grid = ( rows, columns, flip = false, wrap = false ) => {
+
+					const first = positions.length / 3 - rows * columns;
+
+					for ( let i = 0; i < rows - 1; i ++ ) {
+
+						for ( let j = 0; j < ( wrap ? columns : columns - 1 ); j ++ ) {
+
+							const a = first + i * columns + j, b = first + i * columns + ( j + 1 ) % columns;
+							const c = a + columns, d = b + columns;
+							flip ? indices.push( a, c, b, b, c, d ) : indices.push( a, b, c, b, d, c );
+
+						}
+
+					}
+
+				};
+
+				return {
+
+					// A stalk as a list of points and directions. Gravity pulls it
+					// down in proportion to how far it leans, more towards the tip.
+
+					grow( origin, direction, length, sag, segments ) {
+
+						const p = origin.clone(), d = direction.clone().normalize();
+						const delta = length / segments;
+						const spine = [];
+
+						for ( let i = 0; i <= segments; i ++ ) {
+
+							spine.push( { p: p.clone(), d: d.clone() } );
+							p.addScaledVector( d, delta );
+							d.y -= sag * delta * Math.hypot( d.x, d.z ) * ( 0.5 + i / segments );
+							d.normalize();
+
+						}
+
+						return spine;
+
+					},
+
+					at( spine, t ) {
+
+						const f = THREE.MathUtils.clamp( t, 0, 1 ) * ( spine.length - 1 );
+						const i = Math.min( Math.floor( f ), spine.length - 2 );
+
+						return { p: spine[ i ].p.clone().lerp( spine[ i + 1 ].p, f - i ), d: spine[ i ].d.clone().lerp( spine[ i + 1 ].d, f - i ).normalize() };
+
+					},
+
+					tube( spine, from, to, trait, sides = 5 ) {
+
+						const side = new THREE.Vector3( 0.31, 0.12, 0.94 ).cross( spine[ 0 ].d ).normalize();
+						const up = new THREE.Vector3();
+
+						spine.forEach( ( { p, d }, i ) => {
+
+							side.addScaledVector( d, - side.dot( d ) ).normalize();
+							up.crossVectors( d, side );
+
+							const t = i / ( spine.length - 1 ), r = THREE.MathUtils.lerp( from, to, t );
+
+							for ( let j = 0; j < sides; j ++ ) {
+
+								const a = j / sides * Math.PI * 2;
+								vertex( p.clone().addScaledVector( side, Math.cos( a ) * r ).addScaledVector( up, Math.sin( a ) * r ), 0, t, trait );
+
+							}
+
+						} );
+
+						grid( spine.length, sides, false, true );
+
+					},
+
+					// A leaf blade centred on its spine, `up` being its upper side.
+
+					ribbon( spine, up, { halfWidth, fold = 0, twist = 0, columns = 1 }, trait ) {
+
+						const side = new THREE.Vector3(), normal = new THREE.Vector3();
+
+						spine.forEach( ( { p, d }, i ) => {
+
+							const t = i / ( spine.length - 1 ), w = halfWidth( t );
+							side.crossVectors( d, up ).normalize().applyAxisAngle( d, twist * t );
+							normal.crossVectors( side, d );
+
+							for ( let j = - columns; j <= columns; j ++ ) {
+
+								const u = j / columns;
+								vertex( p.clone().addScaledVector( side, u * w ).addScaledVector( normal, Math.abs( u ) * w * fold ), u, t, trait );
+
+							}
+
+						} );
+
+						grid( spine.length, columns * 2 + 1 );
+
+					},
+
+					// One half of a broad blade, torn between its veins into flaps
+					// that open at the margin and hang each at its own angle.
+
+					flaps( spine, up, sign, { halfWidth, rise, droop, tears, random }, trait ) {
+
+						const cuts = [ 0, 1 ];
+						for ( let i = 0; i < tears; i ++ ) cuts.push( 0.12 + 0.8 * random() );
+						cuts.sort( ( a, b ) => a - b );
+
+						const side = new THREE.Vector3(), normal = new THREE.Vector3();
+						const columns = 5, phase = random() * 6;
+
+						for ( let k = 0; k < cuts.length - 1; k ++ ) {
+
+							const from = cuts[ k ], to = cuts[ k + 1 ];
+							const rows = Math.max( 3, Math.ceil( ( to - from ) * 26 ) );
+							const hang = ( random() - 0.25 ) * 0.45, opening = 0.05 + random() * 0.12;
+
+							for ( let i = 0; i < rows; i ++ ) {
+
+								const v = THREE.MathUtils.lerp( from, to, i / ( rows - 1 ) );
+								const w = halfWidth( v );
+
+								for ( let j = 0; j < columns; j ++ ) {
+
+									const u = j / ( columns - 1 );
+									const torn = Math.max( 0, u - 0.2 );
+									const toMiddle = ( from + to ) / 2 - v;
+									const { p, d } = this.at( spine, v + u * 0.07 * Math.sin( v * Math.PI ) + toMiddle * torn * opening );
+
+									side.crossVectors( d, up ).normalize();
+									normal.crossVectors( side, d );
+
+									const height = u * rise - u * u * droop - torn * torn * hang + Math.sin( v * 21 + phase ) * 0.05 * u * u;
+									vertex( p.addScaledVector( side, sign * u * w * ( 1 - 0.12 * droop * u ) ).addScaledVector( normal, height * w ), sign * u, v, trait );
+
+								}
+
+							}
+
+							grid( rows, columns, sign < 0 );
+
+						}
+
+					},
+
+					count: () => positions.length / 3,
+
+					// Visits the vertices added since `first`: the callback may move
+					// them, and returns how open to the light they are.
+
+					adjust( first, callback ) {
+
+						const p = new THREE.Vector3();
+
+						for ( let i = first; i < positions.length / 3; i ++ ) {
+
+							p.fromArray( positions, i * 3 );
+							traits[ i * 4 + 2 ] = callback( p );
+							p.toArray( positions, i * 3 );
+
+						}
+
+					},
+
+					build() {
+
+						const geometry = new THREE.BufferGeometry();
+						geometry.setAttribute( 'position', new THREE.Float32BufferAttribute( positions, 3 ) );
+						geometry.setAttribute( 'uv', new THREE.Float32BufferAttribute( uvs, 2 ) );
+						geometry.setAttribute( 'leaf', new THREE.Float32BufferAttribute( traits, 4 ) );
+						geometry.setIndex( indices );
+						geometry.computeVertexNormals();
+
+						return geometry;
+
+					}
+
+				};
+
+			}
+
+			// Unit vector leaning `tilt` away from the vertical.
+
+			function leaning( azimuth, tilt ) {
+
+				return new THREE.Vector3( Math.sin( tilt ) * Math.cos( azimuth ), Math.cos( tilt ), Math.sin( tilt ) * Math.sin( azimuth ) );
+
+			}
+
+			const PLANT_SPECIES = {
+
+				// Kentia palm: long arching fronds, the old ones low and wide.
+
+				palm( plant, soil, random ) {
+
+					const count = 12;
+
+					for ( let i = 0; i < count; i ++ ) {
+
+						const age = i / ( count - 1 );
+						const azimuth = i * 2.4 + random() * 0.5;
+						const petiole = 0.6 + 0.25 * random(), blade = 1.15 + 0.35 * random();
+						const length = petiole + blade;
+						const tone = THREE.MathUtils.clamp( 0.85 - age * 0.75 + random() * 0.25, 0, 1 );
+						const dry = age * age * random();
+
+						const origin = soil.clone().addScaledVector( leaning( azimuth, Math.PI / 2 ), 0.02 + 0.05 * age );
+						const spine = plant.grow( origin, leaning( azimuth, 0.1 + 0.42 * age + 0.08 * random() ), length, 0.75 + 0.35 * random(), 24 );
+						plant.tube( spine, 0.0085, 0.002, [ STALK, tone, 1, 0 ] );
+
+						const pairs = 31;
+						const side = new THREE.Vector3(), up = new THREE.Vector3(), direction = new THREE.Vector3();
+
+						for ( let j = 0; j < pairs; j ++ ) {
+
+							const t = j / ( pairs - 1 );
+							const { p, d } = plant.at( spine, ( petiole + blade * ( t * 0.985 + 0.01 ) ) / length );
+							side.crossVectors( d, THREE.Object3D.DEFAULT_UP ).normalize();
+							up.crossVectors( side, d );
+
+							const reach = ( 0.2 + 0.36 * Math.pow( Math.sin( Math.PI * ( 0.1 + 0.78 * t ) ), 0.8 ) ) * ( 0.8 + 0.2 * blade );
+
+							for ( const sign of [ - 1, 1 ] ) {
+
+								const angle = THREE.MathUtils.lerp( 1.12, 0.35, t ) + ( random() - 0.5 ) * 0.14;
+								direction.copy( d ).multiplyScalar( Math.cos( angle ) ).addScaledVector( side, sign * Math.sin( angle ) ).addScaledVector( up, 0.18 + ( random() - 0.5 ) * 0.16 );
+
+								const leaflet = plant.grow( p, direction, reach * ( 0.94 + 0.12 * random() ), 1.6 + 1.8 * random() + age, 7 );
+								const facing = up.clone().addScaledVector( side, sign * ( random() - 0.6 ) * 0.5 );
+								plant.ribbon( leaflet, facing, { halfWidth: ( v ) => 0.0155 * Math.min( 1, 0.4 + v * 5 ) * Math.pow( 1 - v * v * v, 0.9 ) + 0.0006, fold: - 0.35 }, [ LEAFLET, tone + ( random() - 0.5 ) * 0.2, 1, dry ] );
+
+							}
+
+						}
+
+					}
+
+				},
+
+				// Giant bird of paradise: paddles on long stalks, torn by the years.
+
+				paddle( plant, soil, random ) {
+
+					const count = 10;
+
+					for ( let i = 0; i < count; i ++ ) {
+
+						const age = i / ( count - 1 );
+						const azimuth = i * 2.4 + ( random() - 0.5 ) * 0.7;
+						const tone = THREE.MathUtils.clamp( 0.8 - age * 0.7 + random() * 0.25, 0, 1 );
+						const dry = age * ( 0.3 + 0.7 * random() );
+
+						const origin = soil.clone().addScaledVector( leaning( azimuth, Math.PI / 2 ), 0.02 + 0.07 * age );
+						const stalk = plant.grow( origin, leaning( azimuth, 0.06 + 0.4 * age + 0.06 * random() ), 1.1 - 0.5 * age + 0.25 * random(), 0.5, 8 );
+						plant.tube( stalk, 0.015, 0.008, [ STALK, tone, 1, 0 ], 6 );
+
+						const { p, d } = stalk[ stalk.length - 1 ];
+
+						if ( i === 0 ) {
+
+							// The next leaf, still rolled up.
+							const spear = plant.grow( p, d, 0.7, 0.3, 8 );
+							plant.ribbon( spear, leaning( azimuth + 2, 1.5 ), { halfWidth: ( t ) => 0.024 * Math.pow( 1 - t, 0.6 ) + 0.001, fold: 1.6, twist: 2, columns: 2 }, [ PADDLE, 1, 1, 0 ] );
+							continue;
+
+						}
+
+						const length = 0.72 + 0.22 * random();
+						const width = length * ( 0.2 + 0.03 * random() );
+						const blade = plant.grow( p, d.clone().addScaledVector( leaning( azimuth, Math.PI / 2 ), 0.25 + 0.3 * age ), length, 1.5 + random(), 14 );
+						plant.tube( blade, 0.0075, 0.0015, [ STALK, 1, 1, 0 ] );
+
+						for ( const sign of [ - 1, 1 ] ) {
+
+							plant.flaps( blade, THREE.Object3D.DEFAULT_UP, sign, {
+								halfWidth: ( v ) => width * Math.pow( Math.sin( Math.PI * Math.pow( v, 0.82 ) ), 0.62 ) + 0.001,
+								rise: 0.55 - 0.35 * age,
+								droop: 0.3 + 0.5 * age + 0.2 * random(),
+								tears: Math.round( age * 4 + random() * 2 ),
+								random
+							}, [ PADDLE, tone, 1, dry ] );
+
+						}
+
+					}
+
+				},
+
+				// Snake plant: stiff upright swords, banded and slightly twisted.
+
+				sword( plant, soil, random ) {
+
+					const count = 22;
+
+					for ( let i = 0; i < count; i ++ ) {
+
+						const k = ( i + 0.5 ) / count;
+						const azimuth = i * 2.4 + random();
+						const origin = soil.clone().addScaledVector( leaning( azimuth, Math.PI / 2 ), 0.17 * Math.sqrt( k ) );
+						origin.y -= 0.02;
+
+						const length = ( 1.15 - 0.55 * k ) * ( 0.75 + 0.4 * random() );
+						const width = 0.032 + 0.013 * random();
+						const spine = plant.grow( origin, leaning( azimuth, 0.03 + 0.28 * k * random() + 0.05 * k ), length, 0.2, 12 );
+
+						plant.ribbon( spine, leaning( azimuth + Math.PI + ( random() - 0.5 ) * 1.6, Math.PI / 2 ), {
+							halfWidth: ( t ) => width * ( 0.55 + 0.45 * Math.sin( Math.PI * Math.min( 1, t * 0.8 + 0.1 ) ) ) * Math.pow( 1 - Math.pow( t, 7 ), 0.75 ) + 0.0008,
+							fold: 0.45,
+							twist: ( random() - 0.5 ) * 1.6,
+							columns: 2
+						}, [ SWORD, random(), 1, random() * 0.3 ] );
+
+					}
+
+				}
+
+			};
+
+			// Thin leaves let the sun through: what lights one side also glows,
+			// yellower, on the other.
+
+			class LeafLightingModel extends THREE.PhysicalLightingModel {
+
+				constructor( transmittance ) {
+
+					super();
+					this.transmittance = transmittance;
+
+				}
+
+				direct( light, builder ) {
+
+					const behind = normalView.dot( light.lightDirection ).negate().max( 0 );
+					light.reflectedLight.directDiffuse.addAssign( behind.mul( light.lightColor ).mul( this.transmittance ).div( Math.PI ) );
+
+					super.direct( light, builder );
+
+				}
+
+				// The room is about as bright on both sides of a leaf.
+
+				indirectDiffuse( builder ) {
+
+					const { irradiance, reflectedLight, ambientOcclusion } = builder.context;
+					reflectedLight.indirectDiffuse.addAssign( irradiance.mul( this.transmittance ).mul( ambientOcclusion ).div( Math.PI ) );
+
+					super.indirectDiffuse( builder );
+
+				}
+
+				// The glare of the windows takes its place, see leafMaterial().
+
+				indirectSpecular() {}
+
+			}
+
+			// The probes are read half a cell along the normal, and their grid ends
+			// at the hall: next to the floor or a wall, a surface that faces it
+			// would fall out of the grid and turn black. Turn it just short of that.
+
+			function facingProbes( normal ) {
+
+				const reach = vec3( HALL.x / 7, HALL.height / 10, HALL.z / 20 ).mul( 1.05 ); // see createProbes()
+				const low = vec3( - HALL.x, 0, - HALL.z ).sub( positionWorld ).div( reach ).min( 0 );
+				const high = vec3( HALL.x, HALL.height, HALL.z ).sub( positionWorld ).div( reach ).max( 0 );
+
+				const n = normal.transformNormalByInverseViewMatrix( cameraViewMatrix );
+				const kept = n.clamp( low, high );
+
+				// What the normal loses sideways it gains upwards, staying a unit one.
+				const lost = dot( kept, kept ).oneMinus().max( 0 ).sqrt();
+				const lift = lost.mul( 1.15 ).add( max( kept.y.negate(), 0 ).mul( min( lost.mul( 3 ), 1 ) ) );
+				const turned = kept.add( vec3( 0, lift, 0 ) ).normalize();
+
+				return cameraViewMatrix.mul( vec4( turned, 0 ) ).xyz;
+
+			}
+
+			// What a glossy surface mirrors of the tall windows, blurred by its
+			// roughness: the garden below, the sky above.
+
+			function windowGlare( direction, spread ) {
+
+				const t = float( HALL.x ).sub( positionWorld.x ).div( direction.x.max( 0.02 ) );
+				const y = positionWorld.y.add( direction.y.mul( t ) );
+				const z = positionWorld.z.add( direction.z.mul( t ) );
+				const blur = t.mul( spread ).add( 0.08 );
+
+				const toOpening = abs( z.add( 20 ).mod( 5 ).sub( 2.5 ) );
+				const columns = mix( smoothstep( blur.negate(), blur, toOpening.sub( 1 ) ).oneMinus(), float( 0.4 ), smoothstep( 0.8, 2, blur ) );
+				const rows = smoothstep( blur.negate(), blur, y.sub( 0.3 ) ).mul( smoothstep( blur.negate(), blur, y.sub( 7.2 ) ).oneMinus() );
+				const view = mix( color( 0x7d8f5e ).mul( 0.7 ), color( 0xdfe6f2 ), smoothstep( 1.5, 4.5, y ) );
+
+				return view.mul( columns ).mul( rows ).mul( step( 0.02, direction.x ) );
+
+			}
+
+			function leafMaterial() {
+
+				const material = new THREE.MeshPhysicalNodeMaterial( { side: THREE.DoubleSide } );
+
+				const trait = attribute( 'leaf', 'vec4' );
+				const tone = trait.y, openness = trait.z, dryness = trait.w;
+				const is = ( kind ) => step( abs( trait.x.sub( kind ) ), 0.5 );
+				const u = uv().x, v = uv().y, across = abs( u );
+				const seed = tone.mul( 37 );
+
+				const paddle = is( PADDLE ), sword = is( SWORD ), stalk = is( STALK );
+
+				// Veins: along the leaflets and swords, sideways on the paddles.
+				const veinCoord = mix( u.mul( 3.5 ), v.mul( 38 ).sub( across.mul( 1.6 ) ), paddle );
+				const veins = cos( veinCoord.mul( Math.PI * 2 ) ).mul( 0.5 ).add( 0.5 ).pow( 2 ).mul( smoothstep( 0.3, 0.8, fwidth( veinCoord ) ).oneMinus() );
+				const midrib = smoothstep( 0.03, 0.09, across ).oneMinus().mul( sword.oneMinus() );
+
+				// Wavy grey bands and pale margins of the snake plant.
+				const wave = noise01( vec3( u.mul( 0.8 ).add( seed ), v.mul( 34 ).add( abs( fract( u.mul( 1.5 ).add( seed ) ).sub( 0.5 ) ).mul( 1.4 ) ), seed ) );
+				const bands = smoothstep( 0.42, 0.66, wave );
+				const margin = smoothstep( 0.8, 0.86, across );
+
+				let green = mix( color( 0x2c431d ), color( 0x5c753a ), tone );
+				green = mix( green, mix( color( 0x2a4c27 ), color( 0x5c8040 ), tone ), paddle );
+				green = mix( green, mix( mix( color( 0x27402c ), color( 0x7f9679 ), bands.mul( 0.7 ) ), color( 0xc2b566 ), margin ), sword );
+				green = mix( green, mix( color( 0x56702f ), color( 0x93a352 ), tone ), stalk );
+
+				// Growth is never even: cloudy tone, paler ribs, spent tips and edges.
+				const cloud = noise01( vec3( u.mul( 0.8 ), v.mul( 3 ), seed.mul( 1.7 ) ) );
+				const blade = green.mul( cloud.mul( 0.5 ).add( 0.75 ) ).mul( veins.mul( 0.16 ).add( 0.92 ) );
+				const ribbed = mix( blade, color( 0xa3b274 ), midrib.mul( mix( float( 0.25 ), float( 0.7 ), paddle ) ).mul( stalk.oneMinus() ) );
+				const wear = cloud.mul( 0.14 ).add( dryness.mul( 0.16 ) );
+				const spent = smoothstep( 1.06, 1.12, max( v.mul( 0.98 ), across.mul( paddle ).mul( 0.95 ) ).add( wear ) ).mul( stalk.oneMinus() );
+				const albedo = mix( ribbed, color( 0x8d6c3d ), spent.mul( 0.85 ) );
+
+				// The underside is paler and dull.
+				const under = frontFacing.select( float( 0 ), stalk.oneMinus().mul( sword.oneMinus() ) );
+
+				material.colorNode = mix( albedo, albedo.mul( 0.85 ).add( vec3( 0.045, 0.055, 0.04 ) ), under ).mul( openness.mul( 0.35 ).add( 0.65 ) );
+				material.roughnessNode = mix( float( 0.42 ).sub( paddle.mul( 0.06 ) ), float( 0.7 ), max( under, spent ) ).add( veins.mul( 0.05 ) );
+				material.specularIntensityNode = mix( float( 0.22 ), float( 0.45 ), max( paddle, sword ) ).mul( under.mul( - 0.6 ).add( 1 ) );
+				material.aoNode = openness;
+
+				// The tissue swells between the veins.
+				const relief = veins.mul( - 0.0011 ).sub( midrib.mul( 0.001 ) ).mul( paddle );
+				material.normalNode = facingProbes( bumpNormal( relief ) );
+
+				// Light through the blade, also from the window right behind it.
+				const thickness = mix( float( 1 ), float( 0.25 ), max( sword, stalk ) ).mul( midrib.mul( - 0.7 ).add( 1 ) ).mul( veins.mul( - 0.3 ).add( 1 ) );
+				const transmittance = albedo.mul( vec3( 1.75, 1.75, 1 ) ).mul( thickness );
+
+				const n = normalWorld;
+				const toWindow = float( HALL.x ).sub( positionWorld.x );
+				const daylight = max( n.x.negate(), 0 ).div( toWindow.mul( toWindow ).mul( 0.35 ).add( 1 ) ).mul( color( 0xe6ecdd ) ).mul( 0.5 );
+
+				const view = positionWorld.sub( cameraPosition ).normalize();
+				const fresnel = pow( max( dot( n, view ).negate(), 0 ).oneMinus(), 5 ).mul( 0.25 ).add( 0.04 );
+				const glare = windowGlare( reflect( view, n ), 0.4 ).mul( fresnel ).mul( under.mul( - 0.7 ).add( 1 ) ).mul( spent.oneMinus() );
+
+				material.emissiveNode = transmittance.mul( daylight ).add( glare ).mul( openness );
+
+				// A leaf is too thin for the shadow bias: look from its sunny side.
+				material.receivedShadowPositionNode = positionWorld.add( sunDirection.mul( 0.06 ) );
+				material.setupLightingModel = () => new LeafLightingModel( transmittance );
+
+				return material;
+
+			}
+
+			// Fibrestone pots, a little stained where water ran over.
+
+			function potMaterial() {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+
+				const p = positionWorld;
+				const sand = noise01( p.mul( 34 ) );
+				const clouds = fractal01( p.mul( 3.1 ) );
+				const runs = smoothstep( 0.55, 0.8, noise01( vec3( p.x.mul( 9 ), p.y.mul( 0.7 ), p.z.mul( 9 ) ) ) );
+
+				material.colorNode = color( 0xcfc8ba )
+					.mul( clouds.mul( 0.3 ).add( 0.83 ) )
+					.mul( sand.mul( 0.22 ).add( 0.88 ) )
+					.mul( runs.mul( smoothstep( 0.1, 0.5, p.y ) ).mul( - 0.16 ).add( 1 ) )
+					.mul( smoothstep( 0, 0.16, p.y ).mul( 0.35 ).add( 0.65 ) );
+				material.roughnessNode = sand.mul( 0.1 ).add( 0.8 );
+				material.normalNode = facingProbes( bumpNormal( sand.mul( 0.0009 ) ) );
+
+				return material;
+
+			}
+
+			// Earth under a dressing of river pebbles.
+
+			function soilMaterial() {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+
+				const stone = attribute( 'leaf', 'vec4' );
+				const grain = noise01( positionWorld.mul( 60 ) );
+
+				const pebble = mix( mix( color( 0x77716a ), color( 0xb8ac9a ), stone.y ), color( 0x8c6a54 ), step( 0.82, stone.w ) );
+				material.colorNode = mix( color( 0x2c2119 ).mul( grain.add( 0.5 ) ), pebble.mul( grain.mul( 0.3 ).add( 0.85 ) ), stone.x ).mul( stone.z );
+				material.roughnessNode = mix( float( 0.95 ), float( 0.6 ), stone.x );
+
+				return material;
+
+			}
+
+			function potGeometry() {
+
+				const profile = [[ 0.17, - 0.02 ], [ 0.17, 0.018 ], [ 0.196, 0.02 ], [ 0.206, 0.028 ], [ 0.245, 0.24 ], [ 0.29, 0.5 ], [ 0.297, 0.535 ], [ 0.293, 0.552 ], [ 0.281, 0.557 ], [ 0.268, 0.55 ], [ 0.263, 0.53 ], [ 0.255, 0.46 ]];
+
+				return new THREE.LatheGeometry( profile.map( ( [ r, y ] ) => new THREE.Vector2( r, y ) ), 48 );
+
+			}
+
+			function soilGeometry( random ) {
+
+				const parts = [];
+
+				const add = ( geometry, trait ) => {
+
+					const traits = new Float32Array( geometry.attributes.position.count * 4 );
+					for ( let i = 0; i < traits.length; i ++ ) traits[ i ] = trait[ i % 4 ];
+					geometry.setAttribute( 'leaf', new THREE.BufferAttribute( traits, 4 ) );
+					parts.push( geometry );
+
+				};
+
+				add( new THREE.CircleGeometry( 0.27, 24 ).rotateX( - Math.PI / 2 ).translate( 0, 0.492, 0 ).toNonIndexed(), [ 0, 0, 0.8, 0 ] );
+
+				const pebble = new THREE.Object3D();
+				const round = new THREE.OctahedronGeometry( 1, 1 );
+				round.setAttribute( 'normal', round.attributes.position.clone() ); // smooth
+
+				for ( let i = 0; i < 90; i ++ ) {
+
+					const r = 0.255 * Math.sqrt( ( i + 0.5 ) / 90 ), a = i * 2.4 + random() * 0.4;
+					const s = 0.011 + 0.013 * random();
+					pebble.position.set( Math.cos( a ) * r, 0.494 + 0.006 * random(), Math.sin( a ) * r );
+					pebble.rotation.set( ( random() - 0.5 ) * 0.5, random() * 6, ( random() - 0.5 ) * 0.5 );
+					pebble.scale.set( s * 1.25, s * 0.6, s );
+					pebble.updateMatrix();
+					add( round.clone().applyMatrix4( pebble.matrix ), [ 1, random(), 0.65 + 0.35 * random(), random() ] );
+
+				}
+
+				return mergeGeometries( parts );
+
+			}
+
+			function addPlants( plants ) {
+
+				const random = THREE.MathUtils.seededRandom;
+				random( 11 );
+
+				const builder = createPlantBuilder();
+				const pot = potGeometry(), ceramic = potMaterial(), earth = soilMaterial();
+				const soil = new THREE.Vector3();
+
+				for ( const [ x, z, kind ] of plants ) {
+
+					const first = builder.count();
+					soil.set( x, 0.49, z );
+					PLANT_SPECIES[ kind ]( builder, soil, random );
+
+					// Leaves that reach the wall or the glass lean against it, and the
+					// heart of the plant gets less light than its crown.
+					const wall = HALL.x - 0.38;
+
+					builder.adjust( first, ( p ) => {
+
+						const over = Math.abs( p.x ) - wall;
+						if ( over > 0 ) p.x = Math.sign( p.x ) * ( wall + 0.3 * ( 1 - Math.exp( - over / 0.3 ) ) );
+
+						return THREE.MathUtils.clamp( 0.35 + Math.hypot( p.x - x, ( p.y - soil.y ) * 0.8, p.z - z ) * 1.1, 0, 1 );
+
+					} );
+
+					const vessel = new THREE.Mesh( pot, ceramic );
+					vessel.position.set( x, 0, z );
+					vessel.castShadow = vessel.receiveShadow = true;
+					scene.add( vessel );
+
+					const dressing = new THREE.Mesh( soilGeometry( random ), earth );
+					dressing.position.set( x, 0, z );
+					dressing.rotation.y = z;
+					dressing.receiveShadow = true;
+					scene.add( dressing );
+
+					colliders.push( [ x - 0.45, z - 0.45, x + 0.45, z + 0.45 ] );
+
+				}
+
+				const leaves = new THREE.Mesh( builder.build(), leafMaterial() );
+				leaves.castShadow = leaves.receiveShadow = true;
+				scene.add( leaves );
+
+				viewOnly.add( leaves.material ).add( earth );
+
+			}
+
+			// Four kinds of twig painted on a canvas, with their own veins and
+			// shading, for the foliage cards of the garden: broad leaves, small
+			// tree leaves, long narrow ones, and cypress.
+
+			function createTwigTexture() {
+
+				const size = 512, count = 2;
+				const random = THREE.MathUtils.seededRandom;
+				random( 5 );
+
+				const canvas = document.createElement( 'canvas' );
+				canvas.width = canvas.height = size * count;
+				const g = canvas.getContext( '2d', { willReadFrequently: true } );
+
+				const shadow = g.createRadialGradient( 0, 0, 0.45, 0, 0, 1 );
+				shadow.addColorStop( 0, 'hsl( 100 40% 6% / 0.6 )' );
+				shadow.addColorStop( 1, 'hsl( 100 40% 6% / 0 )' );
+
+				const leaf = ( x, y, angle, length, width, shade, hue = 86 ) => {
+
+					// Only whole leaves: one cut by the edge would show a straight line.
+					const tipX = x + Math.cos( angle ) * length, tipY = y + Math.sin( angle ) * length;
+					if ( Math.min( x, tipX, y, tipY ) < 14 || Math.max( x, tipX, y, tipY ) > size - 8 ) return;
+
+					g.save();
+					g.translate( x, y );
+					g.rotate( angle );
+
+					hue += ( random() - 0.5 ) * 16;
+					const light = ( 26 + random() * 8 ) * shade;
+
+					// Its soft shadow on the leaves below.
+					g.save();
+					g.globalCompositeOperation = 'source-atop';
+					g.translate( length * 0.5, width * 0.3 );
+					g.scale( length * 0.62, width * 1.15 );
+					g.fillStyle = shadow;
+					g.fillRect( - 1, - 1, 2, 2 );
+					g.restore();
+
+					for ( const side of [ - 1, 1 ] ) {
+
+						const blade = g.createLinearGradient( 0, 0, length, 0 );
+						const saturation = 27 + random() * 9;
+						blade.addColorStop( 0, `hsl( ${ hue + 8 } ${ saturation }% ${ ( light + side * 3 * shade ) * 0.62 }% )` );
+						blade.addColorStop( 0.55, `hsl( ${ hue } ${ saturation }% ${ light + side * 3 * shade }% )` );
+						blade.addColorStop( 1, `hsl( ${ hue - 8 } ${ saturation }% ${ ( light + side * 3 * shade ) * 1.12 }% )` );
+
+						g.fillStyle = blade;
+						g.beginPath();
+						g.moveTo( 0, 0 );
+						g.bezierCurveTo( length * 0.22, side * width, length * 0.68, side * width * 0.95, length, 0 );
+						g.fill();
+
+					}
+
+					g.strokeStyle = `hsl( ${ hue - 8 } 30% ${ light * 1.22 }% )`;
+					g.lineWidth = Math.max( 1, width * 0.07 );
+					g.beginPath();
+					g.moveTo( 0, 0 );
+					g.lineTo( length * 0.97, 0 );
+					g.stroke();
+
+					if ( width > 18 ) {
+
+						g.globalAlpha = 0.35;
+						g.beginPath();
+
+						for ( let t = 0.15; t < 0.85; t += 0.12 ) for ( const side of [ - 1, 1 ] ) {
+
+							g.moveTo( t * length, 0 );
+							g.lineTo( ( t + 0.14 ) * length, side * width * 0.62 * Math.sin( Math.PI * ( t * 0.9 + 0.1 ) ) );
+
+						}
+
+						g.stroke();
+
+					}
+
+					g.restore();
+
+				};
+
+				// A curved stem; calls back along it with the position and heading.
+
+				const stem = ( x, y, angle, length, bend, width, steps, callback ) => {
+
+					g.strokeStyle = 'hsl( 60 25% 24% )';
+					g.lineWidth = width;
+					g.beginPath();
+					g.moveTo( x, y );
+
+					const nodes = [];
+
+					for ( let i = 1; i <= steps; i ++ ) {
+
+						x += Math.cos( angle ) * length / steps;
+						y += Math.sin( angle ) * length / steps;
+						angle += bend / steps;
+						g.lineTo( x, y );
+						nodes.push( [ x, y, angle, i / steps ] );
+
+					}
+
+					g.stroke();
+					for ( const node of nodes ) callback( ...node );
+
+				};
+
+				const up = - Math.PI / 2;
+
+				const twigs = [
+
+					// Broad: leaves spiral around three stems and crowd at the tip.
+					() => {
+
+						for ( let i = 0; i < 8; i ++ ) {
+
+							const shade = 0.55 + i * 0.07;
+
+							stem( 256, 505, up + ( ( i * 0.618 + 0.1 ) % 1 - 0.5 ) * 1.5, 300 + random() * 100, ( random() - 0.5 ) * 0.9, 5, 8, ( x, y, angle, t ) => {
+
+								for ( const side of [ - 1, 1 ] ) leaf( x, y, angle + side * ( 1.1 - t * 0.6 + ( random() - 0.5 ) * 0.6 ), 62 + random() * 24, 19 + random() * 6, shade * ( 0.8 + 0.3 * t ) );
+								if ( t === 1 ) leaf( x, y, angle, 66, 18, shade * 1.15, 78 );
+
+							} );
+
+						}
+
+					},
+
+					// Tree: many small leaves on forking stems.
+					() => {
+
+						for ( let i = 0; i < 9; i ++ ) {
+
+							const shade = 0.6 + i * 0.05;
+
+							stem( 256, 505, up + ( ( i * 0.618 ) % 1 - 0.5 ) * 1.5, 270 + random() * 130, ( random() - 0.5 ) * 0.9, 4, 10, ( x, y, angle, t ) => {
+
+								if ( t < 0.25 ) return;
+								for ( const side of [ - 1, 1 ] ) leaf( x, y, angle + side * ( 0.9 + ( random() - 0.5 ) * 0.7 ), 48 + random() * 20, 14 + random() * 5, shade * ( 0.85 + 0.25 * random() ), 82 );
+
+							} );
+
+						}
+
+					},
+
+					// Narrow: long blades fanning out.
+					() => {
+
+						for ( let i = 0; i < 6; i ++ ) {
+
+							const shade = 0.6 + i * 0.08;
+
+							stem( 256, 505, up + ( ( i * 0.618 + 0.3 ) % 1 - 0.5 ) * 1.2, 250 + random() * 90, ( random() - 0.5 ) * 0.7, 4, 8, ( x, y, angle, t ) => {
+
+								for ( const side of [ - 1, 1 ] ) leaf( x, y, angle + side * ( 0.65 + ( random() - 0.5 ) * 0.5 ), ( 115 + random() * 50 ) * ( 1.1 - t * 0.35 ), 10 + random() * 3, shade * ( 0.85 + 0.2 * t ), 92 );
+
+							} );
+
+						}
+
+					},
+
+					// Cypress: tight upright sprays of scales.
+					() => {
+
+						for ( let i = 0; i < 16; i ++ ) {
+
+							const shade = 0.5 + i * 0.03;
+
+							stem( 256 + ( random() - 0.5 ) * 60, 500 - random() * 130, up + ( ( i * 0.618 ) % 1 - 0.5 ) * 1.1, 260 + random() * 90, ( random() - 0.5 ) * 0.5, 3, 17, ( x, y, angle, t ) => {
+
+								for ( const side of [ - 1, 1 ] ) leaf( x, y, angle + side * ( 0.55 + random() * 0.3 ), 30 * ( 1.2 - t * 0.5 ), 5.5, shade * ( 0.8 + 0.35 * t ), 104 );
+
+							} );
+
+						}
+
+					}
+
+				];
+
+				twigs.forEach( ( paint, i ) => {
+
+					g.save();
+					g.translate( ( i % count ) * size, Math.floor( i / count ) * size );
+					g.beginPath();
+					g.rect( 4, 4, size - 8, size - 8 );
+					g.clip();
+					paint();
+					g.restore();
+
+				} );
+
+				// Transparent texels take a leaf colour, or the mipmaps would bleed
+				// black into every edge.
+
+				const { data } = g.getImageData( 0, 0, canvas.width, canvas.height );
+				for ( let i = 0; i < data.length; i += 4 ) if ( data[ i + 3 ] < 8 ) data.set( [ 60, 76, 44, 0 ], i );
+
+				const map = new THREE.DataTexture( new Uint8Array( data.buffer ), canvas.width, canvas.height );
+				map.colorSpace = THREE.SRGBColorSpace;
+				map.magFilter = THREE.LinearFilter;
+				map.minFilter = THREE.LinearMipmapLinearFilter;
+				map.generateMipmaps = true;
+				map.anisotropy = 4;
+				map.needsUpdate = true;
+
+				return map;
+
+			}
+
+			const BROAD = 0, SMALL = 1, NARROW = 2, CYPRESS = 3;
+
+			// How lumpy a crown is in a direction: shared by the cards and the
+			// solid crowns that stand in for them while the probes are baked.
+
+			const _perlin = new ImprovedNoise();
+
+			function crownLumps( x, y, z ) {
+
+				return 1 + _perlin.noise( x * 2.2, y * 2.2, z * 2.2 ) * 0.22 + _perlin.noise( x * 5 + 7, y * 5, z * 5 ) * 0.08;
+
+			}
+
+			// All the foliage of the garden as bent cards scattered through the
+			// outer shell of each crown. `crown` holds where a point is inside its
+			// crown, in radii, which is what lights it, and a tone.
+
+			function foliageGeometry( crowns ) {
+
+				const random = THREE.MathUtils.seededRandom;
+				random( 23 );
+
+				const positions = [], normals = [], uvs = [], inside = [], indices = [];
+
+				const outward = new THREE.Vector3(), facing = new THREE.Vector3(), along = new THREE.Vector3(), across = new THREE.Vector3();
+				const centre = new THREE.Vector3(), p = new THREE.Vector3(), jitter = new THREE.Vector3();
+
+				for ( const { position, radii, kind, card, count, tone = 0.5 } of crowns ) {
+
+					for ( let i = 0; i < count; i ++ ) {
+
+						// Spread evenly over the sphere.
+						const y = 1 - 2 * ( i + random() ) / count, a = i * 2.39996 + random() * 0.6, ring = Math.sqrt( Math.max( 0, 1 - y * y ) );
+						outward.set( Math.cos( a ) * ring, y, Math.sin( a ) * ring );
+						const r = ( 0.5 + 0.5 * Math.sqrt( random() ) ) * crownLumps( outward.x, outward.y, outward.z );
+						centre.copy( outward ).multiplyScalar( r ).multiply( radii ).add( position );
+
+						facing.copy( outward ).add( jitter.set( random() - 0.5, random() - 0.5, random() - 0.5 ).multiplyScalar( 2 ) ).normalize();
+						along.copy( outward ).multiplyScalar( 0.6 ).add( jitter.set( random() - 0.5, random() - 0.5, random() - 0.5 ).multiplyScalar( 1.2 ) );
+						along.y += kind === CYPRESS ? 2 : 0.5;
+						along.addScaledVector( facing, - along.dot( facing ) ).normalize();
+						across.crossVectors( along, facing );
+
+						const size = card * ( 0.7 + 0.6 * random() );
+						const width = random() < 0.5 ? size : - size; // mirrored, half of the time
+						const first = positions.length / 3;
+						const shade = THREE.MathUtils.clamp( tone + ( random() - 0.5 ) * 0.5, 0, 1 );
+
+						for ( let j = 0; j < 3; j ++ ) {
+
+							const t = j / 2;
+
+							for ( const s of [ - 0.5, 0.5 ] ) {
+
+								p.copy( centre ).addScaledVector( along, ( t - 0.45 ) * size ).addScaledVector( across, s * width ).addScaledVector( facing, ( - t * t * 0.28 - ( j === 1 ? 0 : 0.06 ) ) * size );
+								positions.push( p.x, p.y, p.z );
+								normals.push( ...jitter.copy( outward ).addScaledVector( facing, 0.7 ).normalize() );
+								uvs.push( ( kind % 2 + s + 0.5 ) / 2, ( Math.floor( kind / 2 ) + 1 - t ) / 2 );
+								p.sub( position ).divide( radii );
+								inside.push( p.x, p.y, p.z, shade );
+
+							}
+
+						}
+
+						for ( const k of [ 0, 2 ] ) indices.push( first + k, first + k + 1, first + k + 2, first + k + 1, first + k + 3, first + k + 2 );
+
+					}
+
+				}
+
+				const geometry = new THREE.BufferGeometry();
+				geometry.setAttribute( 'position', new THREE.Float32BufferAttribute( positions, 3 ) );
+				geometry.setAttribute( 'normal', new THREE.Float32BufferAttribute( normals, 3 ) );
+				geometry.setAttribute( 'uv', new THREE.Float32BufferAttribute( uvs, 2 ) );
+				geometry.setAttribute( 'crown', new THREE.Float32BufferAttribute( inside, 4 ) );
+				geometry.setIndex( indices );
+
+				return geometry;
+
+			}
+
+			// The far garden fades towards the bright sky.
+
+			function aerialHaze( lit ) {
+
+				const amount = smoothstep( 6, 34, positionWorld.sub( cameraPosition ).length() ).mul( 0.3 );
+
+				return mix( lit, color( 0xe6e6c4 ).mul( 1.3 ), amount );
+
+			}
+
+			// Foliage lit by hand: the sun dims along its way through the crown,
+			// computed from where the leaf is in it, and glows through the leaves
+			// between it and the eye. No shadow map and no probes needed.
+
+			function foliageMaterial() {
+
+				const material = new THREE.MeshBasicNodeMaterial( { side: THREE.DoubleSide, alphaTest: 0.5 } );
+
+				const map = createTwigTexture();
+				const twig = texture( map );
+				const crown = attribute( 'crown', 'vec4' );
+				const q = crown.xyz, tone = crown.w;
+				const L = sunDirection;
+				const n = normalWorldGeometry;
+				const view = positionWorld.sub( cameraPosition ).normalize();
+
+				// Averaging thins the twigs out in the far mipmaps: give it back.
+				const texels = uv().mul( map.image.width );
+				const mip = max( dFdx( texels ).length(), dFdy( texels ).length() ).max( 1 ).log2();
+				material.opacityNode = twig.a.mul( mip.mul( 0.08 ).add( 1 ) );
+
+				const albedo = twig.rgb.mul( mix( vec3( 0.72, 0.88, 0.85 ), vec3( 1.3, 1.18, 0.8 ), tone ) );
+
+				// Way out of the crown towards the sun, in radii.
+				const b = dot( q, L );
+				const way = b.negate().add( b.mul( b ).add( 1 ).sub( dot( q, q ) ).max( 0 ).sqrt() ).max( 0 );
+				const overWall = smoothstep( 3.2, 3.7, positionWorld.y.add( float( 18 ).sub( positionWorld.x ).mul( L.y.div( L.x ) ) ) );
+
+				// Dapples: the shade other leaves and trees cast from afar.
+				const beam = positionWorld.sub( L.mul( dot( positionWorld, L ) ) );
+				const dapple = smoothstep( 0.38, 0.62, noise01( beam.mul( 1.7 ) ).mul( 0.6 ).add( noise01( beam.mul( 5 ) ).mul( 0.4 ) ) ).mul( 0.9 ).add( 0.1 );
+
+				const sunlight = sunIrradiance.mul( way.mul( - 1.9 ).exp() ).mul( overWall ).mul( dapple ).div( Math.PI );
+
+				const facing = dot( n, L ).mul( 0.6 ).add( 0.4 ).max( 0 );
+				const towardSun = max( dot( view, L ), 0 ).pow( 3 );
+				const through = vec3( 1.45, 1.5, 0.6 ).mul( towardSun.mul( 1.1 ).add( 0.25 ) );
+
+				// Sky light reaches the outside of the crown, the top most of all.
+				const depth = smoothstep( 0.4, 1.1, q.length() ).pow( 1.5 );
+				const skylight = vec3( 0.95, 1.08, 1.2 ).mul( n.y.mul( 0.3 ).add( 0.7 ) ).mul( depth.mul( 0.9 ).add( 0.1 ) );
+
+				const lit = albedo.mul( sunlight.mul( through.add( facing ) ).add( skylight ) );
+
+				material.colorNode = aerialHaze( lit );
+
+				return material;
+
+			}
+
+			function buildYard() {
+
+				const grass = grassMaterial();
+				const wall = concreteMaterial( { tint: 0xbfb6a8 } );
+
+				// Courtyard to the east, closed by a garden wall.
+
+				addBox( grass, 7.3, - 0.5, - 26, 18, 0, 26, { cast: false } );
+				addBox( wall, 18, 0, - 26, 18.5, 3.4, 26 );
+				addBox( wall, 7.3, 0, - 26.5, 18.5, 3.4, - 26 );
+				addBox( wall, 7.3, 0, 26, 18.5, 3.4, 26.5 );
+
+				// The garden stays out of the sun's shadow map: at this low sun it
+				// would otherwise eclipse every sun patch on the deck and the pool.
+
+				const crowns = [];
+				const plant = ( x, y, z, rx, ry, rz, options ) => crowns.push( { position: new THREE.Vector3( x, y, z ), radii: new THREE.Vector3( rx, ry, rz ), ...options } );
+
+				// Cypresses.
+
+				for ( const [ x, z ] of [[ 11.5, - 14 ], [ 12.5, - 5.5 ], [ 11, 3.5 ], [ 13, 12 ], [ 15.5, - 20 ], [ 16, 19 ]] ) {
+
+					const height = 5 + Math.abs( Math.sin( x * 12.9 + z * 4.1 ) ) * 2.5;
+					plant( x, height / 2, z, 0.85, height / 2, 0.85, { kind: CYPRESS, card: 0.95, count: 260, tone: 0.2 } );
+
+				}
+
+				// Lush shrubs right outside the glass, with low tufts at their feet.
+
+				for ( let i = 0; i < 40; i ++ ) {
+
+					const z = - 19.5 + i;
+					const k = Math.sin( i * 78.233 ) * 0.5 + 0.5;
+					const ry = 0.6 + 0.9 * k;
+					const kind = ( i * 7 ) % 5 < 2 ? NARROW : BROAD;
+					plant( 8.4 + k * 0.8, ry * 0.6, z, 0.7 + 0.5 * k, ry, 0.8 + 0.4 * k, { kind, card: 0.45, count: 230, tone: ( i * 0.618 ) % 1 } );
+					plant( 7.75 + 0.2 * k, 0.12, z + 0.5 * k, 0.3, 0.3, 0.5, { kind: NARROW, card: 0.36, count: 30, tone: 0.5 } );
+
+				}
+
+				// Ivy over the garden walls.
+
+				for ( let i = 0; i < 16; i ++ ) {
+
+					const k = Math.sin( i * 45.17 ) * 0.5 + 0.5;
+					plant( 17.95, 1.2 + k, - 24 + i * 3.2, 0.35, 1.5 + 0.5 * k, 2, { kind: BROAD, card: 0.7, count: 130, tone: 0.1 + 0.3 * k } );
+
+				}
+
+				for ( const side of [ - 1, 1 ] ) for ( let i = 0; i < 3; i ++ ) plant( 9.5 + i * 3.3, 1.9 + 0.3 * ( i % 2 ), side * 25.9, 2.2, 1.8, 0.35, { kind: BROAD, card: 0.7, count: 130, tone: 0.2 + 0.1 * i } );
+
+				// Broad trees behind them.
+
+				const wood = createPlantBuilder();
+
+				for ( const [ x, z ] of [[ 13.5, - 17 ], [ 14.5, - 8 ], [ 13, 0 ], [ 15, 8 ], [ 13.5, 17 ]] ) {
+
+					const trunk = wood.grow( new THREE.Vector3( x, - 0.1, z ), leaning( z, 0.07 ), 3.4, 0.15, 8 );
+					wood.tube( trunk, 0.2, 0.12, [ STALK, 0, 1, 0 ], 9 );
+					const fork = trunk[ trunk.length - 1 ].p;
+
+					for ( let j = 0; j < 5; j ++ ) {
+
+						const r = 1.5 + ( j % 2 ) * 0.5;
+						const cx = x + Math.sin( j * 2.1 ) * 1.2, cy = 4.6 + ( j % 3 ) * 0.7, cz = z + Math.cos( j * 2.1 ) * 1.2;
+						plant( cx, cy, cz, r, r, r, { kind: SMALL, card: 0.8, count: 240, tone: 0.45 + 0.1 * ( j % 3 ) } );
+
+						const limb = new THREE.Vector3( cx, cy, cz ).sub( fork );
+						wood.tube( wood.grow( fork, limb, limb.length(), - 0.2, 6 ), 0.1, 0.03, [ STALK, 0, 1, 0 ], 6 );
+
+					}
+
+				}
+
+				const bark = new THREE.MeshStandardNodeMaterial( { roughness: 0.95 } );
+				const ridges = noise01( positionWorld.mul( vec3( 16, 2.2, 16 ) ) );
+				bark.colorNode = mix( color( 0x3a3025 ), color( 0x857561 ), ridges );
+				bark.normalNode = bumpNormal( ridges.mul( 0.02 ), false );
+
+				const trunks = new THREE.Mesh( wood.build(), bark );
+				trunks.receiveShadow = true;
+				scene.add( trunks );
+
+				const foliage = new THREE.Mesh( foliageGeometry( crowns ), foliageMaterial() );
+				foliage.renderOrder = 1; // after the walls, which hide most of it
+				scene.add( foliage );
+				viewOnly.add( foliage.material );
+
+				// Solid crowns stand in for the cards while the probes are baked: at
+				// 16 pixels a face, thousands of leaves only cost time.
+
+				const solid = new THREE.MeshLambertNodeMaterial( { color: 0x55702f } );
+				const solidGeometry = new THREE.SphereGeometry( 1, 12, 8 );
+
+				for ( const { position, radii } of crowns ) {
+
+					const crown = new THREE.Mesh( solidGeometry, solid );
+					crown.position.copy( position );
+					crown.scale.copy( radii );
+					crown.receiveShadow = true;
+					scene.add( crown );
+
+				}
+
+				bakeOnly.add( solid );
+
+			}
+
+			function buildSky() {
+
+				scene.backgroundNode = Fn( () => {
+
+					const d = positionWorldDirection;
+					const up = d.y;
+
+					const zenith = color( 0x4f86d4 ).mul( 1.1 );
+					const horizon = color( 0xf2e2cc ).mul( 1.9 );
+					const ground = color( 0x6b5c48 ).mul( 0.35 );
+
+					const sky = mix( horizon, zenith, smoothstep( 0.0, 0.55, up ).pow( 0.7 ) );
+					const below = mix( horizon.mul( 0.5 ), ground, smoothstep( 0.0, 0.15, up.negate() ) );
+
+					const sunCos = max( dot( d, sunDirection ), 0 );
+					const glow = color( 0xffb46b ).mul( pow( sunCos, 12 ).mul( 1.2 ).add( pow( sunCos, 200 ).mul( 6 ) ) );
+					const disk = color( 0xfff0d6 ).mul( smoothstep( 0.9996, 0.9998, sunCos ).mul( 60 ) );
+
+					return mix( below, sky, smoothstep( - 0.02, 0.02, up ) ).add( glow ).add( disk );
+
+				} )();
+
+			}
+
+			function createNoiseTexture3D() {
+
+				const size = 64;
+				const data = new Uint8Array( size * size * size );
+				const perlin = new ImprovedNoise();
+
+				let i = 0;
+
+				for ( let z = 0; z < size; z ++ ) {
+
+					for ( let y = 0; y < size; y ++ ) {
+
+						for ( let x = 0; x < size; x ++ ) {
+
+							// Tileable over the 0..1 range: sample the noise on a 4-period lattice.
+							const s = 4 / size;
+							const n = perlin.noise( x * s * 2, y * s * 2, z * s * 2 ) * 0.7 + perlin.noise( x * s * 5, y * s * 5, z * s * 5 ) * 0.3;
+							data[ i ++ ] = 128 + 127 * Math.max( - 1, Math.min( 1, n * 1.6 ) );
+
+						}
+
+					}
+
+				}
+
+				const texture = new THREE.Data3DTexture( data, size, size, size );
+				texture.format = THREE.RedFormat;
+				texture.minFilter = THREE.LinearFilter;
+				texture.magFilter = THREE.LinearFilter;
+				texture.wrapS = texture.wrapT = texture.wrapR = THREE.RepeatWrapping;
+				texture.unpackAlignment = 1;
+				texture.needsUpdate = true;
+
+				return texture;
+
+			}
+
+			// Sunlit dust and the steam over the pool, down to the water.
+
+			function buildHaze( sceneDepth ) {
+
+				const STEAM_HEIGHT = 1.8;
+
+				temporalOffset = uniform( 0 );
+				temporalRotation = uniform( 0 );
+
+				const material = new THREE.VolumeNodeMaterial();
+				material.steps = 40;
+				material.transparent = true;
+				material.blending = THREE.AdditiveBlending;
+				material.depthNode = sceneDepth.sample( screenUV ); // the rays end at the first surface
+
+				// Jittered start per pixel and frame; TRAA integrates the samples.
+				const jitter = vec2( temporalOffset, temporalRotation );
+				material.offsetNode = fract( interleavedGradientNoise( screenCoordinate.add( jitter.mul( 100 ) ) ).add( temporalOffset ) );
+
+				const steam = property( 'float', 'steam' );
+
+				// What the sun lights up.
+
+				material.scatteringNode = Fn( ( { positionRay: p } ) => {
+
+					// Drifting wisps; the coarse ones bend the fine ones into curls.
+					const drift = vec3( time.mul( 0.012 ), time.mul( 0.004 ), time.mul( 0.007 ) );
+
+					const coarse = sharedNoise( p.mul( 0.045 ).add( drift ) );
+					const fine = sharedNoise( p.mul( 0.16 ).sub( drift.mul( 2 ) ).add( coarse.mul( 0.5 ) ) );
+					const wisps = smoothstep( 0.3, 0.75, coarse.mul( 0.45 ).add( fine.mul( 0.55 ) ) );
+
+					// Dust settles: denser near the floor. An even part keeps the
+					// shafts whole, the wisps give them texture.
+					const height = smoothstep( 0, 9, p.y ).oneMinus().mul( 0.6 ).add( 0.4 );
+					const dust = hazeDensity.mul( wisps.mul( 1.35 ).add( 0.15 ) ).mul( height );
+
+					// Steam rising from the warm water, tearing apart as it climbs.
+					const shore = max( abs( p.x ).sub( CHANNEL.x ), abs( p.z ).sub( CHANNEL.z ) );
+					const overPool = smoothstep( - 0.3, 0.5, shore ).oneMinus().toVar();
+
+					steam.assign( 0 );
+
+					If( overPool.greaterThan( 0 ).and( p.y.lessThan( WATER_Y + STEAM_HEIGHT ) ), () => {
+
+						const rise = vec3( time.mul( 0.02 ), time.mul( - 0.06 ), time.mul( 0.01 ) );
+
+						const coarse = sharedNoise( p.mul( vec3( 0.12, 0.2, 0.12 ) ).add( rise.mul( 0.5 ) ) );
+						const fine = sharedNoise( p.mul( vec3( 0.34, 0.5, 0.34 ) ).add( rise ).add( coarse.mul( 0.6 ) ) );
+						const climb = p.y.sub( WATER_Y ).div( STEAM_HEIGHT ).toVar();
+						const wisps = smoothstep( climb.mul( 0.35 ).add( 0.3 ), climb.mul( 0.2 ).add( 0.75 ), coarse.mul( 0.45 ).add( fine.mul( 0.55 ) ) );
+
+						steam.assign( wisps.mul( smoothstep( 0, 0.2, climb ) ).mul( smoothstep( 0.2, 1, climb ).oneMinus() ).mul( overPool ).mul( steamAmount ) );
+
+					} );
+
+					return dust.add( steam.mul( 0.8 ) );
+
+				} );
+
+				// The steam is also lit, softly, by the room.
+
+				material.scatteringEmissiveNode = Fn( () => vec3( 2.2, 2.15, 2.1 ).mul( steam ) );
+
+				hazeMesh = new THREE.Mesh( new THREE.BoxGeometry( HALL.x * 2 - 0.02, HALL.height - WATER_Y - 0.02, HALL.z * 2 - 0.02 ), material );
+				hazeMesh.position.y = ( HALL.height + WATER_Y ) / 2;
+				hazeMesh.receiveShadow = true;
+				hazeMesh.layers.set( LAYER_HAZE );
+				scene.add( hazeMesh );
+
+			}
+
+			function buildWater() {
+
+				const reflection = reflector( { resolutionScale: 0.6, bounces: false, depth: true } );
+				reflection.target.rotateX( - Math.PI / 2 ); // at the level of the deck, the pool corrects the difference
+				scene.add( reflection.target );
+
+				water = new THREE.Mesh( new THREE.PlaneGeometry( CHANNEL.x * 2, CHANNEL.z * 2 ), waterMaterial( reflection ) );
+				water.rotation.x = - Math.PI / 2;
+				water.position.y = WATER_Y;
+				water.receiveShadow = true;
+				water.castShadow = true;
+				water.layers.set( LAYER_WATER );
+				scene.add( water );
+
+				// The deck shares its mirror, around the grate.
+
+				const addFilm = ( material, y, inner, outerX, outerZ ) => {
+
+					const ix = CHANNEL.x + inner, iz = CHANNEL.z + inner;
+					const shape = new THREE.Shape().moveTo( - outerX, - outerZ ).lineTo( outerX, - outerZ ).lineTo( outerX, outerZ ).lineTo( - outerX, outerZ );
+					shape.holes.push( new THREE.Path().moveTo( - ix, - iz ).lineTo( - ix, iz ).lineTo( ix, iz ).lineTo( ix, - iz ) );
+
+					const film = new THREE.Mesh( new THREE.ShapeGeometry( shape ), material );
+					film.rotation.x = - Math.PI / 2;
+					film.position.y = y;
+					film.layers.set( LAYER_WATER );
+					scene.add( film );
+
+				};
+
+				addFilm( deckFilmMaterial( reflection ), 0.0015, 0.45, HALL.x, HALL.z );
+				addFilm( filmMaterial( reflection, vec2( 0 ), float( 0.35 ), float( 0 ) ), 0.0415, - 0.04, CHANNEL.x + 0.32, CHANNEL.z + 0.32 ); // stone rim
+
+				// The mirror itself needs none of them.
+				reflection.reflector.getVirtualCamera( camera ).layers.set( 0 );
+
+			}
+
+			function buildSun() {
+
+				// A distant, narrow spot light stands in for the sun so that the
+				// volumetric haze can scatter it (the volume model needs a light
+				// with a position). Zero decay keeps the irradiance uniform.
+
+				sun = new THREE.SpotLight( 0xffd2a1, 7.5 );
+				sun.decay = 0;
+				sun.distance = 0;
+				sun.angle = 0.4;
+				sun.penumbra = 0.02;
+				sun.castShadow = true;
+				sun.shadow.mapSize.set( 4096, 4096 );
+				sun.shadow.camera.near = 40;
+				sun.shadow.camera.far = 120;
+				sun.shadow.bias = - 0.0004;
+				sun.shadow.normalBias = 0.03;
+				sun.shadow.radius = 2;
+				sun.shadow.mapType = THREE.HalfFloatType; // caustic light can exceed 1
+
+				// Five taps on a disk that turns from pixel to pixel and, unlike
+				// PCFShadowFilter's, from frame to frame, so TRAA dissolves the pattern
+				// in the penumbrae.
+				sun.shadow.filterNode = Fn( ( { depthTexture, shadowCoord, shadow } ) => {
+
+					const turn = interleavedGradientNoise( screenCoordinate ).add( temporalOffset ).mul( Math.PI * 2 );
+					const tap = ( i ) => texture( depthTexture, shadowCoord.xy.add( vogelDiskSample( i, 5, turn ).mul( shadow.radius / shadow.mapSize.x ) ) ).compare( shadowCoord.z );
+
+					return tap( 0 ).add( tap( 1 ), tap( 2 ), tap( 3 ), tap( 4 ) ).div( 5 );
+
+				} );
+
+				// Pin the shadow camera to the solid world plus the water, so every
+				// view (main, mirror, probe bake) shares the same caustic shadow map.
+				sun.shadow.camera.layers.set( 0 );
+				sun.shadow.camera.layers.enable( LAYER_WATER );
+				sun.shadow.autoUpdate = false; // once per frame, not once per view
+
+				// Cast from the faces the sun sees. The default, the back faces, meet
+				// the floor behind a column or the next wall in a corner, and the
+				// shadow bias then opens a bright gap along the joint.
+				scene.traverse( ( { material, castShadow } ) => {
+
+					if ( castShadow && material && material.side === THREE.FrontSide ) material.shadowSide = THREE.FrontSide;
+
+				} );
+
+				sun.target.position.set( 2, 1.5, 0 );
+				scene.add( sun );
+				scene.add( sun.target );
+
+				updateSun();
+
+			}
+
+			function updateSun() {
+
+				const el = THREE.MathUtils.degToRad( params.sunElevation );
+				const az = THREE.MathUtils.degToRad( params.sunAzimuth );
+
+				sunDirection.value.set( Math.cos( el ) * Math.cos( az ), Math.sin( el ), Math.cos( el ) * Math.sin( az ) ).normalize();
+
+				sun.position.copy( sun.target.position ).addScaledVector( sunDirection.value, 75 );
+				sun.shadow.needsUpdate = true;
+
+				// Warmer and dimmer as the sun drops, but still close to white in the
+				// afternoon: the warm accents belong to the coves and uplights.
+				const t = THREE.MathUtils.smoothstep( params.sunElevation, 4, 35 );
+				sun.color.setRGB( 1.0, 0.74 + 0.2 * t, 0.55 + 0.33 * t );
+				sun.intensity = 6.5 + 4 * t;
+
+				sunIrradiance.value.copy( sun.color ).multiplyScalar( sun.intensity );
+
+			}
+
+			// ------------------------------------------------------------------
+			// Light probes: offline-style bake of bounced light
+			// ------------------------------------------------------------------
+
+			// The grids join the scene dark, before anything is compiled or baked:
+			// the direct pass then sees the same lights as the bounce passes, so
+			// all passes and grids share the pipelines of the first one instead of
+			// compiling a set of their own, serially, mid-bake.
+
+			function createProbes() {
+
+				if ( hallProbes ) {
+
+					scene.remove( hallProbes, yardProbes, poolProbes );
+					hallProbes.dispose();
+					yardProbes.dispose();
+					poolProbes.dispose();
+
+				}
+
+				hallProbes = new LightProbeGrid( HALL.x * 2, HALL.height, HALL.z * 2, 7, 5, 20 ); // probe columns clear the pillars
+				hallProbes.position.set( 0, HALL.height / 2, 0 );
+				hallProbes.priority = 1;
+
+				yardProbes = new LightProbeGrid( 11, 6, 53, 3, 2, 10 );
+
+				// The pool sits below the hall grid; it gets its own.
+				poolProbes = new LightProbeGrid( CHANNEL.x * 2, CHANNEL.depth, CHANNEL.z * 2, 3, 2, 12 );
+				poolProbes.position.set( 0, - CHANNEL.depth / 2, 0 );
+				poolProbes.priority = 2;
+				yardProbes.position.set( 12.8, 3, 0 );
+
+				scene.add( hallProbes, yardProbes, poolProbes );
+
+				for ( const probes of [ hallProbes, yardProbes, poolProbes ] ) probes.layers.enable( LAYER_HAZE ); // lit haze, see init
+				hallProbes.intensity = yardProbes.intensity = poolProbes.intensity = 0;
+
+			}
+
+			// Compiles the main view's pipelines, in parallel, with the probes it
+			// will be lit by; otherwise the first frame after the bake compiles them
+			// one by one and the page stays frozen for seconds after it is ready.
+
+			async function compileViews( scenePass, target ) {
+
+				// The mirror renders the scene into a half-float target, no MRT.
+				renderer.setRenderTarget( target );
+				const mirror = renderer.compileAsync( scene, camera );
+				renderer.setRenderTarget( null );
+
+				// The haze volume, alone, at its pass format.
+				renderer.setRenderTarget( target );
+				const haze = renderer.compileAsync( hazeMesh, camera, scene );
+				renderer.setRenderTarget( null );
+
+				await Promise.all( [ scenePass.compileAsync( renderer ), mirror, haze ] );
+
+			}
+
+			// Compiles, in parallel, the pipelines the bake would otherwise create
+			// one by one: LightProbeGrid captures 8 probes x 6 faces at once with an
+			// ArrayCamera into a half-float target, and the camera count is part
+			// of the shaders, so this camera mirrors it. It halves the load time.
+
+			async function compileBake( target ) {
+
+				const directions = [[ 1, 0, 0 ], [ - 1, 0, 0 ], [ 0, 1, 0 ], [ 0, - 1, 0 ], [ 0, 0, 1 ], [ 0, 0, - 1 ]];
+				const faces = [];
+
+				for ( let i = 0; i < 8 * 6; i ++ ) {
+
+					const [ x, y, z ] = directions[ i % 6 ];
+					const face = new THREE.PerspectiveCamera( 90, 1, 0.05, 80 );
+					face.position.set( 0, HALL.height / 2, 0 );
+					face.lookAt( x, HALL.height / 2 + y, z );
+					face.updateMatrixWorld();
+					faces.push( face );
+
+				}
+
+				const capture = new THREE.ArrayCamera( faces );
+
+				renderer.setRenderTarget( target );
+				const compiled = renderer.compileAsync( scene, capture );
+				renderer.setRenderTarget( null );
+
+				await compiled;
+
+			}
+
+			// The probes see solid crowns instead of leaves.
+
+			function showBakeProxies( baking ) {
+
+				scene.traverse( ( object ) => {
+
+					if ( viewOnly.has( object.material ) ) object.visible = ! baking;
+					if ( bakeOnly.has( object.material ) ) object.visible = baking;
+
+				} );
+
+			}
+
+			function bake() {
+
+				const options = { cubemapSize: 16, near: 0.05, far: 80 };
+				showBakeProxies( true );
+				sun.shadow.needsUpdate = true;
+
+				// Both grids see each other's light from the second pass on.
+
+				for ( let pass = 0; pass <= params.bounces; pass ++ ) {
+
+					hallProbes.bake( renderer, scene, { ...options, pass } );
+					yardProbes.bake( renderer, scene, { ...options, pass } );
+					poolProbes.bake( renderer, scene, { ...options, pass } );
+
+					if ( pass === 0 ) hallProbes.intensity = yardProbes.intensity = poolProbes.intensity = 1;
+
+				}
+
+				hallProbes.visible = yardProbes.visible = poolProbes.visible = params.bouncedLight;
+				showBakeProxies( false );
+
+			}
+
+			function requestBake() {
+
+				pendingBake = true;
+
+			}
+
+			// ------------------------------------------------------------------
+			// Static batching
+			// ------------------------------------------------------------------
+
+			// Merges the static meshes that share a material, shadow flags and
+			// layers into one mesh per group, with their transforms baked in.
+			// Every view (scene, mirror, shadow map, each probe face)
+			// then issues a few dozen draws instead of hundreds, which is what
+			// the frame and the bake are bound by. Meshes that move must set
+			// `userData.dynamic`; materials that read local-space attributes
+			// (positionLocal, ...) are left alone, since baking the transform
+			// would change what they see.
+
+			const LOCAL_SPACE_NODES = new Set( [ positionLocal, positionGeometry, normalLocal, normalGeometry ] );
+
+			function usesLocalSpace( material ) {
+
+				if ( material.userData.localSpace !== undefined ) return material.userData.localSpace;
+
+				let found = false;
+
+				for ( const key in material ) {
+
+					const node = material[ key ];
+
+					if ( node && node.isNode === true ) {
+
+						node.traverse( ( child ) => {
+
+							if ( LOCAL_SPACE_NODES.has( child ) || child.type === 'ModelNode' ) found = true;
+
+						} );
+
+					}
+
+				}
+
+				material.userData.localSpace = found;
+
+				return found;
+
+			}
+
+			function isStatic( object ) {
+
+				for ( let o = object; o !== null; o = o.parent ) if ( o.userData.dynamic === true ) return false;
+
+				return true;
+
+			}
+
+			function optimizeStatics() {
+
+				scene.updateMatrixWorld( true );
+
+				const groups = new Map();
+
+				scene.traverse( ( object ) => {
+
+					if ( object.isMesh !== true || object.isInstancedMesh === true || object.isBatchedMesh === true || object.isSkinnedMesh === true ) return;
+
+					const { material, geometry } = object;
+
+					if ( Array.isArray( material ) || material.transparent === true || object.children.length > 0 || object.matrixWorld.determinant() < 0 ) return;
+					if ( Object.keys( geometry.morphAttributes ).length > 0 || ! isStatic( object ) || usesLocalSpace( material ) ) return;
+
+					const key = [ material.id, object.castShadow, object.receiveShadow, object.layers.mask, object.renderOrder, object.visible, geometry.index !== null, Object.keys( geometry.attributes ).sort().join() ].join( '|' );
+
+					if ( groups.has( key ) === false ) groups.set( key, [] );
+					groups.get( key ).push( object );
+
+				} );
+
+				for ( const meshes of groups.values() ) {
+
+					if ( meshes.length < 2 ) continue;
+
+					const geometry = mergeGeometries( meshes.map( ( mesh ) => mesh.geometry.clone().applyMatrix4( mesh.matrixWorld ) ) );
+
+					if ( geometry === null ) continue;
+
+					const { material, castShadow, receiveShadow, layers, renderOrder, visible } = meshes[ 0 ];
+
+					const merged = new THREE.Mesh( geometry, material );
+					merged.castShadow = castShadow;
+					merged.receiveShadow = receiveShadow;
+					merged.layers.mask = layers.mask;
+					merged.renderOrder = renderOrder;
+					merged.visible = visible;
+					merged.matrixAutoUpdate = false;
+					scene.add( merged );
+
+					for ( const mesh of meshes ) {
+
+						let parent = mesh.parent;
+						mesh.removeFromParent();
+
+						// Drop the groups that held only merged meshes.
+						while ( parent !== scene && parent.children.length === 0 && isStatic( parent ) ) {
+
+							const next = parent.parent;
+							parent.removeFromParent();
+							parent = next;
+
+						}
+
+					}
+
+				}
+
+			}
+
+			// ------------------------------------------------------------------
+			// Init
+			// ------------------------------------------------------------------
+
+			async function init() {
+
+				scene = new THREE.Scene();
+
+				camera = new THREE.PerspectiveCamera( 62, window.innerWidth / window.innerHeight, 0.05, 150 );
+				camera.position.set( - 3.4, EYE, 17.5 );
+				camera.lookAt( 0.5, 2.2, 4 );
+				camera.layers.enable( LAYER_HAZE );
+				camera.layers.enable( LAYER_WATER );
+
+				renderer = new THREE.WebGPURenderer();
+				renderer.setPixelRatio( Math.min( window.devicePixelRatio, 1.5 ) );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.shadowMap.enabled = true;
+				renderer.shadowMap.type = THREE.PCFShadowMap;
+				renderer.shadowMap.transmitted = true;
+				renderer.toneMapping = THREE.AgXToneMapping;
+				renderer.toneMappingExposure = params.exposure;
+				renderer.inspector = new Inspector();
+				document.body.appendChild( renderer.domElement );
+
+				const loadingScreen = new LoadingScreen( renderer );
+				loadingScreen.show();
+
+				await renderer.init();
+
+				createCaustics();
+				buildHall();
+				buildYard();
+				buildSky();
+				buildSun();
+				buildWater();
+				optimizeStatics();
+
+				// Render pipeline:
+				// scene (+mirror) -> haze -> TRAA -> bloom -> grade -> AgX -> grain
+
+				renderPipeline = new THREE.RenderPipeline( renderer );
+				renderPipeline.outputColorTransform = false;
+
+				const scenePass = pass( scene, camera );
+				scenePass.name = 'Scene Pass';
+				scenePass.setMRT( mrt( { output, velocity } ) );
+
+				const velocityTexture = scenePass.getTexture( 'velocity' );
+				velocityTexture.format = THREE.RGFormat; // velocity is a vec2, save bandwidth
+
+				const sceneDepth = scenePass.getTextureNode( 'depth' );
+
+				// The texture rather than the node of the pass, or compiling the haze would render it.
+				buildHaze( texture( scenePass.renderTarget.depthTexture ) );
+
+				// The haze marches at a lower resolution in a pass of its own (also out of
+				// the mirror, which renders from inside the scene pass) and is added
+				// back with a depth-aware upsample, so shafts keep crisp edges against
+				// columns and mullions. TRAA still integrates its per-frame jitter.
+
+				const hazeLayers = new THREE.Layers();
+				hazeLayers.set( LAYER_HAZE );
+
+				// Lights are filtered by layers too; the volume needs the same ones.
+				scene.traverse( ( object ) => {
+
+					if ( object.isLight ) object.layers.enable( LAYER_HAZE );
+
+				} );
+
+				const solidLayers = new THREE.Layers();
+				solidLayers.enable( LAYER_WATER );
+
+				scenePass.setLayers( solidLayers );
+
+				hazePass = pass( scene, camera, { depthBuffer: false } );
+				hazePass.name = 'Haze';
+				hazePass.setLayers( hazeLayers );
+				hazePass.setResolutionScale( params.hazeResolution );
+
+				// Only the volume belongs in it, not the sky behind it.
+				const renderHaze = hazePass.updateBefore.bind( hazePass );
+				hazePass.updateBefore = ( frame ) => {
+
+					const background = scene.backgroundNode;
+					scene.backgroundNode = null;
+					renderHaze( frame );
+					scene.backgroundNode = background;
+
+				};
+
+				const hazeColor = hazePass.getTextureNode();
+
+				// These run in full-screen passes, whose own camera is not the view's.
+				const viewDistance = ( depth ) => perspectiveDepthToViewZ( depth, camera.near, camera.far ).negate();
+
+				const upsampledHaze = Fn( () => {
+
+					const lowSize = vec2( textureSize( hazeColor, 0 ) );
+					const p = screenUV.mul( lowSize ).sub( 0.5 );
+					const base = floor( p.add( 0.5 ) );
+					const f = p.sub( base );
+					const depth = viewDistance( sceneDepth.sample( screenUV ).r );
+
+					const sum = vec3( 0 ).toVar();
+					const total = float( 0 ).toVar();
+
+					// A 3 x 3 B-spline: wide enough to average the dither of the march,
+					// whose values are evenly spread over any 3 x 3 neighbourhood.
+					const spline = [ f.sub( 0.5 ).pow2().mul( 0.5 ), f.pow2().sub( 0.75 ).negate(), f.add( 0.5 ).pow2().mul( 0.5 ) ];
+
+					for ( let y = 0; y < 3; y ++ ) {
+
+						for ( let x = 0; x < 3; x ++ ) {
+
+							// Each low-resolution texel marched to the depth at its centre.
+							const uvLow = base.add( vec2( x - 1, y - 1 ) ).add( 0.5 ).div( lowSize );
+							const gap = abs( viewDistance( sceneDepth.sample( uvLow ).r ).sub( depth ) ).div( depth );
+							const weight = spline[ x ].x.mul( spline[ y ].y ).div( gap.mul( 50 ).add( 1 ).pow( 2 ) ).add( 1e-5 );
+
+							sum.addAssign( hazeColor.sample( uvLow ).rgb.mul( weight ) );
+							total.addAssign( weight );
+
+						}
+
+					}
+
+					return sum.div( total );
+
+				} )();
+
+				const sceneColor = rtt( vec4( scenePass.getTextureNode().rgb.add( upsampledHaze ), 1 ) );
+
+				const traaPass = traa( sceneColor, sceneDepth, scenePass.getTextureNode( 'velocity' ), camera );
+
+				const finish = ( input ) => {
+
+					const bloomPass = bloom( input, bloomStrength, 0.55, 0.9 );
+
+					let hdr = input.rgb.add( bloomPass.rgb );
+
+					// A touch of saturation: AgX is deliberately desaturating.
+					hdr = mix( vec3( dot( hdr, vec3( 0.2126, 0.7152, 0.0722 ) ) ), hdr, 1.12 );
+
+					// Daylight white balance (the bounce off warm surfaces piles up)
+					// and contrast around mid grey to recover the blacks.
+					hdr = hdr.mul( vec3( 0.97, 1.0, 1.02 ) );
+					hdr = pow( hdr.div( 0.18 ).max( 0 ), vec3( 1.12 ) ).mul( 0.18 );
+
+					// Lens fall-off.
+					const centered = screenUV.sub( 0.5 ).mul( vec2( 1.0, 0.8 ) );
+					const vignette = dot( centered, centered ).mul( vignetteAmount ).mul( 2.2 ).oneMinus().clamp( 0, 1 );
+
+					const display = renderOutput( vec4( hdr.mul( vignette ), 1 ) );
+
+					// Grain in display space, stronger in the mid-tones.
+					const n = rand( screenCoordinate.xy.mul( 0.013 ).add( fract( time.mul( 7.13 ) ).mul( 91.7 ) ) ).sub( 0.5 );
+					const luma = dot( display.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+					const weight = luma.mul( luma.oneMinus() ).mul( 4 ).add( 0.25 );
+
+					return vec4( display.rgb.add( n.mul( grainAmount ).mul( weight ) ), 1 );
+
+				};
+
+				outputTRAA = finish( traaPass );
+				outputRaw = finish( sceneColor );
+
+				renderPipeline.outputNode = outputTRAA;
+
+				// Controls
+
+				controls = new PointerLockControls( camera, renderer.domElement );
+				renderer.domElement.addEventListener( 'click', () => controls.lock() );
+
+				document.addEventListener( 'keydown', ( e ) => keys[ e.code ] = true );
+				document.addEventListener( 'keyup', ( e ) => keys[ e.code ] = false );
+
+				// Bake bounced light before the first frame.
+
+				renderCaustics();
+				createProbes();
+				const target = new THREE.RenderTarget( 1, 1, { type: THREE.HalfFloatType } );
+				showBakeProxies( true );
+				const bakeCompiled = compileBake( target );
+				showBakeProxies( false );
+				await Promise.all( [ bakeCompiled, compileViews( scenePass, target ) ] );
+				target.dispose();
+				bake();
+
+				buildGUI();
+
+				window.addEventListener( 'resize', onWindowResize );
+
+				renderer.setAnimationLoop( animate );
+
+			}
+
+			function buildGUI() {
+
+				const gui = renderer.inspector.createParameters( 'Sunlit Hall' );
+
+				// A feature's settings show only while it is enabled.
+				const showWhen = ( enabled, controllers ) => {
+
+					for ( const controller of controllers ) enabled ? controller.show() : controller.hide();
+
+				};
+
+				const shaftsFolder = gui.addFolder( 'Light Shafts' );
+				shaftsFolder.add( params, 'lightShafts' ).name( 'enabled' ).onChange( ( v ) => {
+
+					hazeMesh.visible = v;
+					showWhen( v, shaftsSettings );
+
+				} );
+
+				const shaftsSettings = [
+					shaftsFolder.add( hazeDensity, 'value', 0, 2, 0.01 ).name( 'dust' ),
+					shaftsFolder.add( steamAmount, 'value', 0, 3, 0.01 ).name( 'steam' ),
+					shaftsFolder.add( hazeMesh.material, 'steps', 4, 64, 1 ).name( 'steps' ),
+					shaftsFolder.add( params, 'hazeResolution', 0.25, 1, 0.05 ).name( 'resolution' ).onChange( ( v ) => hazePass.setResolutionScale( v ) )
+				];
+
+				const waterFolder = gui.addFolder( 'Water' );
+				waterFolder.add( waterClarity, 'value', 0.2, 3, 0.01 ).name( 'turbidity' );
+				waterFolder.add( refractionStrength, 'value', 0, 0.1, 0.001 ).name( 'refraction' );
+				waterFolder.add( causticIntensity, 'value', 0, 12, 0.1 ).name( 'caustics' );
+				waterFolder.add( wetness, 'value', 0, 1, 0.01 ).name( 'floor wetness' );
+				waterFolder.add( params, 'reflections' ).name( 'reflections' ).onChange( ( v ) => reflectionStrength.value = v ? 1 : 0 );
+
+				const lightsFolder = gui.addFolder( 'Lights' );
+				lightsFolder.add( params, 'sunElevation', 4, 45, 0.5 ).name( 'sun elevation' ).onChange( () => {
+
+					updateSun();
+					requestBake();
+
+				} ).debounce( 300 );
+				lightsFolder.add( params, 'sunAzimuth', - 60, 60, 0.5 ).name( 'sun azimuth' ).onChange( () => {
+
+					updateSun();
+					requestBake();
+
+				} ).debounce( 300 );
+				lightsFolder.add( interiorLights, 'value', 0, 3, 0.01 ).name( 'interior lights' );
+				lightsFolder.add( params, 'bouncedLight' ).name( 'bounced light' ).onChange( ( v ) => {
+
+					hallProbes.visible = yardProbes.visible = poolProbes.visible = v;
+					showWhen( v, bouncedSettings );
+
+				} );
+				const bouncedSettings = [
+					lightsFolder.add( params, 'bounces', 0, 4, 1 ).name( 'bounces' ).onChange( requestBake ).debounce( 300 )
+				];
+
+				const postFolder = gui.addFolder( 'Post-Processing' );
+				postFolder.add( params, 'exposure', 0.3, 3, 0.01 ).name( 'exposure' ).onChange( ( v ) => renderer.toneMappingExposure = v );
+				postFolder.add( bloomStrength, 'value', 0, 1, 0.01 ).name( 'bloom' );
+				postFolder.add( grainAmount, 'value', 0, 0.12, 0.001 ).name( 'grain' );
+				postFolder.add( vignetteAmount, 'value', 0, 1.5, 0.01 ).name( 'vignette' );
+				postFolder.add( params, 'traa' ).name( 'TRAA' ).onChange( ( v ) => {
+
+					renderPipeline.outputNode = v ? outputTRAA : outputRaw;
+					renderPipeline.needsUpdate = true;
+
+				} );
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			// ------------------------------------------------------------------
+			// Walking
+			// ------------------------------------------------------------------
+
+			function blocked( x, z ) {
+
+				const r = 0.25;
+
+				if ( x < - HALL.x + r || x > HALL.x - r || z < - HALL.z + r || z > HALL.z - r ) return true;
+
+				for ( const [ minX, minZ, maxX, maxZ ] of colliders ) {
+
+					if ( x > minX - r && x < maxX + r && z > minZ - r && z < maxZ + r ) return true;
+
+				}
+
+				return false;
+
+			}
+
+			const _forward = new THREE.Vector3();
+			const _right = new THREE.Vector3();
+			const _input = new THREE.Vector2();
+
+			function walk( delta ) {
+
+				const input = _input.set(
+					( keys.KeyD || keys.ArrowRight ? 1 : 0 ) - ( keys.KeyA || keys.ArrowLeft ? 1 : 0 ),
+					( keys.KeyW || keys.ArrowUp ? 1 : 0 ) - ( keys.KeyS || keys.ArrowDown ? 1 : 0 )
+				);
+
+				if ( input.lengthSq() > 1 ) input.normalize();
+
+				const speed = keys.ShiftLeft || keys.ShiftRight ? 4.2 : 1.9;
+
+				camera.getWorldDirection( _forward );
+				_forward.y = 0;
+				_forward.normalize();
+				_right.crossVectors( _forward, camera.up ).normalize();
+
+				const target = _forward.multiplyScalar( input.y * speed ).addScaledVector( _right, input.x * speed );
+
+				// Ease in and out, like a walking body.
+				moveVelocity.lerp( target, 1 - Math.exp( - delta * 8 ) );
+
+				const nx = camera.position.x + moveVelocity.x * delta;
+				const nz = camera.position.z + moveVelocity.z * delta;
+
+				if ( ! blocked( nx, camera.position.z ) ) camera.position.x = nx; else moveVelocity.x = 0;
+				if ( ! blocked( camera.position.x, nz ) ) camera.position.z = nz; else moveVelocity.z = 0;
+
+				const stride = moveVelocity.length();
+				bobPhase += delta * stride * 3.2;
+				camera.position.y = EYE + Math.sin( bobPhase ) * 0.018 * Math.min( stride, 1.5 );
+
+			}
+
+			function animate() {
+
+				timer.update();
+				const delta = Math.min( timer.getDelta(), 0.05 );
+
+				if ( pendingBake ) {
+
+					pendingBake = false;
+					createProbes();
+					bake();
+
+				}
+
+				if ( controls.isLocked ) walk( delta );
+
+				// Haze jitter follows TRAA's Halton sequence.
+				const h = _haltonOffsets[ frame % 32 ];
+				temporalOffset.value = h[ 0 ];
+				temporalRotation.value = h[ 1 ];
+				frame ++;
+
+				sun.shadow.needsUpdate = true;
+
+				renderCaustics();
+				renderPipeline.render();
+
+			}
+
+		</script>
+
+	</body>
+</html>
