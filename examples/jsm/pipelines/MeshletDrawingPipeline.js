@@ -3332,7 +3332,7 @@ class MeshletBatch {
 	 *
 	 * @param {Array<Object3D>} objects - The objects of the batch.
 	 * @param {MeshletDrawingPipeline} pipeline - The pipeline.
-	 * @param {boolean} [upload=true] - Whether the transforms of the objects can have changed and must be compared.
+	 * @param {boolean} [upload=true] - Whether the objects or their transforms can have changed since the last upload.
 	 * @param {?Array<?Object>} [levels=null] - The distance ranges of the objects which are levels of LOD objects.
 	 * @param {?Array<number>} [geometries=null] - The indices of the geometries of the objects in the culling.
 	 */
@@ -3344,7 +3344,11 @@ class MeshletBatch {
 
 		let count = objects.length;
 
-		if ( this.gpuTransform === true ) {
+		if ( upload === false ) {
+
+			count = this.count;
+
+		} else if ( this.gpuTransform === true ) {
 
 			count = 0;
 
@@ -5137,6 +5141,8 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				maxPairChunks: 0,
 				geometryIndices: null,
 				batch: null,
+				hasLOD: false,
+				useTransitions: false,
 				version: data.captureId
 			};
 
@@ -5306,7 +5312,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	_usesDither( entry ) {
 
 		return this._shadowPass === false && entry.farMaterial === null && entry.clusters.isImpostor !== true &&
-			( entry.impostor !== null || entry.objectClusters.some( ( clusters ) => clusters.lodCount > 1 ) );
+			( entry.impostor !== null || entry.hasLOD === true );
 
 	}
 
@@ -5531,12 +5537,21 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		for ( const entry of active ) {
 
+			// A captured bundle keeps its geometries until the next capture. Changing the transition
+			// setting can still change the number of clusters needed for a pair of levels.
+
+			if ( isCaptureUploaded( entry ) && entry.useTransitions === useTransitions ) continue;
+
+			if ( entry.version !== undefined ) entry.useTransitions = useTransitions;
+
 			let maxChunks = 0;
 			let maxPairChunks = 0;
+			let hasLOD = false;
 
 			for ( const clusters of entry.objectClusters ) {
 
 				maxChunks = Math.max( maxChunks, clusters.maxChunks );
+				if ( clusters.lodCount > 1 ) hasLOD = true;
 
 				if ( useTransitions === true && entry.farMaterial === null ) {
 
@@ -5550,6 +5565,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			}
 
+			entry.hasLOD = hasLOD;
 			entry.maxChunks = maxChunks;
 			entry.maxPairChunks = Math.max( maxChunks, maxPairChunks );
 
@@ -5570,7 +5586,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				const batch = entry.batch;
 
 				if ( resize === true || needsBatch( entry ) === true || entry.maxChunks > batch.maxChunks || entry.maxPairChunks > batch.maxPairChunks || ( entry.source !== null && waiting.has( entry.source ) ) ||
-					entry.objectClusters.some( ( clusters ) => culling.getGeometry( clusters ) === - 1 ) ) {
+					( isCaptureUploaded( entry ) === false && entry.objectClusters.some( ( clusters ) => culling.getGeometry( clusters ) === - 1 ) ) ) {
 
 					waiting.add( entry );
 
@@ -5601,7 +5617,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		if ( rebuild === false ) {
 
-			rebuild = this._addGeometries( record.culling, active ) === false || active.some( ( entry ) => entry.batch !== null && ( entry.maxChunks > entry.batch.maxChunks || entry.maxPairChunks > entry.batch.maxPairChunks ) );
+			rebuild = this._addGeometries( record.culling, active, true ) === false || active.some( ( entry ) => entry.batch !== null && ( entry.maxChunks > entry.batch.maxChunks || entry.maxPairChunks > entry.batch.maxPairChunks ) );
 
 		}
 
@@ -5712,17 +5728,19 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			const batch = entry.batch;
 
-			// the transforms of static bundle groups are uploaded once per capture
+			// static bundle groups keep their geometry slots and transforms until recaptured or relocated
 
-			const upload = entry.version === undefined || batch.uploadedVersion !== entry.version;
+			const upload = isCaptureUploaded( entry ) === false;
+			let geometryIndices = null;
 
-			// the geometry of each object, its index in the table of the culling
+			if ( upload === true ) {
 
-			const geometryIndices = entry.geometryIndices || ( entry.geometryIndices = [] );
+				geometryIndices = entry.geometryIndices || ( entry.geometryIndices = [] );
+				geometryIndices.length = entry.objectClusters.length;
 
-			geometryIndices.length = entry.objectClusters.length;
+				for ( let i = 0; i < geometryIndices.length; i ++ ) geometryIndices[ i ] = culling.getGeometry( entry.objectClusters[ i ] );
 
-			for ( let i = 0; i < geometryIndices.length; i ++ ) geometryIndices[ i ] = culling.getGeometry( entry.objectClusters[ i ] );
+			}
 
 			batch.update( entry.objects, this, upload, entry.levels, geometryIndices );
 			batch.uploadedVersion = entry.version;
@@ -6322,6 +6340,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				maxChunks: 0,
 				maxPairChunks: 0,
 				geometryIndices: null,
+				hasLOD: false,
 				batch: null
 			};
 
@@ -6478,11 +6497,14 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	 * @private
 	 * @param {MeshletCulling} culling - The culling.
 	 * @param {Array<Object>} entries - The entries.
+	 * @param {boolean} [incremental=false] - Whether previously uploaded batches still have their table entries.
 	 * @return {boolean} Whether all geometries were added, `false` if the culling is full.
 	 */
-	_addGeometries( culling, entries ) {
+	_addGeometries( culling, entries, incremental = false ) {
 
 		for ( const entry of entries ) {
+
+			if ( incremental === true && isCaptureUploaded( entry ) ) continue;
 
 			for ( const clusters of entry.objectClusters ) {
 
@@ -6639,6 +6661,19 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 function getQueueCapacity( objects, maxChunks, budget = 0 ) {
 
 	return Math.min( objects * maxChunks, MAX_WORK_ITEMS, Math.max( objects * QUEUE_ITEMS_PER_OBJECT, maxChunks * QUEUE_MIN_OBJECTS, budget ) );
+
+}
+
+/**
+ * Returns whether a batch still holds the current capture of a static bundle group.
+ *
+ * @private
+ * @param {Object} entry - The entry of the batch.
+ * @return {boolean} Whether the capture is still uploaded.
+ */
+function isCaptureUploaded( entry ) {
+
+	return entry.version !== undefined && entry.batch !== null && entry.batch.uploadedVersion === entry.version;
 
 }
 

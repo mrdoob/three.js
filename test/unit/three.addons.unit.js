@@ -27,4 +27,5 @@ import './addons/tsl/ClusteredLightsNode.tests.js';
 import './addons/tsl/DenoiseNode.tests.js';
 import './addons/tsl/RNoise.tests.js';
 import './addons/postprocessing/GTAOPass.tests.js';
+import './addons/pipelines/MeshletBundle.tests.js';
 import './addons/pipelines/MeshletDrawingPipeline.tests.js';
