@@ -1,9 +1,9 @@
 import { Vector3 } from 'three/webgpu';
-import { Fn, If, cameraFar, cameraNear, cameraProjectionMatrix, cameraViewMatrix, float, frameId, getScreenPositionAndDepth, int, interleavedGradientNoise, min, mix, nodeObject, perspectiveDepthToViewZ, positionView, projectionDepth, renderGroup, screenCoordinate, screenSize, uniform, vec3 } from 'three/tsl';
+import { Fn, If, cameraFar, cameraNear, cameraProjectionMatrix, cameraViewMatrix, float, frameId, getScreenPositionAndDepth, int, interleavedGradientNoise, min, mix, nodeObject, perspectiveDepthToViewZ, positionView, projectionDepth, renderGroup, screenCoordinate, screenSize, uniform, vec3, vec4 } from 'three/tsl';
 import { traceLinear } from '../utils/traceLinear.js';
 
 /**
- * Wraps a shadow filter of a directional light with screen-space contact shadows. A short ray is marched
+ * Wraps the shadow filter of a light with screen-space contact shadows. A short ray is marched
  * towards the light through a depth pre-pass and combined with the wrapped filter.
  *
  * Requires a perspective camera. Surfaces that are not in the pre-pass, like transparent and transmissive materials,
@@ -28,17 +28,19 @@ export function contactShadowFilter( filter, { depthNode, maxDistance = 0.1, thi
 	thickness = nodeObject( thickness );
 	quality = nodeObject( quality );
 
-	return Fn( ( { depthTexture, shadowCoord, shadow, depthLayer }, builder ) => {
-
-		const inputs = { depthTexture, shadowCoord, shadow, depthLayer };
+	return Fn( ( { depthTexture, shadowCoord, bd3D, dp, distance, shadow, depthLayer }, builder ) => {
 
 		const { material } = builder;
+		const { camera } = shadow;
+
+		const inputs = shadow.isPointLightShadow ? { depthTexture, bd3D, dp, distance, shadow } : { depthTexture, shadowCoord, shadow, depthLayer };
 
 		if ( material.transparent === true || material.transmission > 0 ) return filter( inputs );
 
-		// the shadow camera looks along its negative z axis, away from the light
-		const lightDirection = uniform( new Vector3() ).setGroup( renderGroup ).onRenderUpdate( ( frame, self ) => self.value.setFromMatrixColumn( shadow.camera.matrixWorld, 2 ) );
-		const rayDirection = cameraViewMatrix.transformDirection( lightDirection );
+		// the shadow camera is at the position of the light and looks along its negative z axis
+		const isDirectional = camera.isOrthographicCamera === true;
+		const light = uniform( new Vector3() ).setGroup( renderGroup ).onRenderUpdate( ( frame, self ) => self.value.setFromMatrixColumn( camera.matrixWorld, isDirectional ? 2 : 3 ) );
+		const rayDirection = isDirectional ? cameraViewMatrix.transformDirection( light ) : cameraViewMatrix.mul( vec4( light, 1 ) ).xyz.sub( positionView ).normalize();
 
 		// the ray in UV and projected depth, where it is linear
 		const fragment = getScreenPositionAndDepth( positionView, cameraProjectionMatrix ).toConst();
