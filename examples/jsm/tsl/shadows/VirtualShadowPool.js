@@ -37,9 +37,9 @@ class VirtualShadowPool {
 	 * @param {Object} [options] - The configuration.
 	 * @param {number} [options.pagesPerAxis=64] - The number of pages along one axis of the atlas, at most 64.
 	 * @param {number} [options.maxLevels=64] - The maximum number of levels of all lights.
-	 * @param {number} [options.maxPagesPerFrame=64] - The maximum number of pages that are rendered per frame.
+	 * @param {number} [options.maxPagesPerFrame=128] - The maximum number of pages that are rendered per frame.
 	 */
-	constructor( depthTexture, { pagesPerAxis = 64, maxLevels = 64, maxPagesPerFrame = 64 } = {} ) {
+	constructor( depthTexture, { pagesPerAxis = 64, maxLevels = 64, maxPagesPerFrame = 128 } = {} ) {
 
 		/**
 		 * The depth texture of the pass that is lit by the lights.
@@ -103,7 +103,7 @@ class VirtualShadowPool {
 
 		for ( let i = 0; i < this.capacity; i ++ ) {
 
-			this.pages.push( { index: i, shadowNode: null, level: 0, x: 0, y: 0, slot: 0, lastUsed: - 1, lastRequested: - 1, valid: false, dirty: false, renderFrame: - 1 } );
+			this.pages.push( { index: i, shadowNode: null, level: 0, x: 0, y: 0, slot: 0, lastUsed: - 1, lastRequested: - 1, valid: false, dirty: false, dirtyFrame: 0, renderFrame: - 1 } );
 
 		}
 
@@ -246,7 +246,12 @@ class VirtualShadowPool {
 
 				const size = 2 ** page.level;
 
-				page.dirty = page.x * size <= maxX && ( page.x + 1 ) * size >= minX && page.y * size <= maxY && ( page.y + 1 ) * size >= minY;
+				if ( page.x * size <= maxX && ( page.x + 1 ) * size >= minX && page.y * size <= maxY && ( page.y + 1 ) * size >= minY ) {
+
+					page.dirty = true;
+					page.dirtyFrame = this.frame;
+
+				}
 
 			}
 
@@ -698,9 +703,16 @@ class VirtualShadowPool {
 
 		}
 
-		// missing pages from coarse to fine, then outdated ones
+		// missing pages from coarse to fine, then visible outdated pages, then the rest
 
-		queue.sort( ( a, b ) => this._getPriority( b ) - this._getPriority( a ) );
+		queue.sort( ( a, b ) => {
+
+			if ( a.valid !== b.valid ) return a.valid ? 1 : - 1;
+			if ( a.valid === false ) return b.level - a.level;
+
+			return this._isRequested( b ) - this._isRequested( a ) || a.dirtyFrame - b.dirtyFrame;
+
+		} );
 
 		if ( this.cache ) queue.length = Math.min( queue.length, cameras.length );
 
@@ -760,12 +772,6 @@ class VirtualShadowPool {
 
 	}
 
-	_getPriority( page ) {
-
-		return ( page.valid ? 0 : 1000 ) + ( this._isRequested( page ) ? 100 : 0 ) + page.level;
-
-	}
-
 	_updateCameras( renderer, camera, offset ) {
 
 		const { cameras } = this._camera;
@@ -817,6 +823,7 @@ class VirtualShadowPool {
  * @property {number} lastRequested - When the page was last visible.
  * @property {boolean} valid - Whether the page can be sampled.
  * @property {boolean} dirty - Whether the page must be rendered.
+ * @property {number} dirtyFrame - The frame in which the page became outdated.
  * @property {number} renderFrame - The frame in which the page was last rendered.
  **/
 
