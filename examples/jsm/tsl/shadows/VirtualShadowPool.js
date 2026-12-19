@@ -1,5 +1,5 @@
 import { AlwaysDepth, ArrayCamera, BufferGeometry, Camera, DepthTexture, Float32BufferAttribute, FloatType, Matrix4, Mesh, NodeMaterial, ReadbackBuffer, RendererUtils, RenderTarget, Sphere, StorageBufferAttribute, Vector2, Vector4 } from 'three/webgpu';
-import { atomicOr, atomicStore, cameraIndex, dot, float, Fn, globalId, If, instanceIndex, interleavedGradientNoise, ivec2, positionGeometry, renderGroup, storage, texture, textureLoad, textureSize, uint, uniform, vec2, vec4 } from 'three/tsl';
+import { atomicOr, atomicStore, cameraIndex, dot, float, Fn, globalId, If, instanceIndex, interleavedGradientNoise, ivec2, positionGeometry, renderGroup, storage, textureSize, uint, uniform, unpackRGBToNormal, vec2, vec4 } from 'three/tsl';
 
 const { resetRendererAndSceneState, restoreRendererAndSceneState } = RendererUtils;
 
@@ -20,11 +20,21 @@ let _rendererState;
  * The memory of virtual shadow maps: one depth atlas with pages of 128 x 128 texels that is shared by all lights,
  * and the page table that maps the virtual pages of the lights to it.
  *
- * A compute pass marks the pages that are visible in the depth texture. New pages and pages whose shadow casters
+ * A compute pass marks the pages that are visible in a pre-pass and face the light. New pages and pages whose shadow casters
  * have moved are rendered, all other pages are reused. The marks are read back, so new pages arrive a few frames
  * later and coarser pages are sampled until then.
  *
  * Only supports the WebGPU backend. See {@link VirtualShadowNode} for the usage.
+ *
+ * ```js
+ * const prePass = pass( scene, camera );
+ * prePass.transparent = false;
+ * prePass.lighting = new THREE.Lighting();
+ * prePass.lighting.enabled = false; // the shadows are updated after the pre-pass
+ * prePass.setMRT( mrt( { output: packNormalToRGB( normalView ) } ) );
+ *
+ * const pool = new VirtualShadowPool( prePass );
+ * ```
  *
  * @three_import import { VirtualShadowPool } from 'three/addons/tsl/shadows/VirtualShadowPool.js';
  */
@@ -33,20 +43,20 @@ class VirtualShadowPool {
 	/**
 	 * Constructs a new pool.
 	 *
-	 * @param {DepthTexture} depthTexture - The depth texture of the pass that is lit by the lights, without multisampling.
+	 * @param {PassNode} prePass - A pre-pass without multisampling and lighting that stores the packed view space normals in its output.
 	 * @param {Object} [options] - The configuration.
 	 * @param {number} [options.pagesPerAxis=64] - The number of pages along one axis of the atlas, at most 64.
 	 * @param {number} [options.maxLevels=64] - The maximum number of levels of all lights.
 	 * @param {number} [options.maxPagesPerFrame=128] - The maximum number of pages that are rendered per frame.
 	 */
-	constructor( depthTexture, { pagesPerAxis = 64, maxLevels = 64, maxPagesPerFrame = 128 } = {} ) {
+	constructor( prePass, { pagesPerAxis = 64, maxLevels = 64, maxPagesPerFrame = 128 } = {} ) {
 
 		/**
-		 * The depth texture of the pass that is lit by the lights.
+		 * The pre-pass with the depth and the normals of the visible surfaces.
 		 *
-		 * @type {DepthTexture}
+		 * @type {PassNode}
 		 */
-		this.depthTexture = depthTexture;
+		this.prePass = prePass;
 
 		/**
 		 * The number of pages along one axis of the atlas.
@@ -163,12 +173,11 @@ class VirtualShadowPool {
 		this._markNodes = null;
 		this._markCount = 0;
 		this._lastBiasChange = 0;
-		this._hasDepth = false;
 		this._freePages = null;
 
 		this._clipToWorld = uniform( new Matrix4() );
+		this._viewToWorld = uniform( new Matrix4() );
 		this._markOffset = uniform( new Vector2() );
-		this._markPlane = uniform( new Vector4() );
 
 		// rendering
 
@@ -274,9 +283,6 @@ class VirtualShadowPool {
 		this._frameId = frame.frameId;
 		this.frame ++;
 
-		// the depth texture still holds the previous frame, so mark with the previous matrices
-
-		this._mark( renderer );
 		this._updateCamera( renderer, camera );
 
 		for ( const shadowNode of this._shadowNodes ) this._updateShadowNode( shadowNode, renderer, camera );
@@ -284,6 +290,8 @@ class VirtualShadowPool {
 		this._updateCasters( scene );
 
 		if ( this._readbackReady ) this._allocate();
+
+		this._mark( frame );
 
 		this._render( renderer, scene, camera, shadowNode );
 
@@ -327,7 +335,7 @@ class VirtualShadowPool {
 			.multiplyScalar( 2 / ( projection[ 5 ] * height ) );
 
 		this._clipToWorld.value.multiplyMatrices( camera.matrixWorld, camera.projectionMatrixInverse );
-		this._hasDepth = true;
+		this._viewToWorld.value.copy( camera.matrixWorld );
 
 	}
 
@@ -420,19 +428,24 @@ class VirtualShadowPool {
 
 	// Marks the visible pages of every 16th pixel and requests the result.
 
-	_mark( renderer ) {
+	_mark( frame ) {
 
-		if ( this._hasDepth === false || this._readbackPending || this._readbackReady || this.autoMark === false ) return;
+		if ( this._readbackPending || this.autoMark === false ) return;
 
 		if ( this._markNodes === null ) this._markNodes = this._createMarkNodes();
 
+		// the pre-pass is only required in frames that mark pages
+
+		const { renderer } = frame;
+
+		frame.updateBeforeNode( this.prePass );
+
 		const [ clearNode, markNode ] = this._markNodes;
-		const { width, height } = this.depthTexture.image;
+		const { width, height } = this.prePass.renderTarget;
 		const groupSize = 8 * MARK_STRIDE;
 
 		const cell = ( this._markCount * 7 ) % ( MARK_STRIDE * MARK_STRIDE );
 		this._markOffset.value.set( cell % MARK_STRIDE, Math.floor( cell / MARK_STRIDE ) );
-		this._markPlane.value.copy( this.pixelPlane.value );
 
 		renderer.compute( clearNode );
 		renderer.compute( markNode, [ Math.ceil( width / groupSize ), Math.ceil( height / groupSize ), 1 ] );
@@ -475,10 +488,10 @@ class VirtualShadowPool {
 
 		const markNode = Fn( ( { renderer } ) => {
 
-			const depthNode = texture( this.depthTexture );
+			const depthNode = this.prePass.getTextureNode( 'depth' );
 			const size = vec2( textureSize( depthNode ) ).toConst();
 			const pixel = vec2( globalId.xy ).mul( MARK_STRIDE ).add( this._markOffset ).toConst();
-			const depth = textureLoad( depthNode, ivec2( pixel ) ).r.toConst();
+			const depth = depthNode.load( ivec2( pixel ) ).r.toConst();
 
 			const isBackground = renderer.reversedDepthBuffer ? depth.lessThanEqual( 0 ) : depth.greaterThanEqual( 1 );
 
@@ -487,7 +500,10 @@ class VirtualShadowPool {
 				const uv = pixel.add( 0.5 ).div( size );
 				const position = this._clipToWorld.mul( vec4( uv.x.mul( 2 ).sub( 1 ), uv.y.mul( - 2 ).add( 1 ), depth, 1 ) ).toConst();
 				const worldPosition = position.xyz.div( position.w ).toConst();
-				const pixelSize = dot( this._markPlane, vec4( worldPosition, 1 ) ).toConst();
+				const pixelSize = dot( this.pixelPlane, vec4( worldPosition, 1 ) ).toConst();
+
+				const viewNormal = unpackRGBToNormal( this.prePass.getTextureNode().load( ivec2( pixel ) ).xyz );
+				const normal = this._viewToWorld.mul( vec4( viewNormal, 0 ) ).xyz.toConst();
 
 				// the filter also reads the neighbors of a page, so they are marked close to the border
 
@@ -495,7 +511,7 @@ class VirtualShadowPool {
 
 				for ( const shadowNode of this._shadowNodes ) {
 
-					shadowNode.setupMark( worldPosition, pixelSize, dilation, ( slot ) => {
+					shadowNode.setupMark( worldPosition, normal, pixelSize, dilation, ( slot ) => {
 
 						atomicOr( marks.element( slot.shiftRight( 5 ) ), uint( 1 ).shiftLeft( slot.bitAnd( 31 ) ) );
 

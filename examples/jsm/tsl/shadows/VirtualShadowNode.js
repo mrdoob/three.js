@@ -1,5 +1,5 @@
 import { Matrix4, ShadowBaseNode, Vector3, Vector4 } from 'three/webgpu';
-import { Break, dot, float, Fn, If, int, ivec2, Loop, mix, normalWorldGeometry, property, reference, renderGroup, shadowPositionWorld, textureLoad, uint, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Break, dot, float, Fn, If, int, ivec2, Loop, mix, negateOnBackSide, normalWorldGeometry, property, reference, renderGroup, shadowPositionWorld, textureLoad, uint, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { rtssShadowFilter } from './RTSSShadowFilter.js';
 import { LEVEL_PAGES, LEVEL_SLOTS, PAGE_SIZE } from './VirtualShadowPool.js';
 
@@ -24,7 +24,7 @@ const _bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
  * and `light.shadow.camera.near` and `far`, so do not move it with the camera.
  *
  * ```js
- * const pool = new VirtualShadowPool( scenePass.getTexture( 'depth' ) );
+ * const pool = new VirtualShadowPool( prePass );
  *
  * directionalLight.shadow.shadowNode = new VirtualShadowNode( directionalLight, pool );
  * spotLight.shadow.shadowNode = new VirtualShadowNode( spotLight, pool );
@@ -123,7 +123,8 @@ class VirtualShadowNode extends ShadowBaseNode {
 			windows: uniformArray( windows, 'ivec4' ),
 			bias: uniform( 0 ),
 			texelScale: uniform( texelSize ), // texel size of the finest level, for spot lights at a distance of one
-			visible: uniform( 1, 'uint' )
+			visible: uniform( 1, 'uint' ),
+			light: uniform( new Vector4() ) // position, or direction if w is 0
 		} );
 
 		// the marks are created between two renders, so they do not share the uniforms
@@ -220,6 +221,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 			uniforms.bias.value = this.pool.resolutionBias + this.pool.stats.bias + ( isSettling ? this.movingBias : 0 );
 			uniforms.visible.value = light.visible && light.castShadow ? 1 : 0;
+			uniforms.light.value.fromArray( shadowCamera.matrixWorld.elements, light.isSpotLight ? 12 : 8 );
 
 			if ( light.isSpotLight ) uniforms.texelScale.value = 2 / ( shadowCamera.projectionMatrix.elements[ 0 ] * LEVEL_SIZE );
 
@@ -523,20 +525,29 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 	}
 
+	// Surfaces that face away from the light are in shadow without a lookup.
+
+	_isFacing( position, normal, { light } ) {
+
+		return normal.dot( light.xyz.sub( position.mul( light.w ) ) ).greaterThan( 0 );
+
+	}
+
 	/**
 	 * Marks the page of a world position. Called when building the compute shader of the pool.
 	 *
 	 * @param {Node<vec3>} position - The world position.
+	 * @param {Node<vec3>} normal - The world normal.
 	 * @param {Node<float>} pixelSize - The size of a pixel at the position in world units.
 	 * @param {Node<vec2>} dilation - An offset in pages.
 	 * @param {Function} mark - Marks the given slot.
 	 */
-	setupMark( position, pixelSize, dilation, mark ) {
+	setupMark( position, normal, pixelSize, dilation, mark ) {
 
 		const uniforms = this._markUniforms;
 		const shadowCoord = this._project( position, uniforms );
 
-		If( this.isCovered( shadowCoord ).and( uniforms.visible.equal( 1 ) ), () => {
+		If( this.isCovered( shadowCoord ).and( uniforms.visible.equal( 1 ) ).and( this._isFacing( position, normal, uniforms ) ), () => {
 
 			const level = this._getLevel( shadowCoord, pixelSize, uniforms ).toConst();
 
@@ -582,10 +593,11 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		// an offset of one texel along the normal is sufficient since the lookups are not filtered
 
+		const normal = negateOnBackSide( normalWorldGeometry ).toConst();
 		const receiver = this.locate( shadowPositionWorld );
 		this._level.assign( this.lookup( receiver.shadowCoord.xy, receiver.level ).level );
 
-		const offset = normalWorldGeometry.mul( receiver.getTexelSize( this._level ).add( normalBias ) );
+		const offset = normal.mul( receiver.getTexelSize( this._level ).add( normalBias ) );
 		const coord = this._project( shadowPositionWorld.add( offset ), this._uniforms );
 		const shadowCoord = vec3( coord.xy, renderer.reversedDepthBuffer ? coord.z.sub( bias ) : coord.z.add( bias ) ).toConst();
 
@@ -593,7 +605,11 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		const visibility = float( 1 ).toVar();
 
-		If( this.isCovered( coord ), () => {
+		If( this._isFacing( shadowPositionWorld, normal, this._uniforms ).not(), () => {
+
+			visibility.assign( 0 );
+
+		} ).ElseIf( this.isCovered( coord ), () => {
 
 			visibility.assign( shadow.filterNode( { depthTexture: this.pool.renderTarget.depthTexture, shadowCoord, shadow, depthLayer: 0 } ) );
 
