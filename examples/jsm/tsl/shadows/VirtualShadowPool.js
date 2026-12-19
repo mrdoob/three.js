@@ -614,7 +614,7 @@ class VirtualShadowPool {
 
 			this._freePages = this.pages
 				.filter( ( page ) => page.index < this.capacity && this._isInUse( page ) === false )
-				.sort( ( a, b ) => b.lastUsed - a.lastUsed );
+				.sort( ( a, b ) => b.lastUsed - a.lastUsed || b.index - a.index );
 
 		}
 

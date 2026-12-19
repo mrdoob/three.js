@@ -1,4 +1,4 @@
-import { Color, DataTexture, Matrix4, NearestFilter } from 'three/webgpu';
+import { Color, DataTexture, Matrix4, NearestFilter, Vector2 } from 'three/webgpu';
 import { clamp, float, Fn, If, ivec2, mix, screenCoordinate, screenSize, smoothstep, texture, textureLoad, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LEVEL_PAGES, LEVEL_SLOTS } from './VirtualShadowPool.js';
 
@@ -68,6 +68,7 @@ class VirtualShadowHelper {
 		this._mode = uniform( 0, 'int' );
 		this._light = uniform( 0, 'int' );
 		this._baseLevel = uniform( 0, 'int' );
+		this._origin = uniform( new Vector2() );
 		this._showPool = uniform( 0, 'int' );
 		this._showTable = uniform( 0, 'int' );
 		this._frame = uniform( 0, 'uint' );
@@ -104,8 +105,12 @@ class VirtualShadowHelper {
 
 		const { pool, shadowNodes } = this;
 
+		const shadowNode = shadowNodes[ this.light ];
+		const level = Math.min( this.level, shadowNode.levels - 1 );
+
 		this._light.value = this.light;
-		this._baseLevel.value = shadowNodes[ this.light ].baseLevel + Math.min( this.level, shadowNodes[ this.light ].levels - 1 );
+		this._baseLevel.value = shadowNode.baseLevel + level;
+		this._origin.value.copy( shadowNode.origins[ level ] );
 		this._showPool.value = this.showPool ? 1 : 0;
 		this._showTable.value = this.showTable ? 1 : 0;
 
@@ -182,11 +187,7 @@ class VirtualShadowHelper {
 							const edge = page.position.fract().sub( 0.5 ).abs().toConst();
 							const line = smoothstep( 0.47, 0.485, edge.x.max( edge.y ) );
 
-							const overlay = vec3( 0 ).toVar();
-
-							If( this._mode.equal( 1 ), () => overlay.assign( state ) )
-								.ElseIf( this._mode.equal( 2 ), () => overlay.assign( ramp ) )
-								.ElseIf( this._mode.equal( 3 ), () => overlay.assign( heat ) );
+							const overlay = this._mode.equal( 1 ).select( state, this._mode.equal( 2 ).select( ramp, heat ) );
 
 							color.rgb.assign( this._mode.equal( 4 ).select( mix( color.rgb, ramp, line.mul( 0.85 ) ), overlay.mul( shade ) ) );
 
@@ -208,7 +209,7 @@ class VirtualShadowHelper {
 
 				If( this._mode.equal( 5 ), () => {
 
-					color.rgb.assign( owners.min( 1 ).mul( shade ) );
+					color.rgb.assign( owners.div( owners.x.max( owners.y ).max( owners.z ).max( 1e-3 ) ).mul( shade ) );
 
 				} );
 
@@ -216,7 +217,7 @@ class VirtualShadowHelper {
 
 			// insets at the bottom
 
-			const size = screenSize.y.mul( 0.35 ).toConst();
+			const size = screenSize.y.mul( 0.4 ).toConst();
 			const inset = ( index ) => screenCoordinate.xy.sub( vec2( size.add( 16 ).mul( index ).add( 16 ), screenSize.y.sub( size ).sub( 16 ) ) ).div( size ).toConst();
 			const isInside = ( coord ) => coord.x.greaterThanEqual( 0 ).and( coord.x.lessThan( 1 ) ).and( coord.y.greaterThanEqual( 0 ) ).and( coord.y.lessThan( 1 ) );
 
@@ -237,7 +238,7 @@ class VirtualShadowHelper {
 
 			If( this._showTable.equal( 1 ).and( isInside( tableCoord ) ), () => {
 
-				const page = ivec2( tableCoord.mul( LEVEL_PAGES ) );
+				const page = ivec2( tableCoord.mul( LEVEL_PAGES ) ).add( ivec2( this._origin ) ).bitAnd( ivec2( LEVEL_PAGES - 1 ) ).toConst();
 				const entry = pool.tableNode.element( this._baseLevel.mul( LEVEL_SLOTS ).add( page.y.mul( LEVEL_PAGES ) ).add( page.x ) ).toConst();
 
 				color.rgb.assign( entry.equal( uint( 0 ) ).select( vec3( 0.02 ), isFresh( entry ).select( FRESH, CACHED ) ) );

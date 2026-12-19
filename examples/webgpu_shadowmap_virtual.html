@@ -54,14 +54,28 @@
 			const CHUNK_LENGTH = 12;
 
 			let camera, scene, renderer, renderPipeline, controls;
-			let pool, helper, csm, drone, sign;
+			let pool, helper, csm, drone, sign, street, stage, ball, knot;
 
 			const rigs = {};
-			const lampSpots = [];
 			const timer = new THREE.Timer();
 			const random = mulberry32( 7 );
 
+			// Simple scenes that show the light types in isolation, and a street that combines them.
+
+			const scenes = {
+				'Street': { sun: true, lamps: 5 },
+				'Sun': { sun: true, lamps: 0 },
+				'Spot': { sun: false, lamps: 1 },
+				'Moving Spot': { sun: false, lamps: 1, swing: true },
+				'Sun + Spots': { sun: true, lamps: 3 }
+			};
+
+			// the parent, position and target of the spot lights
+
+			const lampSpots = { street: [], stage: [] };
+
 			const params = {
+				scene: 'Street',
 				method: 'Virtual',
 				cameraPath: false,
 				animate: true,
@@ -131,6 +145,7 @@
 				scene.add( new THREE.HemisphereLight( 0x8fa4d8, 0x54443c, 1.5 ) );
 
 				createStreet();
+				createStage();
 
 				// postprocessing
 
@@ -184,6 +199,7 @@
 
 				const gui = renderer.inspector.createParameters( 'Settings' );
 
+				gui.add( params, 'scene', Object.keys( scenes ) ).name( 'Scene' ).onChange( updateScene );
 				gui.add( params, 'method', Object.keys( rigs ) ).name( 'Shadow Map' ).onChange( updateLights );
 				gui.add( params, 'lamps', 0, 5, 1 ).name( 'Lamps' ).onChange( updateLights );
 				gui.add( params, 'sunAngle', 0, 3 ).name( 'Sun Angle (°)' ).onChange( updateSizes );
@@ -220,11 +236,55 @@
 				}
 
 				updateSizes();
-				updateLights();
+				updateScene();
 
 				renderer.setAnimationLoop( animate );
 
 				window.addEventListener( 'resize', onWindowResize );
+
+			}
+
+			function updateScene() {
+
+				const isStreet = params.scene === 'Street';
+
+				street.visible = isStreet;
+				stage.visible = ! isStreet;
+
+				for ( const { sun, lamps } of Object.values( rigs ) ) {
+
+					if ( isStreet ) sun.position.set( - 180, 78, 70 );
+					else sun.position.set( - 90, 150, 110 );
+
+					lamps.forEach( ( lamp, i ) => {
+
+						const spot = ( isStreet ? lampSpots.street : lampSpots.stage )[ i ];
+						if ( spot === undefined ) return;
+
+						lamp.position.copy( spot.position );
+						lamp.target.position.copy( spot.target );
+						spot.parent.add( lamp, lamp.target );
+
+					} );
+
+				}
+
+				path.time = 0;
+				params.lamps = scenes[ params.scene ].lamps;
+
+				if ( isStreet ) {
+
+					camera.position.copy( path.position.points[ 2 ] );
+					controls.target.copy( path.target.points[ 2 ] );
+
+				} else {
+
+					camera.position.set( 4, 4, 8 );
+					controls.target.set( 0, 0.8, 0 );
+
+				}
+
+				updateLights();
 
 			}
 
@@ -234,7 +294,7 @@
 
 					const { sun, lamps } = rigs[ name ];
 
-					sun.visible = name === params.method;
+					sun.visible = name === params.method && scenes[ params.scene ].sun;
 					lamps.forEach( ( lamp, i ) => lamp.visible = name === params.method && i < params.lamps );
 
 				}
@@ -260,7 +320,6 @@
 			function createRig( name, sunFilter, lampFilter ) {
 
 				const sun = new THREE.DirectionalLight( 0xffa860, 4.5 );
-				sun.position.set( - 180, 78, 70 );
 				sun.castShadow = true;
 				sun.shadow.filterNode = sunFilter;
 				sun.shadow.camera.left = sun.shadow.camera.bottom = - 130;
@@ -269,16 +328,13 @@
 				sun.shadow.camera.far = 420;
 				scene.add( sun );
 
-				const lamps = lampSpots.map( ( { parent, position, target } ) => {
+				const lamps = lampSpots.street.map( () => {
 
 					const lamp = new THREE.SpotLight( 0xffd9a0, 130, 16, 0.95, 0.4 );
-					lamp.position.copy( position );
-					lamp.target.position.copy( target );
 					lamp.castShadow = true;
 					lamp.shadow.filterNode = lampFilter;
 					lamp.shadow.mapSize.set( 1024, 1024 );
 					lamp.shadow.camera.near = 0.2;
-					parent.add( lamp, lamp.target );
 
 					return lamp;
 
@@ -294,6 +350,9 @@
 
 			function createStreet() {
 
+				street = new THREE.Group();
+				scene.add( street );
+
 				const asphalt = new THREE.MeshStandardMaterial( { color: 0x8b8680, roughness: 0.9 } );
 				const stone = new THREE.MeshStandardMaterial( { color: 0xd6c8b4, roughness: 0.85 } );
 				const iron = new THREE.MeshStandardMaterial( { color: 0x2b3233, roughness: 0.5, metalness: 0.4 } );
@@ -306,7 +365,7 @@
 				const box = new THREE.BoxGeometry();
 				const rod = new THREE.CylinderGeometry( 1, 1, 1, 10 );
 
-				const batches = createBatches();
+				const batches = createBatches( street );
 
 				// ground
 
@@ -446,7 +505,7 @@
 
 				for ( const z of lampPositions.slice( 1 ) ) {
 
-					lampSpots.push( { parent: scene, position: new THREE.Vector3( 4.6, 4.4, z ), target: new THREE.Vector3( 4.2, 0, z ) } );
+					lampSpots.street.push( { parent: street, position: new THREE.Vector3( 4.6, 4.4, z ), target: new THREE.Vector3( 4.2, 0, z ) } );
 
 				}
 
@@ -454,12 +513,12 @@
 
 				sign = new THREE.Group();
 				sign.position.set( 7.2, 4.6, 4 );
-				scene.add( sign );
+				street.add( sign );
 
 				const arm = new THREE.Mesh( box, iron );
 				arm.position.set( 8.6, 4.65, 4 );
 				arm.scale.set( 2.9, 0.06, 0.06 );
-				scene.add( arm );
+				street.add( arm );
 
 				const board = new THREE.Mesh( box, accent );
 				board.position.y = - 0.7;
@@ -477,7 +536,7 @@
 				shade.scale.set( 0.16, 0.1, 0.16 );
 
 				sign.add( board, shade, ...ropes );
-				lampSpots.unshift( { parent: sign, position: new THREE.Vector3( - 0.35, - 0.45, 0 ), target: new THREE.Vector3( - 1.4, - 5, 0 ) } );
+				lampSpots.street.unshift( { parent: sign, position: new THREE.Vector3( - 0.35, - 0.45, 0 ), target: new THREE.Vector3( - 1.4, - 5, 0 ) } );
 
 				// drone
 
@@ -502,9 +561,9 @@
 
 				}
 
-				scene.add( drone );
+				street.add( drone );
 
-				scene.traverse( ( object ) => {
+				street.traverse( ( object ) => {
 
 					if ( object.isMesh && object.material !== bulb ) object.castShadow = object.receiveShadow = true;
 
@@ -515,15 +574,60 @@
 					const mesh = new THREE.Mesh( box, material );
 					mesh.position.set( x, y, z );
 					mesh.scale.set( width, height, depth );
-					scene.add( mesh );
+					street.add( mesh );
 
 				}
 
 			}
 
+			// plain shapes on a floor
+
+			function createStage() {
+
+				stage = new THREE.Group();
+				scene.add( stage );
+
+				const floorMaterial = new THREE.MeshStandardMaterial( { color: 0xcccccc, roughness: 0.9 } );
+				const material = new THREE.MeshStandardMaterial( { color: 0x5189a6, roughness: 0.7 } );
+				const movingMaterial = new THREE.MeshStandardMaterial( { color: 0xf26332, roughness: 0.7 } );
+
+				const floor = new THREE.Mesh( new THREE.BoxGeometry( 30, 0.2, 30 ), floorMaterial );
+				floor.position.y = - 0.1;
+
+				const wall = new THREE.Mesh( new THREE.BoxGeometry( 8, 3, 0.2 ), floorMaterial );
+				wall.position.set( 0, 1.5, - 3 );
+
+				const box = new THREE.Mesh( new THREE.BoxGeometry(), material );
+				box.position.set( - 1.6, 0.5, 0 );
+				box.rotation.y = 0.5;
+
+				const sphere = new THREE.Mesh( new THREE.SphereGeometry( 0.5, 64, 32 ), material );
+				sphere.position.set( 0, 0.5, 0.6 );
+
+				knot = new THREE.Mesh( new THREE.TorusKnotGeometry( 0.4, 0.13, 160, 24 ), material );
+				knot.position.set( 1.6, 0.8, 0 );
+
+				const fence = new THREE.InstancedMesh( new THREE.CylinderGeometry( 0.015, 0.015, 1, 12 ), material, 30 );
+				const matrix = new THREE.Matrix4();
+				for ( let i = 0; i < fence.count; i ++ ) fence.setMatrixAt( i, matrix.makeTranslation( ( i - 14.5 ) * 0.13, 0.5, - 1.6 ) );
+				fence.computeBoundingSphere();
+
+				ball = new THREE.Mesh( new THREE.SphereGeometry( 0.25, 48, 24 ), movingMaterial );
+
+				stage.add( floor, wall, box, sphere, knot, fence, ball );
+				for ( const mesh of stage.children ) mesh.castShadow = mesh.receiveShadow = true;
+
+				lampSpots.stage.push(
+					{ parent: stage, position: new THREE.Vector3( 2.5, 4.5, 3 ), target: new THREE.Vector3( 0, 0, 0 ) },
+					{ parent: stage, position: new THREE.Vector3( - 3, 4, 3 ), target: new THREE.Vector3( 0, 0, 0 ) },
+					{ parent: stage, position: new THREE.Vector3( 0, 4, - 2 ), target: new THREE.Vector3( 0, 0, 1 ) }
+				);
+
+			}
+
 			// Instances are grouped by location, so the shadow pages only render what they cover.
 
-			function createBatches() {
+			function createBatches( parent ) {
 
 				const groups = new Map();
 				const matrix = new THREE.Matrix4();
@@ -551,7 +655,7 @@
 							const mesh = new THREE.InstancedMesh( geometry, material, matrices.length );
 							matrices.forEach( ( matrix, i ) => mesh.setMatrixAt( i, matrix ) );
 							mesh.computeBoundingSphere();
-							scene.add( mesh );
+							parent.add( mesh );
 
 						}
 
@@ -598,6 +702,15 @@
 					drone.position.set( Math.cos( time * 0.5 ) * 2.5, 3.4 + Math.sin( time * 1.3 ) * 0.3, 4 + Math.sin( time * 0.5 ) * 6 );
 					drone.rotation.set( 0.15, - time * 0.5, 0 );
 					sign.rotation.z = Math.sin( time * 1.7 ) * 0.18;
+
+					ball.position.set( Math.cos( time ) * 2.4, 1 + Math.sin( time * 2 ) * 0.5, Math.sin( time ) * 1.2 + 0.6 );
+					knot.rotation.y = time * 0.5;
+
+					if ( scenes[ params.scene ].swing ) {
+
+						for ( const { lamps } of Object.values( rigs ) ) lamps[ 0 ].position.x = 2.5 * Math.cos( time * 0.7 );
+
+					}
 
 				}
 

@@ -110,7 +110,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 		for ( let i = 0; i < this.levels; i ++ ) {
 
 			this.origins.push( { x: 0, y: 0 } );
-			windows.push( new Vector4() );
+			windows.push( new Vector4( 0, 0, 0, 0 ) );
 
 		}
 
@@ -402,14 +402,21 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 	}
 
+	// The number of pages along one axis of the shadow map.
+
+	_getCount( level ) {
+
+		return this.light.isSpotLight ? int( LEVEL_PAGES ).shiftRight( level ) : int( LEVEL_PAGES ).shiftLeft( int( this.levels - 1 ).sub( level ) );
+
+	}
+
 	// The position in pages, the slot in the page table and whether the page is part of the level.
 
 	_getPage( uv, level, { windows } ) {
 
-		const { levels } = this;
 		const isSpotLight = this.light.isSpotLight;
 
-		const count = isSpotLight ? int( LEVEL_PAGES ).shiftRight( level ) : int( LEVEL_PAGES ).shiftLeft( int( levels - 1 ).sub( level ) );
+		const count = this._getCount( level );
 		const position = uv.mul( float( count ) ).toConst();
 		const base = level.add( this.baseLevel ).mul( LEVEL_SLOTS );
 
@@ -534,7 +541,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 			Loop( { start: level, end: int( this.levels ), type: 'int', condition: '<', name: 'level' }, ( { level } ) => {
 
-				const count = this.light.isSpotLight ? int( LEVEL_PAGES ).shiftRight( level ) : int( LEVEL_PAGES ).shiftLeft( int( this.levels - 1 ).sub( level ) );
+				const count = this._getCount( level );
 				const page = this._getPage( shadowCoord.xy.add( dilation.div( float( count ) ) ), level, uniforms );
 
 				If( page.isInside, () => {
