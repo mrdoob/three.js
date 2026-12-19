@@ -1,5 +1,5 @@
 import { NearestFilter } from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradientNoise, ivec2, min, reference, renderGroup, screenCoordinate, textureLoad, vec2 } from 'three/tsl';
+import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradientNoise, ivec2, min, screenCoordinate, textureLoad, vec2 } from 'three/tsl';
 import { getMapSize, getPenumbraScale, getPointShadowData } from './SoftShadowUtils.js';
 
 /**
@@ -74,7 +74,6 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 		} else {
 
 			const { shadowCoord } = inputs;
-			const perspective = camera.isPerspectiveCamera === true;
 
 			// The WebGL backend requires a non-comparison depth texture without filtering for raw texel reads.
 			if ( builder.renderer.backend.isWebGLBackend ) {
@@ -95,11 +94,6 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 			const depthToNear = receiverDepth.max( 0 ).toConst();
 
-			// the inverse distance of the receiver in depth units
-			const near = reference( 'near', 'float', camera ).setGroup( renderGroup );
-			const far = reference( 'far', 'float', camera ).setGroup( renderGroup );
-			const inverseDistance = far.div( far.sub( near ) ).sub( receiverDepth ).toConst();
-
 			setupRay = ( disk ) => {
 
 				// uv change per unit of depth towards the light
@@ -116,9 +110,6 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 				const spacing = ( t ) => texels.pow( t.negate() );
 
 				return { spacing, sample: ( fraction ) => {
-
-					// Convert the world-space fraction to a perspective depth fraction.
-					if ( perspective ) fraction = inverseDistance.mul( fraction ).div( inverseDistance.add( depthSpan.mul( fraction.oneMinus() ) ) );
 
 					const offset = fraction.mul( depthSpan ).toConst();
 
