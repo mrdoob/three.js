@@ -1,3 +1,4 @@
+import { NearestFilter } from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradientNoise, ivec2, min, reference, renderGroup, screenCoordinate, textureLoad, vec2 } from 'three/tsl';
 import { getPenumbraScale, getPointShadowData } from './SoftShadowUtils.js';
 
@@ -72,8 +73,13 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 			const { shadowCoord } = inputs;
 			const perspective = camera.isPerspectiveCamera === true;
 
-			// The WebGL backend requires a non-comparison depth texture for raw texel reads.
-			if ( builder.renderer.backend.isWebGLBackend ) depthTexture.compareFunction = null;
+			// The WebGL backend requires a non-comparison depth texture without filtering for raw texel reads.
+			if ( builder.renderer.backend.isWebGLBackend ) {
+
+				depthTexture.compareFunction = null;
+				depthTexture.minFilter = depthTexture.magFilter = NearestFilter;
+
+			}
 
 			const mapSize = reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
 
