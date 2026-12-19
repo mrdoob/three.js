@@ -768,9 +768,18 @@ class XRManager extends EventDispatcher {
 	async _initWebGPUSession( session ) {
 
 		const webgpuBinding = this.getWebGPUBinding();
+		const backend = this._renderer.backend;
 		const projectionLayerInit = {
 			colorFormat: webgpuBinding.getPreferredColorFormat()
 		};
+
+		if ( backend.compatibilityMode === false && this._renderer.depth && ! this._renderer.stencil && session.environmentBlendMode !== 'alpha-blend' &&
+			backend.getSRGBViewFormat( projectionLayerInit.colorFormat ) !== undefined ) {
+
+			// Viewport textures may copy from the projection layer when rendering directly to it.
+			projectionLayerInit.textureUsage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC;
+
+		}
 
 		// Request depth unless the runtime reports that it does not use it.
 
@@ -1961,16 +1970,6 @@ function onAnimationFrame( time, frame ) {
 		renderer.setOutputRenderTarget( this._xrRenderTarget );
 
 		const frameBufferTarget = renderer._getFrameBufferTarget();
-
-		if ( webgpuViewData !== null ) {
-
-			// The XR depth texture is single-sample.
-			const useMSAA = frameBufferTarget === null && this._xrRenderTarget._autoAllocateDepthBuffer !== false;
-
-			this._xrRenderTarget.samples = useMSAA ? renderer.samples : 0;
-			this._xrRenderTarget.depthBuffer = frameBufferTarget === null;
-
-		}
 
 		renderer.xr.foveateBoundTexture( frameBufferTarget );
 

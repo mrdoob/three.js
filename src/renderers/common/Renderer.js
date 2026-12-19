@@ -1938,16 +1938,16 @@ class Renderer {
 	}
 
 	/**
-	 * Returns an internal render target which is used when computing the output tone mapping
-	 * and color space conversion. Unlike in `WebGLRenderer`, this is done in a separate render
-	 * pass and not inline to achieve more correct results.
-	 *
+	 * Returns the intermediate target for shader output conversion or the output target
+	 * when the backend handles conversion directly.
 	 * @private
-	 * @return {?RenderTarget} The render target. The method returns `null` if no output conversion should be applied.
+	 * @return {?RenderTarget} The render target, or `null` for the default framebuffer.
 	 */
 	_getFrameBufferTarget() {
 
-		if ( this.needsFrameBufferTarget === false ) return null;
+		const needsFrameBufferTarget = this.needsFrameBufferTarget;
+		const outputTarget = this.backend.configureOutputRenderTarget?.( needsFrameBufferTarget );
+		if ( needsFrameBufferTarget === false ) return outputTarget ?? null;
 
 		const { width, height } = this.getDrawingBufferSize( _drawingBufferSize );
 		const { depth, stencil } = this;
@@ -2094,17 +2094,13 @@ class Renderer {
 
 		//
 
-		let renderTarget;
+		const renderTarget = frameBufferTarget || outputRenderTarget;
+		const previousRenderTarget = this._renderTarget;
+		const useOutputPass = frameBufferTarget?.isPostProcessingRenderTarget === true;
 
 		if ( frameBufferTarget !== null ) {
 
-			renderTarget = frameBufferTarget;
-
-			this.setRenderTarget( renderTarget );
-
-		} else {
-
-			renderTarget = outputRenderTarget;
+			this.setRenderTarget( renderTarget, useOutputPass ? 0 : activeCubeFace, useOutputPass ? 0 : activeMipmapLevel );
 
 		}
 
@@ -2316,9 +2312,9 @@ class Renderer {
 
 		if ( frameBufferTarget !== null ) {
 
-			this.setRenderTarget( outputRenderTarget, activeCubeFace, activeMipmapLevel );
+			this.setRenderTarget( useOutputPass ? outputRenderTarget : previousRenderTarget, activeCubeFace, activeMipmapLevel );
 
-			this._renderOutput( renderTarget );
+			if ( useOutputPass ) this._renderOutput( renderTarget );
 
 		}
 
@@ -2883,6 +2879,8 @@ class Renderer {
 
 		}
 
+		if ( this._renderTarget !== null && this.isOutputTarget ) this.backend.configureOutputRenderTarget?.( this.needsFrameBufferTarget );
+
 		const renderTarget = this._renderTarget || this._getFrameBufferTarget();
 
 		let renderContext = null;
@@ -2918,7 +2916,7 @@ class Renderer {
 
 		this.backend.clear( color, depth, stencil, renderContext );
 
-		if ( renderTarget !== null && this._renderTarget === null ) {
+		if ( renderTarget?.isPostProcessingRenderTarget === true && this._renderTarget === null ) {
 
 			this._renderOutput( renderTarget );
 
@@ -3030,7 +3028,8 @@ class Renderer {
 		const useColorSpace = this.currentColorSpace !== ColorManagement.workingColorSpace;
 		const useDithering = this.currentDithering === true;
 
-		return useToneMapping || useColorSpace || useDithering;
+		return useToneMapping || useDithering ||
+			( useColorSpace && this.backend.getOutputColorViewFormat?.( this._outputRenderTarget ) === undefined );
 
 	}
 
