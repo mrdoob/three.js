@@ -12,6 +12,18 @@ const _center = /*@__PURE__*/ new Vector3();
 const _cropMatrix = /*@__PURE__*/ new Matrix4();
 const _bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
+// the page coordinate of a tangent of a sphere
+
+function projectTangent( position, z, radius, side, scale ) {
+
+	const limit = Math.PI / 2 - 1e-3;
+	const distance = Math.hypot( position, z );
+	const angle = distance > radius ? Math.atan2( position, - z ) + side * Math.asin( radius / distance ) : side * limit;
+
+	return ( 0.5 + 0.5 * scale * Math.tan( Math.max( - limit, Math.min( limit, angle ) ) ) ) * LEVEL_PAGES;
+
+}
+
 /**
  * The depth of a virtual shadow map. Shadow filters use it like the depth texture of a regular shadow map.
  *
@@ -173,6 +185,22 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		}
 
+		/**
+		 * Whether the light has moved in the last update.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 */
+		this.hasMoved = false;
+
+		/**
+		 * Whether the origin of a level has changed in the last update.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 */
+		this.hasScrolled = false;
+
 		this._windows = windows;
 		this._projection = new Float64Array( 20 );
 		this._stillFrames = 0;
@@ -207,11 +235,10 @@ class VirtualShadowNode extends ShadowBaseNode {
 	// CPU
 
 	/**
-	 * Updates the shadow camera and the levels.
+	 * Updates the shadow camera and the levels, and sets `hasMoved` and `hasScrolled`.
 	 *
 	 * @param {WebGPURenderer} renderer - The renderer.
 	 * @param {Camera} camera - The camera.
-	 * @return {{hasMoved: boolean, hasScrolled: boolean}} Whether the light or the origin of a level has changed.
 	 */
 	updateProjection( renderer, camera ) {
 
@@ -225,26 +252,21 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		// light movement
 
-		const projection = this._projection;
-		let hasMoved = false;
+		const matrix = shadowCamera.matrixWorld.elements;
 
-		const compare = ( value, i ) => {
+		this.hasMoved = false;
 
-			hasMoved = hasMoved || projection[ i ] !== value;
-			projection[ i ] = value;
+		for ( let i = 0; i < 16; i ++ ) this._compare( i, matrix[ i ] );
 
-		};
+		this._compare( 16, shadowCamera.near );
+		this._compare( 17, shadowCamera.far );
+		if ( light.isSpotLight ) this._compare( 18, shadowCamera.projectionMatrix.elements[ 0 ] );
 
-		shadowCamera.matrixWorld.elements.forEach( compare );
-		compare( shadowCamera.near, 16 );
-		compare( shadowCamera.far, 17 );
-		if ( light.isSpotLight ) compare( shadowCamera.projectionMatrix.elements[ 0 ], 18 );
-
-		this._stillFrames = hasMoved ? 0 : this._stillFrames + 1;
+		this._stillFrames = this.hasMoved ? 0 : this._stillFrames + 1;
 
 		// level origins
 
-		let hasScrolled = false;
+		this.hasScrolled = false;
 
 		if ( light.isDirectionalLight ) {
 
@@ -256,18 +278,18 @@ class VirtualShadowNode extends ShadowBaseNode {
 				const x = Math.floor( _center.x / pageSize ) - LEVEL_PAGES / 2;
 				const y = Math.floor( - _center.y / pageSize ) - LEVEL_PAGES / 2;
 
-				hasScrolled = hasScrolled || origins[ level ].x !== x || origins[ level ].y !== y;
+				if ( origins[ level ].x !== x || origins[ level ].y !== y ) this.hasScrolled = true;
 
 				origins[ level ].x = x;
 				origins[ level ].y = y;
 
 			}
 
-			if ( hasScrolled ) this._updateWindows();
+			if ( this.hasScrolled ) this._updateWindows();
 
 		}
 
-		if ( hasMoved || hasScrolled ) {
+		if ( this.hasMoved || this.hasScrolled ) {
 
 			shadowCamera.updateProjectionMatrix();
 			shadow.updateMatrices( light );
@@ -278,18 +300,32 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		const isSettling = this._stillFrames < SETTLE_FRAMES && this.pool.frame > SETTLE_FRAMES;
 
-		for ( const uniforms of [ this._markUniforms, this._uniforms ] ) {
+		this._updateUniforms( this._markUniforms, isSettling );
+		this._updateUniforms( this._uniforms, isSettling );
 
-			uniforms.baseLevel.value = this.baseLevel;
-			uniforms.bias.value = this.pool.resolutionBias + this.pool.stats.bias + ( isSettling ? this.movingBias : 0 );
-			uniforms.visible.value = light.visible && light.castShadow ? 1 : 0;
-			uniforms.light.value.fromArray( shadowCamera.matrixWorld.elements, light.isSpotLight ? 12 : 8 );
+	}
 
-			if ( light.isSpotLight ) uniforms.texelScale.value = 2 / ( shadowCamera.projectionMatrix.elements[ 0 ] * LEVEL_SIZE );
+	_updateUniforms( uniforms, isSettling ) {
 
-		}
+		const { light } = this;
+		const shadowCamera = this.shadow.camera;
 
-		return { hasMoved, hasScrolled };
+		uniforms.baseLevel.value = this.baseLevel;
+		uniforms.bias.value = this.pool.resolutionBias + this.pool.stats.bias + ( isSettling ? this.movingBias : 0 );
+		uniforms.visible.value = light.visible && light.castShadow ? 1 : 0;
+		uniforms.light.value.fromArray( shadowCamera.matrixWorld.elements, light.isSpotLight ? 12 : 8 );
+
+		if ( light.isSpotLight ) uniforms.texelScale.value = 2 / ( shadowCamera.projectionMatrix.elements[ 0 ] * LEVEL_SIZE );
+
+	}
+
+	// Stores a value that defines the projection of the light.
+
+	_compare( index, value ) {
+
+		if ( this._projection[ index ] !== value ) this.hasMoved = true;
+
+		this._projection[ index ] = value;
 
 	}
 
@@ -376,23 +412,11 @@ class VirtualShadowNode extends ShadowBaseNode {
 		if ( this.light.isSpotLight ) {
 
 			const elements = camera.projectionMatrix.elements;
-			const limit = Math.PI / 2 - 1e-3;
 
-			// tangents of the sphere
-
-			const project = ( position, side, scale ) => {
-
-				const distance = Math.hypot( position, z );
-				const angle = distance > radius ? Math.atan2( position, - z ) + side * Math.asin( radius / distance ) : side * limit;
-
-				return ( 0.5 + 0.5 * scale * Math.tan( Math.max( - limit, Math.min( limit, angle ) ) ) ) * LEVEL_PAGES;
-
-			};
-
-			_bounds.minX = project( x, - 1, elements[ 0 ] );
-			_bounds.maxX = project( x, 1, elements[ 0 ] );
-			_bounds.minY = project( - y, - 1, elements[ 5 ] );
-			_bounds.maxY = project( - y, 1, elements[ 5 ] );
+			_bounds.minX = projectTangent( x, z, radius, - 1, elements[ 0 ] );
+			_bounds.maxX = projectTangent( x, z, radius, 1, elements[ 0 ] );
+			_bounds.minY = projectTangent( - y, z, radius, - 1, elements[ 5 ] );
+			_bounds.maxY = projectTangent( - y, z, radius, 1, elements[ 5 ] );
 
 		} else {
 

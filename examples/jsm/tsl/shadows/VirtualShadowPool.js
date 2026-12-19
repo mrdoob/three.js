@@ -33,6 +33,8 @@ const _pageDepth = /*@__PURE__*/ Fn( () => {
 
 } )();
 
+const compareLastUsed = ( a, b ) => b.lastUsed - a.lastUsed || b.index - a.index;
+
 let _rendererState;
 
 /**
@@ -205,7 +207,16 @@ class VirtualShadowPool {
 		this._markNodes = null;
 		this._markCount = 0;
 		this._lastBiasChange = 0;
-		this._freePages = null;
+		this._freePages = [];
+		this._hasFreePages = false;
+		this._dispatchSize = [ 1, 1, 1 ];
+
+		this._onReadback = () => {
+
+			this._readbackPending = false;
+			this._readbackReady = true;
+
+		};
 
 		this._clipToWorld = uniform( new Matrix4() );
 		this._viewToWorld = uniform( new Matrix4() );
@@ -217,10 +228,14 @@ class VirtualShadowPool {
 
 		this._casters = new Map();
 		this._casterTime = 0;
+		this._updateCaster = this._onUpdateCaster.bind( this );
+		this._removeCaster = this._onRemoveCaster.bind( this );
 		this._renderQueue = [];
 		this._staticQueue = [];
 		this._casterTypes = new Uint8Array( maxPagesPerFrame );
-		this._renderObjectFunction = null;
+		this._shadowRenderObjectFunction = null;
+		this._renderObjectFunction = this._renderObject.bind( this );
+		this._compareQueue = this._compareRenderOrder.bind( this );
 		this._cameraCount = 0;
 
 		const cameras = [];
@@ -456,7 +471,9 @@ class VirtualShadowPool {
 
 	_updateShadowNode( shadowNode, renderer, camera ) {
 
-		const { hasMoved, hasScrolled } = shadowNode.updateProjection( renderer, camera );
+		shadowNode.updateProjection( renderer, camera );
+
+		const { hasMoved, hasScrolled } = shadowNode;
 
 		if ( hasMoved === false && hasScrolled === false ) return;
 
@@ -483,93 +500,93 @@ class VirtualShadowPool {
 
 	_updateCasters( scene ) {
 
-		const casters = this._casters;
-		const time = ++ this._casterTime;
+		this._casterTime ++;
 
-		scene.traverseVisible( ( object ) => {
+		scene.traverseVisible( this._updateCaster );
+		this._casters.forEach( this._removeCaster );
 
-			const { geometry, material } = object;
+	}
 
-			if ( object.castShadow !== true || geometry === undefined || material.visible === false ) return;
+	_onUpdateCaster( object ) {
 
-			let caster = casters.get( object );
+		const { geometry, material } = object;
 
-			if ( caster === undefined ) {
+		if ( object.castShadow !== true || geometry === undefined || material.visible === false ) return;
 
-				caster = { matrix: new Matrix4(), sphere: new Sphere(), geometry: null, version: - 1, material: null, materialVersion: - 1, instanceVersion: - 1, instanceCount: - 1, time: 0, isMoving: false, movingFrame: 0 };
-				casters.set( object, caster );
+		let caster = this._casters.get( object );
 
-			}
+		if ( caster === undefined ) {
 
-			caster.time = time;
-
-			const isDeforming = object.isSkinnedMesh === true || object.morphTargetInfluences !== undefined;
-			const version = geometry.attributes.position.version;
-
-			let instanceVersion = 0;
-			let instanceCount = 0;
-
-			if ( object.isInstancedMesh ) {
-
-				instanceVersion = object.instanceMatrix.version;
-				instanceCount = object.count;
-
-			} else if ( object.isBatchedMesh ) {
-
-				instanceVersion = object._matricesTexture.version;
-				instanceCount = object.instanceCount;
-
-			}
-
-			const haveInstancesChanged = caster.instanceVersion !== instanceVersion || caster.instanceCount !== instanceCount;
-
-			if ( isDeforming || haveInstancesChanged || caster.geometry !== geometry || caster.version !== version || caster.material !== material || caster.materialVersion !== material.version || caster.matrix.equals( object.matrixWorld ) === false ) {
-
-				// redraw both the old and the new location
-
-				if ( caster.geometry !== null ) {
-
-					this._invalidate( caster.sphere, caster.isMoving === false );
-
-					caster.isMoving = true;
-					caster.movingFrame = this.frame;
-
-				}
-
-				caster.matrix.copy( object.matrixWorld );
-				caster.geometry = geometry;
-				caster.version = version;
-				caster.material = material;
-				caster.materialVersion = material.version;
-				caster.instanceVersion = instanceVersion;
-				caster.instanceCount = instanceCount;
-
-				const target = object.boundingSphere !== undefined ? object : geometry;
-				if ( target.boundingSphere === null || object.isSkinnedMesh || haveInstancesChanged ) target.computeBoundingSphere();
-
-				caster.sphere.copy( target.boundingSphere ).applyMatrix4( object.matrixWorld );
-
-				this._invalidate( caster.sphere, caster.isMoving === false );
-
-			} else if ( caster.isMoving && this.frame - caster.movingFrame > MOVING_FRAMES ) {
-
-				caster.isMoving = false;
-				this._invalidate( caster.sphere, true );
-
-			}
-
-		} );
-
-		for ( const [ object, caster ] of casters ) {
-
-			if ( caster.time !== time ) {
-
-				this._invalidate( caster.sphere, caster.isMoving === false );
-				casters.delete( object );
-
-			}
+			caster = { matrix: new Matrix4(), sphere: new Sphere(), geometry: null, version: - 1, material: null, materialVersion: - 1, instanceVersion: - 1, instanceCount: - 1, time: 0, isMoving: false, movingFrame: 0 };
+			this._casters.set( object, caster );
 
 		}
+
+		caster.time = this._casterTime;
+
+		const isDeforming = object.isSkinnedMesh === true || object.morphTargetInfluences !== undefined;
+		const version = geometry.attributes.position.version;
+
+		let instanceVersion = 0;
+		let instanceCount = 0;
+
+		if ( object.isInstancedMesh ) {
+
+			instanceVersion = object.instanceMatrix.version;
+			instanceCount = object.count;
+
+		} else if ( object.isBatchedMesh ) {
+
+			instanceVersion = object._matricesTexture.version;
+			instanceCount = object.instanceCount;
+
+		}
+
+		const haveInstancesChanged = caster.instanceVersion !== instanceVersion || caster.instanceCount !== instanceCount;
+
+		if ( isDeforming || haveInstancesChanged || caster.geometry !== geometry || caster.version !== version || caster.material !== material || caster.materialVersion !== material.version || caster.matrix.equals( object.matrixWorld ) === false ) {
+
+			// redraw both the old and the new location
+
+			if ( caster.geometry !== null ) {
+
+				this._invalidate( caster.sphere, caster.isMoving === false );
+
+				caster.isMoving = true;
+				caster.movingFrame = this.frame;
+
+			}
+
+			caster.matrix.copy( object.matrixWorld );
+			caster.geometry = geometry;
+			caster.version = version;
+			caster.material = material;
+			caster.materialVersion = material.version;
+			caster.instanceVersion = instanceVersion;
+			caster.instanceCount = instanceCount;
+
+			const target = object.boundingSphere !== undefined ? object : geometry;
+			if ( target.boundingSphere === null || object.isSkinnedMesh || haveInstancesChanged ) target.computeBoundingSphere();
+
+			caster.sphere.copy( target.boundingSphere ).applyMatrix4( object.matrixWorld );
+
+			this._invalidate( caster.sphere, caster.isMoving === false );
+
+		} else if ( caster.isMoving && this.frame - caster.movingFrame > MOVING_FRAMES ) {
+
+			caster.isMoving = false;
+			this._invalidate( caster.sphere, true );
+
+		}
+
+	}
+
+	_onRemoveCaster( caster, object ) {
+
+		if ( caster.time === this._casterTime ) return;
+
+		this._invalidate( caster.sphere, caster.isMoving === false );
+		this._casters.delete( object );
 
 	}
 
@@ -595,7 +612,9 @@ class VirtualShadowPool {
 		this._markOffset.value.set( cell % MARK_STRIDE, Math.floor( cell / MARK_STRIDE ) );
 
 		renderer.compute( clearNode );
-		renderer.compute( markNode, [ Math.ceil( width / groupSize ), Math.ceil( height / groupSize ), 1 ] );
+		this._dispatchSize[ 0 ] = Math.ceil( width / groupSize );
+		this._dispatchSize[ 1 ] = Math.ceil( height / groupSize );
+		renderer.compute( markNode, this._dispatchSize );
 
 		// the levels can scroll until the result arrives
 
@@ -621,12 +640,7 @@ class VirtualShadowPool {
 
 		this._readbackPending = true;
 
-		renderer.getArrayBufferAsync( this._marks, this._readback, 0, levelCount * LEVEL_WORDS * 4 ).then( () => {
-
-			this._readbackPending = false;
-			this._readbackReady = true;
-
-		} );
+		renderer.getArrayBufferAsync( this._marks, this._readback, 0, levelCount * LEVEL_WORDS * 4 ).then( this._onReadback );
 
 	}
 
@@ -724,14 +738,17 @@ class VirtualShadowPool {
 
 		this._readback.release();
 		this._readbackReady = false;
-		this._freePages = null;
+		this._hasFreePages = false;
 
 		// lower the resolution if the visible pages do not fit, and raise it again if there is enough room
 
 		if ( time - this._lastBiasChange > MARK_LIFETIME ) {
 
 			const { stats } = this;
-			const inUse = this.pages.reduce( ( count, page ) => count + ( this._isInUse( page ) ? 1 : 0 ), 0 );
+
+			let inUse = 0;
+
+			for ( const page of this.pages ) if ( this._isInUse( page ) ) inUse ++;
 
 			if ( isFull ) {
 
@@ -791,17 +808,26 @@ class VirtualShadowPool {
 
 		// free pages first, then the least recently used ones
 
-		if ( this._freePages === null ) {
+		const freePages = this._freePages;
 
-			this._freePages = this.pages
-				.filter( ( page ) => page.index < this.capacity && this._isInUse( page ) === false )
-				.sort( ( a, b ) => b.lastUsed - a.lastUsed || b.index - a.index );
+		if ( this._hasFreePages === false ) {
+
+			freePages.length = 0;
+
+			for ( const page of this.pages ) {
+
+				if ( page.index < this.capacity && this._isInUse( page ) === false ) freePages.push( page );
+
+			}
+
+			freePages.sort( compareLastUsed );
+			this._hasFreePages = true;
 
 		}
 
-		if ( this._freePages.length === 0 ) return null;
+		if ( freePages.length === 0 ) return null;
 
-		const page = this._freePages.pop();
+		const page = freePages.pop();
 
 		if ( page.shadowNode !== null ) this._free( page );
 
@@ -925,16 +951,7 @@ class VirtualShadowPool {
 
 		}
 
-		// missing pages from coarse to fine, then visible outdated pages, then the rest
-
-		queue.sort( ( a, b ) => {
-
-			if ( a.valid !== b.valid ) return a.valid ? 1 : - 1;
-			if ( a.valid === false ) return b.level - a.level;
-
-			return this._isRequested( b ) - this._isRequested( a ) || a.dirtyFrame - b.dirtyFrame;
-
-		} );
+		queue.sort( this._compareQueue );
 
 		if ( this.cache ) queue.length = Math.min( queue.length, cameras.length );
 
@@ -946,9 +963,8 @@ class VirtualShadowPool {
 			const currentSceneName = scene.name;
 
 			const shadowMaterial = shadowNode.getShadowMaterial();
-			const renderObjectFunction = ( ...params ) => this._renderObject( ...params );
 
-			this._renderObjectFunction = shadowNode.getShadowRenderObjectFunction( renderer );
+			this._shadowRenderObjectFunction = shadowNode.getShadowRenderObjectFunction( renderer );
 
 			scene.matrixWorldAutoUpdate = false;
 			scene.name = 'Virtual Shadow Pages';
@@ -956,28 +972,10 @@ class VirtualShadowPool {
 
 			if ( renderer.logarithmicDepthBuffer ) shadowMaterial.depthNode = _pageDepth;
 
-			const renderPages = ( renderTarget, queue, isStatic ) => {
+			this._updateStaticQueue();
 
-				renderer.setRenderTarget( renderTarget );
-
-				for ( let i = 0; i < queue.length; i += cameras.length ) {
-
-					this._updateCameras( renderer, camera, queue, i, isStatic );
-
-					scene.overrideMaterial = null;
-					renderer.setRenderObjectFunction( null );
-					renderer.render( isStatic ? this._clearMesh : this._copyMesh, this._camera );
-
-					scene.overrideMaterial = shadowMaterial;
-					renderer.setRenderObjectFunction( renderObjectFunction );
-					renderer.render( scene, this._camera );
-
-				}
-
-			};
-
-			renderPages( this._staticTarget, this._updateStaticQueue(), true );
-			renderPages( this.renderTarget, queue, false );
+			this._renderPages( renderer, scene, camera, shadowMaterial, true );
+			this._renderPages( renderer, scene, camera, shadowMaterial, false );
 
 			shadowMaterial.depthNode = null;
 
@@ -998,7 +996,43 @@ class VirtualShadowPool {
 		}
 
 		stats.rendered = queue.length;
-		stats.cached = stats.requested - queue.reduce( ( count, page ) => count + ( this._isRequested( page ) ? 1 : 0 ), 0 );
+		stats.cached = stats.requested;
+
+		for ( const page of queue ) if ( this._isRequested( page ) ) stats.cached --;
+
+	}
+
+	// Missing pages from coarse to fine, then visible outdated pages, then the rest.
+
+	_compareRenderOrder( a, b ) {
+
+		if ( a.valid !== b.valid ) return a.valid ? 1 : - 1;
+		if ( a.valid === false ) return b.level - a.level;
+
+		return this._isRequested( b ) - this._isRequested( a ) || a.dirtyFrame - b.dirtyFrame;
+
+	}
+
+	_renderPages( renderer, scene, camera, shadowMaterial, isStatic ) {
+
+		const queue = isStatic ? this._staticQueue : this._renderQueue;
+		const count = this._camera.cameras.length;
+
+		renderer.setRenderTarget( isStatic ? this._staticTarget : this.renderTarget );
+
+		for ( let i = 0; i < queue.length; i += count ) {
+
+			this._updateCameras( renderer, camera, queue, i, isStatic );
+
+			scene.overrideMaterial = null;
+			renderer.setRenderObjectFunction( null );
+			renderer.render( isStatic ? this._clearMesh : this._copyMesh, this._camera );
+
+			scene.overrideMaterial = shadowMaterial;
+			renderer.setRenderObjectFunction( this._renderObjectFunction );
+			renderer.render( scene, this._camera );
+
+		}
 
 	}
 
@@ -1023,8 +1057,6 @@ class VirtualShadowPool {
 
 		for ( const page of queue ) page.isStaticValid = true;
 
-		return queue;
-
 	}
 
 	_isMoving( page ) {
@@ -1035,7 +1067,7 @@ class VirtualShadowPool {
 
 	// Draws an object into the pages that require its type of caster.
 
-	_renderObject( object, scene, camera, ...params ) {
+	_renderObject( object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId ) {
 
 		const caster = this._casters.get( object );
 
@@ -1057,7 +1089,7 @@ class VirtualShadowPool {
 
 		}
 
-		if ( isVisible ) this._renderObjectFunction( object, scene, camera, ...params );
+		if ( isVisible ) this._shadowRenderObjectFunction( object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId );
 
 	}
 
