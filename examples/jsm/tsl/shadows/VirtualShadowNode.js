@@ -1,5 +1,5 @@
 import { BasicShadowMap, Matrix4, Node, PCFShadowMap, ShadowBaseNode, TextureNode, Vector3, Vector4 } from 'three/webgpu';
-import { BasicShadowFilter, Break, dot, float, Fn, If, int, ivec2, Loop, mix, negateOnBackSide, normalWorldGeometry, PCFShadowFilter, property, reference, renderGroup, shadowPositionWorld, textureLoad, uint, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { BasicShadowFilter, Break, dot, float, Fn, If, int, ivec2, lightTargetDirection, lightViewPosition, Loop, mix, negateOnBackSide, normalWorldGeometry, PCFShadowFilter, positionView, property, reference, renderGroup, shadowPositionWorld, textureLoad, uint, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { LEVEL_PAGES, LEVEL_SLOTS, PAGE_SIZE } from './VirtualShadowPool.js';
 
 const SPOT_LEVELS = Math.log2( LEVEL_PAGES ) + 1;
@@ -752,35 +752,58 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 	}
 
-	_setupShadow( { renderer } ) {
+	_setupShadow( { renderer, context } ) {
 
-		const { shadow } = this;
+		const { light, shadow } = this;
 
 		const bias = reference( 'bias', 'float', shadow ).setGroup( renderGroup );
 		const normalBias = reference( 'normalBias', 'float', shadow ).setGroup( renderGroup );
 		const intensity = reference( 'intensity', 'float', shadow ).setGroup( renderGroup );
 
-		// an offset of one texel along the normal is sufficient since the lookups are not filtered
+		// Reject receivers before searching the page table for a resident level.
 
 		const normal = negateOnBackSide( normalWorldGeometry ).toConst();
-		const receiver = this.locate( shadowPositionWorld );
-		this._level.assign( this.lookup( receiver.shadowCoord.xy, receiver.level ).level );
+		const facing = this._isFacing( shadowPositionWorld, normal, this._uniforms ).toConst();
+		const visibility = facing.select( 1, 0 ).toVar();
+		let sampleShadow = facing;
 
-		const offset = normal.mul( receiver.getTexelSize( this._level ).add( normalBias ) );
-		const coord = this._project( shadowPositionWorld.add( offset ), this._uniforms );
-		const shadowCoord = vec3( coord.xy, renderer.reversedDepthBuffer ? coord.z.sub( bias ) : coord.z.add( bias ) ).toConst();
+		if ( light.isSpotLight ) {
 
-		const filterNode = shadow.filterNode || ( renderer.shadowMap.type === BasicShadowMap ? BasicShadowFilter : PCFShadowFilter );
+			// Match SpotLightNode even when the material overrides the shadow position.
 
-		const visibility = float( 1 ).toVar();
+			const lightVector = lightViewPosition( light ).sub( context.positionView || positionView ).toConst();
+			const distance = reference( 'distance', 'float', light ).setGroup( renderGroup );
+			const inRange = distance.lessThanEqual( 0 ).or( lightVector.length().lessThan( distance ) );
 
-		If( this._isFacing( shadowPositionWorld, normal, this._uniforms ).not(), () => {
+			sampleShadow = facing.and( inRange );
 
-			visibility.assign( 0 );
+			if ( ! light.iesMap ) {
 
-		} ).ElseIf( this.isCovered( coord ), () => {
+				const angle = reference( 'angle', 'float', light ).setGroup( renderGroup );
+				const angleCos = lightVector.normalize().dot( lightTargetDirection( light ) );
 
-			visibility.assign( filterNode( { depthTexture: this._depthTexture, shadowCoord, shadow, depthLayer: 0, mapSize: this.mapSizeNode } ) );
+				sampleShadow = sampleShadow.and( angleCos.greaterThanEqual( angle.cos() ) );
+
+			}
+
+		}
+
+		If( sampleShadow, () => {
+
+			const receiver = this.locate( shadowPositionWorld );
+			this._level.assign( this.lookup( receiver.shadowCoord.xy, receiver.level ).level );
+
+			const offset = normal.mul( receiver.getTexelSize( this._level ).add( normalBias ) );
+			const coord = this._project( shadowPositionWorld.add( offset ), this._uniforms );
+
+			If( this.isCovered( coord ), () => {
+
+				const shadowCoord = vec3( coord.xy, renderer.reversedDepthBuffer ? coord.z.sub( bias ) : coord.z.add( bias ) ).toConst();
+				const filterNode = shadow.filterNode || ( renderer.shadowMap.type === BasicShadowMap ? BasicShadowFilter : PCFShadowFilter );
+
+				visibility.assign( filterNode( { depthTexture: this._depthTexture, shadowCoord, shadow, depthLayer: 0, mapSize: this.mapSizeNode } ) );
+
+			} );
 
 		} );
 
