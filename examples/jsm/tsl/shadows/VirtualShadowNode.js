@@ -138,6 +138,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 		this._level = property( 'int' );
 
 		this.shadow.loadDepth = ( uv ) => this._loadDepth( uv );
+		this.shadow.mapSizeNode = float( this._getCount( this._level ) ).mul( PAGE_SIZE );
 
 	}
 

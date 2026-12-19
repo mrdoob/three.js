@@ -58,13 +58,16 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 				const target = diskOffset( disk ).mul( radius );
 				const offset = target.sub( position ).mul( reach ).toConst();
 
-				return ( fraction ) => {
+				// squaring the remaining distance concentrates samples near the receiver
+				const spacing = ( t ) => t.oneMinus().pow2();
+
+				return { spacing, sample: ( fraction ) => {
 
 					const point = position.add( offset.mul( fraction ) ).toConst();
 
 					return { depth: point.length(), surface: load( point ) };
 
-				};
+				} };
 
 			};
 
@@ -111,7 +114,11 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 				const exit = lateralSpeed.greaterThan( 0 ).select( distanceToSide.div( lateralSpeed.max( 1e-8 ) ), vec2( depthToNear ) );
 				const depthSpan = min( depthToNear, min( exit.x, exit.y ) ).toConst();
 
-				return ( fraction ) => {
+				// Space the samples evenly on a logarithmic scale, from the light to one texel beside the receiver.
+				const texels = direction.mul( depthSpan ).mul( shadow.mapSizeNode || mapSize ).length().max( 1 ).toConst();
+				const spacing = ( t ) => texels.pow( t.negate() );
+
+				return { spacing, sample: ( fraction ) => {
 
 					// Convert the world-space fraction to a perspective depth fraction.
 					if ( perspective ) fraction = inverseDistance.mul( fraction ).div( inverseDistance.add( depthSpan.mul( fraction.oneMinus() ) ) );
@@ -120,7 +127,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 					return { depth: receiverDepth.sub( offset ), surface: load( shadowCoord.xy.add( direction.mul( offset ) ) ) };
 
-				};
+				} };
 
 			};
 
@@ -143,7 +150,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 			// Stratify in disk area and cover the full area of each annulus over time.
 			const diskRadius = float( ray ).add( radialJitter ).div( float( rays ) ).sqrt();
 			const theta = float( ray ).mul( 2.399963229728653 ).add( phi );
-			const sample = setupRay( vec2( theta.cos(), theta.sin() ).mul( diskRadius ) );
+			const { spacing, sample } = setupRay( vec2( theta.cos(), theta.sin() ).mul( diskRadius ) );
 
 			const origin = sample( float( 1 ) );
 
@@ -193,9 +200,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 				} );
 
-				// Squaring the remaining distance concentrates samples near the receiver.
-				const remaining = float( index ).add( jitter ).mul( stepScale ).oneMinus();
-				const current = sample( remaining.pow2() );
+				const current = sample( spacing( float( index ).add( jitter ).mul( stepScale ) ) );
 				advanceRay( current.depth.toConst(), current.surface.toConst() );
 
 			} );
