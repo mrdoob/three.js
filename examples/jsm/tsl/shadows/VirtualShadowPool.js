@@ -177,7 +177,7 @@ class VirtualShadowPool {
 		 *
 		 * @type {StorageBufferNode}
 		 */
-		this.tableNode = storage( this.table, 'uint', this.table.count ).toReadOnly();
+		this.tableNode = storage( this.table, 'uint', this.table.count ).toReadOnly().setGroup( renderGroup );
 
 		/**
 		 * The dot product with a world position is the size of a pixel at the position in world units.
