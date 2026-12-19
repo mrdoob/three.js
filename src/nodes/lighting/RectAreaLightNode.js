@@ -105,13 +105,16 @@ class RectAreaLightNode extends AnalyticLightNode {
 		const halfWidth = cameraViewMatrix.mul( vec4( this.halfWidth, 0 ) ).xyz;
 		const halfHeight = cameraViewMatrix.mul( vec4( this.halfHeight, 0 ) ).xyz;
 
+		const map = light.map ? texture( light.map ) : null;
+
 		return {
 			lightColor: colorNode,
 			lightPosition,
 			halfWidth,
 			halfHeight,
 			ltc_1,
-			ltc_2
+			ltc_2,
+			map
 		};
 
 	}

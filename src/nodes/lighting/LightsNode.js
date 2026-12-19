@@ -176,7 +176,7 @@ class LightsNode extends Node {
 
 			}
 
-			if ( light.isSpotLight === true ) {
+			if ( light.isSpotLight === true || light.isRectAreaLight === true ) {
 
 				const hashMap = ( light.map !== null ) ? light.map.id : - 1;
 				const hashColorNode = ( light.colorNode ) ? light.colorNode.getCacheKey() : - 1;

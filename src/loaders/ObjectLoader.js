@@ -950,6 +950,8 @@ class ObjectLoader extends Loader {
 
 				object = new RectAreaLight( data.color, data.intensity, data.width, data.height );
 
+				if ( data.map !== undefined ) object.map = getTexture( data.map );
+
 				break;
 
 			case 'SpotLight':

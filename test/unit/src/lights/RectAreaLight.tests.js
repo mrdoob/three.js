@@ -1,6 +1,8 @@
 import { RectAreaLight } from '../../../../src/lights/RectAreaLight.js';
 
 import { Light } from '../../../../src/lights/Light.js';
+import { ObjectLoader } from '../../../../src/loaders/ObjectLoader.js';
+import { DataTexture } from '../../../../src/textures/DataTexture.js';
 import { runStdLightTests } from '../../utils/qunit-utils.js';
 
 export default QUnit.module( 'Lights', () => {
@@ -87,6 +89,19 @@ export default QUnit.module( 'Lights', () => {
 				object.isRectAreaLight,
 				'RectAreaLight.isRectAreaLight should be true'
 			);
+
+		} );
+
+		QUnit.test( 'toJSON with map', ( assert ) => {
+
+			const light = new RectAreaLight();
+			light.map = new DataTexture( new Uint8Array( [ 255, 0, 0, 255 ] ), 1, 1 );
+
+			const json = light.toJSON();
+			const parsed = new ObjectLoader().parse( json );
+
+			assert.strictEqual( json.object.map, light.map.uuid );
+			assert.strictEqual( parsed.map.uuid, light.map.uuid );
 
 		} );
 
