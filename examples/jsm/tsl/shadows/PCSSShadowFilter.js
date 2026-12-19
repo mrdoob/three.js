@@ -37,7 +37,7 @@ export function pcssShadowFilter( { angle = 0.02, radius = 0.1, blockerSamples =
 		const { depthTexture, shadow } = inputs;
 		const camera = shadow.camera;
 
-		const mapSize = getMapSize( shadow );
+		const mapSize = getMapSize( inputs );
 
 		const reversed = builder.renderer.reversedDepthBuffer;
 		const toDepth = ( depth ) => reversed ? depth.oneMinus() : depth;

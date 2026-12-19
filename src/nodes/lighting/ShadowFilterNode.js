@@ -19,7 +19,7 @@ function getShadowUniforms( shadow ) {
 	if ( uniforms === undefined ) {
 
 		uniforms = {
-			mapSize: shadow.mapSizeNode || reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup ), // virtual shadow maps vary in size
+			mapSize: reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup ),
 			radius: reference( 'radius', 'float', shadow ).setGroup( renderGroup )
 		};
 
@@ -67,9 +67,10 @@ export const BasicShadowFilter = /*@__PURE__*/ Fn( ( { depthTexture, shadowCoord
  * @param {DepthTexture} inputs.depthTexture - A reference to the shadow map's texture data.
  * @param {Node<vec3>} inputs.shadowCoord - The shadow coordinates.
  * @param {LightShadow} inputs.shadow - The light shadow.
+ * @param {Node<vec2>} [inputs.mapSize] - The size of the shadow map, or `shadow.mapSize` by default.
  * @return {Node<float>} The filtering result.
  */
-export const PCFShadowFilter = /*@__PURE__*/ Fn( ( { depthTexture, shadowCoord, shadow, depthLayer } ) => {
+export const PCFShadowFilter = /*@__PURE__*/ Fn( ( { depthTexture, shadowCoord, shadow, depthLayer, mapSize } ) => {
 
 	const depthCompare = ( uv, compare ) => {
 
@@ -85,10 +86,10 @@ export const PCFShadowFilter = /*@__PURE__*/ Fn( ( { depthTexture, shadowCoord, 
 
 	};
 
-	const { mapSize, radius } = getShadowUniforms( shadow );
+	const uniforms = getShadowUniforms( shadow );
 
-	const texelSize = vec2( 1 ).div( mapSize );
-	const radiusScaled = radius.mul( texelSize );
+	const texelSize = vec2( 1 ).div( mapSize || uniforms.mapSize );
+	const radiusScaled = uniforms.radius.mul( texelSize );
 
 	// Use IGN to rotate sampling pattern per pixel (phi = IGN * 2π)
 	const phi = interleavedGradientNoise( screenCoordinate.xy ).mul( 6.28318530718 );

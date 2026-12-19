@@ -84,7 +84,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 			}
 
-			const mapSize = getMapSize( shadow );
+			const mapSize = getMapSize( inputs );
 
 			const load = ( uv ) => toDepth( textureLoad( depthTexture, ivec2( uv.mul( mapSize ).clamp( vec2( 0 ), mapSize.sub( 1 ) ) ) ).r );
 

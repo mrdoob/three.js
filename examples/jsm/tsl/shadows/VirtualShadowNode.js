@@ -52,7 +52,7 @@ class VirtualDepthTextureNode extends TextureNode {
 
 		// texel coordinates if there is no sampler
 
-		const uv = this.sampler ? uvNode : vec2( uvNode ).add( 0.5 ).div( shadowNode.shadow.mapSizeNode );
+		const uv = this.sampler ? uvNode : vec2( uvNode ).add( 0.5 ).div( shadowNode.mapSizeNode );
 
 		if ( compareNode === null ) return shadowNode.loadDepth( uv );
 
@@ -228,7 +228,12 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		this._depthTexture = new VirtualDepthTextureNode( this );
 
-		this.shadow.mapSizeNode = vec2( float( this._getCount( this._level ) ).mul( PAGE_SIZE ) );
+		/**
+		 * The size of the shadow map at the level of the fragment.
+		 *
+		 * @type {Node<vec2>}
+		 */
+		this.mapSizeNode = vec2( float( this._getCount( this._level ) ).mul( PAGE_SIZE ) );
 
 	}
 
@@ -763,7 +768,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		} ).ElseIf( this.isCovered( coord ), () => {
 
-			visibility.assign( filterNode( { depthTexture: this._depthTexture, shadowCoord, shadow, depthLayer: 0 } ) );
+			visibility.assign( filterNode( { depthTexture: this._depthTexture, shadowCoord, shadow, depthLayer: 0, mapSize: this.mapSizeNode } ) );
 
 		} );
 
