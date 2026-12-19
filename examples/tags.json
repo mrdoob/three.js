@@ -117,6 +117,7 @@
 	"webgpu_compute_texture": [ "gpgpu" ],
 	"webgpu_compute_texture_pingpong": [ "gpgpu" ],
 	"webgpu_compute_water": [ "gpgpu", "struct" ],
+	"webgpu_demo_hall": [ "volumetric", "global illumination", "light probes", "reflection", "caustics", "water" ],
 	"webgpu_depth_texture": [ "renderTarget" ],
 	"webgpu_gaussian_splat": [ "splatting", "point cloud" ],
 	"webgpu_geometry_loft": [ "sweep", "skin", "sections", "procedural" ],
