@@ -1,5 +1,5 @@
 import { AlwaysDepth, ArrayCamera, BufferGeometry, Camera, DepthTexture, Float32BufferAttribute, FloatType, Matrix4, Mesh, NodeMaterial, ReadbackBuffer, RendererUtils, RenderTarget, Sphere, StorageBufferAttribute, Vector2, Vector4 } from 'three/webgpu';
-import { atomicOr, atomicStore, cameraIndex, dot, float, Fn, globalId, If, instanceIndex, interleavedGradientNoise, ivec2, positionGeometry, renderGroup, screenCoordinate, storage, textureLoad, textureSize, uint, uniform, uniformArray, unpackRGBToNormal, vec2, vec4 } from 'three/tsl';
+import { atomicOr, atomicStore, cameraIndex, cameraProjectionMatrix, dot, float, Fn, globalId, If, instanceIndex, interleavedGradientNoise, ivec2, positionGeometry, positionView, projectionDepth, renderGroup, screenCoordinate, storage, textureLoad, textureSize, uint, uniform, uniformArray, unpackRGBToNormal, vec2, vec4 } from 'three/tsl';
 
 const { resetRendererAndSceneState, restoreRendererAndSceneState } = RendererUtils;
 
@@ -22,6 +22,16 @@ const STATIC_CASTERS = 1;
 const MOVING_CASTERS = 2;
 
 const _drawingBufferSize = /*@__PURE__*/ new Vector2();
+
+// the pages always store the projected depth, also with a logarithmic depth buffer
+
+const _pageDepth = /*@__PURE__*/ Fn( () => {
+
+	const position = cameraProjectionMatrix.mul( vec4( positionView, 1 ) ).toConst();
+
+	return position.z.div( position.w );
+
+} )();
 
 let _rendererState;
 
@@ -199,6 +209,8 @@ class VirtualShadowPool {
 
 		this._clipToWorld = uniform( new Matrix4() );
 		this._viewToWorld = uniform( new Matrix4() );
+		this._cameraNear = uniform( 0 );
+		this._cameraFar = uniform( 0 );
 		this._markOffset = uniform( new Vector2() );
 
 		// rendering
@@ -435,6 +447,8 @@ class VirtualShadowPool {
 
 		this._clipToWorld.value.multiplyMatrices( camera.matrixWorld, camera.projectionMatrixInverse );
 		this._viewToWorld.value.copy( camera.matrixWorld );
+		this._cameraNear.value = camera.near;
+		this._cameraFar.value = camera.far;
 
 	}
 
@@ -616,8 +630,9 @@ class VirtualShadowPool {
 
 			If( pixel.x.lessThan( size.x ).and( pixel.y.lessThan( size.y ) ).and( isBackground.not() ), () => {
 
+				const clipDepth = this.prePass.camera.isPerspectiveCamera ? projectionDepth( depth, this._cameraNear, this._cameraFar ) : depth;
 				const uv = pixel.add( 0.5 ).div( size );
-				const position = this._clipToWorld.mul( vec4( uv.x.mul( 2 ).sub( 1 ), uv.y.mul( - 2 ).add( 1 ), depth, 1 ) ).toConst();
+				const position = this._clipToWorld.mul( vec4( uv.x.mul( 2 ).sub( 1 ), uv.y.mul( - 2 ).add( 1 ), clipDepth, 1 ) ).toConst();
 				const worldPosition = position.xyz.div( position.w ).toConst();
 				const pixelSize = dot( this.pixelPlane, vec4( worldPosition, 1 ) ).toConst();
 
@@ -918,6 +933,8 @@ class VirtualShadowPool {
 			scene.name = 'Virtual Shadow Pages';
 			renderer.autoClear = false;
 
+			if ( renderer.logarithmicDepthBuffer ) shadowMaterial.depthNode = _pageDepth;
+
 			const renderPages = ( renderTarget, queue, isStatic ) => {
 
 				renderer.setRenderTarget( renderTarget );
@@ -940,6 +957,8 @@ class VirtualShadowPool {
 
 			renderPages( this._staticTarget, this._updateStaticQueue(), true );
 			renderPages( this.renderTarget, queue, false );
+
+			shadowMaterial.depthNode = null;
 
 			scene.matrixWorldAutoUpdate = currentMatrixWorldAutoUpdate;
 			scene.name = currentSceneName;
