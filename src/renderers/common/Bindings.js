@@ -250,25 +250,9 @@ class Bindings extends DataMap {
 
 		for ( const bindGroup of bindings ) {
 
-			for ( const binding of bindGroup.bindings ) {
+			if ( bindGroup.bindings[ 0 ].groupNode.shared === true ) {
 
-				if ( ( binding.isNodeUniformsGroup === true || binding.isNodeUniformBuffer === true ) && binding.groupNode.shared === true ) {
-
-					const updatedGroup = this.nodes.updateGroup( binding );
-
-					if ( updatedGroup === false ) continue;
-
-					const updated = binding.update();
-
-					if ( updated ) {
-
-						this.backend.updateBinding( binding );
-
-					}
-
-					if ( binding.updateRanges.length > 0 ) binding.clearUpdateRanges();
-
-				}
+				this._update( bindGroup, bindings );
 
 			}
 
