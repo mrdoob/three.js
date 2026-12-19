@@ -155,7 +155,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 		this.origins = [];
 
 		/**
-		 * The index of the first level in the page table.
+		 * The index of the first level in the page table, or `-1` if the light is not part of the pool.
 		 *
 		 * @type {number}
 		 * @readonly
@@ -178,6 +178,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 		this._stillFrames = 0;
 
 		const createUniforms = () => ( {
+			baseLevel: uniform( this.baseLevel, 'int' ),
 			matrix: uniform( this.shadow.matrix ),
 			windows: uniformArray( windows, 'ivec4' ),
 			bias: uniform( 0 ),
@@ -279,6 +280,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		for ( const uniforms of [ this._markUniforms, this._uniforms ] ) {
 
+			uniforms.baseLevel.value = this.baseLevel;
 			uniforms.bias.value = this.pool.resolutionBias + this.pool.stats.bias + ( isSettling ? this.movingBias : 0 );
 			uniforms.visible.value = light.visible && light.castShadow ? 1 : 0;
 			uniforms.light.value.fromArray( shadowCamera.matrixWorld.elements, light.isSpotLight ? 12 : 8 );
@@ -475,13 +477,13 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 	// The position in pages, the slot in the page table and whether the page is part of the level.
 
-	_getPage( uv, level, { windows } ) {
+	_getPage( uv, level, { windows, baseLevel } ) {
 
 		const isSpotLight = this.light.isSpotLight;
 
 		const count = this._getCount( level );
 		const position = uv.mul( float( count ) ).toConst();
-		const base = level.add( this.baseLevel ).mul( LEVEL_SLOTS );
+		const base = level.add( baseLevel ).mul( LEVEL_SLOTS );
 
 		const window = windows.element( level ).toConst();
 		const page = ivec2( position.floor() ).sub( window.xy ).toConst();
@@ -747,7 +749,29 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 	updateShadow( frame ) {
 
+		// the node is used again after it was disposed, e.g. if the light casts shadows again
+
+		if ( this.baseLevel === - 1 ) this.baseLevel = this.pool.add( this );
+
 		this.pool.update( frame, this );
+
+	}
+
+	/**
+	 * Removes the light from the pool.
+	 */
+	dispose() {
+
+		if ( this.baseLevel !== - 1 ) {
+
+			this.pool.remove( this );
+			this.baseLevel = - 1;
+
+		}
+
+		this.disposeShadowMaterial();
+
+		super.dispose();
 
 	}
 

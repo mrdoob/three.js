@@ -56,7 +56,7 @@ class VirtualShadowPool {
 	 * @param {PassNode} prePass - A pre-pass without multisampling and lighting that stores the packed view space normals in its output.
 	 * @param {Object} [options] - The configuration.
 	 * @param {number} [options.pagesPerAxis=64] - The number of pages along one axis of the atlas, at most 64.
-	 * @param {number} [options.maxLevels=64] - The maximum number of levels of all lights.
+	 * @param {number} [options.maxLevels=64] - The maximum number of levels of all lights. Directional lights use 9 levels by default, spot lights 8.
 	 * @param {number} [options.maxPagesPerFrame=128] - The maximum number of pages that are rendered per frame.
 	 */
 	constructor( prePass, { pagesPerAxis = 64, maxLevels = 64, maxPagesPerFrame = 128 } = {} ) {
@@ -176,7 +176,13 @@ class VirtualShadowPool {
 
 		this._slotToPage = new Int16Array( maxLevels * LEVEL_SLOTS ).fill( - 1 );
 		this._shadowNodes = [];
-		this._levelCount = 0;
+
+		// the owner of each level, and the owner and origin when the pages were last marked
+
+		this._levels = [];
+
+		for ( let i = 0; i < maxLevels; i ++ ) this._levels.push( { shadowNode: null, markedNode: null, x: 0, y: 0 } );
+
 		this._frameId = - 1;
 
 		// marking
@@ -186,7 +192,6 @@ class VirtualShadowPool {
 		this._readback.name = 'Virtual Shadow / Marks';
 		this._readbackPending = false;
 		this._readbackReady = false;
-		this._markedLevels = [];
 		this._markNodes = null;
 		this._markCount = 0;
 		this._lastBiasChange = 0;
@@ -272,13 +277,48 @@ class VirtualShadowPool {
 	 */
 	add( shadowNode ) {
 
-		const base = this._levelCount;
+		const levels = this._levels;
+
+		// the first gap that is large enough
+
+		let base = 0;
+
+		for ( let i = 0; i < levels.length && i - base < shadowNode.levels; i ++ ) {
+
+			if ( levels[ i ].shadowNode !== null ) base = i + 1;
+
+		}
+
+		for ( let i = 0; i < shadowNode.levels; i ++ ) levels[ base + i ].shadowNode = shadowNode;
 
 		this._shadowNodes.push( shadowNode );
-		this._levelCount += shadowNode.levels;
 		this._disposeMarkNodes();
 
 		return base;
+
+	}
+
+	/**
+	 * Removes a light from the pool and frees its pages and levels.
+	 *
+	 * @param {VirtualShadowNode} shadowNode - The shadow node of the light.
+	 */
+	remove( shadowNode ) {
+
+		for ( const page of this.pages ) {
+
+			if ( page.shadowNode === shadowNode ) this._free( page );
+
+		}
+
+		for ( const entry of this._levels ) {
+
+			if ( entry.shadowNode === shadowNode ) entry.shadowNode = entry.markedNode = null;
+
+		}
+
+		this._shadowNodes.splice( this._shadowNodes.indexOf( shadowNode ), 1 );
+		this._disposeMarkNodes();
 
 	}
 
@@ -524,22 +564,29 @@ class VirtualShadowPool {
 
 		// the levels can scroll until the result arrives
 
-		this._markedLevels.length = 0;
+		const levels = this._levels;
+		let levelCount = 0;
 
-		for ( const shadowNode of this._shadowNodes ) {
+		for ( let i = 0; i < levels.length; i ++ ) {
 
-			for ( let level = 0; level < shadowNode.levels; level ++ ) {
+			const entry = levels[ i ];
+			const { shadowNode } = entry;
 
-				const { x, y } = shadowNode.origins[ level ];
-				this._markedLevels.push( { shadowNode, level, x, y } );
+			entry.markedNode = shadowNode;
 
-			}
+			if ( shadowNode === null ) continue;
+
+			const { x, y } = shadowNode.origins[ i - shadowNode.baseLevel ];
+
+			entry.x = x;
+			entry.y = y;
+			levelCount = i + 1;
 
 		}
 
 		this._readbackPending = true;
 
-		renderer.getArrayBufferAsync( this._marks, this._readback, 0, this._levelCount * LEVEL_WORDS * 4 ).then( () => {
+		renderer.getArrayBufferAsync( this._marks, this._readback, 0, levelCount * LEVEL_WORDS * 4 ).then( () => {
 
 			this._readbackPending = false;
 			this._readbackReady = true;
@@ -608,9 +655,13 @@ class VirtualShadowPool {
 
 		let isFull = false;
 
-		for ( let i = 0; i < this._markedLevels.length; i ++ ) {
+		for ( let i = 0; i < this._levels.length; i ++ ) {
 
-			const { shadowNode, level, x: originX, y: originY } = this._markedLevels[ i ];
+			const { markedNode: shadowNode, x: originX, y: originY } = this._levels[ i ];
+
+			if ( shadowNode === null ) continue;
+
+			const level = i - shadowNode.baseLevel;
 
 			for ( let j = 0; j < LEVEL_WORDS; j ++ ) {
 
