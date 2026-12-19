@@ -1,5 +1,5 @@
-import { Fn, If, Loop, abs, dFdx, dFdy, float, frameId, int, interleavedGradientNoise, ivec2, normalWorldGeometry, reference, renderGroup, screenCoordinate, texture, textureLoad, vec2, vec3, vogelDiskSample } from 'three/tsl';
-import { getPenumbraScale, getPointShadowData } from './SoftShadowUtils.js';
+import { Fn, If, Loop, abs, dFdx, dFdy, float, frameId, int, interleavedGradientNoise, ivec2, normalWorldGeometry, screenCoordinate, texture, textureLoad, vec2, vec3, vogelDiskSample } from 'three/tsl';
+import { getMapSize, getPenumbraScale, getPointShadowData } from './SoftShadowUtils.js';
 
 /**
  * Returns a PCSS (Percentage-Closer Soft Shadows) filter: a blocker search estimates the penumbra width,
@@ -37,7 +37,7 @@ export function pcssShadowFilter( { angle = 0.02, radius = 0.1, blockerSamples =
 		const { depthTexture, shadow } = inputs;
 		const camera = shadow.camera;
 
-		const mapSize = reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
+		const mapSize = getMapSize( shadow );
 
 		const reversed = builder.renderer.reversedDepthBuffer;
 		const toDepth = ( depth ) => reversed ? depth.oneMinus() : depth;

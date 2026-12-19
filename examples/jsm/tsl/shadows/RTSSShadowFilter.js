@@ -1,6 +1,6 @@
 import { NearestFilter } from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradientNoise, ivec2, min, reference, renderGroup, screenCoordinate, textureLoad, vec2 } from 'three/tsl';
-import { getPenumbraScale, getPointShadowData } from './SoftShadowUtils.js';
+import { getMapSize, getPenumbraScale, getPointShadowData } from './SoftShadowUtils.js';
 
 /**
  * Returns a shadow filter that traces rays towards a disk light through the shadow map, read as a heightfield
@@ -84,12 +84,9 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 			}
 
-			const mapSize = reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
+			const mapSize = getMapSize( shadow );
 
-			// virtual shadow maps look up the depth through their page table
-			const loadDepth = shadow.loadDepth || ( ( uv ) => textureLoad( depthTexture, ivec2( uv.mul( mapSize ).clamp( vec2( 0 ), mapSize.sub( 1 ) ) ) ).r );
-
-			const load = ( uv ) => toDepth( loadDepth( uv ) );
+			const load = ( uv ) => toDepth( textureLoad( depthTexture, ivec2( uv.mul( mapSize ).clamp( vec2( 0 ), mapSize.sub( 1 ) ) ) ).r );
 
 			const diskToUV = getPenumbraScale( camera, angle, radius );
 
@@ -115,7 +112,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 				const depthSpan = min( depthToNear, min( exit.x, exit.y ) ).toConst();
 
 				// Space the samples evenly on a logarithmic scale, from the light to one texel beside the receiver.
-				const texels = direction.mul( depthSpan ).mul( shadow.mapSizeNode || mapSize ).length().max( 1 ).toConst();
+				const texels = direction.mul( depthSpan ).mul( mapSize ).length().max( 1 ).toConst();
 				const spacing = ( t ) => texels.pow( t.negate() );
 
 				return { spacing, sample: ( fraction ) => {

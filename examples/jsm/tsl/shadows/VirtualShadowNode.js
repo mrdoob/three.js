@@ -1,6 +1,5 @@
-import { Matrix4, ShadowBaseNode, Vector3, Vector4 } from 'three/webgpu';
-import { Break, dot, float, Fn, If, int, ivec2, Loop, mix, negateOnBackSide, normalWorldGeometry, property, reference, renderGroup, shadowPositionWorld, textureLoad, uint, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
-import { rtssShadowFilter } from './RTSSShadowFilter.js';
+import { BasicShadowMap, Matrix4, Node, PCFShadowMap, ShadowBaseNode, TextureNode, Vector3, Vector4 } from 'three/webgpu';
+import { BasicShadowFilter, Break, dot, float, Fn, If, int, ivec2, Loop, mix, negateOnBackSide, normalWorldGeometry, PCFShadowFilter, property, reference, renderGroup, shadowPositionWorld, textureLoad, uint, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { LEVEL_PAGES, LEVEL_SLOTS, PAGE_SIZE } from './VirtualShadowPool.js';
 
 const SPOT_LEVELS = Math.log2( LEVEL_PAGES ) + 1;
@@ -14,11 +13,71 @@ const _cropMatrix = /*@__PURE__*/ new Matrix4();
 const _bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
 /**
+ * The depth of a virtual shadow map. Shadow filters use it like the depth texture of a regular shadow map.
+ *
+ * @private
+ * @augments TextureNode
+ */
+class VirtualDepthTextureNode extends TextureNode {
+
+	static get type() {
+
+		return 'VirtualDepthTextureNode';
+
+	}
+
+	constructor( shadowNode = null ) {
+
+		super( shadowNode !== null ? shadowNode.pool.renderTarget.depthTexture : undefined );
+
+		this.shadowNode = shadowNode;
+
+	}
+
+	setup( { renderer } ) {
+
+		const { shadowNode, uvNode, compareNode } = this;
+
+		// texel coordinates if there is no sampler
+
+		const uv = this.sampler ? uvNode : vec2( uvNode ).add( 0.5 ).div( shadowNode.shadow.mapSizeNode );
+
+		if ( compareNode === null ) return shadowNode.loadDepth( uv );
+
+		// the filter of the comparison depends on the type of the shadow map, like for regular shadow maps
+
+		if ( renderer.shadowMap.type === PCFShadowMap ) return shadowNode.compareDepth( uv, compareNode );
+
+		const depth = shadowNode.loadDepth( uv );
+
+		return float( renderer.reversedDepthBuffer ? compareNode.greaterThanEqual( depth ) : compareNode.lessThanEqual( depth ) );
+
+	}
+
+	generate( builder, output ) {
+
+		return Node.prototype.generate.call( this, builder, output );
+
+	}
+
+	clone() {
+
+		const node = super.clone();
+		node.shadowNode = this.shadowNode;
+
+		return node;
+
+	}
+
+}
+
+/**
  * A shadow node that gives a directional or spot light a virtual shadow map with 16K x 16K texels per level.
  * The resolution follows the screen, so there is about one shadow texel per pixel.
  *
  * Directional lights use a clipmap centered on the camera, spot lights a mip chain. The shadow is filtered by
- * `light.shadow.filterNode`, or {@link rtssShadowFilter} by default.
+ * `light.shadow.filterNode`, or according to `renderer.shadowMap.type` by default. `VSMShadowMap` is not
+ * supported and falls back to `PCFShadowMap`.
  *
  * Moving the light redraws all of its pages. The depth range of a directional light is defined by its position
  * and `light.shadow.camera.near` and `far`, so do not move it with the camera.
@@ -138,8 +197,9 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		this._level = property( 'int' );
 
-		this.shadow.loadDepth = ( uv ) => this._loadDepth( uv );
-		this.shadow.mapSizeNode = float( this._getCount( this._level ) ).mul( PAGE_SIZE );
+		this._depthTexture = new VirtualDepthTextureNode( this );
+
+		this.shadow.mapSizeNode = vec2( float( this._getCount( this._level ) ).mul( PAGE_SIZE ) );
 
 	}
 
@@ -488,7 +548,13 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 	}
 
-	_loadDepth( uv ) {
+	/**
+	 * Reads the depth of a single texel.
+	 *
+	 * @param {Node<vec2>} uv - The shadow coordinates.
+	 * @return {Node<float>} The depth.
+	 */
+	loadDepth( uv ) {
 
 		return Fn( ( { renderer } ) => {
 
@@ -497,16 +563,76 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 			If( entry.notEqual( 0 ), () => {
 
-				const tile = ivec2( int( entry.bitAnd( 0xff ) ), int( entry.shiftRight( 8 ).bitAnd( 0xff ) ) );
-				const texel = ivec2( position.fract().mul( PAGE_SIZE ) ).min( PAGE_SIZE - 1 );
-
-				depth.assign( textureLoad( this.pool.renderTarget.depthTexture, tile.mul( PAGE_SIZE ).add( texel ) ).r );
+				depth.assign( this._loadTexel( entry, ivec2( position.fract().mul( PAGE_SIZE ) ).min( PAGE_SIZE - 1 ) ) );
 
 			} );
 
 			return depth;
 
 		} )();
+
+	}
+
+	/**
+	 * Compares a depth with a 2 x 2 bilinear filter, like a comparison sampler.
+	 *
+	 * @param {Node<vec2>} uv - The shadow coordinates.
+	 * @param {Node<float>} reference - The depth to compare.
+	 * @return {Node<float>} The visibility.
+	 */
+	compareDepth( uv, reference ) {
+
+		return Fn( ( { renderer } ) => {
+
+			const visibility = float( 1 ).toVar();
+			const { entry, level, position } = this.lookup( uv, this._level );
+
+			If( entry.notEqual( 0 ), () => {
+
+				// relative to the page, the footprint can extend into the neighbors
+
+				const page = position.floor().toConst();
+				const texel = position.sub( page ).mul( PAGE_SIZE ).sub( 0.5 ).toConst();
+				const weight = texel.fract().toConst();
+
+				visibility.assign( 0 );
+
+				Loop( 4, ( { i } ) => {
+
+					const offset = ivec2( int( i ).bitAnd( 1 ), int( i ).shiftRight( 1 ) ).toConst();
+					const tap = ivec2( texel.floor() ).add( offset ).toConst();
+					const depth = float( 0 ).toVar();
+
+					If( tap.x.bitOr( tap.y ).bitAnd( ~ ( PAGE_SIZE - 1 ) ).equal( 0 ), () => {
+
+						depth.assign( this._loadTexel( entry, tap ) );
+
+					} ).Else( () => {
+
+						depth.assign( this.loadDepth( page.add( vec2( tap ).add( 0.5 ).div( PAGE_SIZE ) ).div( float( this._getCount( level ) ) ) ) );
+
+					} );
+
+					const isLit = renderer.reversedDepthBuffer ? reference.greaterThanEqual( depth ) : reference.lessThanEqual( depth );
+					const weights = mix( weight.oneMinus(), weight, vec2( offset ) );
+
+					visibility.addAssign( isLit.select( weights.x.mul( weights.y ), 0 ) );
+
+				} );
+
+			} );
+
+			return visibility;
+
+		} )();
+
+	}
+
+	_loadTexel( entry, texel ) {
+
+		const tile = ivec2( int( entry.bitAnd( 0xff ) ), int( entry.shiftRight( 8 ).bitAnd( 0xff ) ) );
+
+		return textureLoad( this.pool.renderTarget.depthTexture, tile.mul( PAGE_SIZE ).add( texel ) ).r;
 
 	}
 
@@ -601,7 +727,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 		const coord = this._project( shadowPositionWorld.add( offset ), this._uniforms );
 		const shadowCoord = vec3( coord.xy, renderer.reversedDepthBuffer ? coord.z.sub( bias ) : coord.z.add( bias ) ).toConst();
 
-		if ( shadow.filterNode === null || shadow.filterNode === undefined ) shadow.filterNode = rtssShadowFilter();
+		const filterNode = shadow.filterNode || ( renderer.shadowMap.type === BasicShadowMap ? BasicShadowFilter : PCFShadowFilter );
 
 		const visibility = float( 1 ).toVar();
 
@@ -611,7 +737,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		} ).ElseIf( this.isCovered( coord ), () => {
 
-			visibility.assign( shadow.filterNode( { depthTexture: this.pool.renderTarget.depthTexture, shadowCoord, shadow, depthLayer: 0 } ) );
+			visibility.assign( filterNode( { depthTexture: this._depthTexture, shadowCoord, shadow, depthLayer: 0 } ) );
 
 		} );
 

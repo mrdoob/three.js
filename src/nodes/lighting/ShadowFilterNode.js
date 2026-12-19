@@ -19,7 +19,7 @@ function getShadowUniforms( shadow ) {
 	if ( uniforms === undefined ) {
 
 		uniforms = {
-			mapSize: reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup ),
+			mapSize: shadow.mapSizeNode || reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup ), // virtual shadow maps vary in size
 			radius: reference( 'radius', 'float', shadow ).setGroup( renderGroup )
 		};
 

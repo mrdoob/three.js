@@ -43,6 +43,7 @@
 			import { mix, mrt, normalView, normalWorldGeometry, output, packNormalToRGB, pass, renderGroup, uniform, velocity, vec3 } from 'three/tsl';
 			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+			import { pcssShadowFilter } from 'three/addons/tsl/shadows/PCSSShadowFilter.js';
 			import { rtssShadowFilter } from 'three/addons/tsl/shadows/RTSSShadowFilter.js';
 			import { VirtualShadowHelper } from 'three/addons/tsl/shadows/VirtualShadowHelper.js';
 			import { VirtualShadowNode } from 'three/addons/tsl/shadows/VirtualShadowNode.js';
@@ -92,6 +93,7 @@
 			const params = {
 				scene: 'Street',
 				method: 'Virtual',
+				filter: 'RTSS',
 				cameraPath: false,
 				animate: true,
 				lamps: 5,
@@ -178,8 +180,15 @@
 
 				const sunAngle = uniform( 0 ).setGroup( renderGroup );
 				const lampRadius = uniform( 0 ).setGroup( renderGroup );
-				const sunFilter = rtssShadowFilter( { angle: sunAngle, rays: 1 } );
-				const lampFilter = rtssShadowFilter( { radius: lampRadius, rays: 1 } );
+
+				// PCF and basic shadow maps use the filter of the renderer
+
+				const filters = {
+					'RTSS': { type: THREE.PCFShadowMap, sun: rtssShadowFilter( { angle: sunAngle, rays: 1 } ), lamp: rtssShadowFilter( { radius: lampRadius, rays: 1 } ) },
+					'PCSS': { type: THREE.PCFShadowMap, sun: pcssShadowFilter( { angle: sunAngle } ), lamp: pcssShadowFilter( { radius: lampRadius } ) },
+					'PCF': { type: THREE.PCFShadowMap, sun: null, lamp: null },
+					'Basic': { type: THREE.BasicShadowMap, sun: null, lamp: null }
+				};
 
 				if ( isWebGPU ) {
 
@@ -193,7 +202,7 @@
 
 					pool = new VirtualShadowPool( prePass );
 
-					const rig = createRig( 'Virtual', sunFilter, lampFilter );
+					const rig = createRig( 'Virtual' );
 
 					for ( const light of rig.lights ) light.shadow.shadowNode = new VirtualShadowNode( light, pool );
 
@@ -207,12 +216,12 @@
 
 				}
 
-				const cascaded = createRig( 'Cascaded', sunFilter, lampFilter );
+				const cascaded = createRig( 'Cascaded' );
 				csm = new CSMShadowNode( cascaded.sun, { cascades: 4, maxFar: 250, mode: 'practical', lightMargin: 100 } );
 				cascaded.sun.shadow.mapSize.set( 2048, 2048 );
 				cascaded.sun.shadow.shadowNode = csm;
 
-				const single = createRig( 'Single', sunFilter, lampFilter );
+				const single = createRig( 'Single' );
 				single.sun.shadow.mapSize.set( 4096, 4096 );
 
 				// gui
@@ -221,6 +230,7 @@
 
 				gui.add( params, 'scene', Object.keys( scenes ) ).name( 'Scene' ).onChange( updateScene );
 				gui.add( params, 'method', Object.keys( rigs ) ).name( 'Shadow Map' ).onChange( updateLights );
+				gui.add( params, 'filter', Object.keys( filters ) ).name( 'Filter' ).onChange( updateFilter );
 				gui.add( params, 'lamps', 0, 5, 1 ).name( 'Lamps' ).onChange( updateLights ).listen();
 				gui.add( params, 'sunAngle', 0, 3 ).name( 'Sun Angle (°)' ).onChange( updateSizes );
 				gui.add( params, 'lampRadius', 0, 0.5 ).name( 'Lamp Radius' ).onChange( updateSizes );
@@ -259,6 +269,21 @@
 
 				}
 
+				function updateFilter() {
+
+					const { type, sun: sunFilter, lamp: lampFilter } = filters[ params.filter ];
+
+					renderer.shadowMap.type = type;
+
+					for ( const { sun, lamps } of Object.values( rigs ) ) {
+
+						sun.shadow.filterNode = sunFilter;
+						lamps.forEach( ( lamp ) => lamp.shadow.filterNode = lampFilter );
+
+					}
+
+				}
+
 				function updateSizes() {
 
 					sunAngle.value = THREE.MathUtils.degToRad( params.sunAngle );
@@ -266,6 +291,7 @@
 
 				}
 
+				updateFilter();
 				updateSizes();
 				updateScene();
 
@@ -346,11 +372,10 @@
 
 			// the same lights for each type of shadow map
 
-			function createRig( name, sunFilter, lampFilter ) {
+			function createRig( name ) {
 
 				const sun = new THREE.DirectionalLight( 0xffa860, 4.5 );
 				sun.castShadow = true;
-				sun.shadow.filterNode = sunFilter;
 				sun.shadow.camera.left = sun.shadow.camera.bottom = - 130;
 				sun.shadow.camera.right = sun.shadow.camera.top = 130;
 				sun.shadow.camera.near = 1;
@@ -361,7 +386,6 @@
 
 					const lamp = new THREE.SpotLight( 0xffd9a0, 130, 16, 0.95, 0.4 );
 					lamp.castShadow = true;
-					lamp.shadow.filterNode = lampFilter;
 					lamp.shadow.mapSize.set( 1024, 1024 );
 					lamp.shadow.camera.near = 0.2;
 

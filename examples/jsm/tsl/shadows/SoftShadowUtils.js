@@ -20,6 +20,14 @@ export function getPenumbraScale( camera, angle, radius ) {
 
 }
 
+// Virtual shadow maps provide a node since their size depends on the level.
+
+export function getMapSize( shadow ) {
+
+	return shadow.mapSizeNode || reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
+
+}
+
 // A cube face stores perspective depth along its major axis. Convert it to inverse
 // distance along the supplied vector, which need not be normalized.
 
