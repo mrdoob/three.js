@@ -1,6 +1,6 @@
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
 import { float, Fn, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, clampHalfFloat } from 'three/tsl';
-import { clipAABB, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
+import { clipAABB, flickerReduction, sampleCatmullRom, sampleCurrentDepth, subpixelCorrection } from '../utils/TAAUtils.js';
 import { haltonSequence } from '../../math/Halton.js';
 import { Reprojection } from '../../utils/Reprojection.js';
 
@@ -134,6 +134,25 @@ class TAAUNode extends Node {
 		 * @default 0.025
 		 */
 		this.currentFrameWeight = 0.025;
+
+		/**
+		 * Whether to increase the weight of the current frame when the velocity is more subpixel.
+		 * This reduces blurriness under motion, but can introduce a square pattern artifact.
+		 * Only used when the input has the output resolution.
+		 *
+		 * @type {boolean}
+		 * @default true
+		 */
+		this.useSubpixelCorrection = true;
+
+		/**
+		 * The filter used to sample the history. `'linear'` is a single bilinear fetch that blurs the
+		 * image under motion. `'catmull-rom'` uses five fetches and keeps it sharp.
+		 *
+		 * @type {('linear'|'catmull-rom')}
+		 * @default 'catmull-rom'
+		 */
+		this.historySampling = 'catmull-rom';
 
 		/**
 		 * The jitter index selects the current camera offset value.
@@ -561,7 +580,7 @@ class TAAUNode extends Node {
 			const minColor = mean.sub( variance );
 			const maxColor = mean.add( variance );
 
-			const historyColor = clampHalfFloat( historyNode.sample( historyUV ) );
+			const historyColor = clampHalfFloat( this.historySampling === 'catmull-rom' ? sampleCatmullRom( historyNode, historyUV, vec2( historyNode.size() ) ) : historyNode.sample( historyUV ) );
 			const clippedHistoryColor = clipAABB( mean.clamp( minColor, maxColor ), historyColor, minColor, maxColor );
 
 			// Current weight. Under TAAU a single input frame covers less of
@@ -587,7 +606,17 @@ class TAAUNode extends Node {
 
 			const sampleWeight = hasCoverage.select( sumWeight.mul( kernelScale.x.mul( kernelScale.y ) ), 0 );
 
-			const currentWeight = sampleWeight.mul( this.currentFrameWeight ).toVar();
+			const currentWeight = float( this.currentFrameWeight ).toVar();
+
+			if ( this.useSubpixelCorrection ) {
+
+				// Resampling the history at a subpixel offset blurs it, so rely more on the current frame.
+				const correction = subpixelCorrection( uvNode.sub( historyUV ), historyNode.size() ).mul( 0.25 );
+				currentWeight.addAssign( kernelScale.x.greaterThan( 1 ).select( 0, correction ) );
+
+			}
+
+			currentWeight.mulAssign( sampleWeight );
 			currentWeight.assign( hasValidHistory.select( currentWeight.add( motionFactor ).saturate(), 1 ) );
 
 			return flickerReduction( currentColor, lockedHistoryColor, currentWeight );
@@ -600,6 +629,7 @@ class TAAUNode extends Node {
 
 		this._resolveMaterial.contextNode = sharedContext;
 		this._resolveMaterial.fragmentNode = resolve();
+		this._resolveMaterial.needsUpdate = true;
 
 		this._seedMaterial.contextNode = sharedContext;
 		this._seedMaterial.fragmentNode = this.beautyNode.sample( uv() );
