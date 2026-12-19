@@ -1,22 +1,25 @@
 import LightingModel from '../core/LightingModel.js';
 import { diffuseColor, property } from '../core/PropertyNode.js';
-import { float, Fn, If, max, min, mix, uniform, vec3, vec4 } from '../tsl/TSLBase.js';
+import { float, Fn, If, int, max, min, mix, uniform, vec3, vec4 } from '../tsl/TSLBase.js';
 import { positionLocal, positionView, positionViewDirection, positionWorld } from '../accessors/Position.js';
 import { cameraFar, cameraNear, cameraPosition, cameraViewMatrix } from '../accessors/Camera.js';
 import { Break, Loop } from '../utils/LoopNode.js';
 import { depthToViewZ } from '../display/ViewportDepthNode.js';
-import { modelWorldMatrixInverse } from '../accessors/ModelNode.js';
+import { modelWorldMatrix, modelWorldMatrixInverse } from '../accessors/ModelNode.js';
 import { Discard } from '../utils/Discard.js';
 import { LTC_Evaluate_Volume } from './BSDF/LTC.js';
 import { BasicShadowFilter, VSMShadowFilter } from '../lighting/ShadowFilterNode.js';
 import { BasicPointShadowFilter } from '../lighting/PointShadowNode.js';
 import { Vector3 } from '../../math/Vector3.js';
+import { WebGLCoordinateSystem } from '../../constants.js';
 
 const incomingLight = property( 'vec3' );
 const outgoingRayLight = property( 'vec3' );
 
 const boundingBoxMin = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).min ) );
 const boundingBoxMax = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).max ) );
+
+const materialSteps = /*@__PURE__*/ uniform( 'int' ).onObjectUpdate( ( { material } ) => material.steps );
 
 // Henyey-Greenstein phase function, normalized so that isotropic scattering ( g = 0 ) returns 1
 
@@ -133,9 +136,26 @@ class VolumetricLightingModel extends LightingModel {
 		//
 
 		const viewVector = endPos.sub( startPos );
+		const rayLength = viewVector.length();
 
-		const steps = uniform( 'int' ).onRenderUpdate( ( { material } ) => material.steps );
-		const stepSize = viewVector.length().div( steps ).toVar();
+		let stepSize, steps;
+
+		if ( builder.renderer.coordinateSystem === WebGLCoordinateSystem ) {
+
+			// in WebGL a loop that ends differently in each pixel can disable the mipmaps used in it,
+			// so there every ray takes all the steps, spread over its length
+
+			stepSize = rayLength.div( materialSteps );
+			steps = materialSteps;
+
+		} else {
+
+			const diagonal = modelWorldMatrix.mul( vec4( boundingBoxMax.sub( boundingBoxMin ), 0 ) ).xyz.length();
+
+			stepSize = diagonal.div( float( materialSteps ) ).toVar();
+			steps = int( rayLength.div( stepSize ).ceil().min( float( materialSteps ) ) );
+
+		}
 
 		const rayDir = viewVector.normalize().toVar(); // TODO: toVar() should be automatic here ( in loop )
 
@@ -181,14 +201,18 @@ class VolumetricLightingModel extends LightingModel {
 
 			}
 
+			// the jittered last step can be past the end of the ray
+
+			const stepLength = distTravelled.lessThan( rayLength ).select( stepSize, 0 );
+
 			// beer's law
 
-			const opticalDepth = density.mul( stepSize ).toVar();
+			const opticalDepth = density.mul( stepLength ).toVar();
 			const falloff = opticalDepth.negate().exp().toVar();
 
 			// integrate the light over the step, part of it is absorbed before leaving the step
 
-			stepLight.mulAssign( opticalDepth.greaterThan( 1e-3 ).select( falloff.oneMinus().div( opticalDepth ), 1 ).mul( stepSize ) );
+			stepLight.mulAssign( opticalDepth.greaterThan( 1e-3 ).select( falloff.oneMinus().div( opticalDepth ), 1 ).mul( stepLength ) );
 
 			outgoingRayLight.addAssign( stepLight.mul( transmittance ) );
 			transmittance.mulAssign( falloff );
