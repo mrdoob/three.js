@@ -217,6 +217,9 @@
 				const beauty = scenePass.getTextureNode().toInspector( 'Color' );
 				const vel = scenePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' ).mul( blurAmount );
 
+				const velocityTexture = scenePass.getTexture( 'velocity' );
+				velocityTexture.format = THREE.RGFormat;
+
 				const mBlur = motionBlur( beauty, vel );
 
 				const vignette = screenUV.distance( .5 ).remap( .6, 1 ).mul( 2 ).clamp().oneMinus();

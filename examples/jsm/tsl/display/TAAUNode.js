@@ -1,5 +1,5 @@
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
-import { exp, float, Fn, max, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, outputStruct, struct, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, safeClamp } from 'three/tsl';
+import { float, Fn, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, clampHalfFloat } from 'three/tsl';
 import { clipAABB, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
 import { haltonSequence } from '../../math/Halton.js';
 import { Reprojection } from '../../utils/Reprojection.js';
@@ -19,8 +19,8 @@ let _rendererState;
  * (beauty, depth, velocity) are expected to be rendered at a lower resolution
  * than the renderer's drawing buffer — typically by lowering the upstream
  * pass's resolution via {@link PassNode#setResolutionScale} — and the resolve
- * pass reconstructs an output-resolution image using a 9-tap Blackman-Harris
- * filter (Gaussian approximation) over the jittered input samples. The result
+ * pass reconstructs an output-resolution image using a 9-tap Lanczos2
+ * filter over the jittered input samples. The result
  * is an alternative to FSR2/3 that does anti-aliasing and upscaling in a
  * single pass.
  *
@@ -161,9 +161,8 @@ class TAAUNode extends Node {
 		 * @private
 		 * @type {?RenderTarget}
 		 */
-		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, count: 2 } );
-		this._historyRenderTarget.textures[ 0 ].name = 'TAAU / History / Color';
-		this._historyRenderTarget.textures[ 1 ].name = 'TAAU / History / Lock';
+		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
+		this._historyRenderTarget.texture.name = 'TAAU / History';
 
 		/**
 		 * The render target for the resolve. Sized to the renderer's drawing
@@ -228,6 +227,14 @@ class TAAUNode extends Node {
 		 * @type {UniformNode<vec2>}
 		 */
 		this._cameraNearFar = uniform( new Vector2() );
+
+		/**
+		 * A texture node for the history.
+		 *
+		 * @private
+		 * @type {TextureNode}
+		 */
+		this._historyTextureNode = texture( this._historyRenderTarget.texture );
 
 		/**
 		 * Maps the current frame to the previous one.
@@ -357,6 +364,15 @@ class TAAUNode extends Node {
 
 		this.setSize( outputWidth, outputHeight );
 
+		// swap history and resolve
+
+		const historyRenderTarget = this._historyRenderTarget;
+		this._historyRenderTarget = this._resolveRenderTarget;
+		this._resolveRenderTarget = historyRenderTarget;
+
+		this._historyTextureNode.value = this._historyRenderTarget.texture;
+		this._textureNode.value = this._resolveRenderTarget.texture;
+
 		// every time the dimensions change we need fresh history data
 
 		if ( needsRestart === true ) {
@@ -382,10 +398,6 @@ class TAAUNode extends Node {
 		_quadMesh.name = 'TAAU';
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
-
-		// update history
-
-		renderer.copyTextureToTexture( this._resolveRenderTarget.texture, this._historyRenderTarget.texture );
 
 		// store the depth and camera matrices for the next frame
 
@@ -432,21 +444,15 @@ class TAAUNode extends Node {
 
 		}
 
-		const historyNode = texture( this._historyRenderTarget.textures[ 0 ] );
-		const lockNode = texture( this._historyRenderTarget.textures[ 1 ] );
+		const historyNode = this._historyTextureNode;
 
 		// --- TAAU resolve ---
 		//
 		// For each output pixel, we map its position into input-pixel space,
 		// find the closest jittered input sample, and reconstruct the current
 		// color as a weighted sum of the 3×3 neighborhood around that sample.
-		// Each tap's weight is a Gaussian approximation of a Blackman-Harris
-		// window evaluated at the distance between the tap's (jittered)
-		// sample center and the output pixel center. The same neighborhood
-		// also supplies the moments used for variance clipping of the
-		// reprojected history, so no second neighborhood read is needed.
-
-		const outputs = struct( { color: 'vec4', lock: 'vec4' } );
+		// The same samples supply the moments for variance clipping and the
+		// color bounds for deringing.
 
 		const resolve = Fn( () => {
 
@@ -483,18 +489,22 @@ class TAAUNode extends Node {
 			const isDisocclusion = closestDepth.sub( previousDepth ).greaterThan( this.depthThreshold );
 			const hasValidHistory = isValidUV.and( isEdge.or( isDisocclusion.not() ) );
 
-			// 9-tap Blackman-Harris (Gaussian approximation) reconstruction
-			// of the current frame color, plus moment accumulation for the
-			// variance clip of the history.
+			// 9-tap Lanczos2 reconstruction and moment accumulation.
 
+			let centerColor, sampleMin, sampleMax;
 			const sumColor = vec4( 0 ).toVar();
 			const sumWeight = float( 0 ).toVar();
 			const moment1 = vec4( 0 ).toVar();
 			const moment2 = vec4( 0 ).toVar();
 
+			// size the kernel in output pixels while the history is valid (FSR 2)
+
+			const kernelScale = hasValidHistory.select( vec2( historyNode.size() ).div( inputSizeF ).min( 1.99 ), vec2( 1 ) ).toConst();
+
 			const offsets = [
+				[ 0, 0 ],
 				[ - 1, - 1 ], [ 0, - 1 ], [ 1, - 1 ],
-				[ - 1, 0 ], [ 0, 0 ], [ 1, 0 ],
+				[ - 1, 0 ], [ 1, 0 ],
 				[ - 1, 1 ], [ 0, 1 ], [ 1, 1 ]
 			];
 
@@ -502,12 +512,29 @@ class TAAUNode extends Node {
 
 				const tap = closestTap.add( ivec2( x, y ) );
 				const tapCenter = vec2( tap ).add( vec2( 0.5 ).add( this._jitterOffset ) );
-				const delta = pIn.sub( tapCenter );
+				const delta = pIn.sub( tapCenter ).mul( kernelScale );
 				const d2 = delta.dot( delta );
-				const w = exp( d2.mul( - 2.29 ) );
 
-				// Use safeClamp() to prevent NaN, negative and infinite values from propagating.
-				const c = safeClamp( this.beautyNode.load( tap ) );
+				// FSR 2's Lanczos2ApproxSq, factored as (1 - d²) (1 - d² / 4)³.
+				const taper = d2.mul( 0.25 ).oneMinus().max( 0 );
+				const w = d2.oneMinus().mul( taper.pow2() ).mul( taper );
+
+				// Use clampHalfFloat() to prevent NaN, negative and infinite values from propagating.
+				// The tap keeps its position for the weight, the read is clamped to the image.
+				const c = clampHalfFloat( this.beautyNode.load( tap.clamp( ivec2( 0 ), ivec2( inputSize ).sub( 1 ) ) ) );
+
+				if ( x === 0 && y === 0 ) {
+
+					centerColor = c;
+					sampleMin = c;
+					sampleMax = c;
+
+				} else {
+
+					sampleMin = sampleMin.min( c );
+					sampleMax = sampleMax.max( c );
+
+				}
 
 				sumColor.addAssign( c.mul( w ) );
 				sumWeight.addAssign( w );
@@ -517,7 +544,12 @@ class TAAUNode extends Node {
 
 			}
 
-			const currentColor = sumColor.div( sumWeight.max( 1e-5 ) );
+			// Negative lobes can cancel the central lobe. Fall back to the closest
+			// sample for motion blending and bound ringing by the local color range.
+
+			const hasCoverage = sumWeight.greaterThan( 1e-5 );
+			const filtered = sumColor.div( sumWeight.max( 1e-5 ) ).clamp( sampleMin, sampleMax );
+			const currentColor = hasCoverage.select( filtered, centerColor );
 
 			// variance clipping using the moments we just gathered
 
@@ -529,7 +561,7 @@ class TAAUNode extends Node {
 			const minColor = mean.sub( variance );
 			const maxColor = mean.add( variance );
 
-			const historyColor = safeClamp( historyNode.sample( historyUV ) );
+			const historyColor = clampHalfFloat( historyNode.sample( historyUV ) );
 			const clippedHistoryColor = clipAABB( mean.clamp( minColor, maxColor ), historyColor, minColor, maxColor );
 
 			// Current weight. Under TAAU a single input frame covers less of
@@ -548,32 +580,29 @@ class TAAUNode extends Node {
 			// closer also makes the history stale.
 			const isDepthChanged = closestDepth.sub( previousDepth ).abs().greaterThan( this.depthThreshold );
 			const canLock = isValidUV.and( isDepthChanged.not() );
-			const gatedThinFeature = canLock.select( thinFeature, float( 0 ) );
-
-			const decay = isDisocclusion.select( 0, 0.5 );
-			const lock = max( gatedThinFeature, lockNode.r.mul( decay ) ).saturate();
+			const lock = canLock.select( thinFeature, float( 0 ) );
 			const lockedHistoryColor = mix( clippedHistoryColor, historyColor, lock );
 
-			const currentWeight = float( this.currentFrameWeight ).toVar();
+			// Scale coverage by the pixel area ratio and reject nonpositive sums.
+
+			const sampleWeight = hasCoverage.select( sumWeight.mul( kernelScale.x.mul( kernelScale.y ) ), 0 );
+
+			const currentWeight = sampleWeight.mul( this.currentFrameWeight ).toVar();
 			currentWeight.assign( hasValidHistory.select( currentWeight.add( motionFactor ).saturate(), 1 ) );
 
-			const output = flickerReduction( currentColor, lockedHistoryColor, currentWeight );
-
-			return outputs( output, lock );
+			return flickerReduction( currentColor, lockedHistoryColor, currentWeight );
 
 		} );
-
-		const resolved = resolve().toConst();
 
 		// materials
 
 		const sharedContext = context( builder.getSharedContext() );
 
 		this._resolveMaterial.contextNode = sharedContext;
-		this._resolveMaterial.fragmentNode = outputStruct( resolved.get( 'color' ), resolved.get( 'lock' ) );
+		this._resolveMaterial.fragmentNode = resolve();
 
 		this._seedMaterial.contextNode = sharedContext;
-		this._seedMaterial.fragmentNode = outputStruct( this.beautyNode.sample( uv() ), vec4( 0 ) );
+		this._seedMaterial.fragmentNode = this.beautyNode.sample( uv() );
 
 		return this._textureNode;
 

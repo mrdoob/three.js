@@ -390,6 +390,18 @@ class RenderTarget extends EventDispatcher {
 
 			}
 
+			// depth-only render targets take their size from the depth texture
+
+			const depthTexture = this._depthTexture;
+
+			if ( this.textures.length === 0 && depthTexture !== null && depthTexture.renderTarget === this ) {
+
+				depthTexture.image.width = width;
+				depthTexture.image.height = height;
+				depthTexture.image.depth = depth;
+
+			}
+
 			this.dispose();
 
 		}

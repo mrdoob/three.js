@@ -3457,6 +3457,9 @@ class MemberNode extends Node {
 
 let currentStack = null;
 
+// The stack of the function of the TSL code whose code is running, see ShaderNodeInternal#isCode and StackNode#unusedCalls.
+let currentFunctionStack = null;
+
 const _secureNodeBuilders = new WeakMap();
 
 const NodeElements = new Map();
@@ -3758,6 +3761,12 @@ const ShaderNodeObject = function ( obj, altType = null ) {
 	const type = getValueType( obj );
 
 	if ( type === 'node' ) {
+
+		if ( currentFunctionStack !== null && currentFunctionStack.unusedCalls !== null && obj.assignable === true ) {
+
+			currentFunctionStack.unusedCalls.delete( obj );
+
+		}
 
 		return obj;
 
@@ -4065,7 +4074,13 @@ class ShaderCallNodeInternal extends Node {
 			const hasParameters = Array.isArray( rawInputs ) ? rawInputs.length > 0 : rawInputs !== null;
 
 			const jsFunc = shaderNode.jsFunc;
+
+			const previousFunctionStack = currentFunctionStack;
+			currentFunctionStack = shaderNode.isCode === true ? currentStack : null;
+
 			const outputNode = hasParameters || jsFunc.length > 1 ? jsFunc( inputs, secureNodeBuilder ) : jsFunc( secureNodeBuilder );
+
+			currentFunctionStack = previousFunctionStack;
 
 			result = nodeObject( outputNode );
 
@@ -4109,6 +4124,35 @@ class ShaderCallNodeInternal extends Node {
 	isDeadCode( builder ) {
 
 		return this.getOutputNode( builder ).isDeadCode( builder );
+
+	}
+
+	/**
+	 * Whether the called function is pure, see {@link StackNode#isPure}. The code of the function
+	 * is analyzed the first time, after the setup of the call.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the called function is pure.
+	 */
+	isPure( builder ) {
+
+		const properties = builder.getNodeProperties( this );
+
+		if ( properties.pure === undefined ) properties.pure = this.getOutputNode( builder ).isPure( builder );
+
+		return properties.pure;
+
+	}
+
+	/**
+	 * Whether this call has been set up in the current build.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether this call has been set up.
+	 */
+	isSetup( builder ) {
+
+		return builder.getNodeProperties( this )[ builder.getSubBuildProperty( 'initialized', this ) ] === true;
 
 	}
 
@@ -4187,7 +4231,7 @@ class ShaderCallNodeInternal extends Node {
 
 			const stack = builder.getActiveStack();
 
-			if ( stack !== undefined && stack._currentNode !== null && outputNode.outputNode && outputNode.isPure( builder ) === false ) {
+			if ( stack !== undefined && stack._currentNode !== null && this.shaderNode.layout === null && outputNode.outputNode && this.isPure( builder ) === false ) {
 
 				builder.getNodeProperties( stack._currentNode ).callsFunction = true;
 
@@ -4347,6 +4391,10 @@ class ShaderNodeInternal extends Node {
 		this.global = true;
 
 		this.once = false;
+
+		// Whether the function is TSL code: created outside of a build or by the code of a function of the TSL code, e.g. the body
+		// of `Loop()`. The functions created by the setup of a node, e.g. of the materials of an effect, are not TSL code.
+		this.isCode = currentStack === null || currentStack === currentFunctionStack;
 
 	}
 
@@ -4792,7 +4840,23 @@ const Switch = ( ...params ) => currentStack.Switch( ...params );
  */
 function Stack( node ) {
 
-	if ( currentStack ) currentStack.addToStack( node );
+	if ( currentStack ) {
+
+		// a function call of the code of a function is not used until its value is used, see StackNode#unusedCalls
+
+		const isCodeNode = currentStack === currentFunctionStack && node.assignable === true;
+
+		if ( isCodeNode && ( node.isShaderCallNodeInternal === true || node.isFunctionCallNode === true ) ) {
+
+			if ( currentStack.unusedCalls === null ) currentStack.unusedCalls = new Set();
+
+			currentStack.unusedCalls.add( node );
+
+		}
+
+		currentStack.addToStack( node );
+
+	}
 
 	return node;
 
@@ -6175,6 +6239,49 @@ class FunctionCallNode extends Node {
 		 */
 		this.parameters = parameters;
 
+		/**
+		 * This flag can be used for type testing.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 * @default true
+		 */
+		this.isFunctionCallNode = true;
+
+	}
+
+	/**
+	 * Whether this call has been set up in the current build.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether this call has been set up.
+	 */
+	isSetup( builder ) {
+
+		return builder.getNodeProperties( this ).initialized === true;
+
+	}
+
+	/**
+	 * Whether the called function is pure, see {@link FunctionNode#isPure}.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the called function is pure.
+	 */
+	isPure( builder ) {
+
+		return this.functionNode.isPure( builder );
+
+	}
+
+	setup( builder ) {
+
+		// a call of a function that is not pure is not pure, see StackNode#isPure()
+
+		if ( this.isPure( builder ) === false ) builder.getNodeProperties( this ).callsFunction = true;
+
+		return super.setup( builder );
+
 	}
 
 	/**
@@ -6227,7 +6334,16 @@ class FunctionCallNode extends Node {
 
 	}
 
-	generate( builder ) {
+	generate( builder, output ) {
+
+		const type = this.getNodeType( builder );
+		const isStatement = output === 'void' || type === 'void';
+
+		// a statement is generated once, e.g. a call added to the stack again with `toStack()`
+
+		const nodeData = builder.getDataFromNode( this );
+
+		if ( isStatement && nodeData.statementGenerated === true ) return '';
 
 		const params = [];
 
@@ -6300,7 +6416,21 @@ class FunctionCallNode extends Node {
 
 		const functionName = functionNode.build( builder, 'property' );
 
-		return `${ functionName }( ${ params.join( ', ' ) } )`;
+		const snippet = `${ functionName }( ${ params.join( ', ' ) } )`;
+
+		if ( isStatement ) {
+
+			// a call whose value is not used is a statement, separated from the other ones like a block
+
+			builder.addFlowCode( `\n${ builder.tab }${ snippet };\n\n` );
+
+			nodeData.statementGenerated = true;
+
+			return '';
+
+		}
+
+		return builder.format( snippet, type, output );
 
 	}
 
@@ -8994,10 +9124,17 @@ class VarNode extends Node {
 	 * @param {Node} node - The node for which a variable should be created.
 	 * @param {?string} [name=null] - The name of the variable in the shader.
 	 * @param {boolean} [readOnly=false] - The read-only flag.
+	 * @param {?('private')} [addressSpace=null] - The address space of the variable.
 	 */
-	constructor( node, name = null, readOnly = false ) {
+	constructor( node, name = null, readOnly = false, addressSpace = null ) {
 
 		super();
+
+		if ( addressSpace !== null && addressSpace !== 'private' ) {
+
+			throw new Error( `THREE.TSL: Address space "${ addressSpace }" is not supported by ".toVar()".` );
+
+		}
 
 		/**
 		 * The node for which a variable should be created.
@@ -9058,13 +9195,23 @@ class VarNode extends Node {
 		 */
 		this.assignable = false;
 
+		/**
+		 * The address space of the variable. A `'private'` variable is declared in module scope.
+		 * By default the node system defines where the variable is declared.
+		 *
+		 * @type {?('private')}
+		 * @default null
+		 */
+		this.addressSpace = addressSpace;
+
 	}
 
 	isDeadCode( builder ) {
 
-		// the declaration is a write, the variable is dead code if it is never read
+		// the declaration is a write, the variable is dead code if it is never read.
+		// a global variable can be read after the function that is being built
 
-		return builder.hasReadUsage( this ) === false;
+		return builder.isGlobalVariable( this ) === false && builder.hasReadUsage( this ) === false;
 
 	}
 
@@ -9162,13 +9309,23 @@ class VarNode extends Node {
 
 		}
 
+		// A function just refers to a global variable, which is assigned where it is declared.
+		if ( builder.buildStage === 'generate' && builder.isGlobalVariable( this ) ) {
+
+			const type = builder.getVectorType( this.getNodeType( builder ) );
+			const nodeVar = builder.getVarFromNode( this, this.name, type, undefined, false, false, undefined, this.addressSpace );
+
+			return builder.format( builder.getPropertyName( nodeVar ), type, output );
+
+		}
+
 		return super.build( builder, output );
 
 	}
 
 	generate( builder ) {
 
-		const { node, name, readOnly } = this;
+		const { node, name, readOnly, addressSpace } = this;
 
 		const nodeType = this.getNodeType( builder );
 
@@ -9189,7 +9346,7 @@ class VarNode extends Node {
 		const vectorType = builder.getVectorType( nodeType );
 		const snippet = node.build( builder, vectorType );
 
-		const nodeVar = builder.getVarFromNode( this, name, vectorType, undefined, readOnly, this.assignable );
+		const nodeVar = builder.getVarFromNode( this, name, vectorType, undefined, readOnly, this.assignable, undefined, addressSpace );
 
 		const propertyName = builder.getPropertyName( nodeVar );
 
@@ -9235,9 +9392,10 @@ const createVar = /*@__PURE__*/ nodeProxy( VarNode );
  * @function
  * @param {Node} node - The node for which a variable should be created.
  * @param {?string} [name=null] - The name of the variable in the shader.
+ * @param {?('private')} [addressSpace=null] - The address space of the variable. A `'private'` variable is declared in module scope.
  * @returns {VarNode}
  */
-const Var = ( node, name = null ) => createVar( node, name ).toStack();
+const Var = ( node, name = null, addressSpace = null ) => createVar( node, name, undefined, addressSpace ).toStack();
 
 /**
  * TSL function for creating a const node.
@@ -12727,7 +12885,24 @@ const isAssignableExpression = ( builder, node ) => {
 
 	const data = builder.getDataFromNode( node );
 
-	return data.forceDeclaration !== true && data.assign !== true;
+	return data.forceDeclaration !== true && data.assign !== true && data.statement !== true;
+
+};
+
+/**
+ * Whether the given node of a stack calls a function that is not pure: the node is marked by the call
+ * of the function, or it is the call itself, e.g. the call that a function returns.
+ *
+ * @private
+ * @param {NodeBuilder} builder - The current node builder.
+ * @param {Node} node - The node of the stack.
+ * @return {boolean} Whether the node calls a function that is not pure.
+ */
+const callsFunction = ( builder, node ) => {
+
+	if ( builder.getNodeProperties( node ).callsFunction === true ) return true;
+
+	return node.isShaderCallNodeInternal === true && node.isSetup( builder ) && node.isPure( builder ) === false;
 
 };
 
@@ -12811,6 +12986,16 @@ class StackNode extends Node {
 		this.parent = parent;
 
 		/**
+		 * The function calls of the code of this stack whose values are not used yet, e.g. `fn()`.
+		 * A call is used when it is converted by `nodeObject()`, e.g. as parameter of another node.
+		 * The call of a function that is not pure is a statement, otherwise it is dead code.
+		 *
+		 * @type {?Set<Node>}
+		 * @default null
+		 */
+		this.unusedCalls = null;
+
+		/**
 		 * The current conditional node.
 		 *
 		 * @private
@@ -12818,6 +13003,16 @@ class StackNode extends Node {
 		 * @default null
 		 */
 		this._currentCond = null;
+
+		/**
+		 * The number of nodes of the stack after the last `If()`, so `ElseIf()`
+		 * knows the nodes that its condition added to the stack.
+		 *
+		 * @private
+		 * @type {number}
+		 * @default 0
+		 */
+		this._condStackLength = 0;
 
 		/**
 		 * The expression node. Only
@@ -12948,6 +13143,33 @@ class StackNode extends Node {
 	}
 
 	/**
+	 * Removes the last nodes added to the stack with {@link StackNode#addToStack}.
+	 *
+	 * @private
+	 * @param {number} count - The number of nodes to remove.
+	 * @return {Array<Node>} The removed nodes.
+	 */
+	_removeLastNodes( count ) {
+
+		let index = this.nodes.length - count;
+
+		if ( this._currentNode && count > 0 ) {
+
+			// the nodes were added after the current node
+
+			const nodeData = this._nodeDataLibrary.get( this._currentNode );
+
+			nodeData.delta -= count;
+
+			index = this.nodes.indexOf( this._currentNode ) + nodeData.delta + 1;
+
+		}
+
+		return this.nodes.splice( index, count );
+
+	}
+
+	/**
 	 * Represent an `if` statement in TSL.
 	 *
 	 * @param {Node} boolNode - Represents the condition.
@@ -12959,7 +13181,11 @@ class StackNode extends Node {
 		const methodNode = new ShaderNode( method );
 		this._currentCond = select( boolNode, methodNode );
 
-		return this.addToStack( this._currentCond );
+		this.addToStack( this._currentCond );
+
+		this._condStackLength = this.nodes.length;
+
+		return this;
 
 	}
 
@@ -12975,7 +13201,29 @@ class StackNode extends Node {
 		const methodNode = new ShaderNode( method );
 		const ifNode = select( boolNode, methodNode );
 
-		this._currentCond.elseNode = ifNode;
+		// The condition is created before this method is called, so the nodes that it added to the stack, e.g. an atomic
+		// function, are after the `If()`. They are part of the "else" block: `Else( () => { ...; If( boolNode, method ) } )`.
+
+		const condNodes = this._removeLastNodes( this.nodes.length - this._condStackLength );
+
+		if ( condNodes.length > 0 ) {
+
+			this.Else( () => {
+
+				const stack = getCurrentStack();
+
+				for ( const node of condNodes ) stack.addToStack( node );
+
+				return ifNode;
+
+			} );
+
+		} else {
+
+			this._currentCond.elseNode = ifNode;
+
+		}
+
 		this._currentCond = ifNode;
 
 		return this;
@@ -13110,13 +13358,16 @@ class StackNode extends Node {
 	/**
 	 * Whether the nodes of this stack only declare variables and compute values, e.g. the body of a function
 	 * which does not assign a value or call a function that is not pure.
+	 * The output can be the call itself, e.g. of a function with layout.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {boolean} Whether the stack is pure.
 	 */
 	isPure( builder ) {
 
-		return this.nodes.every( ( node ) => ( node.isVarNode === true || isAssignableExpression( builder, node ) ) && builder.getNodeProperties( node ).callsFunction !== true );
+		if ( this.outputNode && callsFunction( builder, this.outputNode ) ) return false;
+
+		return this.nodes.every( ( node ) => ( node.isVarNode === true || isAssignableExpression( builder, node ) ) && callsFunction( builder, node ) === false );
 
 	}
 
@@ -13214,6 +13465,10 @@ class StackNode extends Node {
 
 			}
 
+			// the calls whose values are not used are set up after the nodes that use the other ones
+
+			if ( buildStage === 'setup' && this.unusedCalls !== null ) this._setupUnusedCalls( builder );
+
 		}
 
 		if ( ! this.outputNode ) {
@@ -13261,6 +13516,27 @@ class StackNode extends Node {
 				this._buildNode( builder, node, this );
 
 			}
+
+		}
+
+	}
+
+	/**
+	 * Sets up the function calls of the code of this stack whose values are not used, see {@link StackNode#unusedCalls}.
+	 * The call of a function that is not pure is a statement, since it can assign values, otherwise it is dead code.
+	 *
+	 * @private
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	_setupUnusedCalls( builder ) {
+
+		for ( const node of this.unusedCalls ) {
+
+			if ( node.isSetup( builder ) ) continue;
+
+			this._buildNode( builder, node );
+
+			if ( node.isPure( builder ) === false ) builder.getDataFromNode( node ).statement = true;
 
 		}
 
@@ -25284,44 +25560,30 @@ function getBoneTextureMatrices( boneTexture ) {
 }
 
 /**
- * Creates the bone matrices node. Skeletons that fit within the uniform buffer limit
- * use a uniform buffer, larger skeletons fall back to a bone texture.
+ * Creates the bone matrices node. The matrices live in the skeleton's bone texture,
+ * which is shared by every mesh and render pass using the skeleton and uploaded once
+ * per frame.
  *
- * @param {NodeBuilder} builder - The current node builder.
  * @param {Skeleton} skeleton - The skeleton.
  * @returns {Object} The bone matrices node.
  */
-function getBoneMatricesNode( builder, skeleton ) {
+function getBoneMatricesNode( skeleton ) {
 
-	let node;
+	if ( skeleton.boneTexture === null ) skeleton.computeBoneTexture();
 
-	const uniformBufferSize = skeleton.bones.length * 16 * 4;
+	const boneTexture = texture( skeleton.boneTexture );
 
-	if ( uniformBufferSize <= builder.getUniformBufferLimit() ) {
+	OnObjectUpdate( ( { object } ) => {
 
-		node = referenceBuffer( 'skeleton.boneMatrices', 'mat4', skeleton.bones.length );
-
-	} else {
+		const skeleton = object.skeleton;
 
 		if ( skeleton.boneTexture === null ) skeleton.computeBoneTexture();
 
-		const boneTexture = texture( skeleton.boneTexture );
+		boneTexture.value = skeleton.boneTexture;
 
-		OnObjectUpdate( ( { object } ) => {
+	} );
 
-			const skeleton = object.skeleton;
-
-			if ( skeleton.boneTexture === null ) skeleton.computeBoneTexture();
-
-			boneTexture.value = skeleton.boneTexture;
-
-		} );
-
-		node = getBoneTextureMatrices( boneTexture );
-
-	}
-
-	return node;
+	return getBoneTextureMatrices( boneTexture );
 
 }
 
@@ -25426,37 +25688,22 @@ function setupPreviousBoneData( skeleton ) {
 /**
  * Creates the bone matrices node of the previous frame.
  *
- * @param {NodeBuilder} builder - The current node builder.
  * @param {Skeleton} skeleton - The skeleton.
  * @returns {Object} The previous bone matrices node.
  */
-function getPreviousBoneMatricesNode( builder, skeleton ) {
-
-	let node;
+function getPreviousBoneMatricesNode( skeleton ) {
 
 	setupPreviousBoneData( skeleton );
 
-	const uniformBufferSize = skeleton.bones.length * 16 * 4;
+	const previousBoneTexture = texture( skeleton.previousBoneTexture );
 
-	if ( uniformBufferSize <= builder.getUniformBufferLimit() ) {
+	OnObjectUpdate( ( { object } ) => {
 
-		node = referenceBuffer( 'skeleton.previousBoneMatrices', 'mat4', skeleton.bones.length );
+		previousBoneTexture.value = object.skeleton.previousBoneTexture;
 
-	} else {
+	} );
 
-		const previousBoneTexture = texture( skeleton.previousBoneTexture );
-
-		OnObjectUpdate( ( { object } ) => {
-
-			previousBoneTexture.value = object.skeleton.previousBoneTexture;
-
-		} );
-
-		node = getBoneTextureMatrices( previousBoneTexture );
-
-	}
-
-	return node;
+	return getBoneTextureMatrices( previousBoneTexture );
 
 }
 
@@ -25514,7 +25761,7 @@ const skinning = /*@__PURE__*/ Fn( ( [ skinnedMesh ], builder ) => {
 	const skinWeightNode = attribute( 'skinWeight', 'vec4' );
 	const bindMatrixNode = reference( 'bindMatrix', 'mat4' );
 	const bindMatrixInverseNode = reference( 'bindMatrixInverse', 'mat4' );
-	const boneMatricesNode = getBoneMatricesNode( builder, skinnedMesh.skeleton );
+	const boneMatricesNode = getBoneMatricesNode( skinnedMesh.skeleton );
 	const needsPreviousData = builder.needsPreviousData();
 
 	OnObjectUpdate( ( { object, frameId } ) => {
@@ -25547,7 +25794,7 @@ const skinning = /*@__PURE__*/ Fn( ( [ skinnedMesh ], builder ) => {
 
 	if ( needsPreviousData ) {
 
-		const previousBoneMatricesNode = getPreviousBoneMatricesNode( builder, skinnedMesh.skeleton );
+		const previousBoneMatricesNode = getPreviousBoneMatricesNode( skinnedMesh.skeleton );
 		const previousBindMatrixInverseNode = getPreviousBindMatrixInverseNode();
 
 		const previousSkinnedPosition = getSkinnedPosition( previousBoneMatricesNode, positionPrevious, bindMatrixNode, previousBindMatrixInverseNode, skinIndexNode, skinWeightNode );
@@ -25591,9 +25838,12 @@ const computeSkinning = /*@__PURE__*/ Fn( ( [ skinnedMesh, toPosition = null ], 
 	const skinWeightNode = storage( new InstancedBufferAttribute( skinnedMesh.geometry.getAttribute( 'skinWeight' ).array, 4 ), 'vec4' ).setPBO( true ).toReadOnly().element( instanceIndex ).toVar();
 	const bindMatrixNode = uniform( skinnedMesh.bindMatrix, 'mat4' );
 	const bindMatrixInverseNode = uniform( skinnedMesh.bindMatrixInverse, 'mat4' );
-	const boneMatricesNode = buffer( skinnedMesh.skeleton.boneMatrices, 'mat4', skinnedMesh.skeleton.bones.length );
 
 	const skeleton = skinnedMesh.skeleton;
+
+	if ( skeleton.boneTexture === null ) skeleton.computeBoneTexture();
+
+	const boneMatricesNode = getBoneTextureMatrices( texture( skeleton.boneTexture ) );
 
 	OnObjectUpdate( ( { frameId } ) => {
 
@@ -25623,7 +25873,7 @@ const computeSkinning = /*@__PURE__*/ Fn( ( [ skinnedMesh, toPosition = null ], 
 
 		setupPreviousBoneData( skeleton );
 
-		const previousBoneMatricesNode = buffer( skeleton.previousBoneMatrices, 'mat4', skeleton.bones.length );
+		const previousBoneMatricesNode = getBoneTextureMatrices( texture( skeleton.previousBoneTexture ) );
 		const previousSkinnedPosition = getSkinnedPosition( previousBoneMatricesNode, positionPrevious, bindMatrixNode, bindMatrixInverseNode, skinIndexNode, skinWeightNode );
 
 		positionPrevious.assign( previousSkinnedPosition );
@@ -26908,6 +27158,7 @@ class NodeMaterialObserver {
 
 			if ( object.isBatchedMesh === true ) {
 
+				data.matricesTextureId = object._matricesTexture.id;
 				data.matricesTextureVersion = object._matricesTexture.version;
 				data.colorsTextureVersion = object._colorsTexture !== null ? object._colorsTexture.version : null;
 				data.indirectTextureVersion = object._indirectTexture.version;
@@ -27162,7 +27413,8 @@ class NodeMaterialObserver {
 
 	/**
 	 * Returns a material data structure holding the material property values for
-	 * monitoring.
+	 * monitoring. The monitored property names and their values are kept in two
+	 * parallel arrays so the per-render check can walk them by index.
 	 *
 	 * @param {Material} material - The material.
 	 * @return {Object} An object for monitoring material properties.
@@ -27173,7 +27425,8 @@ class NodeMaterialObserver {
 
 		if ( data === undefined ) {
 
-			data = { _renderId: -1, _version: 0 };
+			const properties = [];
+			const values = [];
 
 			for ( const property of this.refreshUniforms ) {
 
@@ -27181,35 +27434,128 @@ class NodeMaterialObserver {
 
 				if ( value === undefined ) continue;
 
-				if ( value === null ) {
-
-					data[ property ] = null; // track unset properties
-
-				} else if ( typeof value === 'object' && value.clone !== undefined ) {
-
-					if ( value.isTexture === true ) {
-
-						data[ property ] = { id: value.id, version: 0, cacheVersion: this.getTextureData( value )._version, transform: this.getTextureTransformData( value ) };
-
-					} else {
-
-						data[ property ] = value.clone();
-
-					}
-
-				} else {
-
-					data[ property ] = value;
-
-				}
+				properties.push( property );
+				values.push( value !== null && value.isTexture === true ? this.getTexturePropertyData( value, 0 ) : this.getPropertyData( value ) );
 
 			}
+
+			data = { _renderId: -1, _version: 0, properties, values };
 
 			_materialCache.set( material, data );
 
 		}
 
 		return data;
+
+	}
+
+	/**
+	 * Returns the monitored copy of a material property value: `null` for unset
+	 * properties, a texture data structure for textures, a clone for objects
+	 * like colors or vectors and the value itself otherwise.
+	 *
+	 * @param {any} value - The material property value.
+	 * @return {any} The monitored value.
+	 */
+	getPropertyData( value ) {
+
+		if ( value === null || value === undefined ) return null;
+
+		if ( value.isTexture === true ) return this.getTexturePropertyData( value, value.version );
+
+		if ( typeof value === 'object' && value.clone !== undefined ) return value.clone();
+
+		return value;
+
+	}
+
+	/**
+	 * Returns a data structure holding the state of a texture assigned to a material
+	 * property for monitoring.
+	 *
+	 * @param {Texture} texture - The texture.
+	 * @param {number} version - The texture version to record.
+	 * @return {Object} An object for monitoring the texture property.
+	 */
+	getTexturePropertyData( texture, version ) {
+
+		return { id: texture.id, version, cacheVersion: this.getTextureData( texture )._version, transform: this.getTextureTransformData( texture ) };
+
+	}
+
+	/**
+	 * Compares the monitored material properties with the current values of the
+	 * given material and updates the monitored values. Most properties hold
+	 * primitives or `null` and don't change between renders, so a strict equality
+	 * check comes first.
+	 *
+	 * @param {Material} material - The material.
+	 * @param {Object} materialData - The monitored material data.
+	 * @return {boolean} Whether the given material is equal to its monitored data or not.
+	 */
+	equalsMaterialData( material, materialData ) {
+
+		const { properties, values } = materialData;
+
+		let changed = false;
+
+		for ( let i = 0, l = properties.length; i < l; i ++ ) {
+
+			const value = values[ i ];
+			const mtlValue = material[ properties[ i ] ];
+
+			if ( value === mtlValue ) continue;
+
+			if ( value === null || mtlValue === null || mtlValue === undefined ) {
+
+				// a property was assigned or removed since the last observation so a new snapshot is required
+
+				if ( value === null && mtlValue === undefined ) continue;
+
+				values[ i ] = this.getPropertyData( mtlValue );
+
+				changed = true;
+
+			} else if ( value.equals !== undefined ) {
+
+				if ( value.equals( mtlValue ) === false ) {
+
+					value.copy( mtlValue );
+
+					changed = true;
+
+				}
+
+			} else if ( mtlValue.isTexture === true ) {
+
+				const textureData = this.getTextureData( mtlValue );
+
+				if ( value.id !== mtlValue.id || value.version !== mtlValue.version || value.cacheVersion !== textureData._version || this.equalsTextureTransform( value.transform, mtlValue ) === false ) {
+
+					value.id = mtlValue.id;
+					value.version = mtlValue.version;
+					value.cacheVersion = textureData._version;
+					value.transform.offset.copy( mtlValue.offset );
+					value.transform.repeat.copy( mtlValue.repeat );
+					value.transform.center.copy( mtlValue.center );
+					value.transform.rotation = mtlValue.rotation;
+					value.transform.matrix.copy( mtlValue.matrix );
+
+					changed = true;
+
+				}
+
+			} else {
+
+				values[ i ] = mtlValue;
+
+				changed = true;
+
+			}
+
+		}
+
+		return changed === false;
 
 	}
 
@@ -27247,84 +27593,7 @@ class NodeMaterialObserver {
 
 			materialData._renderId = renderId;
 
-			let changed = false;
-
-			for ( const property in materialData ) {
-
-				const value = materialData[ property ];
-				const mtlValue = material[ property ];
-
-				if ( property === '_renderId' ) continue;
-				if ( property === '_version' ) continue;
-
-				if ( value === null || mtlValue === null || mtlValue === undefined ) {
-
-					// a property was assigned or removed since the last observation so a new snapshot is required
-
-					if ( value !== ( mtlValue === undefined ? null : mtlValue ) ) {
-
-						if ( mtlValue === null || mtlValue === undefined ) {
-
-							materialData[ property ] = null;
-
-						} else if ( mtlValue.isTexture === true ) {
-
-							materialData[ property ] = { id: mtlValue.id, version: mtlValue.version, cacheVersion: this.getTextureData( mtlValue )._version, transform: this.getTextureTransformData( mtlValue ) };
-
-						} else if ( typeof mtlValue === 'object' && mtlValue.clone !== undefined ) {
-
-							materialData[ property ] = mtlValue.clone();
-
-						} else {
-
-							materialData[ property ] = mtlValue;
-
-						}
-
-						changed = true;
-
-					}
-
-				} else if ( value.equals !== undefined ) {
-
-					if ( value.equals( mtlValue ) === false ) {
-
-						value.copy( mtlValue );
-
-						changed = true;
-
-					}
-
-				} else if ( mtlValue.isTexture === true ) {
-
-					const textureData = this.getTextureData( mtlValue );
-
-					if ( value.id !== mtlValue.id || value.version !== mtlValue.version || value.cacheVersion !== textureData._version || this.equalsTextureTransform( value.transform, mtlValue ) === false ) {
-
-						value.id = mtlValue.id;
-						value.version = mtlValue.version;
-						value.cacheVersion = textureData._version;
-						value.transform.offset.copy( mtlValue.offset );
-						value.transform.repeat.copy( mtlValue.repeat );
-						value.transform.center.copy( mtlValue.center );
-						value.transform.rotation = mtlValue.rotation;
-						value.transform.matrix.copy( mtlValue.matrix );
-
-						changed = true;
-
-					}
-
-				} else if ( value !== mtlValue ) {
-
-					materialData[ property ] = mtlValue;
-
-					changed = true;
-
-				}
-
-			}
-
-			if ( changed === true ) materialData._version ++;
+			if ( this.equalsMaterialData( material, materialData ) === false ) materialData._version ++;
 
 		}
 
@@ -27512,10 +27781,12 @@ class NodeMaterialObserver {
 
 			const colorsTextureVersion = object._colorsTexture !== null ? object._colorsTexture.version : null;
 
-			if ( renderObjectData.matricesTextureVersion !== object._matricesTexture.version ||
+			if ( renderObjectData.matricesTextureId !== object._matricesTexture.id ||
+				renderObjectData.matricesTextureVersion !== object._matricesTexture.version ||
 				renderObjectData.colorsTextureVersion !== colorsTextureVersion ||
 				renderObjectData.indirectTextureVersion !== object._indirectTexture.version ) {
 
+				renderObjectData.matricesTextureId = object._matricesTexture.id;
 				renderObjectData.matricesTextureVersion = object._matricesTexture.version;
 				renderObjectData.colorsTextureVersion = colorsTextureVersion;
 				renderObjectData.indirectTextureVersion = object._indirectTexture.version;
@@ -29033,9 +29304,17 @@ class NodeMaterial extends Material {
 
 		let outgoingLightNode = this.setupOutgoingLight( builder );
 
-		if ( lightsNode && ( materialLightings.length > 0 || lightsNode.hasLights !== false ) ) {
+		let lightingModel = null;
+		let needsLighting = false;
 
-			const lightingModel = this.setupLightingModel( builder ) || null;
+		if ( lightsNode ) {
+
+			lightingModel = this.setupLightingModel( builder ) || null;
+			needsLighting = materialLightings.length > 0 || ( lightingModel !== null ? lightingModel.isRequired( lightsNode ) : lightsNode.hasLights !== false );
+
+		}
+
+		if ( needsLighting ) {
 
 			outgoingLightNode = lightingContext( lightsNode, lightingModel, materialLightings, backdropNode, backdropAlphaNode );
 
@@ -29988,7 +30267,7 @@ const interleavedGradientNoise = /*@__PURE__*/ Fn( ( [ position ] ) => {
  * @param {Node<vec4>} color - The color to clamp.
  * @return {Node<vec4>} The clamped color.
  */
-const safeClamp = /*@__PURE__*/ Fn( ( [ color ] ) => {
+const clampHalfFloat = /*@__PURE__*/ Fn( ( [ color ] ) => {
 
 	return color.clamp( 0, 65504 );
 
@@ -30258,6 +30537,64 @@ const instancedArray = ( count, type = 'float' ) => {
 	return node;
 
 };
+
+/**
+ * TSL object that represents the crossfade state of the level of the nearest {@link LOD} above the object: the
+ * progress of the transition when the level fades in, the progress minus one when it fades out ( the current level )
+ * and `1` when it is drawn alone. Drawing pipelines which select the levels on the GPU override it per instance.
+ *
+ * @tsl
+ * @type {UniformNode<float>}
+ */
+const lodTransitionState = /*@__PURE__*/ uniform( 1 ).setName( 'lodTransition' ).onObjectUpdate( ( { object } ) => {
+
+	let level = object;
+
+	while ( level.parent !== null && level.parent.isLOD !== true ) level = level.parent;
+
+	const lod = level.parent;
+	const progress = lod !== null ? lod.getTransitionProgress() : 0;
+
+	if ( progress === 0 ) return 1;
+
+	return lod.levels[ lod.getCurrentLevel() ].object === level ? progress - 1 : progress;
+
+} );
+
+/**
+ * TSL object that represents the opacity of the level of detail drawn by the current object, from `0` to `1`:
+ * the levels of a {@link LOD} with {@link LOD#transition} crossfade over their hysteresis band. `1` for objects
+ * outside of LODs and levels drawn alone. The opacities of the two levels in a transition add up to `1`.
+ *
+ * ```js
+ * material.opacityNode = lodTransition;
+ * ```
+ *
+ * @tsl
+ * @type {Node<float>}
+ */
+const lodTransition = /*@__PURE__*/ lodTransitionState.abs();
+
+/**
+ * TSL function that returns whether the current fragment of a level of detail is drawn during the transition
+ * between two levels, a screen-door mask without blending: the masks of the two levels are complementary,
+ * every pixel is drawn by one of them.
+ *
+ * ```js
+ * material.maskNode = lodDither();
+ * ```
+ *
+ * @tsl
+ * @function
+ * @param {?Node<float>} [noise=interleavedGradientNoise( screenCoordinate )] - The threshold of the fragment in `[0, 1)`,
+ * the same for the two levels.
+ * @return {Node<bool>} Whether the fragment is drawn.
+ */
+const lodDither = /*@__PURE__*/ Fn( ( [ noise = interleavedGradientNoise( screenCoordinate.xy ) ] ) => {
+
+	return select( lodTransitionState.greaterThanEqual( 0 ), noise.lessThan( lodTransitionState ), noise.greaterThanEqual( lodTransitionState.add( 1 ) ) );
+
+} );
 
 // Mipped Bicubic Texture Filtering by N8
 // https://www.shadertoy.com/view/Dl2SDW
@@ -33503,20 +33840,16 @@ class CodeNode extends Node {
 
 	}
 
-	generate( builder ) {
+	generate( builder, output ) {
 
-		const includes = this.getIncludes( builder );
+		const type = this.getNodeType( builder );
 
-		for ( const include of includes ) {
-
-			include.build( builder, 'void' );
-
-		}
-
-		const nodeCode = builder.getCodeFromNode( this, this.getNodeType( builder ) );
+		const nodeCode = builder.getCodeFromNode( this, type );
 		nodeCode.code = this.code;
 
-		return nodeCode.code;
+		builder.addCode( this );
+
+		return builder.format( nodeCode.code, type, output );
 
 	}
 
@@ -33633,6 +33966,20 @@ class FunctionNode extends CodeNode {
 	}
 
 	/**
+	 * Whether the function only computes its return value, so its calls are dead code if their values are not read.
+	 * The node builder analyzes the code of a TSL function with layout when it generates it, see {@link NodeBuilder#flowShaderNode},
+	 * the code of a native function is not analyzed, so it can have side effects.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the function is pure.
+	 */
+	isPure( builder ) {
+
+		return builder.getDataFromNode( this ).pure === true;
+
+	}
+
+	/**
 	 * Returns the type of this function node.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
@@ -33708,10 +34055,8 @@ class FunctionNode extends CodeNode {
 
 		if ( propertyName === undefined ) {
 
-			// The includes and the function code are generated once per builder and shader stage,
+			// The function code is generated once per builder and shader stage,
 			// further calls only need the function name.
-
-			super.generate( builder );
 
 			const name = nodeFunction.name;
 			const nodeCode = builder.getCodeFromNode( this, type );
@@ -33734,6 +34079,8 @@ class FunctionNode extends CodeNode {
 
 		}
 
+		builder.addCode( this );
+
 		if ( output === 'property' ) {
 
 			return propertyName;
@@ -33752,7 +34099,8 @@ const nativeFn = ( code, includes = [], language = '' ) => {
 
 	const functionNode = new FunctionNode( code, includes, language );
 
-	const fn = ( ...params ) => functionNode.call( ...params );
+	// a call is declared where it was created if it is assigned later, a call whose value is not used is a statement
+	const fn = ( ...params ) => functionNode.call( ...params ).toAssignable();
 
 	return nodeProxyConstructor( fn, functionNode );
 
@@ -36829,6 +37177,14 @@ const _shadowFilterLib = [ BasicShadowFilter, PCFShadowFilter, null /* PCFSoftSh
 
 //
 
+// the output of a shadow node is shared between the materials, so the filter of the context must be chosen inside Fn()
+
+const shadowFilter = /*@__PURE__*/ Fn( ( { filterFn, depthTexture, shadowCoord, shadow, depthLayer }, { context } ) => {
+
+	return ( context.shadowFilter || filterFn )( { depthTexture, shadowCoord, shadow, depthLayer } );
+
+} );
+
 let _rendererState;
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 
@@ -36976,7 +37332,7 @@ class ShadowNode extends ShadowBaseNode {
 			.and( shadowCoord.y.lessThanEqual( 1 ) )
 			.and( shadowCoord.z.lessThanEqual( 1 ) );
 
-		const shadowNode = filterFn( { depthTexture, shadowCoord, shadow, depthLayer } );
+		const shadowNode = shadowFilter( { filterFn, depthTexture, shadowCoord, shadow, depthLayer } );
 
 		return frustumTest.select( shadowNode, float( 1 ) );
 
@@ -37693,7 +38049,7 @@ const pointShadowFilter = /*@__PURE__*/ Fn( ( { filterFn, depthTexture, shadowCo
 		const dp = getDepth( viewZ.div( distance ) );
 
 		// percentage-closer filtering using cube texture sampling
-		result.assign( filterFn( { depthTexture, bd3D, dp, distance, shadow } ) );
+		result.assign( ( builder.context.shadowFilter || filterFn )( { depthTexture, bd3D, dp, distance, shadow } ) );
 
 	} );
 
@@ -38617,6 +38973,248 @@ class CubeRenderTarget extends RenderTarget {
 
 }
 
+// maps materials to their uniforms dictionary
+
+const _uniformsMap = new WeakMap();
+
+/**
+ * Renders node materials into the faces of cube render targets and copies
+ * equirectangular or cube textures into them. Used by {@link PMREMGenerator}
+ * and {@link BackgroundBlurGenerator}.
+ *
+ * @private
+ */
+class CubeMapGenerator {
+
+	/**
+	 * Constructs a new cube map generator.
+	 *
+	 * @param {Renderer} renderer - The renderer.
+	 * @param {string} name - A prefix for the names of the two copy materials.
+	 */
+	constructor( renderer, name ) {
+
+		this._renderer = renderer;
+		this._name = name;
+
+		this._cubeCamera = new CubeCamera( 1, 10, null );
+		this._boxMesh = new Mesh( new BoxGeometry( 5, 5, 5 ), null );
+
+		this._cubemapMaterial = null;
+		this._equirectMaterial = null;
+
+	}
+
+	/**
+	 * Copies an equirectangular or cube texture into the first mip level of a cube render target.
+	 *
+	 * @param {Texture} texture - The equirectangular or cube texture.
+	 * @param {CubeRenderTarget} renderTarget - The render target.
+	 * @return {CubeRenderTarget} The render target.
+	 */
+	fromTexture( texture, renderTarget ) {
+
+		let material;
+
+		if ( texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping ) {
+
+			if ( this._cubemapMaterial === null ) {
+
+				this._cubemapMaterial = _getCubemapMaterial( this._name );
+
+			}
+
+			material = this._cubemapMaterial;
+
+		} else {
+
+			if ( this._equirectMaterial === null ) {
+
+				this._equirectMaterial = _getEquirectMaterial( this._name );
+
+			}
+
+			material = this._equirectMaterial;
+
+		}
+
+		_uniformsMap.get( material ).envMap.value = texture;
+
+		this.render( renderTarget, 0, material );
+
+		return renderTarget;
+
+	}
+
+	/**
+	 * Renders the box mesh with the given material into all six faces of a cube render target.
+	 *
+	 * @param {CubeRenderTarget} target - The render target.
+	 * @param {number} lod - The mip level to render into.
+	 * @param {NodeMaterial} material - The material.
+	 */
+	render( target, lod, material ) {
+
+		const boxMesh = this._boxMesh;
+		const cubeCamera = this._cubeCamera;
+
+		boxMesh.material = material;
+
+		cubeCamera.renderTarget = target;
+		cubeCamera.activeMipmapLevel = lod;
+		cubeCamera.update( this._renderer, boxMesh );
+
+	}
+
+	/**
+	 * Pre-compiles the shader that copies cube textures.
+	 *
+	 * @return {Promise} A Promise that resolves when the shader has been compiled.
+	 */
+	async compileCubemapShader() {
+
+		if ( this._cubemapMaterial === null ) {
+
+			this._cubemapMaterial = _getCubemapMaterial( this._name );
+			await this._compileMaterial( this._cubemapMaterial );
+
+		}
+
+	}
+
+	/**
+	 * Pre-compiles the shader that copies equirectangular textures.
+	 *
+	 * @return {Promise} A Promise that resolves when the shader has been compiled.
+	 */
+	async compileEquirectangularShader() {
+
+		if ( this._equirectMaterial === null ) {
+
+			this._equirectMaterial = _getEquirectMaterial( this._name );
+			await this._compileMaterial( this._equirectMaterial );
+
+		}
+
+	}
+
+	/**
+	 * Frees the GPU-related resources allocated by this instance.
+	 */
+	dispose() {
+
+		if ( this._cubemapMaterial !== null ) this._cubemapMaterial.dispose();
+		if ( this._equirectMaterial !== null ) this._equirectMaterial.dispose();
+
+		this._boxMesh.geometry.dispose();
+
+	}
+
+	async _compileMaterial( material ) {
+
+		this._boxMesh.material = material;
+		await this._renderer.compile( this._boxMesh, this._cubeCamera.children[ 0 ] );
+
+	}
+
+}
+
+/**
+ * Creates a half float cube render target for environment maps.
+ *
+ * @private
+ * @param {number} size - The face size.
+ * @param {boolean} generateMipmaps - Whether mipmaps are generated when the target is rendered to.
+ * @param {boolean} depthBuffer - Whether the target has a depth buffer.
+ * @return {CubeRenderTarget} The render target.
+ */
+function createCubeRenderTarget( size, generateMipmaps, depthBuffer ) {
+
+	return new CubeRenderTarget( size, {
+		minFilter: LinearMipmapLinearFilter,
+		generateMipmaps: generateMipmaps,
+		type: HalfFloatType,
+		colorSpace: LinearSRGBColorSpace,
+		depthBuffer: depthBuffer
+	} );
+
+}
+
+/**
+ * Creates a material for {@link CubeMapGenerator#render}. Its fragment node can
+ * read the direction of the texel from `positionWorldDirection`.
+ *
+ * @private
+ * @param {string} name - The name of the material.
+ * @param {Object<string,Node>} uniforms - The uniforms, returned again by {@link getUniforms}.
+ * @param {Node} fragmentNode - The fragment node.
+ * @return {NodeMaterial} The material.
+ */
+function createCubeMaterial( name, uniforms, fragmentNode ) {
+
+	const material = new NodeMaterial();
+	material.name = name;
+	material.fragmentNode = fragmentNode;
+	material.side = BackSide;
+	material.blending = NoBlending;
+	material.depthTest = false;
+	material.depthWrite = false;
+
+	_uniformsMap.set( material, uniforms );
+
+	return material;
+
+}
+
+/**
+ * Returns the uniforms a material was created with.
+ *
+ * @private
+ * @param {NodeMaterial} material - A material created by {@link createCubeMaterial}.
+ * @return {Object<string,Node>} The uniforms.
+ */
+function getUniforms( material ) {
+
+	return _uniformsMap.get( material );
+
+}
+
+function _getCubemapMaterial( name ) {
+
+	const uniforms = {
+		envMap: cubeTexture()
+	};
+
+	return createCubeMaterial( name + ' / Cube Map', uniforms, uniforms.envMap.sample( positionWorldDirection ).level( 0 ) );
+
+}
+
+function _getEquirectMaterial( name ) {
+
+	const uniforms = {
+		envMap: texture()
+	};
+
+	const fragmentNode = Fn( () => {
+
+		// Average four subpixel samples to preserve small, bright features.
+		const direction = positionWorldDirection;
+		const dx = direction.dFdx().mul( 0.25 ).toConst();
+		const dy = direction.dFdy().mul( 0.25 ).toConst();
+
+		const color = uniforms.envMap.sample( equirectUV( direction.sub( dx ).sub( dy ).normalize() ) ).level( 0 ).rgb
+			.add( uniforms.envMap.sample( equirectUV( direction.add( dx ).sub( dy ).normalize() ) ).level( 0 ).rgb )
+			.add( uniforms.envMap.sample( equirectUV( direction.sub( dx ).add( dy ).normalize() ) ).level( 0 ).rgb )
+			.add( uniforms.envMap.sample( equirectUV( direction.add( dx ).add( dy ).normalize() ) ).level( 0 ).rgb );
+
+		return vec4( color.mul( 0.25 ), 1.0 );
+
+	} )();
+
+	return createCubeMaterial( name + ' / Equirect', uniforms, fragmentNode );
+
+}
+
 // Smaller inputs are upsampled so that every PMREM has enough mip levels.
 const MIN_SIZE = 256;
 
@@ -38636,10 +39234,6 @@ const INTEGRATION_LEVELS = 3;
 
 const _origin = /*@__PURE__*/ new Vector3();
 const _clearColor = /*@__PURE__*/ new Color();
-
-// maps materials to their uniforms dictionary
-
-const _uniformsMap = new WeakMap();
 
 /**
  * Generates a Prefiltered, Mipmapped Radiance Environment Map (PMREM) for
@@ -38667,11 +39261,7 @@ class PMREMGenerator {
 		this._cubeSize = 0;
 		this._sourceTarget = null;
 
-		this._cubeCamera = new CubeCamera( 1, 10, null );
-		this._boxMesh = new Mesh( new BoxGeometry( 5, 5, 5 ), null );
-
-		this._cubemapMaterial = null;
-		this._equirectMaterial = null;
+		this._cubeMapGenerator = new CubeMapGenerator( renderer, 'PMREM' );
 
 		this._blurMaterial = null;
 		this._ggxMaterial = null;
@@ -38873,12 +39463,7 @@ class PMREMGenerator {
 	 */
 	async compileCubemapShader() {
 
-		if ( this._cubemapMaterial === null ) {
-
-			this._cubemapMaterial = _getCubemapMaterial();
-			await this._compileMaterial( this._cubemapMaterial );
-
-		}
+		await this._cubeMapGenerator.compileCubemapShader();
 
 	}
 
@@ -38890,12 +39475,7 @@ class PMREMGenerator {
 	 */
 	async compileEquirectangularShader() {
 
-		if ( this._equirectMaterial === null ) {
-
-			this._equirectMaterial = _getEquirectMaterial();
-			await this._compileMaterial( this._equirectMaterial );
-
-		}
+		await this._cubeMapGenerator.compileEquirectangularShader();
 
 	}
 
@@ -38907,13 +39487,11 @@ class PMREMGenerator {
 
 		if ( this._sourceTarget !== null ) this._sourceTarget.dispose();
 
-		if ( this._cubemapMaterial !== null ) this._cubemapMaterial.dispose();
-		if ( this._equirectMaterial !== null ) this._equirectMaterial.dispose();
 		if ( this._blurMaterial !== null ) this._blurMaterial.dispose();
 		if ( this._ggxMaterial !== null ) this._ggxMaterial.dispose();
 		if ( this._integrationMaterial !== null ) this._integrationMaterial.dispose();
 
-		this._boxMesh.geometry.dispose();
+		this._cubeMapGenerator.dispose();
 
 	}
 
@@ -38953,7 +39531,7 @@ class PMREMGenerator {
 
 		const pmremTarget = renderTarget || this._allocateTarget();
 
-		this._textureToCubemap( texture );
+		this._cubeMapGenerator.fromTexture( texture, this._getSourceTarget() );
 		this._applyPMREM( pmremTarget );
 
 		return pmremTarget;
@@ -38964,7 +39542,7 @@ class PMREMGenerator {
 
 		const size = this._cubeSize;
 
-		const pmremTarget = _createRenderTarget( size, false, false );
+		const pmremTarget = createCubeRenderTarget( size, false, false );
 
 		// Allocate only the prefiltered mip levels without automatic mipmap generation.
 
@@ -38992,71 +39570,11 @@ class PMREMGenerator {
 
 			if ( sourceTarget !== null ) sourceTarget.dispose();
 
-			this._sourceTarget = _createRenderTarget( size, true, depthBuffer );
+			this._sourceTarget = createCubeRenderTarget( size, true, depthBuffer );
 
 		}
 
 		return this._sourceTarget;
-
-	}
-
-	async _compileMaterial( material ) {
-
-		this._boxMesh.material = material;
-		await this._renderer.compile( this._boxMesh, this._cubeCamera.children[ 0 ] );
-
-	}
-
-	/**
-	 * Renders the box mesh with the given material into all six faces of a cube render target.
-	 *
-	 * @private
-	 * @param {CubeRenderTarget} target - The render target.
-	 * @param {number} lod - The mip level to render into.
-	 * @param {NodeMaterial} material - The material.
-	 */
-	_renderCube( target, lod, material ) {
-
-		const boxMesh = this._boxMesh;
-		const cubeCamera = this._cubeCamera;
-
-		boxMesh.material = material;
-
-		cubeCamera.renderTarget = target;
-		cubeCamera.activeMipmapLevel = lod;
-		cubeCamera.update( this._renderer, boxMesh );
-
-	}
-
-	_textureToCubemap( texture ) {
-
-		let material;
-
-		if ( texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping ) {
-
-			if ( this._cubemapMaterial === null ) {
-
-				this._cubemapMaterial = _getCubemapMaterial();
-
-			}
-
-			material = this._cubemapMaterial;
-
-		} else {
-
-			if ( this._equirectMaterial === null ) {
-
-				this._equirectMaterial = _getEquirectMaterial();
-
-			}
-
-			material = this._equirectMaterial;
-
-		}
-
-		_uniformsMap.get( material ).envMap.value = texture;
-
-		this._renderCube( this._getSourceTarget(), 0, material );
 
 	}
 
@@ -39081,10 +39599,10 @@ class PMREMGenerator {
 		const size = this._cubeSize;
 		const maxLod = pmremTarget.texture.mipmaps.length - 1;
 
-		const ggxUniforms = _uniformsMap.get( this._ggxMaterial );
+		const ggxUniforms = getUniforms( this._ggxMaterial );
 		ggxUniforms.envMap.value = this._sourceTarget.texture;
 
-		const integrationUniforms = _uniformsMap.get( this._integrationMaterial );
+		const integrationUniforms = getUniforms( this._integrationMaterial );
 		integrationUniforms.envMap.value = this._sourceTarget.texture;
 		integrationUniforms.sourceLod.value = Math.log2( size / INTEGRATION_SIZE );
 
@@ -39096,7 +39614,7 @@ class PMREMGenerator {
 
 				integrationUniforms.roughness.value = roughness;
 
-				this._renderCube( pmremTarget, lod, this._integrationMaterial );
+				this._cubeMapGenerator.render( pmremTarget, lod, this._integrationMaterial );
 
 			} else {
 
@@ -39108,7 +39626,7 @@ class PMREMGenerator {
 				ggxUniforms.roughness.value = roughness;
 				ggxUniforms.lodBias.value = lodBias;
 
-				this._renderCube( pmremTarget, lod, this._ggxMaterial );
+				this._cubeMapGenerator.render( pmremTarget, lod, this._ggxMaterial );
 
 			}
 
@@ -39133,7 +39651,7 @@ class PMREMGenerator {
 		}
 
 		const material = this._blurMaterial;
-		const uniforms = _uniformsMap.get( material );
+		const uniforms = getUniforms( material );
 
 		const sourceTarget = this._sourceTarget;
 
@@ -39142,40 +39660,12 @@ class PMREMGenerator {
 		uniforms.sigma.value = Math.min( sigma, Math.PI ) / Math.SQRT2;
 
 		uniforms.envMap.value = sourceTarget.texture;
-		this._renderCube( pmremTarget, 0, material );
+		this._cubeMapGenerator.render( pmremTarget, 0, material );
 
 		uniforms.envMap.value = pmremTarget.texture;
-		this._renderCube( sourceTarget, 0, material );
+		this._cubeMapGenerator.render( sourceTarget, 0, material );
 
 	}
-
-}
-
-function _createRenderTarget( size, generateMipmaps, depthBuffer ) {
-
-	return new CubeRenderTarget( size, {
-		minFilter: LinearMipmapLinearFilter,
-		generateMipmaps: generateMipmaps,
-		type: HalfFloatType,
-		colorSpace: LinearSRGBColorSpace,
-		depthBuffer: depthBuffer
-	} );
-
-}
-
-function _getMaterial( type, uniforms, fragmentNode ) {
-
-	const material = new NodeMaterial();
-	material.name = `PMREM / ${ type }`;
-	material.fragmentNode = fragmentNode;
-	material.side = BackSide;
-	material.blending = NoBlending;
-	material.depthTest = false;
-	material.depthWrite = false;
-
-	_uniformsMap.set( material, uniforms );
-
-	return material;
 
 }
 
@@ -39186,7 +39676,7 @@ function _getBlurMaterial() {
 		sigma: uniform( 0 )
 	};
 
-	return _getMaterial( 'Blur', uniforms, sphericalGaussianBlur( {
+	return createCubeMaterial( 'PMREM / Blur', uniforms, sphericalGaussianBlur( {
 		...uniforms,
 		direction: positionWorldDirection,
 		SAMPLES: int( BLUR_SAMPLES )
@@ -39202,7 +39692,7 @@ function _getGGXMaterial() {
 		lodBias: uniform( 0 )
 	};
 
-	return _getMaterial( 'GGX', uniforms, ggxConvolution( {
+	return createCubeMaterial( 'PMREM / GGX', uniforms, ggxConvolution( {
 		...uniforms,
 		direction: positionWorldDirection,
 		GGX_SAMPLES: uint( GGX_SAMPLES )
@@ -39219,46 +39709,10 @@ function _getIntegrationMaterial() {
 		sourceSize: uniform( INTEGRATION_SIZE, 'int' ) // a uniform so the loops aren't unrolled
 	};
 
-	return _getMaterial( 'Integration', uniforms, ggxIntegration( {
+	return createCubeMaterial( 'PMREM / Integration', uniforms, ggxIntegration( {
 		...uniforms,
 		direction: positionWorldDirection
 	} ) );
-
-}
-
-function _getCubemapMaterial() {
-
-	const uniforms = {
-		envMap: cubeTexture()
-	};
-
-	return _getMaterial( 'Cube Map', uniforms, uniforms.envMap.sample( positionWorldDirection ).level( 0 ) );
-
-}
-
-function _getEquirectMaterial() {
-
-	const uniforms = {
-		envMap: texture()
-	};
-
-	const fragmentNode = Fn( () => {
-
-		// Average four subpixel samples to preserve small, bright features.
-		const direction = positionWorldDirection;
-		const dx = direction.dFdx().mul( 0.25 ).toConst();
-		const dy = direction.dFdy().mul( 0.25 ).toConst();
-
-		const color = uniforms.envMap.sample( equirectUV( direction.sub( dx ).sub( dy ).normalize() ) ).level( 0 ).rgb
-			.add( uniforms.envMap.sample( equirectUV( direction.add( dx ).sub( dy ).normalize() ) ).level( 0 ).rgb )
-			.add( uniforms.envMap.sample( equirectUV( direction.sub( dx ).add( dy ).normalize() ) ).level( 0 ).rgb )
-			.add( uniforms.envMap.sample( equirectUV( direction.add( dx ).add( dy ).normalize() ) ).level( 0 ).rgb );
-
-		return vec4( color.mul( 0.25 ), 1.0 );
-
-	} )();
-
-	return _getMaterial( 'Equirect', uniforms, fragmentNode );
 
 }
 
@@ -42170,6 +42624,7 @@ var Three_Nodes = /*#__PURE__*/Object.freeze({
 	checker: checker,
 	cineonToneMapping: cineonToneMapping,
 	clamp: clamp,
+	clampHalfFloat: clampHalfFloat,
 	clearcoat: clearcoat,
 	clearcoatNormalView: clearcoatNormalView,
 	clearcoatRoughness: clearcoatRoughness,
@@ -42319,6 +42774,9 @@ var Three_Nodes = /*#__PURE__*/Object.freeze({
 	linearDepth: linearDepth,
 	linearToneMapping: linearToneMapping,
 	localId: localId,
+	lodDither: lodDither,
+	lodTransition: lodTransition,
+	lodTransitionState: lodTransitionState,
 	log: log,
 	log2: log2,
 	logarithmicDepthToViewZ: logarithmicDepthToViewZ,
@@ -42557,7 +43015,6 @@ var Three_Nodes = /*#__PURE__*/Object.freeze({
 	rtt: rtt,
 	sRGBTransferEOTF: sRGBTransferEOTF,
 	sRGBTransferOETF: sRGBTransferOETF,
-	safeClamp: safeClamp,
 	sample: sample,
 	sampler: sampler,
 	samplerComparison: samplerComparison,
@@ -42726,4 +43183,4 @@ var Three_Nodes = /*#__PURE__*/Object.freeze({
 	xor: xor
 });
 
-export { AONode, AnalyticLightNode, ArrayElementNode, ArrayNode, AssignNode, AtomicFunctionNode, AttributeNode, BRDF_EON, BRDF_GGX, BRDF_Lambert, BRDF_Sheen, BarrierNode, BasicPointShadowFilter, BasicShadowFilter, BitcastNode, BitcountNode, BlendMode, Break, BufferAttributeNode, BufferNode, BuiltinNode, BumpMapNode, BypassNode, ChainMap, ClippingNode, CodeNode, Color4, ColorSpaceNode, ComputeBuiltinNode, ComputeNode, ConditionalNode, Const, ConstNode, ContextNode, Continue, ConvertNode, CubeRenderTarget, CubeTextureNode, DFGLUT, D_GGX, D_GGX_Anisotropic, DebugNode, DeferredNode, Discard, EON_DirectionalAlbedo, EPSILON, EnvironmentBRDF, EnvironmentBRDF_MultiScattering, EventNode, ExpressionNode, F_Schlick, FlipNode, Fn, FrontFacingNode, FunctionCallNode, FunctionNode, FunctionOverloadingNode, HALF_PI, INFINITY, If, IndexNode, InputNode, InspectorBase, InspectorNode, IrradianceNode, IsolateNode, JoinNode, LTC_Evaluate, LTC_Evaluate_Volume, LTC_Uv, LightingContextNode, LightingNode, LightsNode, Loop, LoopNode, MRTNode, MaterialNode, MaterialReferenceNode, MathNode, MaxMipLevelNode, MemberNode, ModelNode, Node, NodeAccess, NodeError, NodeMaterial, NodeMaterialObserver, NodeShaderStage, NodeType, NodeUpdateType, NodeUtils, NormalMapNode, Object3DNode, OnAfterObjectUpdate, OnAfterRenderPipeline, OnBeforeFrameUpdate, OnBeforeMaterialUpdate, OnBeforeObjectUpdate, OnBeforeRenderPipeline, OnFrameUpdate, OnMaterialUpdate, OnObjectUpdate, OperatorNode, OutputStructNode, OverrideContextNode, PCFShadowFilter, PI, PI2, PMREMGenerator, PMREMNode, PackFloatNode, Packed4x8IntegerNode, ParameterNode, PassNode, PointLightNode, PointShadowFilter, PointShadowNode, PointUVNode, PropertyNode, QuadMesh, RTTNode, RangeNode, ReferenceAttributeNode, ReferenceBaseNode, ReferenceNode, ReflectorNode, RenderOutputNode, RendererReferenceNode, RendererUtils, Return, RotateNode, SampleNode, Schlick_to_F0, SetNode, ShaderNode, ShadowBaseNode, ShadowNode, SplitNode, Stack, StackNode, StackTrace, StorageBufferAttribute, StorageBufferNode, StorageInstancedBufferAttribute, StorageStructNode, StorageTexture3DNode, StorageTextureNode, StructNode, StructTypeNode, SubBuildNode, SubgroupFunctionNode, Switch, TBNViewMatrix, TWO_PI, Texture3DNode, TextureNode, TextureSizeNode, Three_Nodes, ToneMappingNode, ToonOutlinePassNode, UniformArrayNode, UniformGroupNode, UniformNode, UnpackFloatNode, UserDataNode, VSMShadowFilter, V_GGX_SmithCorrelated, V_GGX_SmithCorrelated_Anisotropic, Var, VarNode, VaryingNode, VelocityNode, VertexColorNode, ViewportDepthNode, ViewportDepthTextureNode, ViewportSharedTextureNode, ViewportTextureNode, WorkgroupInfoNode, abs, acesFilmicToneMapping, acos, acosh, add, addMethodChaining, addNodeElement, agxToneMapping, all, alphaT, ambientOcclusion, and, anisotropy, anisotropyB, anisotropyT, any, array, asin, asinh, assign, atan, atanh, atomicAdd, atomicAnd, atomicExchange, atomicFunc, atomicLoad, atomicMax, atomicMin, atomicOr, atomicStore, atomicSub, atomicXor, attenuationColor, attenuationDistance, attribute, attributeArray, backgroundBlurriness, backgroundIntensity, backgroundRotation, batch, batchColor, batchIndirectIndex, bentNormalView, billboarding, bitAnd, bitNot, bitOr, bitXor, bitangentGeometry, bitangentLocal, bitangentView, bitangentViewFrame, bitangentWorld, bitcast, blendBurn, blendColor, blendDodge, blendOverlay, blendScreen, bool, buffer, bufferAttribute, builtin, builtinAOContext, builtinIndirectDiffuseContext, builtinIndirectSpecularContext, builtinShadowContext, bumpMap, bvec2, bvec3, bvec4, bypass, cache, call, cameraFar, cameraIndex, cameraNear, cameraNormalMatrix, cameraPosition, cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraViewport, cameraWorldMatrix, cbrt, cdl, ceil, checker, cineonToneMapping, clamp, clearcoat, clearcoatNormalView, clearcoatRoughness, clipSpace, clipping, clippingAlpha, code, color, colorSpaceToWorking, colorToDirection, compute, computeKernel, computeSkinning, context, convert, convertColorSpace, convertToTexture, cos, cosh, countLeadingZeros, countOneBits, countTrailingZeros, cross, cubeTexture, cubeTextureBase, dFdx, dFdy, dashSize, debug, decrement, decrementBefore, defaultBuildStages, defaultShaderStages, defined, degrees, deltaTime, densityFogFactor, depth, depthPass, depthToViewZ, determinant, difference, diffuseColor, diffuseContribution, diffuseRoughness, directPointLight, directionToColor, directionToFaceDirection, dispersion, distance, dither, div, dot, dot4I8Packed, dot4U8Packed, drawIndex, dynamicBufferAttribute, element, emissive, equal, equirectDirection, equirectUV, exp, exp2, exponentialHeightFogFactor, expression, faceDirection, faceForward, faceforward, float, floatBitsToInt, floatBitsToUint, floor, fog, fract, frameGroup, frameId, frontFacing, fwidth, gain, gapSize, getConstNodeType, getCurrentStack, getDistanceAttenuation, getGeometryRoughness, getNormalFromDepth, getParallaxCorrectNormal, getRoughness, getScreenPosition, getScreenPositionAndDepth, getScreenPositionFromClip, getShIrradianceAt, getTextureType, getTypeFromLength, getViewPosition, globalId, glsl, glslFn, grayscale, greaterThan, greaterThanEqual, hardwareClipping, hash, hashArray, hashString, highpModelNormalViewMatrix, highpModelViewMatrix, hue, increment, incrementBefore, inspect, instance, instanceColor, instanceIndex, instancedArray, instancedBufferAttribute, instancedDynamicBufferAttribute, instancedMesh, int, intBitsToFloat, interleavedGradientNoise, inverse, inverseSqrt, inversesqrt, invocationLocalIndex, invocationSubgroupIndex, ior, iridescence, iridescenceIOR, iridescenceThickness, isArrayAsParameter, isBackgroundDepth, isDepthInFront, isolate, ivec2, ivec3, ivec4, js, label, length, lengthSq, lessThan, lessThanEqual, lightPosition, lightProjectionUV, lightShadowMatrix, lightTargetDirection, lightTargetPosition, lightViewPosition, lightingContext, lights, linearDepth, linearToneMapping, localId, log, log2, logarithmicDepthToViewZ, luminance, mat2, mat3, mat4, matcapUV, materialAO, materialAlphaTest, materialAnisotropy, materialAnisotropyVector, materialAttenuationColor, materialAttenuationDistance, materialClearcoat, materialClearcoatNormal, materialClearcoatRoughness, materialColor, materialDiffuseRoughness, materialDispersion, materialEmissive, materialEnvIntensity, materialEnvRotation, materialIOR, materialIridescence, materialIridescenceIOR, materialIridescenceThickness, materialLightMap, materialLineDashOffset, materialLineDashSize, materialLineGapSize, materialLineScale, materialLineWidth, materialMetalness, materialNormal, materialOpacity, materialPointSize, materialReference, materialReflectivity, materialRefractionRatio, materialRetroreflectivity, materialRotation, materialRoughness, materialSheen, materialSheenRoughness, materialShininess, materialSpecular, materialSpecularColor, materialSpecularIntensity, materialSpecularStrength, materialThickness, materialTransmission, max, maxMipLevel, mediumpModelViewMatrix, mergeContext, metalness, min, mix, mixElement, mod, modelDirection, modelNormalMatrix, modelPosition, modelRadius, modelScale, modelViewMatrix, modelViewPosition, modelViewProjection, modelWorldMatrix, modelWorldMatrixInverse, morphColor, morphReference, mrt, mul, mx_aastep, mx_add, mx_atan2, mx_cell_noise_float, mx_cell_noise_vec3, mx_contrast, mx_divide, mx_fractal_noise_float, mx_fractal_noise_float_2d, mx_fractal_noise_vec2, mx_fractal_noise_vec3, mx_fractal_noise_vec4, mx_frame, mx_heighttonormal, mx_hsvtorgb, mx_ifequal, mx_ifgreater, mx_ifgreatereq, mx_invert, mx_modulo, mx_multiply, mx_noise_float, mx_noise_vec3, mx_noise_vec4, mx_place2d, mx_power, mx_ramp4, mx_ramplr, mx_ramptb, mx_rgbtohsv, mx_rotate2d, mx_rotate3d, mx_safepower, mx_separate, mx_smoothstep, mx_splitlr, mx_splittb, mx_srgb_texture_to_lin_rec709, mx_subtract, mx_timer, mx_transform_uv, mx_unifiednoise2d, mx_unifiednoise3d, mx_worley_noise_float, mx_worley_noise_float_2d, mx_worley_noise_float_3d, mx_worley_noise_vec2, mx_worley_noise_vec3, mx_worley_noise_vec3_style, negate, negateOnBackSide, neutralToneMapping, nodeArray, nodeImmutable, nodeObject, nodeObjectAssignable, nodeObjects, nodeProxy, nodeProxyAssignable, nodeProxyConstructor, normalFlat, normalGeometry, normalLocal, normalMap, normalView, normalViewGeometry, normalWorld, normalWorldGeometry, normalize, not, notEqual, numWorkgroups, objectDirection, objectGroup, objectPosition, objectRadius, objectScale, objectViewPosition, objectWorldMatrix, oneMinus, or, orthographicDepthToViewZ, orthonormalBasis, oscSawtooth, oscSine, oscSquare, oscTriangle, output, outputStruct, overloadingFn, overrideNode, overrideNodes, pack4xI8, pack4xI8Clamp, pack4xU8, pack4xU8Clamp, packHalf2x16, packNormalToOctahedral, packNormalToRGB, packSnorm2x16, packSnorm4x8, packUnorm2x16, packUnorm4x8, parabola, parallaxDirection, parallaxUV, parameter, pass, passTexture, pcurve, perspectiveDepthToViewZ, pmremTexture, pointShadow, pointUV, pointWidth, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, positionWorldDirection, posterize, pow, pow2, pow3, pow4, premultiplyAlpha, projectionDepth, property, quadBroadcast, quadSwapDiagonal, quadSwapX, quadSwapY, radians, rand, range, rangeFogFactor, reciprocal, reference, reference$1, referenceAttribute, referenceBuffer, reflect, reflectVector, reflectView, reflector, refract, refractVector, refractView, reinhardToneMapping, remap, remapClamp, renderGroup, renderOutput, rendererReference, replaceDefaultUV, retroreflectivity, rotate, rotateUV, roughness, round, rtt, sRGBTransferEOTF, sRGBTransferOETF, safeClamp, sample, sampler, samplerComparison, saturate, saturation, screenCoordinate, screenDPR, screenSize, screenUV, select, setCurrentStack, setName, shaderStages, shadow, shadowPositionWorld, shapeCircle, sharedUniformGroup, sheen, sheenRoughness, shiftLeft, shiftRight, shininess, sign, sin, sinc, sinh, skinning, smoothstep, smoothstepElement, specularColor, specularColorBlended, specularF90, spherizeUV, split, spritesheetUV, sqrt, stack, step, stepElement, storage, storageBarrier, storageStruct, storageTexture, storageTexture3D, struct, sub, subBuild, subgroupAdd, subgroupAll, subgroupAnd, subgroupAny, subgroupBallot, subgroupBroadcast, subgroupBroadcastFirst, subgroupElect, subgroupExclusiveAdd, subgroupExclusiveMul, subgroupInclusiveAdd, subgroupInclusiveMul, subgroupIndex, subgroupMax, subgroupMin, subgroupMul, subgroupOr, subgroupShuffle, subgroupShuffleDown, subgroupShuffleUp, subgroupShuffleXor, subgroupSize, subgroupXor, tan, tangentGeometry, tangentLocal, tangentView, tangentViewFrame, tangentWorld, tanh, texture, texture3D, texture3DLevel, texture3DLoad, textureBarrier, textureBicubic, textureBicubicLevel, textureLevel, textureLoad, textureMatrix, textureSize, textureStore, thickness, time, toneMapping, toneMappingExposure, toonOutlinePass, transformDirection, transformNormal, transformNormalByInverseViewMatrix, transformNormalByViewMatrix, transformNormalToView, transmission, transpose, triNoise3D, triplanarTexture, triplanarTextures, trunc, uint, uintBitsToFloat, uniform, uniformArray, uniformCubeTexture, uniformFlow, uniformGroup, uniformTexture, unpack4xI8, unpack4xU8, unpackHalf2x16, unpackNormal, unpackOctahedralToNormal, unpackRGBToNormal, unpackSnorm2x16, unpackSnorm4x8, unpackUnorm2x16, unpackUnorm4x8, unpremultiplyAlpha, userData, uv$1 as uv, uvec2, uvec3, uvec4, varying, varyingProperty, vec2, vec3, vec4, vectorComponents, velocity, velocityViewZ, vertexColor, vertexIndex, vertexStage, vibrance, viewZToLogarithmicDepth, viewZToOrthographicDepth, viewZToPerspectiveDepth, viewZToReversedOrthographicDepth, viewZToReversedPerspectiveDepth, viewport, viewportCoordinate, viewportDepthTexture, viewportLinearDepth, viewportMipTexture, viewportOpaqueMipTexture, viewportSafeUV, viewportSharedTexture, viewportSize, viewportTexture, viewportUV, vogelDiskSample, wgsl, wgslFn, workgroupArray, workgroupBarrier, workgroupId, workingLuminanceCoefficients, workingToColorSpace, xor };
+export { AONode, AnalyticLightNode, ArrayElementNode, ArrayNode, AssignNode, AtomicFunctionNode, AttributeNode, BRDF_EON, BRDF_GGX, BRDF_Lambert, BRDF_Sheen, BarrierNode, BasicPointShadowFilter, BasicShadowFilter, BitcastNode, BitcountNode, BlendMode, Break, BufferAttributeNode, BufferNode, BuiltinNode, BumpMapNode, BypassNode, ChainMap, ClippingNode, CodeNode, Color4, ColorSpaceNode, ComputeBuiltinNode, ComputeNode, ConditionalNode, Const, ConstNode, ContextNode, Continue, ConvertNode, CubeMapGenerator, CubeRenderTarget, CubeTextureNode, DFGLUT, D_GGX, D_GGX_Anisotropic, DebugNode, DeferredNode, Discard, EON_DirectionalAlbedo, EPSILON, EnvironmentBRDF, EnvironmentBRDF_MultiScattering, EventNode, ExpressionNode, F_Schlick, FlipNode, Fn, FrontFacingNode, FunctionCallNode, FunctionNode, FunctionOverloadingNode, HALF_PI, INFINITY, If, IndexNode, InputNode, InspectorBase, InspectorNode, IrradianceNode, IsolateNode, JoinNode, LTC_Evaluate, LTC_Evaluate_Volume, LTC_Uv, LightingContextNode, LightingNode, LightsNode, Loop, LoopNode, MRTNode, MaterialNode, MaterialReferenceNode, MathNode, MaxMipLevelNode, MemberNode, ModelNode, Node, NodeAccess, NodeError, NodeMaterial, NodeMaterialObserver, NodeShaderStage, NodeType, NodeUpdateType, NodeUtils, NormalMapNode, Object3DNode, OnAfterObjectUpdate, OnAfterRenderPipeline, OnBeforeFrameUpdate, OnBeforeMaterialUpdate, OnBeforeObjectUpdate, OnBeforeRenderPipeline, OnFrameUpdate, OnMaterialUpdate, OnObjectUpdate, OperatorNode, OutputStructNode, OverrideContextNode, PCFShadowFilter, PI, PI2, PMREMGenerator, PMREMNode, PackFloatNode, Packed4x8IntegerNode, ParameterNode, PassNode, PointLightNode, PointShadowFilter, PointShadowNode, PointUVNode, PropertyNode, QuadMesh, RTTNode, RangeNode, ReferenceAttributeNode, ReferenceBaseNode, ReferenceNode, ReflectorNode, RenderOutputNode, RendererReferenceNode, RendererUtils, Return, RotateNode, SampleNode, Schlick_to_F0, SetNode, ShaderNode, ShadowBaseNode, ShadowNode, SplitNode, Stack, StackNode, StackTrace, StorageBufferAttribute, StorageBufferNode, StorageInstancedBufferAttribute, StorageStructNode, StorageTexture3DNode, StorageTextureNode, StructNode, StructTypeNode, SubBuildNode, SubgroupFunctionNode, Switch, TBNViewMatrix, TWO_PI, Texture3DNode, TextureNode, TextureSizeNode, Three_Nodes, ToneMappingNode, ToonOutlinePassNode, UniformArrayNode, UniformGroupNode, UniformNode, UnpackFloatNode, UserDataNode, VSMShadowFilter, V_GGX_SmithCorrelated, V_GGX_SmithCorrelated_Anisotropic, Var, VarNode, VaryingNode, VelocityNode, VertexColorNode, ViewportDepthNode, ViewportDepthTextureNode, ViewportSharedTextureNode, ViewportTextureNode, WorkgroupInfoNode, abs, acesFilmicToneMapping, acos, acosh, add, addMethodChaining, addNodeElement, agxToneMapping, all, alphaT, ambientOcclusion, and, anisotropy, anisotropyB, anisotropyT, any, array, asin, asinh, assign, atan, atanh, atomicAdd, atomicAnd, atomicExchange, atomicFunc, atomicLoad, atomicMax, atomicMin, atomicOr, atomicStore, atomicSub, atomicXor, attenuationColor, attenuationDistance, attribute, attributeArray, backgroundBlurriness, backgroundIntensity, backgroundRotation, batch, batchColor, batchIndirectIndex, bentNormalView, billboarding, bitAnd, bitNot, bitOr, bitXor, bitangentGeometry, bitangentLocal, bitangentView, bitangentViewFrame, bitangentWorld, bitcast, blendBurn, blendColor, blendDodge, blendOverlay, blendScreen, bool, buffer, bufferAttribute, builtin, builtinAOContext, builtinIndirectDiffuseContext, builtinIndirectSpecularContext, builtinShadowContext, bumpMap, bvec2, bvec3, bvec4, bypass, cache, call, cameraFar, cameraIndex, cameraNear, cameraNormalMatrix, cameraPosition, cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraViewport, cameraWorldMatrix, cbrt, cdl, ceil, checker, cineonToneMapping, clamp, clampHalfFloat, clearcoat, clearcoatNormalView, clearcoatRoughness, clipSpace, clipping, clippingAlpha, code, color, colorSpaceToWorking, colorToDirection, compute, computeKernel, computeSkinning, context, convert, convertColorSpace, convertToTexture, cos, cosh, countLeadingZeros, countOneBits, countTrailingZeros, createCubeMaterial, createCubeRenderTarget, cross, cubeTexture, cubeTextureBase, dFdx, dFdy, dashSize, debug, decrement, decrementBefore, defaultBuildStages, defaultShaderStages, defined, degrees, deltaTime, densityFogFactor, depth, depthPass, depthToViewZ, determinant, difference, diffuseColor, diffuseContribution, diffuseRoughness, directPointLight, directionToColor, directionToFaceDirection, dispersion, distance, dither, div, dot, dot4I8Packed, dot4U8Packed, drawIndex, dynamicBufferAttribute, element, emissive, equal, equirectDirection, equirectUV, exp, exp2, exponentialHeightFogFactor, expression, faceDirection, faceForward, faceforward, float, floatBitsToInt, floatBitsToUint, floor, fog, fract, frameGroup, frameId, frontFacing, fwidth, gain, gapSize, getConstNodeType, getCurrentStack, getDistanceAttenuation, getGeometryRoughness, getNormalFromDepth, getParallaxCorrectNormal, getRoughness, getScreenPosition, getScreenPositionAndDepth, getScreenPositionFromClip, getShIrradianceAt, getTextureType, getTypeFromLength, getUniforms, getViewPosition, globalId, glsl, glslFn, grayscale, greaterThan, greaterThanEqual, hardwareClipping, hash, hashArray, hashString, highpModelNormalViewMatrix, highpModelViewMatrix, hue, increment, incrementBefore, inspect, instance, instanceColor, instanceIndex, instancedArray, instancedBufferAttribute, instancedDynamicBufferAttribute, instancedMesh, int, intBitsToFloat, interleavedGradientNoise, inverse, inverseSqrt, inversesqrt, invocationLocalIndex, invocationSubgroupIndex, ior, iridescence, iridescenceIOR, iridescenceThickness, isArrayAsParameter, isBackgroundDepth, isDepthInFront, isolate, ivec2, ivec3, ivec4, js, label, length, lengthSq, lessThan, lessThanEqual, lightPosition, lightProjectionUV, lightShadowMatrix, lightTargetDirection, lightTargetPosition, lightViewPosition, lightingContext, lights, linearDepth, linearToneMapping, localId, lodDither, lodTransition, lodTransitionState, log, log2, logarithmicDepthToViewZ, luminance, mat2, mat3, mat4, matcapUV, materialAO, materialAlphaTest, materialAnisotropy, materialAnisotropyVector, materialAttenuationColor, materialAttenuationDistance, materialClearcoat, materialClearcoatNormal, materialClearcoatRoughness, materialColor, materialDiffuseRoughness, materialDispersion, materialEmissive, materialEnvIntensity, materialEnvRotation, materialIOR, materialIridescence, materialIridescenceIOR, materialIridescenceThickness, materialLightMap, materialLineDashOffset, materialLineDashSize, materialLineGapSize, materialLineScale, materialLineWidth, materialMetalness, materialNormal, materialOpacity, materialPointSize, materialReference, materialReflectivity, materialRefractionRatio, materialRetroreflectivity, materialRotation, materialRoughness, materialSheen, materialSheenRoughness, materialShininess, materialSpecular, materialSpecularColor, materialSpecularIntensity, materialSpecularStrength, materialThickness, materialTransmission, max, maxMipLevel, mediumpModelViewMatrix, mergeContext, metalness, min, mix, mixElement, mod, modelDirection, modelNormalMatrix, modelPosition, modelRadius, modelScale, modelViewMatrix, modelViewPosition, modelViewProjection, modelWorldMatrix, modelWorldMatrixInverse, morphColor, morphReference, mrt, mul, mx_aastep, mx_add, mx_atan2, mx_cell_noise_float, mx_cell_noise_vec3, mx_contrast, mx_divide, mx_fractal_noise_float, mx_fractal_noise_float_2d, mx_fractal_noise_vec2, mx_fractal_noise_vec3, mx_fractal_noise_vec4, mx_frame, mx_heighttonormal, mx_hsvtorgb, mx_ifequal, mx_ifgreater, mx_ifgreatereq, mx_invert, mx_modulo, mx_multiply, mx_noise_float, mx_noise_vec3, mx_noise_vec4, mx_place2d, mx_power, mx_ramp4, mx_ramplr, mx_ramptb, mx_rgbtohsv, mx_rotate2d, mx_rotate3d, mx_safepower, mx_separate, mx_smoothstep, mx_splitlr, mx_splittb, mx_srgb_texture_to_lin_rec709, mx_subtract, mx_timer, mx_transform_uv, mx_unifiednoise2d, mx_unifiednoise3d, mx_worley_noise_float, mx_worley_noise_float_2d, mx_worley_noise_float_3d, mx_worley_noise_vec2, mx_worley_noise_vec3, mx_worley_noise_vec3_style, negate, negateOnBackSide, neutralToneMapping, nodeArray, nodeImmutable, nodeObject, nodeObjectAssignable, nodeObjects, nodeProxy, nodeProxyAssignable, nodeProxyConstructor, normalFlat, normalGeometry, normalLocal, normalMap, normalView, normalViewGeometry, normalWorld, normalWorldGeometry, normalize, not, notEqual, numWorkgroups, objectDirection, objectGroup, objectPosition, objectRadius, objectScale, objectViewPosition, objectWorldMatrix, oneMinus, or, orthographicDepthToViewZ, orthonormalBasis, oscSawtooth, oscSine, oscSquare, oscTriangle, output, outputStruct, overloadingFn, overrideNode, overrideNodes, pack4xI8, pack4xI8Clamp, pack4xU8, pack4xU8Clamp, packHalf2x16, packNormalToOctahedral, packNormalToRGB, packSnorm2x16, packSnorm4x8, packUnorm2x16, packUnorm4x8, parabola, parallaxDirection, parallaxUV, parameter, pass, passTexture, pcurve, perspectiveDepthToViewZ, pmremTexture, pointShadow, pointUV, pointWidth, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, positionWorldDirection, posterize, pow, pow2, pow3, pow4, premultiplyAlpha, projectionDepth, property, quadBroadcast, quadSwapDiagonal, quadSwapX, quadSwapY, radians, rand, range, rangeFogFactor, reciprocal, reference, reference$1, referenceAttribute, referenceBuffer, reflect, reflectVector, reflectView, reflector, refract, refractVector, refractView, reinhardToneMapping, remap, remapClamp, renderGroup, renderOutput, rendererReference, replaceDefaultUV, retroreflectivity, rotate, rotateUV, roughness, round, rtt, sRGBTransferEOTF, sRGBTransferOETF, sample, sampler, samplerComparison, saturate, saturation, screenCoordinate, screenDPR, screenSize, screenUV, select, setCurrentStack, setName, shaderStages, shadow, shadowPositionWorld, shapeCircle, sharedUniformGroup, sheen, sheenRoughness, shiftLeft, shiftRight, shininess, sign, sin, sinc, sinh, skinning, smoothstep, smoothstepElement, specularColor, specularColorBlended, specularF90, spherizeUV, split, spritesheetUV, sqrt, stack, step, stepElement, storage, storageBarrier, storageStruct, storageTexture, storageTexture3D, struct, sub, subBuild, subgroupAdd, subgroupAll, subgroupAnd, subgroupAny, subgroupBallot, subgroupBroadcast, subgroupBroadcastFirst, subgroupElect, subgroupExclusiveAdd, subgroupExclusiveMul, subgroupInclusiveAdd, subgroupInclusiveMul, subgroupIndex, subgroupMax, subgroupMin, subgroupMul, subgroupOr, subgroupShuffle, subgroupShuffleDown, subgroupShuffleUp, subgroupShuffleXor, subgroupSize, subgroupXor, tan, tangentGeometry, tangentLocal, tangentView, tangentViewFrame, tangentWorld, tanh, texture, texture3D, texture3DLevel, texture3DLoad, textureBarrier, textureBicubic, textureBicubicLevel, textureLevel, textureLoad, textureMatrix, textureSize, textureStore, thickness, time, toneMapping, toneMappingExposure, toonOutlinePass, transformDirection, transformNormal, transformNormalByInverseViewMatrix, transformNormalByViewMatrix, transformNormalToView, transmission, transpose, triNoise3D, triplanarTexture, triplanarTextures, trunc, uint, uintBitsToFloat, uniform, uniformArray, uniformCubeTexture, uniformFlow, uniformGroup, uniformTexture, unpack4xI8, unpack4xU8, unpackHalf2x16, unpackNormal, unpackOctahedralToNormal, unpackRGBToNormal, unpackSnorm2x16, unpackSnorm4x8, unpackUnorm2x16, unpackUnorm4x8, unpremultiplyAlpha, userData, uv$1 as uv, uvec2, uvec3, uvec4, varying, varyingProperty, vec2, vec3, vec4, vectorComponents, velocity, velocityViewZ, vertexColor, vertexIndex, vertexStage, vibrance, viewZToLogarithmicDepth, viewZToOrthographicDepth, viewZToPerspectiveDepth, viewZToReversedOrthographicDepth, viewZToReversedPerspectiveDepth, viewport, viewportCoordinate, viewportDepthTexture, viewportLinearDepth, viewportMipTexture, viewportOpaqueMipTexture, viewportSafeUV, viewportSharedTexture, viewportSize, viewportTexture, viewportUV, vogelDiskSample, wgsl, wgslFn, workgroupArray, workgroupBarrier, workgroupId, workingLuminanceCoefficients, workingToColorSpace, xor };

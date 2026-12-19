@@ -66,12 +66,12 @@ class AnimationMixer extends EventDispatcher {
 			rootUuid = root.uuid,
 			bindingsByRoot = this._bindingsByRootAndName;
 
-		let bindingsByName = bindingsByRoot[ rootUuid ];
+		let bindingsByName = bindingsByRoot.get( rootUuid );
 
 		if ( bindingsByName === undefined ) {
 
-			bindingsByName = {};
-			bindingsByRoot[ rootUuid ] = bindingsByName;
+			bindingsByName = new Map();
+			bindingsByRoot.set( rootUuid, bindingsByName );
 
 		}
 
@@ -80,7 +80,7 @@ class AnimationMixer extends EventDispatcher {
 			const track = tracks[ i ],
 				trackName = track.name;
 
-			let binding = bindingsByName[ trackName ];
+			let binding = bindingsByName.get( trackName );
 
 			if ( binding !== undefined ) {
 
@@ -137,7 +137,7 @@ class AnimationMixer extends EventDispatcher {
 
 				const rootUuid = ( action._localRoot || this._root ).uuid,
 					clipUuid = action._clip.uuid,
-					actionsForClip = this._actionsByClip[ clipUuid ];
+					actionsForClip = this._actionsByClip.get( clipUuid );
 
 				this._bindAction( action,
 					actionsForClip && actionsForClip.knownActions[ 0 ] );
@@ -201,18 +201,18 @@ class AnimationMixer extends EventDispatcher {
 		this._actions = []; // 'nActiveActions' followed by inactive ones
 		this._nActiveActions = 0;
 
-		this._actionsByClip = {};
+		this._actionsByClip = new Map();
 		// inside:
 		// {
 		// 	knownActions: Array< AnimationAction > - used as prototypes
-		// 	actionByRoot: AnimationAction - lookup
+		// 	actionByRoot: Map< rootUuid, AnimationAction > - lookup
 		// }
 
 
 		this._bindings = []; // 'nActiveBindings' followed by inactive ones
 		this._nActiveBindings = 0;
 
-		this._bindingsByRootAndName = {}; // inside: Map< name, PropertyMixer >
+		this._bindingsByRootAndName = new Map(); // inside: Map< name, PropertyMixer >
 
 
 		this._controlInterpolants = []; // same game as above
@@ -277,20 +277,20 @@ class AnimationMixer extends EventDispatcher {
 		const actions = this._actions,
 			actionsByClip = this._actionsByClip;
 
-		let actionsForClip = actionsByClip[ clipUuid ];
+		let actionsForClip = actionsByClip.get( clipUuid );
 
 		if ( actionsForClip === undefined ) {
 
 			actionsForClip = {
 
 				knownActions: [ action ],
-				actionByRoot: {}
+				actionByRoot: new Map()
 
 			};
 
 			action._byClipCacheIndex = 0;
 
-			actionsByClip[ clipUuid ] = actionsForClip;
+			actionsByClip.set( clipUuid, actionsForClip );
 
 		} else {
 
@@ -304,7 +304,7 @@ class AnimationMixer extends EventDispatcher {
 		action._cacheIndex = actions.length;
 		actions.push( action );
 
-		actionsForClip.actionByRoot[ rootUuid ] = action;
+		actionsForClip.actionByRoot.set( rootUuid, action );
 
 	}
 
@@ -323,7 +323,7 @@ class AnimationMixer extends EventDispatcher {
 
 		const clipUuid = action._clip.uuid,
 			actionsByClip = this._actionsByClip,
-			actionsForClip = actionsByClip[ clipUuid ],
+			actionsForClip = actionsByClip.get( clipUuid ),
 			knownActionsForClip = actionsForClip.knownActions,
 
 			lastKnownAction =
@@ -341,11 +341,11 @@ class AnimationMixer extends EventDispatcher {
 		const actionByRoot = actionsForClip.actionByRoot,
 			rootUuid = ( action._localRoot || this._root ).uuid;
 
-		delete actionByRoot[ rootUuid ];
+		actionByRoot.delete( rootUuid );
 
 		if ( knownActionsForClip.length === 0 ) {
 
-			delete actionsByClip[ clipUuid ];
+			actionsByClip.delete( clipUuid );
 
 		}
 
@@ -424,16 +424,16 @@ class AnimationMixer extends EventDispatcher {
 		const bindingsByRoot = this._bindingsByRootAndName,
 			bindings = this._bindings;
 
-		let bindingByName = bindingsByRoot[ rootUuid ];
+		let bindingByName = bindingsByRoot.get( rootUuid );
 
 		if ( bindingByName === undefined ) {
 
-			bindingByName = {};
-			bindingsByRoot[ rootUuid ] = bindingByName;
+			bindingByName = new Map();
+			bindingsByRoot.set( rootUuid, bindingByName );
 
 		}
 
-		bindingByName[ trackName ] = binding;
+		bindingByName.set( trackName, binding );
 
 		binding._cacheIndex = bindings.length;
 		bindings.push( binding );
@@ -447,7 +447,7 @@ class AnimationMixer extends EventDispatcher {
 			rootUuid = propBinding.rootNode.uuid,
 			trackName = propBinding.path,
 			bindingsByRoot = this._bindingsByRootAndName,
-			bindingByName = bindingsByRoot[ rootUuid ],
+			bindingByName = bindingsByRoot.get( rootUuid ),
 
 			lastInactiveBinding = bindings[ bindings.length - 1 ],
 			cacheIndex = binding._cacheIndex;
@@ -456,11 +456,11 @@ class AnimationMixer extends EventDispatcher {
 		bindings[ cacheIndex ] = lastInactiveBinding;
 		bindings.pop();
 
-		delete bindingByName[ trackName ];
+		bindingByName.delete( trackName );
 
-		if ( Object.keys( bindingByName ).length === 0 ) {
+		if ( bindingByName.size === 0 ) {
 
-			delete bindingsByRoot[ rootUuid ];
+			bindingsByRoot.delete( rootUuid );
 
 		}
 
@@ -563,7 +563,7 @@ class AnimationMixer extends EventDispatcher {
 
 		const clipUuid = clipObject !== null ? clipObject.uuid : clip;
 
-		const actionsForClip = this._actionsByClip[ clipUuid ];
+		const actionsForClip = this._actionsByClip.get( clipUuid );
 		let prototypeAction = null;
 
 		if ( blendMode === undefined ) {
@@ -582,7 +582,7 @@ class AnimationMixer extends EventDispatcher {
 
 		if ( actionsForClip !== undefined ) {
 
-			const existingAction = actionsForClip.actionByRoot[ rootUuid ];
+			const existingAction = actionsForClip.actionByRoot.get( rootUuid );
 
 			if ( existingAction !== undefined && existingAction.blendMode === blendMode ) {
 
@@ -632,11 +632,11 @@ class AnimationMixer extends EventDispatcher {
 
 			clipUuid = clipObject ? clipObject.uuid : clip,
 
-			actionsForClip = this._actionsByClip[ clipUuid ];
+			actionsForClip = this._actionsByClip.get( clipUuid );
 
 		if ( actionsForClip !== undefined ) {
 
-			return actionsForClip.actionByRoot[ rootUuid ] || null;
+			return actionsForClip.actionByRoot.get( rootUuid ) || null;
 
 		}
 
@@ -755,7 +755,7 @@ class AnimationMixer extends EventDispatcher {
 		const actions = this._actions,
 			clipUuid = clip.uuid,
 			actionsByClip = this._actionsByClip,
-			actionsForClip = actionsByClip[ clipUuid ];
+			actionsForClip = actionsByClip.get( clipUuid );
 
 		if ( actionsForClip !== undefined ) {
 
@@ -785,7 +785,7 @@ class AnimationMixer extends EventDispatcher {
 
 			}
 
-			delete actionsByClip[ clipUuid ];
+			actionsByClip.delete( clipUuid );
 
 		}
 
@@ -804,10 +804,9 @@ class AnimationMixer extends EventDispatcher {
 		const rootUuid = root.uuid,
 			actionsByClip = this._actionsByClip;
 
-		for ( const clipUuid in actionsByClip ) {
+		for ( const actionsForClip of actionsByClip.values() ) {
 
-			const actionByRoot = actionsByClip[ clipUuid ].actionByRoot,
-				action = actionByRoot[ rootUuid ];
+			const action = actionsForClip.actionByRoot.get( rootUuid );
 
 			if ( action !== undefined ) {
 
@@ -819,13 +818,12 @@ class AnimationMixer extends EventDispatcher {
 		}
 
 		const bindingsByRoot = this._bindingsByRootAndName,
-			bindingByName = bindingsByRoot[ rootUuid ];
+			bindingByName = bindingsByRoot.get( rootUuid );
 
 		if ( bindingByName !== undefined ) {
 
-			for ( const trackName in bindingByName ) {
+			for ( const binding of bindingByName.values() ) {
 
-				const binding = bindingByName[ trackName ];
 				binding.restoreOriginalState();
 				this._removeInactiveBinding( binding );
 

@@ -174,6 +174,10 @@ flowchart TD
     Events --> Operations
 ```
 
+### Dead Code Elimination
+
+`NodeBuilder` removes the code that does not contribute to the output: variables that are never read, the assignments to them, and branches or loops that only assign such variables are not analyzed, generated or updated. The call of a TSL function whose return value is not used is kept as a statement only if the function has side effects, e.g. it writes to a storage buffer or assigns a global variable.
+
 ### Node
 
 The `Node` class is the fundamental abstraction representing every operation, value, texture sample, uniform, and expression within the TSL shading graph. Each node defines its own sub-graph, manages how it is compiled into backend shader code, and interfaces with the compilation pipeline through three primary stages:
@@ -1380,6 +1384,10 @@ TSL provides all standard mathematical constants and functions as both direct fu
 - **x**: `Node | number` - Input value or node.
 :::
 
+::: api orthonormalBasis( normal ) : mat3 - Returns a right-handed orthonormal basis around a unit vector, with the tangent, the bitangent and the normal as columns. Useful to transform directions sampled in tangent space, e.g. hemisphere samples, to the space of the normal.
+- **normal**: `vec3` - The unit vector.
+:::
+
 ::: api pow( x, y ) : Node - Computes `x` raised to power `y` (`x^y`).
 - **x**: `Node | number` - Base value or node.
 - **y**: `Node | number` - Exponent value or node.
@@ -1656,7 +1664,9 @@ A **Layout** defines the signature of a TSL function, specifying its parameter t
 - **Layout**:
   - Generates an equivalent native function based on the `NodeBuilder` target backend (e.g. WGSL or GLSL).
   - Compiled once into the shader program and efficiently reused across materials via a persistent cache.
-  - The function body must depend only on its explicit inputs and constants, not on uniforms or material context, since the generated function is shared across shaders.
+  - The function body must depend only on its explicit inputs, constants and uniforms, not on material context. A function that only uses its inputs and constants is shared across shaders, while a function that reads uniforms is generated per shader, since each shader declares its own uniforms.
+  - Inputs can be textures, declared with the types `'texture'`, `'cubeTexture'` or `'texture3D'`, so each call samples the texture node passed to it.
+  - Variables declared outside of the function with `.toVar()` can be read and assigned in its body. They are declared in module scope and shared with the caller, see [Variables](#variables).
   - Parameters can have default values. Missing inputs are completed with the defaults at the call site, so values like `uv()` are evaluated where the function is called.
 
 <code name="layoutExample">Layout example</code>
@@ -1696,6 +1706,15 @@ const scaleUV = Fn( ( [ scale = float( 2 ), coord = uv() ] ) => {
 	return coord.mul( scale );
 
 }, { scale: 'float', coord: 'vec2', return: 'vec2' } );
+
+// Layout with a texture input: each call passes its own texture node
+const sampleMap = Fn( ( [ map, coord ] ) => {
+
+	return map.sample( coord ).rgb;
+
+}, { map: 'texture', coord: 'vec2', return: 'vec3' } );
+
+const blended = sampleMap( texture( mapA ), uv() ).add( sampleMap( texture( mapB ), uv().yx ) );
 ```
 
 > AI: Prefer the compact layout object `Fn( fn, { a: 'float', return: 'vec3' } )` over the verbose `.setLayout( { name, type, inputs } )` form. Since r187, layout functions support default parameters. The defaults are resolved once per function and shared by all calls, so a default that must be evaluated per build should be a node like `Fn( ... ).once()().toVar( name )` (e.g. `workingLuminanceCoefficients`). If a default depends on another parameter, the call is expanded inline instead of generating a native function.
@@ -1864,8 +1883,9 @@ TSL allows creating explicit shader variables and constants to store intermediat
 
 ### Chainable Methods
 
-::: api .toVar( name? )
+::: api .toVar( name?, addressSpace? )
 - **name**: `string` - (Optional) Name of the variable in the shader. Defaults to `null`.
+- **addressSpace**: `'private'` - (Optional) Declares the variable in module scope, outside of the shader's main function. Defaults to `null`, in which case the node system defines where the variable is declared.
 :::
 
 ::: api .toConst( name? )
@@ -1878,9 +1898,10 @@ Direct functions create variables or constants explicitly by taking a TSL node a
 
 > Note: Notice here `Var` and `Const` are capitalized.
 
-::: api Var( node, name? )
+::: api Var( node, name?, addressSpace? )
 - **node**: `Node` - TSL node or expression to initialize the variable with.
 - **name**: `string` - (Optional) Name of the variable in the shader. Defaults to `null`.
+- **addressSpace**: `'private'` - (Optional) Declares the variable in module scope. Defaults to `null`.
 :::
 
 <code name="varyingPropertyExample">Varying property example</code>
@@ -2601,7 +2622,7 @@ const geometry = new THREE.TorusGeometry( 1, 0.35, 64, 128 );
 const count = geometry.attributes.position.count;
 
 // 2. Create storage buffers for base and computed positions
-const basePositions = storage( new THREE.StorageBufferAttribute( geometry.attributes.position.array, 3 ), 'vec3', count );
+const basePositions = storage( new THREE.StorageBufferAttribute( geometry.attributes.position.array, 3 ), 'vec3' );
 const currentPositions = attributeArray( count, 'vec3' );
 
 // 3. Define a compute shader that deforms vertices over time
@@ -2940,11 +2961,42 @@ import { storage, atomicAdd } from 'three/tsl';
 const counterAttr = new THREE.StorageBufferAttribute( new Uint32Array( [ 0 ] ), 1 );
 
 // 2. Define the storage buffer in TSL and mark it as atomic
-const counter = storage( counterAttr, 'uint', 1 ).toAtomic();
+const counter = storage( counterAttr, 'uint' ).toAtomic();
 
 // 3. Perform an atomic add operation in your shader (increments the counter and returns the previous value)
 const previousValue = atomicAdd( counter.element( 0 ), 1 );
 ```
+
+### Functions
+
+All atomic functions take a pointer to an atomic variable, such as an element of an atomic storage buffer, a member of an atomic struct or an element of an atomic `workgroupArray()`. `atomicLoad()` returns the stored value, `atomicStore()` returns nothing, and the other functions return the value stored before the operation.
+
+::: api atomicLoad( pointer ) : Node - Loads the value stored in the atomic variable. :::
+
+::: api atomicStore( pointer, value ) : void - Stores a value in the atomic variable. :::
+
+::: api atomicAdd( pointer, value ) : Node - Adds a value to the atomic variable. :::
+
+::: api atomicSub( pointer, value ) : Node - Subtracts a value from the atomic variable. :::
+
+::: api atomicMax( pointer, value ) : Node - Stores the maximum between the atomic variable and a value. :::
+
+::: api atomicMin( pointer, value ) : Node - Stores the minimum between the atomic variable and a value. :::
+
+::: api atomicAnd( pointer, value ) : Node - Stores the bitwise AND of the atomic variable and a value. :::
+
+::: api atomicOr( pointer, value ) : Node - Stores the bitwise OR of the atomic variable and a value. :::
+
+::: api atomicXor( pointer, value ) : Node - Stores the bitwise XOR of the atomic variable and a value. :::
+
+::: api atomicExchange( pointer, value ) : Node - Stores a value in the atomic variable and returns the original value. :::
+
+```js
+// Claim a slot: write the new value and get the previous one in a single operation
+const previousOwner = atomicExchange( owners.element( cellIndex ), instanceIndex );
+```
+
+> AI: `atomicExchange()` was added in r188. Use it instead of an `atomicLoad()` followed by an `atomicStore()`, since another invocation can modify the value between the two calls.
 
 </page>
 
@@ -3083,6 +3135,10 @@ In TSL, `texture( map, uv? )` samples a 2D texture with automatic filtering, mip
 - **value**: `Texture | Node` - The texture instance or node.
 :::
 
+::: api textureMatrix( value ) : mat3 - Returns a uniform with the UV transformation matrix of the texture (`offset`, `repeat`, `rotation` and `center`). If a texture node is given, the matrix follows the node's current texture.
+- **value**: `Texture | TextureNode` - The texture or texture node that provides the matrix.
+:::
+
 ### Methods
 
 ::: api .uv( uvNode ) : Node - Returns a sample of the texture using new UV coordinates.
@@ -3129,6 +3185,31 @@ model.material.colorNode = mapNode.rgb;
 ```
 
 > IA: Avoid using `textureNode.uv( uv() )` to sample a texture with different coordinates; use `textureNode.sample( uv() )` instead. Calling `.uv()` mutates the texture node's UV property, whereas `.sample( customUV )` performs a dedicated sample operation at the given coordinates.
+
+### UV Transformation
+
+The UV transformation of the texture (`offset`, `repeat`, `rotation` and `center`) is applied only when the texture is sampled with its default UVs, e.g. `texture( map )`. Custom UVs are used as they are; use `textureMatrix()` to apply the transformation to them:
+
+```js
+import { texture, textureMatrix, uv, vec3 } from 'three/tsl';
+
+const customUV = uv().mul( 2 );
+
+// apply map.offset, map.repeat, map.rotation and map.center to the custom UVs
+const transformedUV = textureMatrix( map ).mul( vec3( customUV, 1 ) ).xy;
+
+const color = texture( map, transformedUV );
+```
+
+Texture methods such as `.sample()`, `.level()`, `.load()` or `.size()` can also be called on nodes that resolve to a texture during the build, e.g. the return of a TSL function:
+
+```js
+const getDetailMap = Fn( ( [ scale ] ) => texture( detailMap, uv().mul( scale ) ) );
+
+const detail = getDetailMap( 4 );
+
+const color = detail.level( 2 ).add( detail.sample( uv().mul( 8 ) ) );
+```
 
 </page>
 
@@ -3264,7 +3345,7 @@ model.material.colorNode = Fn( () => {
 It is possible to use the same [Array](#array) logic for uniforms using Three.js native components or primitive values.
 
 ::: api uniformArray( values, type? )
-- **values**: `Array` - Array of initial values (e.g. `Color`, `Vector3`, numbers, etc.).
+- **values**: `Array` - Array of initial values (e.g. `Color`, `Vector3`, numbers, or constant nodes such as `vec3( 1, 0, 0 )`).
 - **type**: `string` - (Optional) Explicit TSL type name (e.g. `'color'`, `'vec3'`, etc.). Defaults to `null`.
 :::
 
@@ -3311,10 +3392,14 @@ Unlike standard uniforms, storage buffers can be modified directly on the GPU â€
 
 ### Functions
 
-::: api storage( value, type?, count? ) : Node - Creates a storage buffer node for read/write GPU buffer access.
+::: api storage( value, type? ) : Node - Creates a storage buffer node for read/write GPU buffer access. The number of elements is taken from the buffer attribute.
 - **value**: `StorageBufferAttribute | StorageInstancedBufferAttribute | BufferAttribute` - The buffer data attribute.
 - **type**: `string` - (Optional) TSL type name (e.g. `'float'`, `'vec3'`, `'mat4'`, or a Struct).
-- **count**: `number` - (Optional) Number of elements in the buffer.
+:::
+
+::: api storageStruct( value, structType ) : Node - Binds a storage buffer as a single struct instead of an array of elements. The last member of the struct can be a runtime-sized array, whose length follows the size of the buffer. Members are accessed directly with `.get( name )`. WebGPU only.
+- **value**: `StorageBufferAttribute` - The buffer data attribute.
+- **structType**: `Struct` - The struct type created with `struct()`.
 :::
 
 ::: api storageBarrier() : Node - Emits a memory barrier ensuring all pending storage reads and writes are synchronized across GPU invocations.
@@ -3344,7 +3429,7 @@ import { storage, Fn, instanceIndex, time, float, color, positionLocal, normalLo
 // 1. Create a storage buffer for dynamic vertex displacement
 const count = 1024;
 const bufferAttribute = new THREE.StorageBufferAttribute( count, 1 );
-const displacementBuffer = storage( bufferAttribute, 'float', count );
+const displacementBuffer = storage( bufferAttribute, 'float' );
 
 // 2. Compute shader that writes harmonic wave oscillations into the storage buffer
 const computeDisplacement = Fn( () => {
@@ -3371,6 +3456,28 @@ model.material.positionNode = positionLocal.add( normalLocal.mul( disp ) );
 // 5. Color the mesh based on displacement intensity
 const heatColor = disp.mul( 10.0 ).add( 0.5 );
 model.material.colorNode = heatColor.mix( color( 0x112244 ), color( 0x00ffcc ) );
+```
+
+A buffer bound with `storageStruct()` is a single struct, so a header like an atomic counter can be followed by a runtime-sized array:
+
+```js
+import * as THREE from 'three/webgpu';
+import { struct, storageStruct, atomicAdd, instanceIndex, Fn } from 'three/tsl';
+
+const Queue = struct( {
+	length: { type: 'uint', atomic: true },
+	elements: 'array<u32>'
+}, 'Queue' );
+
+const queue = storageStruct( new THREE.StorageBufferAttribute( new Uint32Array( count + 1 ), 1 ), Queue );
+
+const enqueue = Fn( () => {
+
+	const index = atomicAdd( queue.get( 'length' ), 1 );
+
+	queue.get( 'elements' ).element( index ).assign( instanceIndex );
+
+} )().compute( count );
 ```
 
 #### Related
@@ -3872,6 +3979,31 @@ const ripple = wave.sin().abs().oneMinus().pow( 3.0 ); // Soft, high-contrast gl
 model.material.colorNode = ripple.mix( color( 0x050c18 ), color( 0xffaa00 ) );
 ```
 
+### Level of Detail Transition
+
+With `lod.transition = true`, adjacent levels of a `LOD` crossfade instead of switching at once: the `hysteresis` of a level, a fraction of its distance, becomes the band before that distance over which it fades in while the previous level fades out. Both levels are drawn in the band, and their materials blend them with `lodTransition` or `lodDither()`.
+
+::: api lodTransition : float - Opacity of the level of detail drawn by the current object, from `0` to `1`. The opacities of the two levels in a transition add up to `1`. `1` for objects outside of a `LOD` and levels drawn alone. :::
+
+::: api lodDither( noise? ) : bool - Returns whether the current fragment is drawn during a transition, a screen-door mask without blending. The masks of the two levels are complementary, so every pixel is drawn by one of them.
+- **noise**: `float` - (Optional) The threshold of the fragment in `[0, 1)`, the same for both levels. Defaults to `interleavedGradientNoise( screenCoordinate )`.
+:::
+
+::: api lodTransitionState : float - Crossfade state of the level of the nearest `LOD` above the object: the progress of the transition when the level fades in, the progress minus one when it fades out, and `1` when it is drawn alone. :::
+
+```js
+import * as THREE from 'three/webgpu';
+import { lodDither } from 'three/tsl';
+
+statueMaterial.maskNode = lodDither();
+impostorMaterial.maskNode = lodDither();
+
+const lod = new THREE.LOD();
+lod.transition = true;
+lod.addLevel( statue, 0 );
+lod.addLevel( impostor, 50, 0.2 ); // crossfade from 40 to 50 units: the hysteresis is a fraction of the distance
+```
+
 </page>
 
 <page name="Screen">
@@ -3951,6 +4083,22 @@ Viewport nodes return values and textures representing the screen-space viewport
 
 ::: api isBackgroundDepth( depth ) : bool - Returns `true` if the depth value belongs to the background (the cleared far plane). Takes the renderer's reversed depth buffer into account.
 - **depth**: `float` - Depth value, e.g. sampled from a depth texture.
+:::
+
+::: api isDepthInFront( depth, referenceDepth ) : bool - Returns `true` if the depth value is in front of the reference depth value, i.e. closer to the camera. Takes the renderer's reversed depth buffer into account.
+- **depth**: `float` - The depth value.
+- **referenceDepth**: `float` - The reference depth value.
+:::
+
+::: api linearDepth( depth? ) : float - Converts a depth buffer value to linear depth in the `[0, 1]` range (near to far). Perspective, orthographic, logarithmic and reversed depth are handled according to the camera and renderer.
+- **depth**: `float` - (Optional) The depth buffer value. Defaults to the depth of the current fragment.
+:::
+
+::: api depthToViewZ( depth, near, far, camera ) : float - Converts a depth buffer value to view-space Z. Supports perspective and orthographic cameras and any depth buffer type.
+- **depth**: `float` - The depth buffer value.
+- **near**: `float` - The camera's near value.
+- **far**: `float` - The camera's far value.
+- **camera**: `Camera` - The camera that produced the depth value.
 :::
 
 > AI: Prefer `isBackgroundDepth( depth )` over manual checks like `depth.greaterThanEqual( 1.0 )` or `depth.equal( 1.0 )` to detect background pixels in post-processing, since the far plane is `0` with a reversed depth buffer.
@@ -4215,6 +4363,8 @@ Beyond standard shadow mapping, [Node Material](#node-material) provides dedicat
 `shadowPositionWorld` represents the world-space position evaluated when sampling shadow maps. It defaults to `positionWorld`, but can be overridden per-material via `receivedShadowPositionNode` or inside custom shading contexts (e.g. volumetric raymarching) via `context.shadowPositionWorld`:
 
 ::: api shadowPositionWorld : vec3 - Accessor representing the world-space position evaluated during shadow map sampling and shadow passes. :::
+
+Custom shading contexts can also replace the shadow filter of the lights with `context.shadowFilter`, e.g. a single shadow sample per step in volumetric raymarching, where the steps of the ray already smooth the shadow. The function receives the same object as the built-in filters, such as `BasicShadowFilter`, `PCFShadowFilter`, `VSMShadowFilter` and `BasicPointShadowFilter`: `{ depthTexture, shadowCoord, shadow, depthLayer }` for directional and spot lights, and `{ depthTexture, bd3D, dp, distance, shadow }` for point lights.
 
 ```tsl castShadowNode
 import 'scenes/plane';
@@ -4698,6 +4848,26 @@ glowMaterial.mrtNode = mrt( {
 } );
 ```
 
+### Motion Vectors
+
+Temporal effects such as TRAA, motion blur, SSR and SSGI reproject the previous frame with motion vectors written to an MRT attachment:
+
+::: api velocity : vec2 - The screen-space motion of the fragment since the previous frame, the difference between the current and previous position in NDC space (`xy`, Y up). Skinned, morphed, instanced and batched meshes are supported. :::
+
+::: api velocityViewZ : float - The change of the view-space depth of the fragment since the previous frame. It depends on the uniforms of `velocity`, so both must be used in the same material. :::
+
+```js
+import { pass, mrt, output, normalView, velocity, velocityViewZ, vec3 } from 'three/tsl';
+
+const scenePass = pass( scene, camera );
+
+scenePass.setMRT( mrt( {
+	output,
+	normal: normalView,
+	velocity: vec3( velocity, velocityViewZ )
+} ) );
+```
+
 ```tsl splitView
 import 'scenes/shaderball';
 import { pass, mrt, output, normalWorld, positionWorld, screenUV, step, mix } from 'three/tsl';
@@ -4871,6 +5041,15 @@ Effects are encapsulated into reusable nodes from `three/addons/tsl/display/` th
 - **options**: `Object` - (Optional) Additional options.
 :::
 
+::: api reprojectedBeauty( beautyPass, prePass ) : ReprojectedBeautyNode - Reprojects the beauty of the previous frame into the current one, so screen-space effects such as SSR or SSGI can trace it before the beauty of the current frame is rendered. RGB holds the color, alpha the history support. Import from `three/addons/tsl/display/ReprojectedBeautyNode.js`.
+- **beautyPass**: `PassNode` - The beauty pass, rendered after the effect.
+- **prePass**: `PassNode` - The pre-pass providing the depth and a `velocity` output with `vec3( velocity, velocityViewZ )`.
+:::
+
+::: api clampHalfFloat( color ) : vec4 - Clamps a color to the finite range of half float render targets, so NaN, negative and infinite values can't enter them, e.g. the history of temporal effects.
+- **color**: `vec4` - The color to clamp.
+:::
+
 ```tsl bloomExample
 import 'scenes/shaderball';
 import { pass } from 'three/tsl';
@@ -5038,10 +5217,17 @@ For such scenarios, set **`renderPipeline.outputColorTransform = false`** and us
 
 ::: api renderPipeline.outputColorTransform : boolean - Controls whether default tone mapping and color space transformation are automatically applied to the pipeline's output node. Defaults to `true`. :::
 
-::: api renderOutput( colorNode, toneMapping?, outputColorSpace? ) : RenderOutputNode - Applies tone mapping and color space transformation to a color node.
+::: api renderOutput( colorNode, toneMapping?, outputColorSpace?, dithering? ) : RenderOutputNode - Applies tone mapping, color space transformation and dithering to a color node.
 - **colorNode**: `Node` - The color or pass node to transform.
 - **toneMapping**: `number` - (Optional) Tone mapping technique to apply. Defaults to the renderer's active tone mapping.
 - **outputColorSpace**: `string` - (Optional) Target color space. Defaults to the renderer's active output color space (typically `SRGBColorSpace`).
+- **dithering**: `boolean` - (Optional) Whether to apply dithering. Defaults to the renderer's `dithering` setting.
+:::
+
+::: api renderer.dithering : boolean - Adds a small amount of screen-space noise to the final output to remove the appearance of banding in smooth gradients. Defaults to `false`. :::
+
+::: api dither( color ) : vec4 - Applies the dithering of the output to a color: noise in the range of Â±0.5/255, to be used on the final color right before it is written to an 8-bit target.
+- **color**: `vec4` - The input color.
 :::
 
 ```js
@@ -5169,6 +5355,26 @@ Timer nodes allow accessing the elapsed time and the delta time of the current f
 ::: api time : float - Represents the elapsed time in seconds. :::
 
 ::: api deltaTime : float - Represents the delta time in seconds. :::
+
+By default, the renderer starts a new frame on each tick of its animation loop, which updates `time`, `deltaTime` and the nodes with frame events. To render offline at a fixed frame rate or render multiple subframes per animation frame, disable `frameAutoUpdate` and update the frame manually:
+
+::: api renderer.frameAutoUpdate : boolean - Whether the renderer starts a new frame automatically in its animation loop. Defaults to `true`. :::
+
+::: api renderer.updateFrame( deltaTime? ) : void - Finishes the current frame and starts a new one. Call it once per frame when `frameAutoUpdate` is `false`.
+- **deltaTime**: `number` - (Optional) The delta time in seconds. Defaults to the elapsed time since the last frame update.
+:::
+
+```js
+// Render a video at a fixed rate of 30 frames per second
+renderer.frameAutoUpdate = false;
+
+for ( let i = 0; i < frameCount; i ++ ) {
+
+	renderer.updateFrame( 1 / 30 );
+	renderer.render( scene, camera );
+
+}
+```
 
 ```tsl timeExample
 import 'scenes/shaderball';
@@ -5807,6 +6013,14 @@ In modern rendering and deferred pipelines (MRT), packing reduces memory bandwid
 
 ::: api unpackNormal( xy ) : vec3 - Reconstructs a full 3D normal vector from 2D XY coordinates by projecting onto a hemisphere.
 - **xy**: `vec2` - The X and Y coordinates in the `[-1, 1]` range.
+:::
+
+::: api packNormalToOctahedral( normal ) : vec2 - Encodes a nonzero direction as signed octahedral coordinates in `[-1, 1]`. The input does not need to be normalized. Store the result in a signed two-channel format such as RG16F.
+- **normal**: `vec3` - The nonzero direction to encode.
+:::
+
+::: api unpackOctahedralToNormal( encoded ) : vec3 - Decodes signed octahedral coordinates back into a normalized direction.
+- **encoded**: `vec2` - The signed octahedral coordinates in `[-1, 1]`.
 :::
 
 ### Float & Vector Bit-Packing
@@ -6768,7 +6982,7 @@ plane.material.colorNode = finalColor.debug();
 
 <page name="Builtin Context">
 
-TSL provides pre-built context helpers such as **`builtinAOContext()`** and **`builtinShadowContext()`** to quickly modify ambient occlusion and lighting shadow behavior across a material or node sub-graph without manually writing custom `getAO` or `getShadow` context handler objects.
+TSL provides pre-built context helpers such as **`builtinAOContext()`**, **`builtinShadowContext()`**, **`builtinIndirectDiffuseContext()`** and **`builtinIndirectSpecularContext()`** to quickly modify ambient occlusion, shadows and indirect lighting across a material or node sub-graph without manually writing custom context handler objects. They are typically assigned to `pass.contextNode` to feed screen-space effects such as SSAO, SSGI and SSR back into the lighting of the scene.
 
 ::: api builtinAOContext( aoNode, node? ) : ContextNode - Intercepts `getAO` to modulate ambient occlusion for non-transparent materials by `aoNode`.
 - **aoNode**: `Node` - The ambient occlusion node to multiply.
@@ -6785,6 +6999,20 @@ TSL provides pre-built context helpers such as **`builtinAOContext()`** and **`b
 
 ::: api .builtinShadowContext( shadowNode, light ) : ContextNode - Method chaining helper to wrap the current node expression with a built-in shadow context. :::
 
+::: api builtinIndirectDiffuseContext( diffuseNode, node? ) : ContextNode - Adds indirect diffuse lighting, e.g. global illumination, to the materials. The materials add the irradiance as is, without applying occlusion, and scale their own occluded irradiance by one minus the coverage. Materials with `transparent` enabled are skipped.
+- **diffuseNode**: `vec4` - The indirect diffuse irradiance in RGB and its coverage in alpha.
+- **node**: `Node` - (Optional) Node expression to wrap with this context. Defaults to `null`.
+:::
+
+::: api .builtinIndirectDiffuseContext( diffuseNode ) : ContextNode - Method chaining helper to wrap the current node expression with a built-in indirect diffuse context. :::
+
+::: api builtinIndirectSpecularContext( specularNode, node? ) : ContextNode - Adds indirect specular lighting, e.g. screen-space reflections, to the materials. The materials add the radiance as is and scale their own radiance by one minus the coverage, then shade the sum with their BRDF. Materials with `transparent` enabled are skipped.
+- **specularNode**: `vec4` - The indirect specular radiance in RGB and its coverage in alpha.
+- **node**: `Node` - (Optional) Node expression to wrap with this context. Defaults to `null`.
+:::
+
+::: api .builtinIndirectSpecularContext( specularNode ) : ContextNode - Method chaining helper to wrap the current node expression with a built-in indirect specular context. :::
+
 ### Example
 
 ```js
@@ -6792,6 +7020,18 @@ import { builtinAOContext } from 'three/tsl';
 
 // Modulate global ambient occlusion and shadow for the material
 myPass.contextNode = builtinAOContext( screenSpaceAO ).builtinShadowContext( screenSpaceShadow, dirLight );
+```
+
+```js
+import { builtinIndirectDiffuseContext, builtinIndirectSpecularContext, vec4, screenUV } from 'three/tsl';
+
+// SSGI: irradiance in RGB, the coverage of the AO in alpha
+const giContext = builtinIndirectDiffuseContext( vec4( gi.sample( screenUV ).rgb.mul( Math.PI ), ao.sample( screenUV ).r.oneMinus() ) );
+
+// SSR: reflected radiance in RGB, the coverage of the hits in alpha
+const ssrContext = builtinIndirectSpecularContext( ssr.sample( screenUV ) );
+
+beautyPass.contextNode = giContext;
 ```
 
 </page>

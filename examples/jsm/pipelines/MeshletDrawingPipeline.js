@@ -29,10 +29,10 @@ import {
 	storage, uniform, uniformArray, instanceIndex, vertexIndex, varying, context as contextNode, overrideNodes, Return,
 	modelWorldMatrix, modelWorldMatrixInverse, modelNormalMatrix, modelPosition, modelViewPosition, mat3,
 	positionLocal, positionPrevious, normalLocal, transformNormal, velocity, materialColor, varyingProperty,
-	cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, workgroupId, localId, floatBitsToUint, workgroupArray, workgroupBarrier, packHalf2x16, unpackHalf2x16
+	cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, workgroupId, localId, floatBitsToUint, workgroupArray, workgroupBarrier, packHalf2x16, unpackHalf2x16, lodDither, lodTransitionState
 } from 'three/tsl';
 
-import { createMeshlets, ready as clusterProcessingReady, MESHLET_SIZE, MAX_LODS } from '../utils/MeshletGeometryUtils.js';
+import { createMeshlets, ready as clusterProcessingReady, MESHLET_SIZE, MAX_LODS, CHUNK_STRIDE } from '../utils/MeshletGeometryUtils.js';
 
 // the offsets of the objects are stored as 32-bit floats in the batch table, which represent integers up to 2^24
 
@@ -54,20 +54,29 @@ const CLUSTERS_PER_OBJECT = 8;
 const MIN_CLUSTER_BUDGET = 1 << 22;
 
 // the work queue of a batch holds the visible clusters of its objects, a budget of clusters per object and at least
-// the clusters of a number of objects. the counters of the culling are read every interval of projections, the
+// the clusters of a number of objects. the counters of the culling are read once the last read is done, the
 // budgets exceeded in the last frame grow by the growth of the culling
 
 const QUEUE_ITEMS_PER_OBJECT = 4;
 const QUEUE_MIN_OBJECTS = 64;
-const COUNTER_READBACK_INTERVAL = 30;
 
-// the occlusion culling is skipped while it culls less than this fraction of the visible clusters, the depth of its
-// first phase would cost more than it saves. it's measured again in the last projections before each read of the counters
+// the two queues of a batch with a far material fit into the queue buffer at the smallest binding size of the devices
 
-const OCCLUSION_MIN_CULLED = 0.3;
-const OCCLUSION_PROBE_PROJECTIONS = 3;
+const MAX_WORK_ITEMS = DEFAULT_MAX_BINDING_SIZE / 16 / 2;
 
-const MAX_WORK_ITEMS = 1 << 20;
+// the work items shared by the queues of a culling whose visible clusters were not measured yet. all clusters of a large
+// scene would allocate gigabytes of queues for the few frames until the first read of the counters
+
+const MAX_UNMEASURED_WORK_ITEMS = 1 << 24;
+
+// the work items of a queue whose visible clusters were not measured yet: all clusters of its objects up to this
+// budget, so a single render like a shadow map isn't incomplete. the measures grow it up to MAX_WORK_ITEMS
+
+const UNMEASURED_QUEUE_BUDGET = 1 << 20;
+
+// the largest factor of the threshold of the level of detail while the visible clusters exceed the buffers
+
+const MAX_LOD_BIAS = 64;
 const MAX_WORKGROUPS = 65535;
 
 // the culling of all batches of a render list: one thread per cluster of the visible objects, the parameters of the
@@ -87,6 +96,11 @@ const BATCH_STRIDE = 4;
 
 const GEOMETRY_LOD_ROW = 2;
 const GEOMETRY_STRIDE = GEOMETRY_LOD_ROW + MAX_LODS;
+
+// the levels of detail of a geometry are a hierarchy of clusters, flagged in the number of levels
+
+const HIERARCHY_BIT = 256;
+const LOD_COUNT_MASK = HIERARCHY_BIT - 1;
 
 // the record of a slot stores its batch and its geometry
 
@@ -160,24 +174,34 @@ const drawInstanceIndex = /*@__PURE__*/ new IndexNode( IndexNode.INSTANCE );
 const swizzle = ( node, itemSize ) => itemSize === 1 ? node.x : itemSize === 2 ? node.xy : itemSize === 3 ? node.xyz : node;
 
 /**
- * Returns the screen-door dither mask of a crossfade: the coverage of the coarser representation is stored in the
- * transition bits, the finer one draws the complementary pixels. A coverage of zero draws all pixels.
+ * Returns the crossfade state of a work item, the value of `lodTransitionState` for the materials: the coverage of
+ * the coarser representation is stored in the transition bits, the finer one fades out. A coverage of zero is drawn
+ * alone.
+ *
+ * @private
+ * @param {Node<uint>} transition - The packed transition of the work item.
+ * @param {Node<bool>} coarse - Whether the coarser representation is drawn.
+ * @return {Node<float>} The crossfade state.
+ */
+const createTransitionState = ( transition, coarse ) => {
+
+	const coverage = transition.shiftRight( COVERAGE_SHIFT ).bitAnd( TRANSITION_MASK );
+	const threshold = float( coverage ).div( TRANSITION_MASK );
+
+	return select( coverage.equal( 0 ), float( 1 ), select( coarse, threshold, threshold.sub( 1 ) ) );
+
+};
+
+/**
+ * Returns the screen-door dither mask of a crossfade, `lodDither()` of its crossfade state: the coarser
+ * representation and the finer one draw complementary pixels.
  *
  * @private
  * @param {Node<uint>} transition - The packed transition of the work item.
  * @param {Node<bool>} coarse - Whether the coarser representation is drawn.
  * @return {Node<bool>} Whether the pixel is drawn.
  */
-const createDitherMask = ( transition, coarse ) => Fn( () => {
-
-	const coverage = transition.shiftRight( COVERAGE_SHIFT ).bitAnd( TRANSITION_MASK );
-	const pixel = floor( screenCoordinate.xy );
-	const noise = fract( fract( pixel.dot( vec2( 0.06711056, 0.00583715 ) ) ).mul( 52.9829189 ) );
-	const threshold = float( coverage ).div( TRANSITION_MASK );
-
-	return coverage.equal( 0 ).or( select( coarse, noise.lessThan( threshold ), noise.greaterThanEqual( threshold ) ) );
-
-} )();
+const createDitherMask = ( transition, coarse ) => overrideNodes( [[ lodTransitionState, createTransitionState( transition, coarse ) ]], lodDither() );
 
 let _pulledPositionAttribute = null;
 
@@ -612,7 +636,7 @@ function createImpostorClusters( impostor ) {
 	return {
 		isImpostor: true,
 		impostor,
-		chunkArray: new Float32Array( [ center.x, center.y, center.z, radius, 0, 0, 0, 1 ] ),
+		chunkArray: new Float32Array( [ center.x, center.y, center.z, radius, 0, 0, 0, 1, ...new Array( ( CHUNK_STRIDE - 2 ) * 4 ).fill( 0 ) ] ),
 		chunkCount: 1,
 		lodOffsetValues: [ new Vector4( 0, MESHLET_SIZE, 0, 0 ) ],
 		lodTriangleEnds: [ MESHLET_SIZE ],
@@ -858,14 +882,17 @@ class MeshletCulling {
 	 * @param {?Object} parameters.occlusion - The occlusion data of the view, if the clusters are occlusion culled.
 	 * @param {?Function} parameters.boundsNode - Returns the bounding sphere of the deformed positions.
 	 * @param {?Object} parameters.view - The view of the render list.
+	 * @param {boolean} [parameters.mvp=false] - Whether the view projections of the world matrices are stored for the batches
+	 * reading them, like the software rasterizer of the visibility buffer.
 	 */
-	constructor( capacity, { shadow, occlusion, boundsNode, view } ) {
+	constructor( capacity, { shadow, occlusion, boundsNode, view, mvp = false } ) {
 
 		this.capacity = capacity;
 		this.shadow = shadow;
 		this.occlusion = occlusion;
 		this.boundsNode = boundsNode;
 		this.view = view;
+		this.mvp = mvp;
 
 		this.batches = [];
 		this.attributes = [];
@@ -894,7 +921,6 @@ class MeshletCulling {
 		this.tableOffset = uniform( 0, 'uint' );
 		this.geometryOffset = uniform( 0, 'uint' );
 		this.prepassArgsBase = uniform( 0, 'uint' );
-		this.occludedCounter = uniform( 0, 'uint' );
 		this.maxClusters = uniform( 0, 'uint' );
 
 		// the buffers are allocated for the capacity and replaced by resize(), the nodes reading them and the batches stay valid
@@ -903,13 +929,13 @@ class MeshletCulling {
 
 		// the data of the objects: the world matrix, the bounding sphere ( w: the maximum scale, negative if the scale is
 		// not uniform ), the level of LOD objects ( the position of the LOD object, the distance range and the distance of
-		// the far material ) and the view projection of the world matrix. the batches of the groups of the same objects
-		// share the data of the objects, each batch has its own slots of the culling
+		// the far material ) and the view projection of the world matrix, if a batch reads it. the batches of the groups of
+		// the same objects share the data of the objects, each batch has its own slots of the culling
 
 		const instanceWorld = storage( this.worldAttribute, 'mat4' ).toReadOnly();
 		const instanceBounds = storage( this.boundsAttribute, 'vec4' ).toReadOnly();
 		const instanceLevel = storage( this.levelAttribute, 'vec4' ).toReadOnly();
-		const instanceMvp = storage( this.mvpAttribute, 'mat4' );
+		const instanceMvp = mvp === true ? storage( this.mvpAttribute, 'mat4' ) : null;
 
 		// the world matrices and bounds written on the GPU, by the batches of instanced meshes
 
@@ -945,7 +971,7 @@ class MeshletCulling {
 		const geometryRow = ( geometry, index ) => chunkPool.element( geometry.mul( GEOMETRY_STRIDE ).add( index ).add( this.geometryOffset ) );
 		const geometryRowBits = ( geometry, index ) => floatBitsToUint( geometryRow( geometry, index ) );
 
-		// the counters: the clusters, then the near and the far queue of each batch and the clusters culled by the occlusion
+		// the counters: the clusters, then the near and the far queue of each batch
 
 		const counters = storage( this.countersAttribute, 'uint' ).toAtomic();
 		const countersRead = storage( this.countersAttribute, 'uint' ).toReadOnly();
@@ -978,10 +1004,12 @@ class MeshletCulling {
 
 		this.bufferNodes = [
 			[ instanceWorld, 'worldAttribute' ], [ this.worldWrite, 'worldAttribute' ], [ instanceBounds, 'boundsAttribute' ], [ this.boundsWrite, 'boundsAttribute' ],
-			[ instanceLevel, 'levelAttribute' ], [ instanceMvp, 'mvpAttribute' ], [ instanceRecord, 'recordAttribute' ], [ chunkPool, 'chunkAttribute' ],
+			[ instanceLevel, 'levelAttribute' ], [ instanceRecord, 'recordAttribute' ], [ chunkPool, 'chunkAttribute' ],
 			[ counters, 'countersAttribute' ], [ countersRead, 'countersAttribute' ], [ workQueue, 'queueAttribute' ], [ clusterOwner, 'clusterOwnerAttribute' ],
 			[ args, 'argsAttribute' ], [ this.instanceRecordRead, 'recordAttribute' ]
 		];
+
+		if ( instanceMvp !== null ) this.bufferNodes.push( [ instanceMvp, 'mvpAttribute' ] );
 
 		if ( clusterVisibility !== null ) this.bufferNodes.push( [ clusterVisibility, 'visibilityAttribute' ] );
 
@@ -992,6 +1020,11 @@ class MeshletCulling {
 		this.cameraPosition = uniform( new Vector3() );
 		this.cameraZoom = uniform( 1.0 );
 		this.viewSize = uniform( new Vector2() );
+
+		// the depth of perspective views as the distance to the far plane, x + y / w with the w of the clip position: the
+		// z of the clip position doesn't separate distant surfaces with the precision of floats
+
+		this.farDepth = uniform( new Vector2() );
 
 		// the view selecting the level of detail, orthographic views select it independent of the distance
 
@@ -1048,6 +1081,7 @@ class MeshletCulling {
 
 			const lodLevel = uint( CULLED ).toVar();
 			const clusterCount = uint( 0 ).toVar();
+			const skippedClusters = uint( 0 ).toVar();
 			const transition = uint( 0 ).toVar();
 			const scaleBits = uint( 0 ).toVar();
 
@@ -1156,40 +1190,113 @@ class MeshletCulling {
 
 				If( visible, () => {
 
-					// the errors grow with the level, so the last level within the threshold is the simplest acceptable one
+					const lodCount = min( geometryLevels.x.bitAnd( LOD_COUNT_MASK ), uint( batchGeometry.z ) ).toVar();
+					const hierarchy = geometryLevels.x.bitAnd( HIERARCHY_BIT ).notEqual( uint( 0 ) );
 
-					const lodCount = min( geometryLevels.x, uint( batchGeometry.z ) ).toVar();
+					if ( instanceMvp !== null ) instanceMvp.element( data ).assign( projScreenMatrix.mul( matrixWorld ) );
 
-					lodLevel.assign( 0 );
+					If( hierarchy, () => {
 
-					Loop( { name: 'lod', type: 'uint', start: uint( 1 ), end: lodCount, condition: '<' }, ( { lod } ) => {
+						// the bands of the cluster hierarchy whose clusters can be drawn at the distances of the object: the smallest
+						// error of their clusters is small enough at the farthest distance and the largest error of their parents
+						// isn't at the closest. the bands are consecutive, the cluster culling selects the clusters. the margin of the
+						// errors of the parents covers the scale of the cluster culling, rounded up to a half float
 
-						If( geometryRow( geometryIndex, lod.add( GEOMETRY_LOD_ROW ) ).w.mul( scale ).mul( pixelFactor ).lessThanEqual( lodThreshold ), () => {
+						const perspective = lodPerspective.greaterThan( 0.5 );
+						const nearDistance = select( perspective, max( 0.01, centerDistance.sub( radius.mul( 2 ) ) ), float( 1.0 ) );
+						const farDistance = select( perspective, centerDistance.add( radius.mul( 2 ) ), float( 1.0 ) );
+						const errorScale = scale.mul( lodScale );
+						const parentErrorScale = errorScale.mul( 1.01 );
+						const firstBand = lodCount.toVar();
+						const lastBand = uint( 0 ).toVar();
 
-							lodLevel.assign( lod );
+						Loop( { name: 'band', type: 'uint', start: uint( 0 ), end: lodCount, condition: '<' }, ( { band } ) => {
+
+							const bandData = geometryRow( geometryIndex, band.add( GEOMETRY_LOD_ROW ) );
+
+							If( bandData.z.mul( errorScale ).div( farDistance ).lessThanEqual( lodThreshold ).and( bandData.w.mul( parentErrorScale ).div( nearDistance ).greaterThan( lodThreshold ) ), () => {
+
+								firstBand.assign( min( firstBand, band ) );
+								lastBand.assign( band );
+
+							} );
 
 						} );
 
+						If( firstBand.greaterThan( lastBand ), () => {
+
+							firstBand.assign( lodCount.sub( 1 ) );
+							lastBand.assign( lodCount.sub( 1 ) );
+
+						} );
+
+						const firstData = geometryRow( geometryIndex, firstBand.add( GEOMETRY_LOD_ROW ) );
+						const lastData = geometryRow( geometryIndex, lastBand.add( GEOMETRY_LOD_ROW ) );
+
+						// the clusters are sorted by the errors of their parents: the clusters of the first band whose parents are
+						// drawn at the closest distance are skipped, a binary search
+
+						const minParentError = lodThreshold.mul( nearDistance ).div( parentErrorScale );
+						const bandChunk = geometryLevels.z.add( uint( firstData.x ).div( MESHLET_SIZE ) );
+						const high = uint( firstData.y ).div( MESHLET_SIZE ).toVar();
+
+						Loop( 16, () => {
+
+							If( skippedClusters.lessThan( high ), () => {
+
+								const middle = skippedClusters.add( high ).shiftRight( 1 );
+
+								If( chunkPool.element( bandChunk.add( middle ).mul( CHUNK_STRIDE ).add( 4 ) ).y.lessThanEqual( minParentError ), () => {
+
+									skippedClusters.assign( middle.add( 1 ) );
+
+								} ).Else( () => {
+
+									high.assign( middle );
+
+								} );
+
+							} );
+
+						} );
+
+						lodLevel.assign( firstBand );
+						clusterCount.assign( uint( lastData.x.add( lastData.y ).sub( firstData.x ) ).div( MESHLET_SIZE ).sub( skippedClusters ) );
+
+					} ).Else( () => {
+
+						// the errors grow with the level, so the last level within the threshold is the simplest acceptable one
+
+						lodLevel.assign( 0 );
+
+						Loop( { name: 'lod', type: 'uint', start: uint( 1 ), end: lodCount, condition: '<' }, ( { lod } ) => {
+
+							If( geometryRow( geometryIndex, lod.add( GEOMETRY_LOD_ROW ) ).w.mul( scale ).mul( pixelFactor ).lessThanEqual( lodThreshold ), () => {
+
+								lodLevel.assign( lod );
+
+							} );
+
+						} );
+
+						// the objects smaller than the coarse radius use their simplest level
+
+						If( screenRadius.lessThan( coarseScreenRadius ), () => {
+
+							lodLevel.assign( lodCount.sub( 1 ) );
+
+						} );
+
+						// the clusters of the level
+
+						clusterCount.assign( uint( geometryRow( geometryIndex, lodLevel.add( GEOMETRY_LOD_ROW ) ).y ).div( MESHLET_SIZE ) );
+
 					} );
-
-					// the objects smaller than the coarse radius use their simplest level
-
-					If( screenRadius.lessThan( coarseScreenRadius ), () => {
-
-						lodLevel.assign( lodCount.sub( 1 ) );
-
-					} );
-
-					instanceMvp.element( data ).assign( projScreenMatrix.mul( matrixWorld ) );
-
-					// the clusters of the level
-
-					clusterCount.assign( uint( geometryRow( geometryIndex, lodLevel.add( GEOMETRY_LOD_ROW ) ).y ).div( MESHLET_SIZE ) );
 
 					// crossfade into the next level before it reaches the threshold, clamped to half the
 					// error gap between the two levels so adjacent transitions cannot overlap
 
-					If( flags.bitAnd( FLAG_DITHER ).notEqual( uint( 0 ) ).and( this.lodTransition.greaterThan( 0 ) ).and( impostorAmount.equal( 0 ) ).and( lodLevel.add( 1 ).lessThan( lodCount ) ).and( screenRadius.greaterThanEqual( coarseScreenRadius ) ).and( screenRadius.greaterThanEqual( this.transitionScreenRadius ) ), () => {
+					If( hierarchy.not().and( flags.bitAnd( FLAG_DITHER ).notEqual( uint( 0 ) ) ).and( this.lodTransition.greaterThan( 0 ) ).and( impostorAmount.equal( 0 ) ).and( lodLevel.add( 1 ).lessThan( lodCount ) ).and( screenRadius.greaterThanEqual( coarseScreenRadius ) ).and( screenRadius.greaterThanEqual( this.transitionScreenRadius ) ), () => {
 
 						const next = geometryRow( geometryIndex, lodLevel.add( GEOMETRY_LOD_ROW + 1 ) );
 						const current = geometryRow( geometryIndex, lodLevel.add( GEOMETRY_LOD_ROW ) );
@@ -1267,9 +1374,11 @@ class MeshletCulling {
 			const base = workgroupBase.element( uint( 0 ) ).toVar();
 			const firstCluster = base.add( workgroupOffsets.element( localId.x ) ).sub( clusterCount ).toVar();
 
+			// the clusters of an object count from the first cluster of its level, the skipped clusters of a hierarchy included
+
 			If( slot.lessThan( objectEnd ), () => {
 
-				instanceRecord.element( slot ).assign( uvec4( firstCluster, lodLevel.bitOr( transition.shiftLeft( TRANSITION_SHIFT ) ).bitOr( batch.shiftLeft( 16 ) ), scaleBits, slotData ) );
+				instanceRecord.element( slot ).assign( uvec4( firstCluster.sub( skippedClusters ), lodLevel.bitOr( transition.shiftLeft( TRANSITION_SHIFT ) ).bitOr( batch.shiftLeft( 16 ) ), scaleBits, slotData ) );
 
 			} );
 
@@ -1345,8 +1454,9 @@ class MeshletCulling {
 			const batchGeometry = row( batch, 2 );
 			const geometryLevels = geometryRowBits( geometryIndex, 1 );
 			const fineCount = uint( geometryRow( geometryIndex, lodLevel.add( GEOMETRY_LOD_ROW ) ).y ).div( MESHLET_SIZE );
+			const hierarchy = geometryLevels.x.bitAnd( HIERARCHY_BIT ).notEqual( uint( 0 ) );
 
-			If( transition.greaterThan( 0 ).and( chunk.greaterThanEqual( fineCount ) ), () => {
+			If( transition.greaterThan( 0 ).and( chunk.greaterThanEqual( fineCount ) ).and( hierarchy.not() ), () => {
 
 				chunk.subAssign( fineCount );
 				lodLevel.addAssign( 1 );
@@ -1356,15 +1466,19 @@ class MeshletCulling {
 
 			const lodData = geometryRow( geometryIndex, lodLevel.add( GEOMETRY_LOD_ROW ) );
 
+			// the clusters of a hierarchy follow each other from the first band of the object, the visibility is stored per cluster of
+			// the geometry
+
+			const chunkStart = select( hierarchy, uint( lodData.x ).div( MESHLET_SIZE ), uint( lodData.z ) );
 			const local = slot.sub( uint( batchObjects.x ) );
 			const maxChunks = uint( batchQueues.w );
-			const visibilityIndex = uint( batchQueues.z ).add( local.mul( maxChunks ) ).add( chunk );
+			const visibilityIndex = uint( batchQueues.z ).add( local.mul( maxChunks ) ).add( select( hierarchy, chunkStart.add( chunk ), chunk ) );
 
 			// the first triangle of the level in the geometry pool, the draws read the triangles of all geometries
 
 			const lodTriangleStart = geometryLevels.y.add( uint( lodData.x ) );
-			const lodNumTriangles = uint( lodData.y );
-			const chunkIndex = geometryLevels.z.add( uint( lodData.z ) ).add( chunk );
+			const lodNumTriangles = select( hierarchy, chunk.add( 1 ).mul( MESHLET_SIZE ), uint( lodData.y ) );
+			const chunkIndex = geometryLevels.z.add( chunkStart ).add( chunk );
 
 			If( chunk.lessThan( lodNumTriangles.div( MESHLET_SIZE ) ), () => {
 
@@ -1378,17 +1492,7 @@ class MeshletCulling {
 
 						If( coarse.not(), () => {
 
-							If( clusterVisibility.element( visibilityIndex ).notEqual( lodLevel.add( 1 ) ), () => {
-
-								atomicAdd( counters.element( this.occludedCounter ), 1 );
-
-							} );
-
 							clusterVisibility.element( visibilityIndex ).assign( uint( 0 ) );
-
-						} ).Else( () => {
-
-							atomicAdd( counters.element( this.occludedCounter ), 1 );
 
 						} );
 
@@ -1400,7 +1504,7 @@ class MeshletCulling {
 
 				const matrixWorld = instanceWorld.element( uint( batchQueues.x ).add( local ) );
 
-				const chunkBounds = chunkPool.element( chunkIndex.mul( 2 ) );
+				const chunkBounds = chunkPool.element( chunkIndex.mul( CHUNK_STRIDE ) );
 				const chunkCenter = matrixWorld.mul( vec4( chunkBounds.xyz, 1.0 ) ).xyz.toVar();
 				const chunkRadius = chunkBounds.w.mul( objectScale.abs() ).add( objectBounds.y ).toVar();
 				const chunkCullBounds = deformBounds( chunkCenter, chunkRadius );
@@ -1415,7 +1519,7 @@ class MeshletCulling {
 
 					If( objectScale.greaterThan( 0.0 ).and( uint( batchGeometry.w ).bitAnd( FLAG_CONE ).notEqual( uint( 0 ) ) ), () => {
 
-						const cone = chunkPool.element( chunkIndex.mul( 2 ).add( 1 ) );
+						const cone = chunkPool.element( chunkIndex.mul( CHUNK_STRIDE ).add( 1 ) );
 						const coneAxis = normalize( matrixWorld.mul( vec4( cone.xyz, 0.0 ) ).xyz );
 						const toCluster = chunkCenter.sub( cameraPosition );
 
@@ -1434,6 +1538,34 @@ class MeshletCulling {
 					const plane = frustumPlanes.element( planeIndex );
 
 					If( dot( plane.xyz, chunkCullBounds.xyz ).add( plane.w ).lessThan( chunkCullBounds.w.negate() ), () => {
+
+						chunkVisible.assign( false );
+
+					} );
+
+				} );
+
+				// the cluster hierarchy: a cluster is drawn if its error is small enough on the screen and the error of
+				// its parents isn't. the errors are projected at the closest point of their spheres
+
+				If( hierarchy, () => {
+
+					const scale = objectScale.abs();
+
+					const projectedError = ( sphere, error ) => {
+
+						const center = matrixWorld.mul( vec4( sphere.xyz, 1.0 ) ).xyz;
+						const sphereDistance = select( lodPerspective.greaterThan( 0.5 ), max( 0.01, distance( lodPosition, center ).sub( sphere.w.mul( scale ) ) ), float( 1.0 ) );
+
+						return error.mul( scale ).mul( lodScale ).div( sphereDistance );
+
+					};
+
+					const errors = chunkPool.element( chunkIndex.mul( CHUNK_STRIDE ).add( 4 ) );
+					const own = projectedError( chunkPool.element( chunkIndex.mul( CHUNK_STRIDE ).add( 2 ) ), errors.x );
+					const parent = projectedError( chunkPool.element( chunkIndex.mul( CHUNK_STRIDE ).add( 3 ) ), errors.y );
+
+					If( own.greaterThan( lodThreshold ).or( parent.lessThanEqual( lodThreshold ) ), () => {
 
 						chunkVisible.assign( false );
 
@@ -1470,19 +1602,7 @@ class MeshletCulling {
 
 						if ( phase === 'second' ) {
 
-							If( chunkVisible, () => {
-
-								const occluded = isOccluded( projScreenMatrix, chunkCullBounds );
-
-								If( occluded.not(), enqueue );
-
-								If( occluded, () => {
-
-									atomicAdd( counters.element( this.occludedCounter ), 1 );
-
-								} );
-
-							} );
+							If( chunkVisible.and( isOccluded( projScreenMatrix, chunkCullBounds ).not() ), enqueue );
 
 						}
 
@@ -1512,14 +1632,6 @@ class MeshletCulling {
 							const occluded = isOccluded( projScreenMatrix, chunkCullBounds );
 
 							If( occluded.not().and( wasVisible.not() ), enqueue );
-
-							// the clusters which would be drawn without the occlusion culling
-
-							If( occluded.and( wasVisible.not() ), () => {
-
-								atomicAdd( counters.element( this.occludedCounter ), 1 );
-
-							} );
 
 							clusterVisibility.element( visibilityIndex ).assign( select( occluded, uint( 0 ), visibilityValue ) );
 
@@ -1559,7 +1671,6 @@ class MeshletCulling {
 
 			this.cullNodes = [ computeReset, computeCull, computeClusterArgs, createClusterCull( 'all' ) ];
 			this.computeNodes = [ computeDrawArgs ];
-			this.skipOcclusionNodes = [];
 
 		} else {
 
@@ -1590,10 +1701,6 @@ class MeshletCulling {
 
 			this.cullNodes = [ computeReset, computeCull, computeClusterArgs, createClusterCull( 'first' ), createArgs( true, 'MeshletDrawingPipeline Occlusion Args' ) ];
 			this.computeNodes = [ computeObjectOcclusion, createClusterCull( 'second' ), computeDrawArgs ];
-
-			// the culling without the occlusion, while it culls few clusters
-
-			this.skipOcclusionNodes = [ computeReset, computeCull, computeClusterArgs, createClusterCull( 'all' ), computeDrawArgs ];
 
 			this.objectCountNodes = [ computeObjectOcclusion ];
 
@@ -1629,7 +1736,7 @@ class MeshletCulling {
 		// the buffers written only by the GPU are created from views of one buffer of zeros, the CPU doesn't keep the
 		// initial data of each buffer. the views must not be written
 
-		const zeroBuffer = new ArrayBuffer( Math.max( data * 16, capacity.queue * 4, capacity.clusters, capacity.visibility, capacity.batches * 16 + 2 ) * 4 );
+		const zeroBuffer = new ArrayBuffer( Math.max( this.mvp === true ? data * 16 : 0, capacity.queue * 4, capacity.clusters, capacity.visibility, capacity.batches * 16 + 2 ) * 4 );
 		const zeros = ( Type, length ) => new Type( zeroBuffer, 0, length );
 
 		this.capacity = capacity;
@@ -1639,9 +1746,9 @@ class MeshletCulling {
 		this.boundsArray = new Float32Array( data * 4 );
 		this.levelArray = new Float32Array( data * 8 );
 		this.recordArray = new Uint32Array( objects * 4 );
-		this.chunkArray = new Float32Array( capacity.chunks * 8 + capacity.batches * BATCH_STRIDE * 4 + capacity.geometries * GEOMETRY_STRIDE * 4 );
-		this.tableArray = this.chunkArray.subarray( capacity.chunks * 8, capacity.chunks * 8 + capacity.batches * BATCH_STRIDE * 4 );
-		this.geometryArray = this.chunkArray.subarray( capacity.chunks * 8 + capacity.batches * BATCH_STRIDE * 4 );
+		this.chunkArray = new Float32Array( capacity.chunks * CHUNK_STRIDE * 4 + capacity.batches * BATCH_STRIDE * 4 + capacity.geometries * GEOMETRY_STRIDE * 4 );
+		this.tableArray = this.chunkArray.subarray( capacity.chunks * CHUNK_STRIDE * 4, capacity.chunks * CHUNK_STRIDE * 4 + capacity.batches * BATCH_STRIDE * 4 );
+		this.geometryArray = this.chunkArray.subarray( capacity.chunks * CHUNK_STRIDE * 4 + capacity.batches * BATCH_STRIDE * 4 );
 
 		// the offsets, counts and capacities of the table are stored as the bits of integers, floats would only represent
 		// the integers up to 2^24
@@ -1652,10 +1759,10 @@ class MeshletCulling {
 		this.worldAttribute = create( this.worldArray, 16 );
 		this.boundsAttribute = create( this.boundsArray, 4 );
 		this.levelAttribute = create( this.levelArray, 4 );
-		this.mvpAttribute = create( zeros( Float32Array, data * 16 ), 16 );
+		this.mvpAttribute = this.mvp === true ? create( zeros( Float32Array, data * 16 ), 16 ) : null;
 		this.recordAttribute = create( this.recordArray, 4 );
 		this.chunkAttribute = create( this.chunkArray, 4 );
-		this.countersAttribute = create( zeros( Uint32Array, 2 + capacity.batches * 2 ), 1 );
+		this.countersAttribute = create( zeros( Uint32Array, 1 + capacity.batches * 2 ), 1 );
 		this.queueAttribute = create( zeros( Uint32Array, capacity.queue * 4 ), 4 );
 		this.clusterOwnerAttribute = create( zeros( Uint32Array, Math.max( capacity.clusters, 1 ) ), 1 );
 		this.argsAttribute = create( zeros( Uint32Array, capacity.batches * 2 * 4 * 2 ), 4, IndirectStorageBufferAttribute );
@@ -1664,10 +1771,9 @@ class MeshletCulling {
 		this.prepassArgsOffset = capacity.batches * 2 * 4 * 4;
 
 		this.historyOffset.value = data;
-		this.tableOffset.value = capacity.chunks * 2;
-		this.geometryOffset.value = capacity.chunks * 2 + capacity.batches * BATCH_STRIDE;
+		this.tableOffset.value = capacity.chunks * CHUNK_STRIDE;
+		this.geometryOffset.value = capacity.chunks * CHUNK_STRIDE + capacity.batches * BATCH_STRIDE;
 		this.prepassArgsBase.value = this.prepassArgsOffset / 4;
-		this.occludedCounter.value = 1 + capacity.batches * 2;
 		this.maxClusters.value = capacity.clusters;
 
 		if ( this.bufferNodes !== undefined ) {
@@ -1847,8 +1953,8 @@ class MeshletCulling {
 
 		const chunkOffset = this.chunkEnd;
 
-		this.chunkArray.set( clusters.chunkArray, chunkOffset * 8 );
-		this.chunkAttribute.addUpdateRange( chunkOffset * 8, clusters.chunkCount * 8 );
+		this.chunkArray.set( clusters.chunkArray, chunkOffset * CHUNK_STRIDE * 4 );
+		this.chunkAttribute.addUpdateRange( chunkOffset * CHUNK_STRIDE * 4, clusters.chunkCount * CHUNK_STRIDE * 4 );
 
 		this.chunkEnd += clusters.chunkCount;
 
@@ -1860,7 +1966,7 @@ class MeshletCulling {
 		const { center, radius } = clusters.boundingSphere;
 
 		this.geometryArray.set( [ center.x, center.y, center.z, radius ], base );
-		this.geometryBits.set( [ clusters.lodCount, triangleBase, chunkOffset, clusters.maxChunks ], base + 4 );
+		this.geometryBits.set( [ clusters.lodCount | ( clusters.hierarchy === true ? HIERARCHY_BIT : 0 ), triangleBase, chunkOffset, clusters.maxChunks ], base + 4 );
 
 		for ( let i = 0; i < MAX_LODS; i ++ ) {
 
@@ -1916,7 +2022,7 @@ class MeshletCulling {
 	 */
 	updateTable() {
 
-		this.chunkAttribute.addUpdateRange( this.capacity.chunks * 8, this.tableArray.length );
+		this.chunkAttribute.addUpdateRange( this.capacity.chunks * CHUNK_STRIDE * 4, this.tableArray.length );
 		this.chunkAttribute.needsUpdate = true;
 
 	}
@@ -1956,6 +2062,12 @@ class MeshletCulling {
 		this.cameraZoom.value = camera.zoom;
 		this.viewSize.value.set( width, height );
 
+		// the projection matrix of the shaders has the precision of floats
+
+		const projection = camera.projectionMatrix.elements;
+
+		this.farDepth.value.set( 1 + Math.fround( projection[ 10 ] ), - projection[ 14 ] );
+
 		this.lodPosition.value.copy( lodView.position );
 		this.lodScale.value = lodView.scale;
 		this.lodPerspective.value = lodView.perspective;
@@ -1980,7 +2092,7 @@ class MeshletCulling {
 	 */
 	dispose() {
 
-		for ( const computeNode of new Set( [ ...this.cullNodes, ...this.computeNodes, ...this.skipOcclusionNodes ] ) ) computeNode.dispose();
+		for ( const computeNode of new Set( [ ...this.cullNodes, ...this.computeNodes ] ) ) computeNode.dispose();
 		for ( const attribute of this.attributes ) attribute.dispose();
 
 		this.clusterDispatchAttribute.dispose();
@@ -2535,6 +2647,7 @@ class MeshletBatch {
 		this.computeNodesBefore = [];
 		this.transformNode = null;
 		this.transformFrames = 0;
+		this.transformHistory = null;
 		this.unbounded = null;
 		this.transformedCount = 0;
 
@@ -2640,9 +2753,11 @@ class MeshletBatch {
 
 			const transformCount = uniform( 0, 'uint' );
 			const transformPreviousCount = uniform( 0, 'uint' );
+			const transformHistory = history === true ? uniform( 0, 'uint' ) : null;
 
 			this.transformCount = transformCount;
 			this.transformPreviousCount = transformPreviousCount;
+			this.transformHistory = transformHistory;
 
 			// the bounds of positions deformed by the position node are found by evaluating the node, see createDeformation()
 
@@ -2663,24 +2778,31 @@ class MeshletBatch {
 
 					if ( history === true ) {
 
-						// added instances didn't move
+						// the previous matrices change only in the frames of the changes, the deformed bounds are computed in
+						// every frame
 
-						const previous = index.add( capacity );
+						If( transformHistory.notEqual( uint( 0 ) ), () => {
 
-						If( index.lessThan( transformPreviousCount ), () => {
+							// added instances didn't move
 
-							instanceLocalWrite.assign( previous, lastInstanceLocal.element( index ) );
-							objectWorldWrite.assign( previous, lastObjectWorld.element( index ) );
+							const previous = index.add( capacity );
 
-						} ).Else( () => {
+							If( index.lessThan( transformPreviousCount ), () => {
 
-							instanceLocalWrite.assign( previous, local );
-							objectWorldWrite.assign( previous, object );
+								instanceLocalWrite.assign( previous, lastInstanceLocal.element( index ) );
+								objectWorldWrite.assign( previous, lastObjectWorld.element( index ) );
+
+							} ).Else( () => {
+
+								instanceLocalWrite.assign( previous, local );
+								objectWorldWrite.assign( previous, object );
+
+							} );
+
+							lastInstanceLocal.element( index ).assign( local );
+							lastObjectWorld.element( index ).assign( object );
 
 						} );
-
-						lastInstanceLocal.element( index ).assign( local );
-						lastObjectWorld.element( index ).assign( object );
 
 					}
 
@@ -2801,7 +2923,7 @@ class MeshletBatch {
 		const shared = {
 			createAttribute, clusters, material, renderer, receiveShadow, debug, shadow, depthPrepass, capacity,
 			position, normal, vertexUv, hasAttribute, attribute, indexBuffer, instanceWorld, instanceMvp, instanced: gpuTransform, objectWorld, instanceLocal, instanceData,
-			workQueue, workQueueCountRead, maxWorkItems, projScreenMatrix: culling.projScreenMatrix, viewSize: culling.viewSize,
+			workQueue, workQueueCountRead, maxWorkItems, projScreenMatrix: culling.projScreenMatrix, viewSize: culling.viewSize, farDepth: culling.farDepth,
 			clusterSource, farClusterSource, ditherClusterSource, ditherTransition
 		};
 
@@ -3047,6 +3169,11 @@ class MeshletBatch {
 
 		const colorNode = this.instanceColor === true ? varying( instanceData.element( instance.mul( this.instanceDataStride ).add( 1 + instancedAttributes.length ) ).xyz ) : null;
 
+		// the crossfade of the cluster, read by lodTransition and lodDither() of the materials
+
+		const transition = lodTransition !== null ? varying( lodTransition, 'vMeshletLodTransition' ) : null;
+		const state = transition !== null ? createTransitionState( transition, transition.bitAnd( COARSE_BIT ).notEqual( 0 ) ) : float( 1 );
+
 		const context = overrideNodes( [
 			[ instanceIndex, instanceIndexNode ],
 			[ modelWorldMatrix, matrixWorld ],
@@ -3054,17 +3181,11 @@ class MeshletBatch {
 			[ modelNormalMatrix, mat3( matrixWorld ).inverse().transpose() ],
 			[ modelPosition, worldPosition ],
 			[ modelViewPosition, cameraViewMatrix.mul( vec4( worldPosition, 1.0 ) ).xyz ],
-			[ velocity.previousModelWorldMatrix, previousMatrixWorld ]
+			[ velocity.previousModelWorldMatrix, previousMatrixWorld ],
+			[ lodTransitionState, state ]
 		], contextNode( { getAttribute } ) );
 
-		if ( lodTransition === null ) {
-
-			return { context, positionNode, colorNode, maskNode: null };
-
-		}
-
-		const transition = varying( lodTransition, 'vMeshletLodTransition' );
-		const maskNode = createDitherMask( transition, transition.bitAnd( COARSE_BIT ).notEqual( 0 ) );
+		const maskNode = transition !== null ? lodDither() : null;
 
 		return { context, positionNode, colorNode, maskNode };
 
@@ -3180,7 +3301,10 @@ class MeshletBatch {
 
 			// the depth is drawn first with the same vertex nodes, so the material only shades the visible surface
 
+			// the faces of the material: the material, which doesn't write the depth, draws only the faces drawn here
+
 			const depthMaterial = material.alphaTest > 0 ? createAlphaDepthMaterial( material ) : new NodeMaterial();
+			linkMaterialProperty( depthMaterial, material, 'side' );
 			depthMaterial.colorWrite = false;
 			depthMaterial.fog = false;
 			depthMaterial.positionNode = pulled.positionNode;
@@ -3643,6 +3767,8 @@ class MeshletBatch {
 
 		if ( this.transformNode === null || ( this.transformFrames === 0 && this.deformed === false ) ) return EMPTY_NODES;
 
+		if ( this.transformHistory !== null ) this.transformHistory.value = this.transformFrames > 0 ? 1 : 0;
+
 		if ( this.transformFrames > 0 ) this.transformFrames --;
 
 		this.transformNode.count = Math.max( this.count, 1 );
@@ -3651,6 +3777,23 @@ class MeshletBatch {
 		this.transformedCount = this.count;
 
 		return this.computeNodesBefore;
+
+	}
+
+	/**
+	 * Releases the objects of the last upload, kept to compare them with the next one: the batch of objects which
+	 * aren't drawn doesn't keep them alive. They are written again when they are drawn again.
+	 */
+	releaseObjects() {
+
+		for ( const state of this.objectStates ) {
+
+			state.object = null;
+			state.instanceMatrix = null;
+			state.instanceColor = null;
+			state.attributes.length = 0;
+
+		}
 
 	}
 
@@ -3731,12 +3874,13 @@ class MeshletImpostorBatch extends MeshletBatch {
 			[ modelNormalMatrix, mat3( matrixWorld ).inverse().transpose() ],
 			[ modelPosition, worldPosition ],
 			[ modelViewPosition, cameraViewMatrix.mul( vec4( worldPosition, 1.0 ) ).xyz ],
-			[ velocity.previousModelWorldMatrix, matrixWorld ]
+			[ velocity.previousModelWorldMatrix, matrixWorld ],
+			[ lodTransitionState, createTransitionState( varying( item.w, 'vImpostorTransition' ), bool( true ) ) ]
 		], contextNode( { getAttribute } ) );
 
 		// the coverage of the impostor while it crossfades with the mesh
 
-		const maskNode = createDitherMask( varying( item.w, 'vImpostorTransition' ), bool( true ) );
+		const maskNode = lodDither();
 
 		let drawMaterial;
 
@@ -3888,8 +4032,9 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	 * @param {boolean} [parameters.occlusionCulling=true] - Whether the clusters hidden by other clusters should be culled.
 	 * @param {boolean} [parameters.depthPrepass=false] - Whether the depth of the clusters should be drawn before their material.
 	 * @param {number} [parameters.impostorTransition=0.25] - The fraction of the screen radius of impostors above it over which objects crossfade with their impostor.
+	 * @param {boolean} [parameters.dag=false] - Whether the levels of detail of the geometries are a DAG of meshlet groups, so each region selects its own level.
 	 */
-	constructor( { lodThreshold = 1, lodTransition = 0, transitionScreenRadius = 0, shadowLodThreshold = 1, minScreenRadius = 0, coarseScreenRadius = 0, debug = false, occlusionCulling = true, depthPrepass = false, impostorTransition = 0.25 } = {} ) {
+	constructor( { lodThreshold = 1, lodTransition = 0, transitionScreenRadius = 0, shadowLodThreshold = 1, minScreenRadius = 0, coarseScreenRadius = 0, debug = false, occlusionCulling = true, depthPrepass = false, impostorTransition = 0.25, dag = false } = {} ) {
 
 		super();
 
@@ -3909,6 +4054,15 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		 * @default 1
 		 */
 		this.lodThreshold = lodThreshold;
+
+		/**
+		 * Whether the levels of detail of the geometries are a DAG of meshlet groups, so the regions of a large geometry
+		 * select their own level. Set before the geometries are processed.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.dag = dag;
 
 		/**
 		 * The fraction of `lodThreshold` over which adjacent levels of detail crossfade with a complementary
@@ -3971,14 +4125,15 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		/**
 		 * The clusters and triangles drawn by the GPU-driven pipeline in the main view, read from the counters of the
-		 * culling without waiting for the GPU. The values are updated every interval of frames, the triangles include the degenerate triangles which pad the clusters.
+		 * culling without waiting for the GPU. The values are updated once the last read is done, the triangles include the degenerate triangles which pad the clusters.
 		 * `transitionClusters` are the clusters of the dithered crossfades between levels of detail, included in `clusters`.
 		 * `impostors` are the camera-facing quads of the impostors drawn instead of the clusters of their objects.
+		 * `lodBias` is the factor of `lodThreshold` while the visible clusters exceed the largest buffers of the culling.
 		 *
-		 * @type {{clusters: number, triangles: number, transitionClusters: number, impostors: number}}
+		 * @type {{clusters: number, triangles: number, transitionClusters: number, impostors: number, lodBias: number}}
 		 * @readonly
 		 */
-		this.info = { clusters: 0, triangles: 0, transitionClusters: 0, impostors: 0 };
+		this.info = { clusters: 0, triangles: 0, transitionClusters: 0, impostors: 0, lodBias: 1 };
 
 		/**
 		 * Whether the clusters (meshlets) of the objects drawn by the GPU-driven pipeline should be shown
@@ -4028,6 +4183,11 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		// the meshlets of disposed geometries are removed, they are processed again if the geometry is drawn again
 
 		this._onGeometryDispose = ( event ) => this._disposeGeometry( event.target );
+
+		// the batches of a material are kept until it is disposed, also while its objects are hidden or out of the view
+
+		this._onMaterialDispose = ( event ) => this._disposeMaterial( event.target );
+
 		this._groupClusters = new WeakMap();
 		this._impostors = new WeakMap();
 		this._pendingImpostors = new Set(); // the impostors to bake before they are drawn
@@ -4189,6 +4349,12 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	 * @private
 	 * @return {number} The maximum size in bytes.
 	 */
+	_usesMvp( /*view*/ ) {
+
+		return false;
+
+	}
+
 	_getMaxBindingSize() {
 
 		const limits = this.renderer !== null && this.renderer !== undefined ? this.renderer.backend.device?.limits : undefined;
@@ -4965,7 +5131,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				z: 0,
 				clippingContext: null,
 				source: null,
-				queueBudget: Infinity, // all clusters until measured, so a single render like a shadow map isn't incomplete
+				queueBudget: UNMEASURED_QUEUE_BUDGET,
 				queueMeasured: false,
 				maxChunks: 0,
 				maxPairChunks: 0,
@@ -4976,6 +5142,8 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			byShadow.set( key, entry );
 			data.entries.push( entry );
+
+			if ( material.hasEventListener( 'dispose', this._onMaterialDispose ) === false ) material.addEventListener( 'dispose', this._onMaterialDispose );
 
 		}
 
@@ -5048,7 +5216,9 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	 */
 	updateView( record, width, height ) {
 
-		const occlusion = this.occlusionCulling === true && this._shadowPass === false;
+		// a render list whose clusters don't fit into the buffer of their visibility is culled without the occlusion culling
+
+		const occlusion = this.occlusionCulling === true && this._shadowPass === false && record.occlusionOverflow === false;
 		const reversedDepth = this.renderer.reversedDepthBuffer === true;
 
 		let view = record.view;
@@ -5181,7 +5351,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		lodView.position.setFromMatrixPosition( camera.matrixWorld );
 		lodView.scale = camera.projectionMatrix.elements[ 5 ] * height / 2;
 		lodView.perspective = camera.isPerspectiveCamera === true ? 1 : 0;
-		lodView.threshold = this._shadowPass === true ? this.shadowLodThreshold : this.lodThreshold;
+		lodView.threshold = ( this._shadowPass === true ? this.shadowLodThreshold : this.lodThreshold ) * record.lodBias;
 		lodView.transition = this._shadowPass === true ? 0 : this.lodTransition;
 		lodView.minScreenRadius = this.minScreenRadius;
 		lodView.coarseScreenRadius = this.coarseScreenRadius;
@@ -5210,21 +5380,18 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			if ( entry.projectionId !== this._gpuProjectionId ) {
 
-				if ( ++ entry.unusedProjections >= MAX_UNUSED_PROJECTIONS ) {
+				// the entries of objects which are hidden or out of the view keep their batch until the material is disposed, so
+				// they are drawn again without building it. Their objects are released
 
-					if ( entry.batch !== null ) entry.batch.dispose();
+				if ( entry.objects.length > 0 ) {
 
-					record.entries.splice( i, 1 );
+					entry.objects.length = 0;
+					entry.objectClusters.length = 0;
+					entry.groups.length = 0;
+					entry.levels.length = 0;
+					entry.count = 0;
 
-					// the maps of the lookup are removed with their last entry, so disposed materials can be collected
-
-					const byKey = record.lookup.get( entry.material );
-					const byShadow = byKey.get( entry.batchKey );
-
-					byShadow.delete( entry.key );
-
-					if ( byShadow.size === 0 ) byKey.delete( entry.batchKey );
-					if ( byKey.size === 0 ) record.lookup.delete( entry.material );
+					if ( entry.batch !== null ) entry.batch.releaseObjects();
 
 				}
 
@@ -5489,9 +5656,15 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			const capacity = this._getCullingCapacity( active, active.map( ( entry ) => capacities.get( entry ) ), occlusion !== null, this._shadowPass, record.clusterBudget );
 
+			// the view is created without the occlusion culling in the next projection, which draws the render list again
+
+			record.occlusionOverflow = capacity.visibilityFits === false;
+
+			if ( record.occlusionOverflow === true && occlusion !== null ) return;
+
 			if ( record.culling === null ) {
 
-				record.culling = new MeshletCulling( capacity, { shadow: this._shadowPass, occlusion, boundsNode, view } );
+				record.culling = new MeshletCulling( capacity, { shadow: this._shadowPass, occlusion, boundsNode, view, mvp: this._usesMvp( view ) } );
 
 			} else {
 
@@ -5504,12 +5677,6 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			this._addGeometries( record.culling, active );
 
 			record.poolVersion = this._geometryPool.version;
-
-			// the budgets of the new buffers are checked after a few projections, the occlusion culling needs the visible
-			// clusters of a frame. without it they are checked in this projection, so a render which isn't repeated like
-			// a static shadow map is measured too
-
-			record.readbackProjections = COUNTER_READBACK_INTERVAL - ( occlusion !== null ? 2 : 1 );
 
 			for ( const entry of active ) {
 
@@ -5541,20 +5708,9 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		const batchComputeNodes = [];
 		const computeNodesBefore = [];
 
-		let instanceOffset = 0;
-
 		for ( const entry of active ) {
 
 			const batch = entry.batch;
-
-			// batches drawing into the view own a slice of its instance index range
-
-			if ( batch.instanceOffset !== undefined ) {
-
-				batch.instanceOffset.value = instanceOffset;
-				instanceOffset += entry.count;
-
-			}
 
 			// the transforms of static bundle groups are uploaded once per capture
 
@@ -5580,14 +5736,6 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		const computeNodes = [];
 
-		// the occlusion culling is skipped while it culls few clusters, except in the projections measuring it again.
-		// a measure needs the visible clusters of the previous projections in the same buffers
-
-		const occlusionActive = occlusion !== null && ( record.occlusionSkipped === false || record.readbackProjections >= COUNTER_READBACK_INTERVAL - OCCLUSION_PROBE_PROJECTIONS );
-
-		record.occlusionProjections = occlusionActive === true && record.occlusionVisibility === culling.visibilityAttribute ? record.occlusionProjections + 1 : 0;
-		record.occlusionVisibility = culling.visibilityAttribute;
-
 		if ( occlusion !== null ) computeNodes.push( ...occlusion.computeNodes );
 		if ( view !== null && view.computeClear !== null ) computeNodes.push( view.computeClear );
 
@@ -5605,13 +5753,11 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			// Compile all compute stages asynchronously, without dispatching the culling.
 
-			const skipNodes = occlusion !== null ? culling.skipOcclusionNodes : [];
-
-			renderer._compilationPromises.push( { computeNodes: [ ...cullNodes, ...computeNodes, ...skipNodes ] } );
+			renderer._compilationPromises.push( { computeNodes: [ ...cullNodes, ...computeNodes ] } );
 
 			if ( occlusion !== null ) this._renderOcclusionDepth( occlusion, active );
 
-		} else if ( occlusionActive === true ) {
+		} else if ( occlusion !== null ) {
 
 			// first phase, the depth of the clusters visible in the last frame and the second phase
 
@@ -5627,27 +5773,15 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			const name = batchComputeNodes.length > 0 ? 'Meshlets / Cull and Rasterize' : 'Meshlets / Cull';
 
-			if ( occlusion !== null ) {
-
-				renderer.compute( setComputeGroup( group, name, computeNodesBefore, culling.skipOcclusionNodes, view.computeClear !== null ? [ view.computeClear ] : EMPTY_NODES, batchComputeNodes ) );
-
-			} else {
-
-				renderer.compute( setComputeGroup( group, name, cullNodes, computeNodes ) );
-
-			}
+			renderer.compute( setComputeGroup( group, name, cullNodes, computeNodes ) );
 
 		}
 
-		if ( compile === false ) this._readCounters( record, active, record.occlusionProjections >= OCCLUSION_PROBE_PROJECTIONS );
+		if ( compile === false ) this._readCounters( record, active );
 
 		for ( const entry of active ) {
 
 			const batch = entry.batch;
-
-			// the resolve of the visibility buffer draws one box per object
-
-			if ( batch.resolveMesh !== undefined ) batch.resolveMesh.count = entry.count;
 
 			for ( const mesh of batch.meshes ) {
 
@@ -5662,29 +5796,32 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	}
 
 	/**
-	 * Reads the counters of the culling of a render list every interval of projections, without waiting for the
-	 * GPU. The visible clusters of the last frame which exceeded the budget of the clusters or the queue of a batch
-	 * were not drawn: the budgets grow and the culling is resized in the next projection. The first read of a budget
-	 * calibrates its estimate.
+	 * Reads the counters of the culling of a render list without waiting for the GPU, in each projection whose last
+	 * read is done. The visible clusters which exceeded the budget of the clusters or the queue of a batch were not
+	 * drawn: the budgets grow and the culling is resized in the next projection, so a jump of the camera doesn't drop
+	 * clusters for many frames. The first read of an entry calibrates the estimate of its budget.
 	 *
 	 * @private
 	 * @param {Object} record - The record of the render list.
 	 * @param {Array<Object>} entries - The entries drawn in this projection.
-	 * @param {boolean} occlusionMeasured - Whether the occlusion culling of this projection is measured.
 	 */
-	_readCounters( record, entries, occlusionMeasured ) {
+	_readCounters( record, entries ) {
 
-		if ( record.readback !== null || ++ record.readbackProjections < COUNTER_READBACK_INTERVAL ) return;
-
-		record.readbackProjections = 0;
+		if ( record.readback !== null ) return;
 
 		const culling = record.culling;
 		const attribute = culling.countersAttribute;
 		const batches = entries.map( ( entry ) => [ entry, entry.batch, entry.batch.index, entry.batch.queueCapacity ] );
 
-		record.readback = this.renderer.getArrayBufferAsync( attribute ).then( ( buffer ) => {
+		const release = () => {
 
 			record.readback = null;
+
+		};
+
+		record.readback = this.renderer.getArrayBufferAsync( attribute ).then( ( buffer ) => {
+
+			release();
 
 			// the counters of a culling which was resized or disposed since are not valid anymore
 
@@ -5697,6 +5834,11 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			let drawn = 0;
 			let transitionDrawn = 0;
 			let impostorsDrawn = 0;
+
+			// the clusters beyond the largest buffers are not drawn: the threshold of the level of detail of the render list
+			// grows until they fit, and relaxes once they fit with room. the clusters grow with the inverse square of the threshold
+
+			let fill = counters[ 0 ] / Math.floor( this._getMaxBindingSize() / 4 );
 
 			if ( counters[ 0 ] > culling.capacity.clusters ) {
 
@@ -5728,6 +5870,8 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 				}
 
+				fill = Math.max( fill, visible / MAX_WORK_ITEMS );
+
 				if ( visible > queueCapacity ) {
 
 					entry.queueBudget = Math.ceil( visible * CULLING_GROWTH );
@@ -5747,6 +5891,16 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			}
 
+			if ( fill > 1 ) {
+
+				record.lodBias = Math.min( record.lodBias * Math.sqrt( fill ) * 1.1, MAX_LOD_BIAS );
+
+			} else if ( record.lodBias > 1 && fill < 0.5 ) {
+
+				record.lodBias = Math.max( 1, record.lodBias * 0.8 );
+
+			}
+
 			// the statistics of the main view
 
 			if ( culling.shadow === false ) {
@@ -5755,14 +5909,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				this.info.triangles = drawn * MESHLET_SIZE;
 				this.info.transitionClusters = transitionDrawn;
 				this.info.impostors = impostorsDrawn;
-
-			}
-
-			if ( occlusionMeasured === true ) {
-
-				const occluded = counters[ culling.occludedCounter.value ];
-
-				record.occlusionSkipped = occluded < ( occluded + drawn ) * OCCLUSION_MIN_CULLED;
+				this.info.lodBias = record.lodBias;
 
 			}
 
@@ -5776,11 +5923,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			}
 
-		} ).catch( () => {
-
-			record.readback = null;
-
-		} );
+		} ).catch( release );
 
 	}
 
@@ -5838,12 +5981,13 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 	 */
 	_getCullingCapacity( entries, capacities, occlusion, shadow, clusterBudget = 0 ) {
 
-		const capacity = { batches: 0, objects: 0, data: 0, queue: 0, clusters: 0, visibility: 0, chunks: 0, geometries: 0 };
+		const capacity = { batches: 0, objects: 0, data: 0, queue: 0, clusters: 0, visibility: 0, visibilityFits: true, chunks: 0, geometries: 0 };
 		const geometries = new Set();
 		const maxBindingSize = this._getMaxBindingSize();
 
 		// the queues of the batches whose visible clusters were not measured yet hold all clusters of their objects. if
-		// they exceed the largest buffer, the budgets are shared in proportion, the measures grow them where needed
+		// they exceed the largest buffer or the work items of the unmeasured queues, the budgets are shared in proportion,
+		// the measures grow them where needed
 
 		const queueSize = ( i ) => {
 
@@ -5855,7 +5999,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		};
 
-		const maxQueue = Math.floor( maxBindingSize / 16 / CULLING_GROWTH * 0.9 );
+		const maxQueue = Math.min( Math.floor( maxBindingSize / 16 / CULLING_GROWTH * 0.9 ), MAX_UNMEASURED_WORK_ITEMS );
 
 		let queue = 0;
 
@@ -5886,7 +6030,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 			capacity.data += source !== null ? 0 : objects;
 			capacity.queue += getQueueCapacity( objects, maxPairChunks, entries[ i ].queueBudget ) * queueCount;
 			capacity.clusters += entries[ i ].queueMeasured === false ? objects * maxPairChunks : objects * maxChunks;
-			capacity.visibility += occlusion === true ? objects * maxChunks : 0;
+			capacity.visibility += objects * maxChunks;
 
 			for ( const clusters of entries[ i ].objectClusters ) {
 
@@ -5913,7 +6057,8 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		capacity.data = grow( capacity.data, 1024, shadow === true ? 64 : 128 );
 		capacity.queue = grow( capacity.queue, 1024, 16 );
 		capacity.clusters = grow( Math.max( Math.min( capacity.clusters, Math.max( capacity.objects * CLUSTERS_PER_OBJECT, MIN_CLUSTER_BUDGET ) ), clusterBudget ), 1024, 4 );
-		capacity.visibility = grow( capacity.visibility, 0, 4 );
+		capacity.visibilityFits = capacity.visibility <= Math.floor( maxBindingSize / 4 );
+		capacity.visibility = occlusion === true ? grow( capacity.visibility, 0, 4 ) : 0;
 		capacity.chunks = Math.max( capacity.chunks * 2, 1024 );
 
 		return capacity;
@@ -6088,7 +6233,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 		if ( record === undefined ) {
 
-			record = { entries: [], lookup: new Map(), staticGroups: new Map(), view: null, culling: null, projectionId: - 1, staticInstanceCount: 0, poolVersion: - 1, clusterBudget: 0, needsResize: false, readback: null, readbackProjections: 0, occlusionSkipped: false, occlusionProjections: 0, occlusionVisibility: null };
+			record = { entries: [], lookup: new Map(), staticGroups: new Map(), view: null, culling: null, projectionId: - 1, staticInstanceCount: 0, poolVersion: - 1, clusterBudget: 0, needsResize: false, readback: null, lodBias: 1, occlusionOverflow: false };
 
 			this._renderListBatches.set( renderList, record );
 			this._records.add( new WeakRef( record ) );
@@ -6172,7 +6317,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 				z: 0,
 				clippingContext: null,
 				source: null,
-				queueBudget: Infinity, // all clusters until measured, so a single render like a shadow map isn't incomplete
+				queueBudget: UNMEASURED_QUEUE_BUDGET,
 				queueMeasured: false,
 				maxChunks: 0,
 				maxPairChunks: 0,
@@ -6182,6 +6327,8 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			byShadow.set( key, entry );
 			record.entries.push( entry );
+
+			if ( material.hasEventListener( 'dispose', this._onMaterialDispose ) === false ) material.addEventListener( 'dispose', this._onMaterialDispose );
 
 		}
 
@@ -6225,6 +6372,56 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 		this._clusters.delete( geometry );
 		this._groupClusters.delete( geometry );
 		this._geometryStates.delete( geometry );
+
+	}
+
+	/**
+	 * Frees the batches of a disposed material.
+	 *
+	 * @private
+	 * @param {Material} material - The material.
+	 */
+	_disposeMaterial( material ) {
+
+		material.removeEventListener( 'dispose', this._onMaterialDispose );
+
+		for ( const reference of this._records ) {
+
+			const record = reference.deref();
+
+			if ( record === undefined ) continue;
+
+			for ( let i = record.entries.length - 1; i >= 0; i -- ) {
+
+				const entry = record.entries[ i ];
+
+				if ( entry.material !== material ) continue;
+
+				if ( entry.batch !== null ) entry.batch.dispose();
+
+				record.entries.splice( i, 1 );
+
+			}
+
+			record.lookup.delete( material );
+
+			// static bundle groups are captured again
+
+			for ( const [ bundleGroup, data ] of record.staticGroups ) {
+
+				if ( data.entries.some( ( entry ) => entry.material === material ) === false ) continue;
+
+				for ( const entry of data.entries ) {
+
+					if ( entry.batch !== null ) entry.batch.dispose();
+
+				}
+
+				record.staticGroups.delete( bundleGroup );
+
+			}
+
+		}
 
 	}
 
@@ -6354,7 +6551,7 @@ class MeshletDrawingPipeline extends StandardDrawingPipeline {
 
 			this._pendingGeometry = this._gpuProjectionId;
 
-			clusters = createMeshlets( geometry, group );
+			clusters = createMeshlets( geometry, group, { hierarchy: this.dag } );
 
 			cache.set( key, clusters );
 
@@ -6499,10 +6696,11 @@ function getEntrySets( entries ) {
  */
 function isSameObjects( a, b ) {
 
-	// the world matrices of objects with a position node are deformed per material, they are not shared
+	// the world matrices of objects with a position node are deformed per material, they are not shared. the position
+	// node of the impostors only turns their cards, their instances are not deformed
 
 	if ( a.instanced !== b.instanced || a.count !== b.count || a.objects.length !== b.objects.length ) return false;
-	if ( isDeformedMaterial( a.material ) || isDeformedMaterial( b.material ) ) return false;
+	if ( ( isDeformedMaterial( a.material ) && a.clusters.isImpostor !== true ) || ( isDeformedMaterial( b.material ) && b.clusters.isImpostor !== true ) ) return false;
 
 	// the instance data of the batches has the layout of the instanced attributes of their geometries
 
@@ -6518,4 +6716,4 @@ function isSameObjects( a, b ) {
 
 }
 
-export { MeshletDrawingPipeline, MeshletBatch, cacheAttributes, createDebugMaterial, createDrawMaterial, createOcclusion, createDitherMask, CULLED, LOD_MASK };
+export { MeshletDrawingPipeline, MeshletBatch, cacheAttributes, createDebugMaterial, createDrawMaterial, createOcclusion, createDitherMask, getQueueCapacity, CULLED, LOD_MASK };

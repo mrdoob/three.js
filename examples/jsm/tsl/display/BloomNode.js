@@ -1,5 +1,5 @@
 import { HalfFloatType, RenderTarget, Vector2, Vector3, Node, QuadMesh, NodeMaterial, RendererUtils, NodeUpdateType } from 'three/webgpu';
-import { nodeObject, Fn, float, uv, passTexture, uniform, Loop, texture, luminance, smoothstep, mix, vec4, uniformArray, add, int, array, context, safeClamp } from 'three/tsl';
+import { nodeObject, Fn, float, uv, passTexture, uniform, Loop, texture, luminance, smoothstep, mix, vec4, uniformArray, add, int, array, context, clampHalfFloat } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -11,7 +11,7 @@ let _rendererState;
 
 const luminosityHighPass = Fn( ( { input, threshold, smoothWidth } ) => {
 
-	const color = safeClamp( input ).toConst();
+	const color = clampHalfFloat( input ).toConst();
 
 	const v = luminance( color.rgb ).toConst();
 	const alpha = smoothstep( threshold, threshold.add( smoothWidth ), v ).toConst();

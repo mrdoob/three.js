@@ -89,33 +89,6 @@ class LDrawConditionalLineMaterial extends NodeMaterial {
 
 		this._diffuseUniform = uniform( new Color() );
 
-		//
-
-		Object.defineProperties( this, {
-
-			/**
-			 * The material's color.
-			 *
-			 * @name LDrawConditionalLineMaterial#color
-			 * @type {Color}
-			 * @default (1,1,1)
-			 */
-			color: {
-				get: function () {
-
-					return this._diffuseUniform.value;
-
-				},
-
-				set: function ( value ) {
-
-					this._diffuseUniform.value.copy( value );
-
-				}
-			}
-
-		} );
-
 		this.setValues( parameters );
 
 		/**
@@ -126,6 +99,24 @@ class LDrawConditionalLineMaterial extends NodeMaterial {
 		 * @default true
 		 */
 		this.isLDrawConditionalLineMaterial = true;
+
+	}
+
+	/**
+	 * The material's color.
+	 *
+	 * @type {Color}
+	 * @default (1,1,1)
+	 */
+	get color() {
+
+		return this._diffuseUniform.value;
+
+	}
+
+	set color( value ) {
+
+		this._diffuseUniform.value.copy( value );
 
 	}
 

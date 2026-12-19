@@ -9,11 +9,17 @@ export const builders = {
 	glsl: GLSLNodeBuilder
 };
 
-export function generateCode( createNode, language ) {
+export function createRenderer( language ) {
 
 	// These cases exercise node code generation without a GPU or renderer init.
 	const coordinateSystem = language === 'glsl' ? WebGLCoordinateSystem : WebGPUCoordinateSystem;
-	const renderer = { backend: { utils: { getTextureSampleData: () => ( { primarySamples: 1 } ) } }, coordinateSystem, debug: { diagnostics: { keywords: false } } };
+
+	return { backend: { utils: { getTextureSampleData: () => ( { primarySamples: 1 } ) } }, coordinateSystem, debug: { diagnostics: { keywords: false } } };
+
+}
+
+export function generateCode( createNode, language, renderer = createRenderer( language ) ) {
+
 	const geometry = new BufferGeometry();
 	geometry.setAttribute( 'uv', new BufferAttribute( new Float32Array( 2 ), 2 ) );
 	const builder = new builders[ language ]( { geometry }, renderer );
@@ -21,7 +27,10 @@ export function generateCode( createNode, language ) {
 
 	const flow = builder.flowStagesNode( createNode( language ) );
 
+	const globalVars = builder.getVars( 'fragment', true ); // variables in module scope
+
 	return normalizeCode( [
+		globalVars && globalVars + '\n',
 		builder.getCodes( 'fragment' ),
 		flow.vars.replace( /^\t/gm, '' ),
 		flow.code.replace( /^\t/gm, '' ),

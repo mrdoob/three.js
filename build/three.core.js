@@ -9585,6 +9585,18 @@ class RenderTarget extends EventDispatcher {
 
 			}
 
+			// depth-only render targets take their size from the depth texture
+
+			const depthTexture = this._depthTexture;
+
+			if ( this.textures.length === 0 && depthTexture !== null && depthTexture.renderTarget === this ) {
+
+				depthTexture.image.width = width;
+				depthTexture.image.height = height;
+				depthTexture.image.depth = depth;
+
+			}
+
 			this.dispose();
 
 		}
@@ -12037,6 +12049,9 @@ const _childaddedEvent = { type: 'childadded', child: null };
  */
 const _childremovedEvent = { type: 'childremoved', child: null };
 
+let _defaultMatrixAutoUpdate = true;
+let _defaultMatrixWorldAutoUpdate = true;
+
 /**
  * This is the base class for most objects in three.js and provides a set of
  * properties and methods for manipulating objects in 3D space.
@@ -12227,24 +12242,20 @@ class Object3D extends EventDispatcher {
 		 * rotation and scale every frame. If set to `false`, the app is responsible for recomputing
 		 * the local matrix by calling `updateMatrix()`.
 		 *
-		 * The default values for all 3D objects is defined by `Object3D.DEFAULT_MATRIX_AUTO_UPDATE`.
-		 *
 		 * @type {boolean}
 		 * @default true
 		 */
-		this.matrixAutoUpdate = Object3D.DEFAULT_MATRIX_AUTO_UPDATE;
+		this.matrixAutoUpdate = _defaultMatrixAutoUpdate;
 
 		/**
 		 * When set to `true`, the engine automatically computes the world matrix from the current local
 		 * matrix and the object's transformation hierarchy. If set to `false`, the app is responsible for
 		 * recomputing the world matrix by directly updating the `matrixWorld` property.
 		 *
-		 * The default values for all 3D objects is defined by `Object3D.DEFAULT_MATRIX_WORLD_AUTO_UPDATE`.
-		 *
 		 * @type {boolean}
 		 * @default true
 		 */
-		this.matrixWorldAutoUpdate = Object3D.DEFAULT_MATRIX_WORLD_AUTO_UPDATE; // checked by the renderer
+		this.matrixWorldAutoUpdate = _defaultMatrixWorldAutoUpdate; // checked by the renderer
 
 		/**
 		 * When set to `true`, it calculates the world matrix in that frame and resets this property
@@ -13682,6 +13693,56 @@ class Object3D extends EventDispatcher {
 
 	}
 
+	/**
+	 * The default setting for {@link Object3D#matrixAutoUpdate} for
+	 * newly created 3D objects.
+	 *
+	 * @static
+	 * @type {boolean}
+	 * @default true
+	 * @deprecated since r188. Set {@link Object3D#matrixAutoUpdate} per object instead.
+	 */
+	static get DEFAULT_MATRIX_AUTO_UPDATE() {
+
+		warnOnce( 'Object3D: "DEFAULT_MATRIX_AUTO_UPDATE" has been deprecated. Set "matrixAutoUpdate" per object instead.' ); // @deprecated r188
+
+		return _defaultMatrixAutoUpdate;
+
+	}
+
+	static set DEFAULT_MATRIX_AUTO_UPDATE( value ) {
+
+		warnOnce( 'Object3D: "DEFAULT_MATRIX_AUTO_UPDATE" has been deprecated. Set "matrixAutoUpdate" per object instead.' ); // @deprecated r188
+
+		_defaultMatrixAutoUpdate = value;
+
+	}
+
+	/**
+	 * The default setting for {@link Object3D#matrixWorldAutoUpdate} for
+	 * newly created 3D objects.
+	 *
+	 * @static
+	 * @type {boolean}
+	 * @default true
+	 * @deprecated since r188. Set {@link Object3D#matrixWorldAutoUpdate} per object instead.
+	 */
+	static get DEFAULT_MATRIX_WORLD_AUTO_UPDATE() {
+
+		warnOnce( 'Object3D: "DEFAULT_MATRIX_WORLD_AUTO_UPDATE" has been deprecated. Set "matrixWorldAutoUpdate" per object instead.' ); // @deprecated r188
+
+		return _defaultMatrixWorldAutoUpdate;
+
+	}
+
+	static set DEFAULT_MATRIX_WORLD_AUTO_UPDATE( value ) {
+
+		warnOnce( 'Object3D: "DEFAULT_MATRIX_WORLD_AUTO_UPDATE" has been deprecated. Set "matrixWorldAutoUpdate" per object instead.' ); // @deprecated r188
+
+		_defaultMatrixWorldAutoUpdate = value;
+
+	}
+
 }
 
 /**
@@ -13693,26 +13754,6 @@ class Object3D extends EventDispatcher {
  * @default (0,1,0)
  */
 Object3D.DEFAULT_UP = /*@__PURE__*/ new Vector3( 0, 1, 0 );
-
-/**
- * The default setting for {@link Object3D#matrixAutoUpdate} for
- * newly created 3D objects.
- *
- * @static
- * @type {boolean}
- * @default true
- */
-Object3D.DEFAULT_MATRIX_AUTO_UPDATE = true;
-
-/**
- * The default setting for {@link Object3D#matrixWorldAutoUpdate} for
- * newly created 3D objects.
- *
- * @static
- * @type {boolean}
- * @default true
- */
-Object3D.DEFAULT_MATRIX_WORLD_AUTO_UPDATE = true;
 
 /**
  * This is almost identical to an {@link Object3D}. Its purpose is to
@@ -16577,6 +16618,13 @@ class Box3 {
 		_v1$4.subVectors( triangle.b, _center );
 		_v2$3.subVectors( triangle.c, _center );
 
+		// test 3 face normals from the aabb
+		if ( ! satForAxes( _aabbAxes, _v0$1, _v1$4, _v2$3, _extents ) ) {
+
+			return false;
+
+		}
+
 		// compute edge vectors for triangle
 		_f0.subVectors( _v1$4, _v0$1 );
 		_f1.subVectors( _v2$3, _v1$4 );
@@ -16590,14 +16638,6 @@ class Box3 {
 			_f0.z, 0, - _f0.x, _f1.z, 0, - _f1.x, _f2.z, 0, - _f2.x,
 			- _f0.y, _f0.x, 0, - _f1.y, _f1.x, 0, - _f2.y, _f2.x, 0
 		];
-		if ( ! satForAxes( axes, _v0$1, _v1$4, _v2$3, _extents ) ) {
-
-			return false;
-
-		}
-
-		// test 3 face normals from the aabb
-		axes = [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ];
 		if ( ! satForAxes( axes, _v0$1, _v1$4, _v2$3, _extents ) ) {
 
 			return false;
@@ -16817,6 +16857,7 @@ const _center = /*@__PURE__*/ new Vector3();
 const _extents = /*@__PURE__*/ new Vector3();
 const _triangleNormal = /*@__PURE__*/ new Vector3();
 const _testAxis = /*@__PURE__*/ new Vector3();
+const _aabbAxes = [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ];
 
 function satForAxes( axes, v0, v1, v2, extents ) {
 
@@ -22369,9 +22410,9 @@ const _vA$1 = /*@__PURE__*/ new Vector3();
 const _vB$1 = /*@__PURE__*/ new Vector3();
 const _vC$1 = /*@__PURE__*/ new Vector3();
 
-const _uvA = /*@__PURE__*/ new Vector2();
-const _uvB = /*@__PURE__*/ new Vector2();
-const _uvC = /*@__PURE__*/ new Vector2();
+const _uvA$1 = /*@__PURE__*/ new Vector2();
+const _uvB$1 = /*@__PURE__*/ new Vector2();
+const _uvC$1 = /*@__PURE__*/ new Vector2();
 
 /**
  * A sprite is a plane that always faces towards the camera, generally with a
@@ -22521,9 +22562,9 @@ class Sprite extends Object3D {
 		transformVertex( _vB$1.set( 0.5, -0.5, 0 ), _mvPosition, center, _worldScale, sin, cos );
 		transformVertex( _vC$1.set( 0.5, 0.5, 0 ), _mvPosition, center, _worldScale, sin, cos );
 
-		_uvA.set( 0, 0 );
-		_uvB.set( 1, 0 );
-		_uvC.set( 1, 1 );
+		_uvA$1.set( 0, 0 );
+		_uvB$1.set( 1, 0 );
+		_uvC$1.set( 1, 1 );
 
 		// check first triangle
 		let intersect = raycaster.ray.intersectTriangle( _vA$1, _vB$1, _vC$1, false, _intersectPoint );
@@ -22532,7 +22573,7 @@ class Sprite extends Object3D {
 
 			// check second triangle
 			transformVertex( _vB$1.set( -0.5, 0.5, 0 ), _mvPosition, center, _worldScale, sin, cos );
-			_uvB.set( 0, 1 );
+			_uvB$1.set( 0, 1 );
 
 			intersect = raycaster.ray.intersectTriangle( _vA$1, _vC$1, _vB$1, false, _intersectPoint );
 			if ( intersect === null ) {
@@ -22551,7 +22592,7 @@ class Sprite extends Object3D {
 
 			distance: distance,
 			point: _intersectPoint.clone(),
-			uv: Triangle.getInterpolation( _intersectPoint, _vA$1, _vB$1, _vC$1, _uvA, _uvB, _uvC, new Vector2() ),
+			uv: Triangle.getInterpolation( _intersectPoint, _vA$1, _vB$1, _vC$1, _uvA$1, _uvB$1, _uvC$1, new Vector2() ),
 			face: null,
 			object: this
 
@@ -22669,6 +22710,16 @@ class LOD extends Object3D {
 		 */
 		this._currentLevel = 0;
 
+		/**
+		 * The progress of the crossfade from the current level to the next one,
+		 * `0` when the current level is drawn alone.
+		 *
+		 * @private
+		 * @type {number}
+		 * @default 0
+		 */
+		this._transitionProgress = 0;
+
 		this.type = 'LOD';
 
 		Object.defineProperties( this, {
@@ -22694,6 +22745,17 @@ class LOD extends Object3D {
 		 */
 		this.autoUpdate = true;
 
+		/**
+		 * Whether adjacent levels crossfade instead of switching at once. The `hysteresis` of a level
+		 * becomes the band before its distance over which it fades in while the previous level fades out:
+		 * both levels are visible in the band, their materials blend them with {@link lodTransition} or
+		 * {@link lodDither}.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.transition = false;
+
 	}
 
 	copy( source ) {
@@ -22711,6 +22773,7 @@ class LOD extends Object3D {
 		}
 
 		this.autoUpdate = source.autoUpdate;
+		this.transition = source.transition;
 
 		return this;
 
@@ -22723,6 +22786,7 @@ class LOD extends Object3D {
 	 * @param {Object3D} object - The 3D object to display at this level.
 	 * @param {number} [distance=0] - The distance at which to display this level of detail.
 	 * @param {number} [hysteresis=0] - Threshold used to avoid flickering at LOD boundaries, as a fraction of distance.
+	 * With {@link LOD#transition}, the band before the distance over which this level crossfades with the previous one.
 	 * @return {LOD} A reference to this instance.
 	 */
 	addLevel( object, distance = 0, hysteresis = 0 ) {
@@ -22791,6 +22855,18 @@ class LOD extends Object3D {
 	}
 
 	/**
+	 * Returns the progress of the crossfade from the current level to the next one, from `0`
+	 * to `1`. `0` when the current level is drawn alone, see {@link LOD#transition}.
+	 *
+	 * @return {number} The progress of the transition.
+	 */
+	getTransitionProgress() {
+
+		return this._transitionProgress;
+
+	}
+
+	/**
 	 * Returns a reference to the 3D object of the level that is active at the
 	 * given distance, i.e. the last level whose distance (reduced by `distance * hysteresis`
 	 * if its object is visible) is less than or equal to the given distance, or the
@@ -22811,7 +22887,7 @@ class LOD extends Object3D {
 
 				let levelDistance = levels[ i ].distance;
 
-				if ( levels[ i ].object.visible ) {
+				if ( levels[ i ].object.visible && this.transition === false ) {
 
 					levelDistance -= levelDistance * levels[ i ].hysteresis;
 
@@ -22880,7 +22956,7 @@ class LOD extends Object3D {
 
 				let levelDistance = levels[ i ].distance;
 
-				if ( levels[ i ].object.visible ) {
+				if ( levels[ i ].object.visible && this.transition === false ) {
 
 					levelDistance -= levelDistance * levels[ i ].hysteresis;
 
@@ -22900,6 +22976,26 @@ class LOD extends Object3D {
 			}
 
 			this._currentLevel = i - 1;
+			this._transitionProgress = 0;
+
+			// with transitions, the next level fades in over its hysteresis band, before its distance
+
+			if ( this.transition === true && i < l && levels[ i ].hysteresis > 0 ) {
+
+				const end = levels[ i ].distance;
+				const start = end * ( 1 - Math.min( levels[ i ].hysteresis, 1 ) );
+
+				if ( distance > start ) {
+
+					levels[ i ].object.visible = true;
+
+					this._transitionProgress = ( distance - start ) / ( end - start );
+
+					i ++;
+
+				}
+
+			}
 
 			for ( ; i < l; i ++ ) {
 
@@ -22916,6 +23012,7 @@ class LOD extends Object3D {
 		const data = super.toJSON( meta );
 
 		data.object.autoUpdate = this.autoUpdate;
+		data.object.transition = this.transition;
 
 		data.object.levels = [];
 
@@ -23921,8 +24018,16 @@ const _vA = /*@__PURE__*/ new Vector3();
 const _vB = /*@__PURE__*/ new Vector3();
 const _vC = /*@__PURE__*/ new Vector3();
 
-const _tempA = /*@__PURE__*/ new Vector3();
-const _morphA = /*@__PURE__*/ new Vector3();
+const _nA = /*@__PURE__*/ new Vector3();
+const _nB = /*@__PURE__*/ new Vector3();
+const _nC = /*@__PURE__*/ new Vector3();
+
+const _uvA = /*@__PURE__*/ new Vector2();
+const _uvB = /*@__PURE__*/ new Vector2();
+const _uvC = /*@__PURE__*/ new Vector2();
+
+const _tempA = /*@__PURE__*/ new Vector4();
+const _morphA = /*@__PURE__*/ new Vector4();
 
 const _intersectionPoint = /*@__PURE__*/ new Vector3();
 const _intersectionPointWorld = /*@__PURE__*/ new Vector3();
@@ -24088,27 +24193,41 @@ class Mesh extends Object3D {
 	 */
 	getVertexPosition( index, target ) {
 
+		return this.getVertexAttribute( 'position', index, target );
+
+	}
+
+	/**
+	 * Returns the local-space value of the given vertex attribute at the given index,
+	 * taking into account the current animation state of both morph targets and skinning.
+	 *
+	 * @param {string} name - The attribute name.
+	 * @param {number} index - The vertex index.
+	 * @param {Vector2|Vector3|Vector4} target - The target object that is used to store the method's result.
+	 * @return {Vector2|Vector3|Vector4} The vertex attribute value in local space.
+	 */
+	getVertexAttribute( name, index, target ) {
+
 		const geometry = this.geometry;
-		const position = geometry.attributes.position;
-		const morphPosition = geometry.morphAttributes.position;
+		const attribute = geometry.attributes[ name ];
+		const morphAttribute = geometry.morphAttributes[ name ];
 		const morphTargetsRelative = geometry.morphTargetsRelative;
 
-		target.fromBufferAttribute( position, index );
+		target.fromBufferAttribute( attribute, index );
 
 		const morphInfluences = this.morphTargetInfluences;
 
-		if ( morphPosition && morphInfluences ) {
+		if ( morphAttribute && morphInfluences ) {
 
-			_morphA.set( 0, 0, 0 );
+			_morphA.setScalar( 0 );
 
-			for ( let i = 0, il = morphPosition.length; i < il; i ++ ) {
+			for ( let i = 0, il = morphAttribute.length; i < il; i ++ ) {
 
 				const influence = morphInfluences[ i ];
-				const morphAttribute = morphPosition[ i ];
 
 				if ( influence === 0 ) continue;
 
-				_tempA.fromBufferAttribute( morphAttribute, index );
+				_tempA.fromBufferAttribute( morphAttribute[ i ], index );
 
 				if ( morphTargetsRelative ) {
 
@@ -24364,9 +24483,9 @@ function checkIntersection$1( object, material, raycaster, ray, pA, pB, pC, poin
 
 function checkGeometryIntersection( object, material, raycaster, ray, uv, uv1, normal, a, b, c ) {
 
-	object.getVertexPosition( a, _vA );
-	object.getVertexPosition( b, _vB );
-	object.getVertexPosition( c, _vC );
+	object.getVertexAttribute( 'position', a, _vA );
+	object.getVertexAttribute( 'position', b, _vB );
+	object.getVertexAttribute( 'position', c, _vC );
 
 	const intersection = checkIntersection$1( object, material, raycaster, ray, _vA, _vB, _vC, _intersectionPoint );
 
@@ -24377,19 +24496,40 @@ function checkGeometryIntersection( object, material, raycaster, ray, uv, uv1, n
 
 		if ( uv ) {
 
-			intersection.uv = Triangle.getInterpolatedAttribute( uv, a, b, c, barycoord, new Vector2() );
+			object.getVertexAttribute( 'uv', a, _uvA );
+			object.getVertexAttribute( 'uv', b, _uvB );
+			object.getVertexAttribute( 'uv', c, _uvC );
+
+			intersection.uv = new Vector2()
+				.addScaledVector( _uvA, barycoord.x )
+				.addScaledVector( _uvB, barycoord.y )
+				.addScaledVector( _uvC, barycoord.z );
 
 		}
 
 		if ( uv1 ) {
 
-			intersection.uv1 = Triangle.getInterpolatedAttribute( uv1, a, b, c, barycoord, new Vector2() );
+			object.getVertexAttribute( 'uv1', a, _uvA );
+			object.getVertexAttribute( 'uv1', b, _uvB );
+			object.getVertexAttribute( 'uv1', c, _uvC );
+
+			intersection.uv1 = new Vector2()
+				.addScaledVector( _uvA, barycoord.x )
+				.addScaledVector( _uvB, barycoord.y )
+				.addScaledVector( _uvC, barycoord.z );
 
 		}
 
 		if ( normal ) {
 
-			intersection.normal = Triangle.getInterpolatedAttribute( normal, a, b, c, barycoord, new Vector3() );
+			object.getVertexAttribute( 'normal', a, _nA );
+			object.getVertexAttribute( 'normal', b, _nB );
+			object.getVertexAttribute( 'normal', c, _nC );
+
+			intersection.normal = new Vector3()
+				.addScaledVector( _nA, barycoord.x )
+				.addScaledVector( _nB, barycoord.y )
+				.addScaledVector( _nC, barycoord.z );
 
 			if ( intersection.normal.dot( ray.direction ) > 0 ) {
 
@@ -24424,7 +24564,7 @@ const _skinIndex = /*@__PURE__*/ new Vector4();
 const _skinWeight = /*@__PURE__*/ new Vector4();
 
 const _vector4 = /*@__PURE__*/ new Vector4();
-const _matrix4 = /*@__PURE__*/ new Matrix4();
+const _direction = /*@__PURE__*/ new Vector4();
 const _vertex = /*@__PURE__*/ new Vector3();
 
 const _sphere$5 = /*@__PURE__*/ new Sphere();
@@ -24620,11 +24760,25 @@ class SkinnedMesh extends Mesh {
 
 	}
 
-	getVertexPosition( index, target ) {
+	getVertexAttribute( name, index, target ) {
 
-		super.getVertexPosition( index, target );
+		// fetch the mesh data with morph targets applied
+		super.getVertexAttribute( name, index, target );
 
-		this.applyBoneTransform( index, target );
+		// apply skinning for relevant attributes
+		if ( name === 'position' ) {
+
+			this.applyBoneTransform( index, target );
+
+		} else if ( name === 'normal' || name === 'tangent' ) {
+
+			_direction.set( target.x, target.y, target.z, 0 );
+			this.applyBoneTransform( index, _direction );
+			target.x = _direction.x;
+			target.y = _direction.y;
+			target.z = _direction.z;
+
+		}
 
 		return target;
 
@@ -24756,9 +24910,9 @@ class SkinnedMesh extends Mesh {
 
 				const boneIndex = _skinIndex.getComponent( i );
 
-				_matrix4.multiplyMatrices( skeleton.bones[ boneIndex ].matrixWorld, skeleton.boneInverses[ boneIndex ] );
+				_vector4.copy( _baseVector ).applyMatrix4( skeleton.boneInverses[ boneIndex ] ).applyMatrix4( skeleton.bones[ boneIndex ].matrixWorld );
 
-				target.addScaledVector( _vector4.copy( _baseVector ).applyMatrix4( _matrix4 ), weight );
+				target.addScaledVector( _vector4, weight );
 
 			}
 
@@ -27753,6 +27907,15 @@ class BatchedMesh extends Mesh {
 		const matrixWorld = this.matrixWorld;
 		const batchGeometry = this.geometry;
 
+		// test with bounding sphere first
+
+		if ( this.boundingSphere === null ) this.computeBoundingSphere();
+
+		_sphere$2.copy( this.boundingSphere );
+		_sphere$2.applyMatrix4( matrixWorld );
+
+		if ( raycaster.ray.intersectsSphere( _sphere$2 ) === false ) return;
+
 		// iterate over each geometry
 		_mesh.material = this.material;
 		_mesh.geometry.index = batchGeometry.index;
@@ -30400,11 +30563,11 @@ class CapsuleGeometry extends BufferGeometry {
 
 			if ( iy === 0 ) {
 
-				uOffset = 0.5 / radialSegments;
+				uOffset = -0.5 / radialSegments;
 
 			} else if ( iy === numVerticalSegments ) {
 
-				uOffset = -0.5 / radialSegments;
+				uOffset = 0.5 / radialSegments;
 
 			}
 
@@ -39561,30 +39724,6 @@ class MeshPhysicalMaterial extends MeshStandardMaterial {
 		this.ior = 1.5;
 
 		/**
-		 * Degree of reflectivity, from `0.0` to `1.0`. Default is `0.5`, which
-		 * corresponds to an index-of-refraction of `1.5`.
-		 *
-		 * This models the reflectivity of non-metallic materials. It has no effect
-		 * when `metalness` is `1.0`
-		 *
-		 * @name MeshPhysicalMaterial#reflectivity
-		 * @type {number}
-		 * @default 0.5
-		 */
-		Object.defineProperty( this, 'reflectivity', {
-			get: function () {
-
-				return ( clamp( 2.5 * ( this.ior - 1 ) / ( this.ior + 1 ), 0, 1 ) );
-
-			},
-			set: function ( reflectivity ) {
-
-				this.ior = ( 1 + 0.4 * reflectivity ) / ( 1 - 0.4 * reflectivity );
-
-			}
-		} );
-
-		/**
 		 * The red channel of this texture is multiplied against `iridescence`, for per-pixel
 		 * control over iridescence.
 		 *
@@ -39912,6 +40051,28 @@ class MeshPhysicalMaterial extends MeshStandardMaterial {
 		}
 
 		this._dispersion = value;
+
+	}
+
+	/**
+	 * Degree of reflectivity, from `0.0` to `1.0`. Default is `0.5`, which
+	 * corresponds to an index-of-refraction of `1.5`.
+	 *
+	 * This models the reflectivity of non-metallic materials. It has no effect
+	 * when `metalness` is `1.0`
+	 *
+	 * @type {number}
+	 * @default 0.5
+	 */
+	get reflectivity() {
+
+		return ( clamp( 2.5 * ( this.ior - 1 ) / ( this.ior + 1 ), 0, 1 ) );
+
+	}
+
+	set reflectivity( reflectivity ) {
+
+		this.ior = ( 1 + 0.4 * reflectivity ) / ( 1 - 0.4 * reflectivity );
 
 	}
 
@@ -50922,6 +51083,7 @@ class ObjectLoader extends Loader {
 		if ( data.type === 'LOD' ) {
 
 			if ( data.autoUpdate !== undefined ) object.autoUpdate = data.autoUpdate;
+			if ( data.transition !== undefined ) object.transition = data.transition;
 
 			const levels = data.levels;
 
@@ -53782,6 +53944,9 @@ const _trackRe = new RegExp( ''
 
 const _supportedObjectNames = [ 'material', 'materials', 'bones', 'map' ];
 
+// Keys that would resolve into the prototype chain instead of the scene graph.
+const _unsafeKeys = [ '__proto__', 'constructor', 'prototype' ];
+
 class Composite {
 
 	constructor( targetGroup, path, optionalParsedPath ) {
@@ -54260,6 +54425,14 @@ class PropertyBinding {
 
 		}
 
+		if ( _unsafeKeys.includes( objectName ) || _unsafeKeys.includes( parsedPath.objectIndex ) ||
+			_unsafeKeys.includes( propertyName ) || _unsafeKeys.includes( propertyIndex ) ) {
+
+			error( 'PropertyBinding: Can not bind to unsafe property for track: ' + this.path + '.' );
+			return;
+
+		}
+
 		if ( objectName ) {
 
 			let objectIndex = parsedPath.objectIndex;
@@ -54429,6 +54602,13 @@ class PropertyBinding {
 					propertyIndex = targetObject.morphTargetDictionary[ propertyIndex ];
 
 				}
+
+			}
+
+			if ( nodeProperty[ propertyIndex ] === undefined ) {
+
+				error( 'PropertyBinding: Trying to update property index for track: ' + this.path + ' but it wasn\'t found.', targetObject );
+				return;
 
 			}
 
@@ -55976,12 +56156,12 @@ class AnimationMixer extends EventDispatcher {
 			rootUuid = root.uuid,
 			bindingsByRoot = this._bindingsByRootAndName;
 
-		let bindingsByName = bindingsByRoot[ rootUuid ];
+		let bindingsByName = bindingsByRoot.get( rootUuid );
 
 		if ( bindingsByName === undefined ) {
 
-			bindingsByName = {};
-			bindingsByRoot[ rootUuid ] = bindingsByName;
+			bindingsByName = new Map();
+			bindingsByRoot.set( rootUuid, bindingsByName );
 
 		}
 
@@ -55990,7 +56170,7 @@ class AnimationMixer extends EventDispatcher {
 			const track = tracks[ i ],
 				trackName = track.name;
 
-			let binding = bindingsByName[ trackName ];
+			let binding = bindingsByName.get( trackName );
 
 			if ( binding !== undefined ) {
 
@@ -56047,7 +56227,7 @@ class AnimationMixer extends EventDispatcher {
 
 				const rootUuid = ( action._localRoot || this._root ).uuid,
 					clipUuid = action._clip.uuid,
-					actionsForClip = this._actionsByClip[ clipUuid ];
+					actionsForClip = this._actionsByClip.get( clipUuid );
 
 				this._bindAction( action,
 					actionsForClip && actionsForClip.knownActions[ 0 ] );
@@ -56111,18 +56291,18 @@ class AnimationMixer extends EventDispatcher {
 		this._actions = []; // 'nActiveActions' followed by inactive ones
 		this._nActiveActions = 0;
 
-		this._actionsByClip = {};
+		this._actionsByClip = new Map();
 		// inside:
 		// {
 		// 	knownActions: Array< AnimationAction > - used as prototypes
-		// 	actionByRoot: AnimationAction - lookup
+		// 	actionByRoot: Map< rootUuid, AnimationAction > - lookup
 		// }
 
 
 		this._bindings = []; // 'nActiveBindings' followed by inactive ones
 		this._nActiveBindings = 0;
 
-		this._bindingsByRootAndName = {}; // inside: Map< name, PropertyMixer >
+		this._bindingsByRootAndName = new Map(); // inside: Map< name, PropertyMixer >
 
 
 		this._controlInterpolants = []; // same game as above
@@ -56187,20 +56367,20 @@ class AnimationMixer extends EventDispatcher {
 		const actions = this._actions,
 			actionsByClip = this._actionsByClip;
 
-		let actionsForClip = actionsByClip[ clipUuid ];
+		let actionsForClip = actionsByClip.get( clipUuid );
 
 		if ( actionsForClip === undefined ) {
 
 			actionsForClip = {
 
 				knownActions: [ action ],
-				actionByRoot: {}
+				actionByRoot: new Map()
 
 			};
 
 			action._byClipCacheIndex = 0;
 
-			actionsByClip[ clipUuid ] = actionsForClip;
+			actionsByClip.set( clipUuid, actionsForClip );
 
 		} else {
 
@@ -56214,7 +56394,7 @@ class AnimationMixer extends EventDispatcher {
 		action._cacheIndex = actions.length;
 		actions.push( action );
 
-		actionsForClip.actionByRoot[ rootUuid ] = action;
+		actionsForClip.actionByRoot.set( rootUuid, action );
 
 	}
 
@@ -56233,7 +56413,7 @@ class AnimationMixer extends EventDispatcher {
 
 		const clipUuid = action._clip.uuid,
 			actionsByClip = this._actionsByClip,
-			actionsForClip = actionsByClip[ clipUuid ],
+			actionsForClip = actionsByClip.get( clipUuid ),
 			knownActionsForClip = actionsForClip.knownActions,
 
 			lastKnownAction =
@@ -56251,11 +56431,11 @@ class AnimationMixer extends EventDispatcher {
 		const actionByRoot = actionsForClip.actionByRoot,
 			rootUuid = ( action._localRoot || this._root ).uuid;
 
-		delete actionByRoot[ rootUuid ];
+		actionByRoot.delete( rootUuid );
 
 		if ( knownActionsForClip.length === 0 ) {
 
-			delete actionsByClip[ clipUuid ];
+			actionsByClip.delete( clipUuid );
 
 		}
 
@@ -56334,16 +56514,16 @@ class AnimationMixer extends EventDispatcher {
 		const bindingsByRoot = this._bindingsByRootAndName,
 			bindings = this._bindings;
 
-		let bindingByName = bindingsByRoot[ rootUuid ];
+		let bindingByName = bindingsByRoot.get( rootUuid );
 
 		if ( bindingByName === undefined ) {
 
-			bindingByName = {};
-			bindingsByRoot[ rootUuid ] = bindingByName;
+			bindingByName = new Map();
+			bindingsByRoot.set( rootUuid, bindingByName );
 
 		}
 
-		bindingByName[ trackName ] = binding;
+		bindingByName.set( trackName, binding );
 
 		binding._cacheIndex = bindings.length;
 		bindings.push( binding );
@@ -56357,7 +56537,7 @@ class AnimationMixer extends EventDispatcher {
 			rootUuid = propBinding.rootNode.uuid,
 			trackName = propBinding.path,
 			bindingsByRoot = this._bindingsByRootAndName,
-			bindingByName = bindingsByRoot[ rootUuid ],
+			bindingByName = bindingsByRoot.get( rootUuid ),
 
 			lastInactiveBinding = bindings[ bindings.length - 1 ],
 			cacheIndex = binding._cacheIndex;
@@ -56366,11 +56546,11 @@ class AnimationMixer extends EventDispatcher {
 		bindings[ cacheIndex ] = lastInactiveBinding;
 		bindings.pop();
 
-		delete bindingByName[ trackName ];
+		bindingByName.delete( trackName );
 
-		if ( Object.keys( bindingByName ).length === 0 ) {
+		if ( bindingByName.size === 0 ) {
 
-			delete bindingsByRoot[ rootUuid ];
+			bindingsByRoot.delete( rootUuid );
 
 		}
 
@@ -56473,7 +56653,7 @@ class AnimationMixer extends EventDispatcher {
 
 		const clipUuid = clipObject !== null ? clipObject.uuid : clip;
 
-		const actionsForClip = this._actionsByClip[ clipUuid ];
+		const actionsForClip = this._actionsByClip.get( clipUuid );
 		let prototypeAction = null;
 
 		if ( blendMode === undefined ) {
@@ -56492,7 +56672,7 @@ class AnimationMixer extends EventDispatcher {
 
 		if ( actionsForClip !== undefined ) {
 
-			const existingAction = actionsForClip.actionByRoot[ rootUuid ];
+			const existingAction = actionsForClip.actionByRoot.get( rootUuid );
 
 			if ( existingAction !== undefined && existingAction.blendMode === blendMode ) {
 
@@ -56542,11 +56722,11 @@ class AnimationMixer extends EventDispatcher {
 
 			clipUuid = clipObject ? clipObject.uuid : clip,
 
-			actionsForClip = this._actionsByClip[ clipUuid ];
+			actionsForClip = this._actionsByClip.get( clipUuid );
 
 		if ( actionsForClip !== undefined ) {
 
-			return actionsForClip.actionByRoot[ rootUuid ] || null;
+			return actionsForClip.actionByRoot.get( rootUuid ) || null;
 
 		}
 
@@ -56665,7 +56845,7 @@ class AnimationMixer extends EventDispatcher {
 		const actions = this._actions,
 			clipUuid = clip.uuid,
 			actionsByClip = this._actionsByClip,
-			actionsForClip = actionsByClip[ clipUuid ];
+			actionsForClip = actionsByClip.get( clipUuid );
 
 		if ( actionsForClip !== undefined ) {
 
@@ -56695,7 +56875,7 @@ class AnimationMixer extends EventDispatcher {
 
 			}
 
-			delete actionsByClip[ clipUuid ];
+			actionsByClip.delete( clipUuid );
 
 		}
 
@@ -56714,10 +56894,9 @@ class AnimationMixer extends EventDispatcher {
 		const rootUuid = root.uuid,
 			actionsByClip = this._actionsByClip;
 
-		for ( const clipUuid in actionsByClip ) {
+		for ( const actionsForClip of actionsByClip.values() ) {
 
-			const actionByRoot = actionsByClip[ clipUuid ].actionByRoot,
-				action = actionByRoot[ rootUuid ];
+			const action = actionsForClip.actionByRoot.get( rootUuid );
 
 			if ( action !== undefined ) {
 
@@ -56729,13 +56908,12 @@ class AnimationMixer extends EventDispatcher {
 		}
 
 		const bindingsByRoot = this._bindingsByRootAndName,
-			bindingByName = bindingsByRoot[ rootUuid ];
+			bindingByName = bindingsByRoot.get( rootUuid );
 
 		if ( bindingByName !== undefined ) {
 
-			for ( const trackName in bindingByName ) {
+			for ( const binding of bindingByName.values() ) {
 
-				const binding = bindingByName[ trackName ];
 				binding.restoreOriginalState();
 				this._removeInactiveBinding( binding );
 
