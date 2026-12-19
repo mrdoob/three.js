@@ -3064,6 +3064,9 @@
 				scenePass.name = 'Scene Pass';
 				scenePass.setMRT( mrt( { output, velocity } ) );
 
+				const velocityTexture = scenePass.getTexture( 'velocity' );
+				velocityTexture.format = THREE.RGFormat; // velocity is a vec2, save bandwidth
+
 				const sceneDepth = scenePass.getTextureNode( 'depth' );
 
 				// The texture rather than the node of the pass, or compiling the haze would render it.
