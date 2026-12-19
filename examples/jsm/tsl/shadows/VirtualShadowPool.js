@@ -371,8 +371,6 @@ class VirtualShadowPool {
 
 			const { minX, maxX, minY, maxY } = shadowNode.getPageBounds( sphere );
 
-			// ponytail: tests every page per moved object, look up the covered slots if hundreds of objects move
-
 			for ( const page of this.pages ) {
 
 				if ( page.shadowNode !== shadowNode ) continue;
