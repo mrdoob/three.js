@@ -11,6 +11,7 @@ import { LTC_Evaluate_Volume } from './BSDF/LTC.js';
 import { BasicShadowFilter, VSMShadowFilter } from '../lighting/ShadowFilterNode.js';
 import { BasicPointShadowFilter } from '../lighting/PointShadowNode.js';
 import { Vector3 } from '../../math/Vector3.js';
+import { WebGLCoordinateSystem } from '../../constants.js';
 
 const incomingLight = property( 'vec3' );
 const outgoingRayLight = property( 'vec3' );
@@ -125,19 +126,21 @@ class VolumetricLightingModel extends LightingModel {
 		const viewVector = endPos.sub( startPos );
 		const rayLength = viewVector.length();
 
-		// the steps are spread over the diagonal of the box, the longest ray through it, so that shorter
-		// rays take fewer at the same distance between samples, the same in every pixel
+		let stepSize, steps;
 
-		const diagonal = modelWorldMatrix.mul( vec4( boundingBoxMax.sub( boundingBoxMin ), 0 ) ).xyz.length();
-		const stepSize = diagonal.div( float( materialSteps ) ).toVar();
+		if ( builder.renderer.coordinateSystem === WebGLCoordinateSystem ) {
 
-		let steps = materialSteps;
+			// in WebGL a loop that ends differently in each pixel can disable the mipmaps used in it,
+			// so there every ray takes all the steps, spread over its length
 
-		// in WebGL a loop that ends differently in each pixel can disable the mipmaps used in it,
-		// so all the steps are taken there and the ones past the end of the ray add nothing
+			stepSize = rayLength.div( materialSteps );
+			steps = materialSteps;
 
-		if ( builder.renderer.backend.isWebGPUBackend === true ) {
+		} else {
 
+			const diagonal = modelWorldMatrix.mul( vec4( boundingBoxMax.sub( boundingBoxMin ), 0 ) ).xyz.length();
+
+			stepSize = diagonal.div( float( materialSteps ) ).toVar();
 			steps = int( rayLength.div( stepSize ).ceil().min( float( materialSteps ) ) );
 
 		}
