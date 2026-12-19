@@ -1769,6 +1769,6 @@ export const RenderObjectRefreshType = {
  *
  * @typedef {Object} ConstantsRenderObjectRefreshType
  * @property {number} NONE - No refresh required.
- * @property {number} SHARED - Only shared bind groups require an update.
+ * @property {number} SHARED - Only shared uniform buffers require an update.
  * @property {number} FULL - The render object requires a full refresh.
  */
