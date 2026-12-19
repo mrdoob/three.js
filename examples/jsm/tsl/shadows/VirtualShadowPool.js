@@ -1,0 +1,823 @@
+import { AlwaysDepth, ArrayCamera, BufferGeometry, Camera, DepthTexture, Float32BufferAttribute, FloatType, Matrix4, Mesh, NodeMaterial, ReadbackBuffer, RendererUtils, RenderTarget, Sphere, StorageBufferAttribute, Vector2, Vector4 } from 'three/webgpu';
+import { atomicOr, atomicStore, cameraIndex, dot, float, Fn, globalId, If, instanceIndex, interleavedGradientNoise, ivec2, positionGeometry, renderGroup, storage, texture, textureLoad, textureSize, uint, uniform, vec2, vec4 } from 'three/tsl';
+
+const { resetRendererAndSceneState, restoreRendererAndSceneState } = RendererUtils;
+
+const PAGE_SIZE = 128;
+const LEVEL_PAGES = 128; // pages along one axis of a level
+const LEVEL_SLOTS = LEVEL_PAGES * LEVEL_PAGES;
+const LEVEL_WORDS = LEVEL_SLOTS / 32;
+
+// The marked pixels cycle through the cells of a 4 x 4 grid, so a page stays in use for longer than one cycle.
+const MARK_STRIDE = 4;
+const MARK_LIFETIME = 24;
+
+const _drawingBufferSize = /*@__PURE__*/ new Vector2();
+
+let _rendererState;
+
+/**
+ * The memory of virtual shadow maps: one depth atlas with pages of 128 x 128 texels that is shared by all lights,
+ * and the page table that maps the virtual pages of the lights to it.
+ *
+ * A compute pass marks the pages that are visible in the depth texture. New pages and pages whose shadow casters
+ * have moved are rendered, all other pages are reused. The marks are read back, so new pages arrive a few frames
+ * later and coarser pages are sampled until then.
+ *
+ * Only supports the WebGPU backend. See {@link VirtualShadowNode} for the usage.
+ *
+ * @three_import import { VirtualShadowPool } from 'three/addons/tsl/shadows/VirtualShadowPool.js';
+ */
+class VirtualShadowPool {
+
+	/**
+	 * Constructs a new pool.
+	 *
+	 * @param {DepthTexture} depthTexture - The depth texture of the pass that is lit by the lights, without multisampling.
+	 * @param {Object} [options] - The configuration.
+	 * @param {number} [options.pagesPerAxis=64] - The number of pages along one axis of the atlas, at most 64.
+	 * @param {number} [options.maxLevels=64] - The maximum number of levels of all lights.
+	 * @param {number} [options.maxPagesPerFrame=64] - The maximum number of pages that are rendered per frame.
+	 */
+	constructor( depthTexture, { pagesPerAxis = 64, maxLevels = 64, maxPagesPerFrame = 64 } = {} ) {
+
+		/**
+		 * The depth texture of the pass that is lit by the lights.
+		 *
+		 * @type {DepthTexture}
+		 */
+		this.depthTexture = depthTexture;
+
+		/**
+		 * The number of pages along one axis of the atlas.
+		 *
+		 * @type {number}
+		 */
+		this.pagesPerAxis = pagesPerAxis;
+
+		/**
+		 * The number of pages of the atlas that are in use at most.
+		 *
+		 * @type {number}
+		 */
+		this.capacity = pagesPerAxis * pagesPerAxis;
+
+		/**
+		 * Added to the level of all lights. Each step halves the resolution.
+		 *
+		 * @type {number}
+		 * @default 0
+		 */
+		this.resolutionBias = 0;
+
+		/**
+		 * Whether the visible pages are determined every frame. If `false`, the current pages are kept.
+		 *
+		 * @type {boolean}
+		 * @default true
+		 */
+		this.autoMark = true;
+
+		/**
+		 * Whether pages are reused across frames. If `false`, all pages in use are rendered every frame.
+		 *
+		 * @type {boolean}
+		 * @default true
+		 */
+		this.cache = true;
+
+		/**
+		 * The number of pages of the last update: visible, rendered, reused and allocated ones. `bias` is the
+		 * resolution bias that makes the visible pages fit into the atlas.
+		 *
+		 * @type {{requested: number, rendered: number, cached: number, allocated: number, bias: number}}
+		 */
+		this.stats = { requested: 0, rendered: 0, cached: 0, allocated: 0, bias: 0 };
+
+		/**
+		 * The pages of the atlas.
+		 *
+		 * @type {Array<VirtualShadowPool~Page>}
+		 */
+		this.pages = [];
+
+		for ( let i = 0; i < this.capacity; i ++ ) {
+
+			this.pages.push( { index: i, shadowNode: null, level: 0, x: 0, y: 0, slot: 0, lastUsed: - 1, lastRequested: - 1, valid: false, dirty: false, renderFrame: - 1 } );
+
+		}
+
+		/**
+		 * The number of page updates.
+		 *
+		 * @type {number}
+		 */
+		this.frame = 0;
+
+		const size = pagesPerAxis * PAGE_SIZE;
+
+		/**
+		 * The render target of the atlas.
+		 *
+		 * @type {RenderTarget}
+		 */
+		this.renderTarget = new RenderTarget( size, size, { count: 0 } );
+		this.renderTarget.depthTexture = new DepthTexture( size, size, FloatType );
+		this.renderTarget.depthTexture.name = 'Virtual Shadow / Pages';
+
+		/**
+		 * The page table. An entry holds the tile coordinates (2 x 8 bits), the frame in which the page was
+		 * rendered (12 bits) and, in the sign bit, whether the page can be sampled.
+		 *
+		 * @type {StorageBufferAttribute}
+		 */
+		this.table = new StorageBufferAttribute( new Uint32Array( maxLevels * LEVEL_SLOTS ), 1 );
+
+		/**
+		 * The page table as a node.
+		 *
+		 * @type {StorageBufferNode}
+		 */
+		this.tableNode = storage( this.table, 'uint', this.table.count ).toReadOnly();
+
+		/**
+		 * The dot product with a world position is the size of a pixel at the position in world units.
+		 *
+		 * @type {UniformNode<vec4>}
+		 */
+		this.pixelPlane = uniform( new Vector4() ).setGroup( renderGroup );
+
+		this._slotToPage = new Int16Array( maxLevels * LEVEL_SLOTS ).fill( - 1 );
+		this._shadowNodes = [];
+		this._levelCount = 0;
+		this._frameId = - 1;
+
+		// marking
+
+		this._marks = new StorageBufferAttribute( new Uint32Array( maxLevels * LEVEL_WORDS ), 1 );
+		this._readback = new ReadbackBuffer( this._marks.array.byteLength );
+		this._readback.name = 'Virtual Shadow / Marks';
+		this._readbackPending = false;
+		this._readbackReady = false;
+		this._markedLevels = [];
+		this._markNodes = null;
+		this._markCount = 0;
+		this._lastBiasChange = 0;
+		this._hasDepth = false;
+		this._freePages = null;
+
+		this._clipToWorld = uniform( new Matrix4() );
+		this._markOffset = uniform( new Vector2() );
+		this._markPlane = uniform( new Vector4() );
+
+		// rendering
+
+		this._casters = new Map();
+		this._casterTime = 0;
+		this._renderQueue = [];
+
+		const cameras = [];
+
+		for ( let i = 0; i < maxPagesPerFrame; i ++ ) {
+
+			const camera = new Camera();
+			camera.viewport = new Vector4( 0, 0, PAGE_SIZE, PAGE_SIZE );
+			cameras.push( camera );
+
+		}
+
+		this._camera = new ArrayCamera( cameras );
+
+		// covers the viewport of each page at the far plane
+
+		const geometry = new BufferGeometry().setAttribute( 'position', new Float32BufferAttribute( [ - 1, - 1, 0, 3, - 1, 0, - 1, 3, 0 ], 3 ) );
+		const material = new NodeMaterial();
+		material.name = 'Virtual Shadow / Clear';
+		material.depthFunc = AlwaysDepth;
+
+		// the index must be used, the backend expects it when rendering with an array camera
+		material.vertexNode = Fn( ( { renderer } ) => {
+
+			const far = renderer.reversedDepthBuffer ? 0 : 1;
+			return vec4( positionGeometry.xy, float( cameraIndex ).mul( 0 ).add( far ), 1 );
+
+		} )();
+
+		this._clearMesh = new Mesh( geometry, material );
+		this._clearMesh.frustumCulled = false;
+
+	}
+
+	/**
+	 * Adds a light to the pool.
+	 *
+	 * @param {VirtualShadowNode} shadowNode - The shadow node of the light.
+	 * @return {number} The index of the first level of the light.
+	 */
+	add( shadowNode ) {
+
+		const base = this._levelCount;
+
+		this._shadowNodes.push( shadowNode );
+		this._levelCount += shadowNode.levels;
+		this._disposeMarkNodes();
+
+		return base;
+
+	}
+
+	/**
+	 * Marks the pages that are covered by the given sphere as outdated. Moved objects are detected automatically,
+	 * so this is only required for other changes like animated vertex nodes.
+	 *
+	 * @param {Sphere} sphere - The bounding sphere in world space.
+	 */
+	invalidate( sphere ) {
+
+		for ( const shadowNode of this._shadowNodes ) {
+
+			const { minX, maxX, minY, maxY } = shadowNode.getPageBounds( sphere );
+
+			// ponytail: tests every page per moved object, look up the covered slots if hundreds of objects move
+
+			for ( const page of this.pages ) {
+
+				if ( page.shadowNode !== shadowNode || page.dirty ) continue;
+
+				const size = 2 ** page.level;
+
+				page.dirty = page.x * size <= maxX && ( page.x + 1 ) * size >= minX && page.y * size <= maxY && ( page.y + 1 ) * size >= minY;
+
+			}
+
+		}
+
+	}
+
+	/**
+	 * Updates the pages. It is called by all shadow nodes of the pool but only runs once per frame.
+	 *
+	 * @param {NodeFrame} frame - A reference to the current node frame.
+	 * @param {VirtualShadowNode} shadowNode - The calling shadow node.
+	 */
+	update( frame, shadowNode ) {
+
+		if ( this._frameId === frame.frameId ) return;
+
+		const { renderer, scene, camera } = frame;
+
+		this._frameId = frame.frameId;
+		this.frame ++;
+
+		// the depth texture still holds the previous frame, so mark with the previous matrices
+
+		this._mark( renderer );
+		this._updateCamera( renderer, camera );
+
+		for ( const shadowNode of this._shadowNodes ) this._updateShadowNode( shadowNode, renderer, camera );
+
+		this._updateCasters( scene );
+
+		if ( this._readbackReady ) this._allocate();
+
+		this._render( renderer, scene, camera, shadowNode );
+
+	}
+
+	/**
+	 * Frees the GPU-related resources allocated by this instance.
+	 */
+	dispose() {
+
+		this.renderTarget.dispose();
+		this._clearMesh.geometry.dispose();
+		this._clearMesh.material.dispose();
+		this._readback.dispose();
+		this._disposeMarkNodes();
+
+	}
+
+	_disposeMarkNodes() {
+
+		if ( this._markNodes !== null ) for ( const node of this._markNodes ) node.dispose();
+
+		this._markNodes = null;
+
+	}
+
+	_updateCamera( renderer, camera ) {
+
+		const projection = camera.projectionMatrix.elements;
+		const view = camera.matrixWorldInverse.elements;
+
+		// clip space w of a world position, scaled to the height of a pixel
+
+		const renderTarget = renderer.getRenderTarget();
+		const height = renderTarget !== null ? renderTarget.height : renderer.getDrawingBufferSize( _drawingBufferSize ).height;
+		const z = projection[ 11 ];
+
+		this.pixelPlane.value
+			.set( view[ 2 ] * z, view[ 6 ] * z, view[ 10 ] * z, view[ 14 ] * z + projection[ 15 ] )
+			.multiplyScalar( 2 / ( projection[ 5 ] * height ) );
+
+		this._clipToWorld.value.multiplyMatrices( camera.matrixWorld, camera.projectionMatrixInverse );
+		this._hasDepth = true;
+
+	}
+
+	_updateShadowNode( shadowNode, renderer, camera ) {
+
+		const { hasMoved, hasScrolled } = shadowNode.updateProjection( renderer, camera );
+
+		if ( hasMoved === false && hasScrolled === false ) return;
+
+		for ( const page of this.pages ) {
+
+			if ( page.shadowNode !== shadowNode ) continue;
+
+			if ( shadowNode.hasPage( page.level, page.x, page.y ) === false ) {
+
+				this._free( page );
+
+			} else if ( hasMoved ) {
+
+				page.valid = false;
+				page.dirty = true;
+				this._updateEntry( page );
+
+			}
+
+		}
+
+	}
+
+	_updateCasters( scene ) {
+
+		const casters = this._casters;
+		const time = ++ this._casterTime;
+
+		scene.traverseVisible( ( object ) => {
+
+			if ( object.castShadow !== true || object.geometry === undefined ) return;
+
+			const { geometry } = object;
+
+			let caster = casters.get( object );
+
+			if ( caster === undefined ) {
+
+				caster = { matrix: new Matrix4(), sphere: new Sphere(), geometry: null, version: - 1, instanceVersion: - 1, time: 0 };
+				casters.set( object, caster );
+
+			}
+
+			caster.time = time;
+
+			const isDeforming = object.isSkinnedMesh === true || object.morphTargetInfluences !== undefined;
+			const version = geometry.attributes.position.version;
+			const instanceVersion = object.isInstancedMesh ? object.instanceMatrix.version + object.count : 0;
+
+			if ( isDeforming || caster.geometry !== geometry || caster.version !== version || caster.instanceVersion !== instanceVersion || caster.matrix.equals( object.matrixWorld ) === false ) {
+
+				// redraw both the old and the new location
+
+				if ( caster.geometry !== null ) this.invalidate( caster.sphere );
+
+				caster.matrix.copy( object.matrixWorld );
+				caster.geometry = geometry;
+				caster.version = version;
+				caster.instanceVersion = instanceVersion;
+
+				const target = object.boundingSphere !== undefined ? object : geometry;
+				if ( target.boundingSphere === null || object.isSkinnedMesh ) target.computeBoundingSphere();
+
+				caster.sphere.copy( target.boundingSphere ).applyMatrix4( object.matrixWorld );
+
+				this.invalidate( caster.sphere );
+
+			}
+
+		} );
+
+		for ( const [ object, caster ] of casters ) {
+
+			if ( caster.time !== time ) {
+
+				this.invalidate( caster.sphere );
+				casters.delete( object );
+
+			}
+
+		}
+
+	}
+
+	// Marks the visible pages of every 16th pixel and requests the result.
+
+	_mark( renderer ) {
+
+		if ( this._hasDepth === false || this._readbackPending || this._readbackReady || this.autoMark === false ) return;
+
+		if ( this._markNodes === null ) this._markNodes = this._createMarkNodes();
+
+		const [ clearNode, markNode ] = this._markNodes;
+		const { width, height } = this.depthTexture.image;
+		const groupSize = 8 * MARK_STRIDE;
+
+		const cell = ( this._markCount * 7 ) % ( MARK_STRIDE * MARK_STRIDE );
+		this._markOffset.value.set( cell % MARK_STRIDE, Math.floor( cell / MARK_STRIDE ) );
+		this._markPlane.value.copy( this.pixelPlane.value );
+
+		renderer.compute( clearNode );
+		renderer.compute( markNode, [ Math.ceil( width / groupSize ), Math.ceil( height / groupSize ), 1 ] );
+
+		// the levels can scroll until the result arrives
+
+		this._markedLevels.length = 0;
+
+		for ( const shadowNode of this._shadowNodes ) {
+
+			for ( let level = 0; level < shadowNode.levels; level ++ ) {
+
+				const { x, y } = shadowNode.origins[ level ];
+				this._markedLevels.push( { shadowNode, level, x, y } );
+
+			}
+
+		}
+
+		this._readbackPending = true;
+
+		renderer.getArrayBufferAsync( this._marks, this._readback, 0, this._levelCount * LEVEL_WORDS * 4 ).then( () => {
+
+			this._readbackPending = false;
+			this._readbackReady = true;
+
+		} );
+
+	}
+
+	_createMarkNodes() {
+
+		const marks = storage( this._marks, 'uint', this._marks.count ).toAtomic();
+
+		const clearNode = Fn( () => {
+
+			atomicStore( marks.element( instanceIndex ), uint( 0 ) );
+
+		} )().compute( this._marks.count ).setName( 'Virtual Shadow / Clear Marks' );
+
+		const markNode = Fn( ( { renderer } ) => {
+
+			const depthNode = texture( this.depthTexture );
+			const size = vec2( textureSize( depthNode ) ).toConst();
+			const pixel = vec2( globalId.xy ).mul( MARK_STRIDE ).add( this._markOffset ).toConst();
+			const depth = textureLoad( depthNode, ivec2( pixel ) ).r.toConst();
+
+			const isBackground = renderer.reversedDepthBuffer ? depth.lessThanEqual( 0 ) : depth.greaterThanEqual( 1 );
+
+			If( pixel.x.lessThan( size.x ).and( pixel.y.lessThan( size.y ) ).and( isBackground.not() ), () => {
+
+				const uv = pixel.add( 0.5 ).div( size );
+				const position = this._clipToWorld.mul( vec4( uv.x.mul( 2 ).sub( 1 ), uv.y.mul( - 2 ).add( 1 ), depth, 1 ) ).toConst();
+				const worldPosition = position.xyz.div( position.w ).toConst();
+				const pixelSize = dot( this._markPlane, vec4( worldPosition, 1 ) ).toConst();
+
+				// the filter also reads the neighbors of a page, so they are marked close to the border
+
+				const dilation = vec2( interleavedGradientNoise( pixel ), interleavedGradientNoise( pixel.add( 47 ) ) ).sub( 0.5 ).mul( 0.25 ).toConst();
+
+				for ( const shadowNode of this._shadowNodes ) {
+
+					shadowNode.setupMark( worldPosition, pixelSize, dilation, ( slot ) => {
+
+						atomicOr( marks.element( slot.shiftRight( 5 ) ), uint( 1 ).shiftLeft( slot.bitAnd( 31 ) ) );
+
+					} );
+
+				}
+
+			} );
+
+		} )().computeKernel( [ 8, 8, 1 ] ).setName( 'Virtual Shadow / Mark Pages' );
+
+		return [ clearNode, markNode ];
+
+	}
+
+	// Assigns atlas pages to the marked pages and to all coarser pages at the same location.
+
+	_allocate() {
+
+		const words = new Uint32Array( this._readback.buffer );
+		const time = ++ this._markCount;
+
+		let isFull = false;
+
+		for ( let i = 0; i < this._markedLevels.length; i ++ ) {
+
+			const { shadowNode, level, x: originX, y: originY } = this._markedLevels[ i ];
+
+			for ( let j = 0; j < LEVEL_WORDS; j ++ ) {
+
+				let bits = words[ i * LEVEL_WORDS + j ];
+
+				while ( bits !== 0 ) {
+
+					const bit = 31 - Math.clz32( bits );
+					bits = ( bits ^ ( 1 << bit ) ) >>> 0;
+
+					// the slots wrap around, recover the page from the origin of the level
+
+					const slot = j * 32 + bit;
+					const x = originX + ( ( slot - originX ) & ( LEVEL_PAGES - 1 ) );
+					const y = originY + ( ( ( slot >> 7 ) - originY ) & ( LEVEL_PAGES - 1 ) );
+
+					if ( this._request( shadowNode, level, x, y, time ) === false ) isFull = true;
+
+				}
+
+			}
+
+		}
+
+		this._readback.release();
+		this._readbackReady = false;
+		this._freePages = null;
+
+		// lower the resolution if the visible pages do not fit, and raise it again if there is enough room
+
+		if ( time - this._lastBiasChange > MARK_LIFETIME ) {
+
+			const { stats } = this;
+			const inUse = this.pages.reduce( ( count, page ) => count + ( this._isInUse( page ) ? 1 : 0 ), 0 );
+
+			if ( isFull ) {
+
+				stats.bias += 0.5;
+				this._lastBiasChange = time;
+
+			} else if ( stats.bias > 0 && inUse < this.capacity * 0.4 ) {
+
+				stats.bias -= 0.5;
+				this._lastBiasChange = time;
+
+			}
+
+		}
+
+	}
+
+	_request( shadowNode, level, x, y, time ) {
+
+		let hasPages = true;
+
+		for ( let i = level; i < shadowNode.levels; i ++, x >>= 1, y >>= 1 ) {
+
+			if ( shadowNode.hasPage( i, x, y ) === false ) continue;
+
+			const slot = shadowNode.getSlot( i, x, y );
+			const index = this._slotToPage[ slot ];
+
+			const page = index !== - 1 ? this.pages[ index ] : this._acquire( shadowNode, i, x, y, slot );
+
+			if ( page === null ) {
+
+				hasPages = false;
+				continue;
+
+			}
+
+			if ( i === level ) page.lastRequested = time;
+
+			if ( page.lastUsed === time ) break; // the coarser pages are up to date as well
+
+			page.lastUsed = time;
+
+		}
+
+		return hasPages;
+
+	}
+
+	_isInUse( page ) {
+
+		return page.shadowNode !== null && this._markCount - page.lastUsed < MARK_LIFETIME;
+
+	}
+
+	_acquire( shadowNode, level, x, y, slot ) {
+
+		// free pages first, then the least recently used ones
+
+		if ( this._freePages === null ) {
+
+			this._freePages = this.pages
+				.filter( ( page ) => page.index < this.capacity && this._isInUse( page ) === false )
+				.sort( ( a, b ) => b.lastUsed - a.lastUsed );
+
+		}
+
+		if ( this._freePages.length === 0 ) return null;
+
+		const page = this._freePages.pop();
+
+		if ( page.shadowNode !== null ) this._free( page );
+
+		page.shadowNode = shadowNode;
+		page.level = level;
+		page.x = x;
+		page.y = y;
+		page.slot = slot;
+		page.dirty = true;
+
+		this._slotToPage[ slot ] = page.index;
+
+		return page;
+
+	}
+
+	_free( page ) {
+
+		page.valid = false;
+		this._updateEntry( page );
+		this._slotToPage[ page.slot ] = - 1;
+
+		page.shadowNode = null;
+		page.dirty = false;
+		page.lastUsed = - 1;
+		page.lastRequested = - 1;
+
+	}
+
+	_updateEntry( page ) {
+
+		const { table, pagesPerAxis } = this;
+
+		const x = page.index % pagesPerAxis;
+		const y = Math.floor( page.index / pagesPerAxis );
+		const entry = page.valid ? ( x | ( y << 8 ) | ( ( page.renderFrame & 0xfff ) << 16 ) | ( 1 << 31 ) ) >>> 0 : 0;
+
+		if ( table.array[ page.slot ] === entry ) return;
+
+		table.array[ page.slot ] = entry;
+		table.addUpdateRange( page.slot, 1 );
+		table.needsUpdate = true;
+
+	}
+
+	_render( renderer, scene, camera, shadowNode ) {
+
+		const { stats, pages } = this;
+		const queue = this._renderQueue;
+		const { cameras } = this._camera;
+
+		queue.length = 0;
+		stats.requested = 0;
+		stats.allocated = 0;
+
+		for ( const page of pages ) {
+
+			if ( page.shadowNode === null ) continue;
+
+			const isInUse = this._isInUse( page );
+
+			// an outdated page that is not visible is dropped so it does not show up later
+
+			if ( page.index >= this.capacity || ( page.dirty && isInUse === false ) ) {
+
+				this._free( page );
+				continue;
+
+			}
+
+			stats.allocated ++;
+
+			if ( this._isRequested( page ) ) stats.requested ++;
+			if ( page.dirty || ( this.cache === false && isInUse ) ) queue.push( page );
+
+		}
+
+		// missing pages from coarse to fine, then outdated ones
+
+		queue.sort( ( a, b ) => this._getPriority( b ) - this._getPriority( a ) );
+
+		if ( this.cache ) queue.length = Math.min( queue.length, cameras.length );
+
+		if ( queue.length > 0 ) {
+
+			_rendererState = resetRendererAndSceneState( renderer, scene, _rendererState );
+
+			const currentMatrixWorldAutoUpdate = scene.matrixWorldAutoUpdate;
+			const currentSceneName = scene.name;
+
+			const shadowMaterial = shadowNode.getShadowMaterial();
+			const renderObjectFunction = shadowNode.getShadowRenderObjectFunction( renderer );
+
+			scene.matrixWorldAutoUpdate = false;
+			scene.name = 'Virtual Shadow Pages';
+			renderer.autoClear = false;
+			renderer.setRenderTarget( this.renderTarget );
+
+			for ( let i = 0; i < queue.length; i += cameras.length ) {
+
+				this._updateCameras( renderer, camera, i );
+
+				scene.overrideMaterial = null;
+				renderer.setRenderObjectFunction( null );
+				renderer.render( this._clearMesh, this._camera );
+
+				scene.overrideMaterial = shadowMaterial;
+				renderer.setRenderObjectFunction( renderObjectFunction );
+				renderer.render( scene, this._camera );
+
+			}
+
+			scene.matrixWorldAutoUpdate = currentMatrixWorldAutoUpdate;
+			scene.name = currentSceneName;
+
+			restoreRendererAndSceneState( renderer, scene, _rendererState );
+
+			for ( const page of queue ) {
+
+				page.valid = true;
+				page.dirty = false;
+				page.renderFrame = this.frame;
+				this._updateEntry( page );
+
+			}
+
+		}
+
+		stats.rendered = queue.length;
+		stats.cached = stats.requested - queue.reduce( ( count, page ) => count + ( this._isRequested( page ) ? 1 : 0 ), 0 );
+
+	}
+
+	_isRequested( page ) {
+
+		return page.lastRequested !== - 1 && this._markCount - page.lastRequested < MARK_LIFETIME;
+
+	}
+
+	_getPriority( page ) {
+
+		return ( page.valid ? 0 : 1000 ) + ( this._isRequested( page ) ? 100 : 0 ) + page.level;
+
+	}
+
+	_updateCameras( renderer, camera, offset ) {
+
+		const { cameras } = this._camera;
+		const { coordinateSystem, reversedDepthBuffer } = renderer;
+
+		for ( let i = 0; i < cameras.length; i ++ ) {
+
+			const pageCamera = cameras[ i ];
+			const isUsed = offset + i < this._renderQueue.length;
+
+			pageCamera.coordinateSystem = coordinateSystem;
+			pageCamera._reversedDepth = reversedDepthBuffer;
+
+			// unused cameras repeat the first page but do not draw
+
+			const page = this._renderQueue[ isUsed ? offset + i : offset ];
+			const shadowCamera = page.shadowNode.shadow.camera;
+
+			pageCamera.layers.mask = isUsed ? camera.layers.mask : 0;
+			pageCamera.matrixWorld.copy( shadowCamera.matrixWorld );
+			pageCamera.matrixWorldInverse.copy( shadowCamera.matrixWorldInverse );
+			page.shadowNode.getPageProjection( page, pageCamera.projectionMatrix );
+			pageCamera.projectionMatrixInverse.copy( pageCamera.projectionMatrix ).invert();
+
+			pageCamera.viewport.x = ( page.index % this.pagesPerAxis ) * PAGE_SIZE;
+			pageCamera.viewport.y = Math.floor( page.index / this.pagesPerAxis ) * PAGE_SIZE;
+
+		}
+
+		this._camera.coordinateSystem = coordinateSystem;
+		this._camera._reversedDepth = reversedDepthBuffer;
+		this._camera.layers.mask = camera.layers.mask;
+
+	}
+
+}
+
+/**
+ * A page of the atlas.
+ *
+ * @typedef {Object} VirtualShadowPool~Page
+ * @property {number} index - The index of the page in the atlas.
+ * @property {?VirtualShadowNode} shadowNode - The shadow node that uses the page, or `null` if the page is free.
+ * @property {number} level - The level of the page.
+ * @property {number} x - The horizontal position of the page in its level.
+ * @property {number} y - The vertical position of the page in its level.
+ * @property {number} slot - The index of the entry in the page table.
+ * @property {number} lastUsed - When the page or a finer page at its location was last visible.
+ * @property {number} lastRequested - When the page was last visible.
+ * @property {boolean} valid - Whether the page can be sampled.
+ * @property {boolean} dirty - Whether the page must be rendered.
+ * @property {number} renderFrame - The frame in which the page was last rendered.
+ **/
+
+export { VirtualShadowPool, PAGE_SIZE, LEVEL_PAGES, LEVEL_SLOTS };

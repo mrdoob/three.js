@@ -1,0 +1,606 @@
+import { Matrix4, ShadowBaseNode, Vector3, Vector4 } from 'three/webgpu';
+import { Break, dot, float, Fn, If, int, ivec2, Loop, mix, normalWorldGeometry, property, reference, renderGroup, shadowPositionWorld, textureLoad, uint, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { rtssShadowFilter } from './RTSSShadowFilter.js';
+import { LEVEL_PAGES, LEVEL_SLOTS, PAGE_SIZE } from './VirtualShadowPool.js';
+
+const SPOT_LEVELS = Math.log2( LEVEL_PAGES ) + 1;
+const LEVEL_SIZE = LEVEL_PAGES * PAGE_SIZE; // texels along one axis of a level
+
+// frames without movement until a light is back at full resolution
+const SETTLE_FRAMES = 8;
+
+const _center = /*@__PURE__*/ new Vector3();
+const _cropMatrix = /*@__PURE__*/ new Matrix4();
+const _bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+
+/**
+ * A shadow node that gives a directional or spot light a virtual shadow map with 16K x 16K texels per level.
+ * The resolution follows the screen, so there is about one shadow texel per pixel.
+ *
+ * Directional lights use a clipmap centered on the camera, spot lights a mip chain. The shadow is filtered by
+ * `light.shadow.filterNode`, or {@link rtssShadowFilter} by default.
+ *
+ * Moving the light redraws all of its pages. The depth range of a directional light is defined by its position
+ * and `light.shadow.camera.near` and `far`, so do not move it with the camera.
+ *
+ * ```js
+ * const pool = new VirtualShadowPool( scenePass.getTexture( 'depth' ) );
+ *
+ * directionalLight.shadow.shadowNode = new VirtualShadowNode( directionalLight, pool );
+ * spotLight.shadow.shadowNode = new VirtualShadowNode( spotLight, pool );
+ * ```
+ *
+ * References:
+ * - {@link https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine}.
+ *
+ * @augments ShadowBaseNode
+ * @three_import import { VirtualShadowNode } from 'three/addons/tsl/shadows/VirtualShadowNode.js';
+ */
+class VirtualShadowNode extends ShadowBaseNode {
+
+	static get type() {
+
+		return 'VirtualShadowNode';
+
+	}
+
+	/**
+	 * Constructs a new virtual shadow node.
+	 *
+	 * @param {DirectionalLight|SpotLight} light - The shadow casting light.
+	 * @param {VirtualShadowPool} pool - The pool that stores the pages of the light.
+	 * @param {Object} [options] - The configuration.
+	 * @param {number} [options.texelSize=0.001] - The texel size of the finest level of a directional light in world units.
+	 * @param {number} [options.levels=9] - The number of levels of a directional light. Each level covers twice the extent of the previous one.
+	 * @param {number} [options.movingBias=2] - Added to the level while the light moves, since all of its pages are redrawn.
+	 */
+	constructor( light, pool, { texelSize = 0.001, levels = 9, movingBias = 2 } = {} ) {
+
+		super( light );
+
+		/**
+		 * The pool that stores the pages of the light.
+		 *
+		 * @type {VirtualShadowPool}
+		 */
+		this.pool = pool;
+
+		/**
+		 * The texel size of the finest level of a directional light in world units.
+		 *
+		 * @type {number}
+		 * @readonly
+		 */
+		this.texelSize = texelSize;
+
+		/**
+		 * The number of levels.
+		 *
+		 * @type {number}
+		 * @readonly
+		 */
+		this.levels = light.isSpotLight ? SPOT_LEVELS : levels;
+
+		/**
+		 * Added to the level while the light moves.
+		 *
+		 * @type {number}
+		 */
+		this.movingBias = movingBias;
+
+		/**
+		 * The first page of each level.
+		 *
+		 * @type {Array<{x: number, y: number}>}
+		 */
+		this.origins = [];
+
+		/**
+		 * The index of the first level in the page table.
+		 *
+		 * @type {number}
+		 * @readonly
+		 */
+		this.baseLevel = pool.add( this );
+
+		// xy: the first page relative to the shadow coordinates, zw: the slot of the first page
+
+		const windows = [];
+
+		for ( let i = 0; i < this.levels; i ++ ) {
+
+			this.origins.push( { x: 0, y: 0 } );
+			windows.push( new Vector4() );
+
+		}
+
+		this._windows = windows;
+		this._projection = new Float64Array( 20 );
+		this._stillFrames = 0;
+
+		const createUniforms = () => ( {
+			matrix: uniform( this.shadow.matrix ),
+			windows: uniformArray( windows, 'ivec4' ),
+			bias: uniform( 0 ),
+			texelScale: uniform( texelSize ), // texel size of the finest level, for spot lights at a distance of one
+			visible: uniform( 1, 'uint' )
+		} );
+
+		// the marks are created between two renders, so they do not share the uniforms
+
+		this._markUniforms = createUniforms();
+		this._uniforms = createUniforms();
+
+		for ( const name in this._uniforms ) this._uniforms[ name ].setGroup( renderGroup );
+
+		// the level of the fragment, the filter starts its lookups with it
+
+		this._level = property( 'int' );
+
+		this.shadow.loadDepth = ( uv ) => this._loadDepth( uv );
+
+	}
+
+	// CPU
+
+	/**
+	 * Updates the shadow camera and the levels.
+	 *
+	 * @param {WebGPURenderer} renderer - The renderer.
+	 * @param {Camera} camera - The camera.
+	 * @return {{hasMoved: boolean, hasScrolled: boolean}} Whether the light or the origin of a level has changed.
+	 */
+	updateProjection( renderer, camera ) {
+
+		const { light, shadow, levels, origins } = this;
+		const shadowCamera = shadow.camera;
+
+		shadowCamera.coordinateSystem = renderer.coordinateSystem;
+		shadowCamera._reversedDepth = renderer.reversedDepthBuffer;
+
+		shadow.updateMatrices( light );
+
+		// light movement
+
+		const projection = this._projection;
+		let hasMoved = false;
+
+		const compare = ( value, i ) => {
+
+			hasMoved = hasMoved || projection[ i ] !== value;
+			projection[ i ] = value;
+
+		};
+
+		shadowCamera.matrixWorld.elements.forEach( compare );
+		compare( shadowCamera.near, 16 );
+		compare( shadowCamera.far, 17 );
+		if ( light.isSpotLight ) compare( shadowCamera.projectionMatrix.elements[ 0 ], 18 );
+
+		this._stillFrames = hasMoved ? 0 : this._stillFrames + 1;
+
+		// level origins
+
+		let hasScrolled = false;
+
+		if ( light.isDirectionalLight ) {
+
+			_center.setFromMatrixPosition( camera.matrixWorld ).applyMatrix4( shadowCamera.matrixWorldInverse );
+
+			for ( let level = 0; level < levels; level ++ ) {
+
+				const pageSize = this.texelSize * PAGE_SIZE * 2 ** level;
+				const x = Math.floor( _center.x / pageSize ) - LEVEL_PAGES / 2;
+				const y = Math.floor( - _center.y / pageSize ) - LEVEL_PAGES / 2;
+
+				hasScrolled = hasScrolled || origins[ level ].x !== x || origins[ level ].y !== y;
+
+				origins[ level ].x = x;
+				origins[ level ].y = y;
+
+			}
+
+			if ( hasScrolled ) this._updateWindows();
+
+		}
+
+		if ( hasMoved || hasScrolled ) {
+
+			shadowCamera.updateProjectionMatrix();
+			shadow.updateMatrices( light );
+
+		}
+
+		//
+
+		const isSettling = this._stillFrames < SETTLE_FRAMES && this.pool.frame > SETTLE_FRAMES;
+
+		for ( const uniforms of [ this._markUniforms, this._uniforms ] ) {
+
+			uniforms.bias.value = this.pool.resolutionBias + this.pool.stats.bias + ( isSettling ? this.movingBias : 0 );
+			uniforms.visible.value = light.visible && light.castShadow ? 1 : 0;
+
+			if ( light.isSpotLight ) uniforms.texelScale.value = 2 / ( shadowCamera.projectionMatrix.elements[ 0 ] * LEVEL_SIZE );
+
+		}
+
+		return { hasMoved, hasScrolled };
+
+	}
+
+	// The shadow camera covers the coarsest level.
+
+	_updateWindows() {
+
+		const { levels, origins } = this;
+		const { camera } = this.shadow;
+
+		const origin = origins[ levels - 1 ];
+		const pageSize = this.texelSize * PAGE_SIZE * 2 ** ( levels - 1 );
+
+		camera.left = origin.x * pageSize;
+		camera.right = ( origin.x + LEVEL_PAGES ) * pageSize;
+		camera.top = - origin.y * pageSize;
+		camera.bottom = - ( origin.y + LEVEL_PAGES ) * pageSize;
+
+		for ( let level = 0; level < levels; level ++ ) {
+
+			const { x, y } = origins[ level ];
+			const scale = 2 ** ( levels - 1 - level );
+
+			this._windows[ level ].set( x - origin.x * scale, y - origin.y * scale, x & ( LEVEL_PAGES - 1 ), y & ( LEVEL_PAGES - 1 ) );
+
+		}
+
+	}
+
+	// The number of pages along one axis of the shadow map.
+
+	_getPageCount( level ) {
+
+		return this.light.isSpotLight ? LEVEL_PAGES / 2 ** level : LEVEL_PAGES * 2 ** ( this.levels - 1 - level );
+
+	}
+
+	/**
+	 * Returns `true` if the level contains the given page.
+	 *
+	 * @param {number} level - The level.
+	 * @param {number} x - The horizontal position of the page.
+	 * @param {number} y - The vertical position of the page.
+	 * @return {boolean} Whether the level contains the page.
+	 */
+	hasPage( level, x, y ) {
+
+		const origin = this.origins[ level ];
+		const size = this.light.isSpotLight ? this._getPageCount( level ) : LEVEL_PAGES;
+
+		return x >= origin.x && x < origin.x + size && y >= origin.y && y < origin.y + size;
+
+	}
+
+	/**
+	 * Returns the index of a page in the page table. The pages of a level wrap around, so they keep their slot
+	 * when the level scrolls.
+	 *
+	 * @param {number} level - The level.
+	 * @param {number} x - The horizontal position of the page.
+	 * @param {number} y - The vertical position of the page.
+	 * @return {number} The index.
+	 */
+	getSlot( level, x, y ) {
+
+		const mask = LEVEL_PAGES - 1;
+
+		return ( this.baseLevel + level ) * LEVEL_SLOTS + ( y & mask ) * LEVEL_PAGES + ( x & mask );
+
+	}
+
+	/**
+	 * Returns the range of pages in the finest level that is covered by the given sphere.
+	 *
+	 * @param {Sphere} sphere - The sphere in world space.
+	 * @return {{minX: number, maxX: number, minY: number, maxY: number}} The bounds. The object is reused.
+	 */
+	getPageBounds( sphere ) {
+
+		const { camera } = this.shadow;
+		const { x, y, z } = _center.copy( sphere.center ).applyMatrix4( camera.matrixWorldInverse );
+		const radius = sphere.radius;
+
+		if ( this.light.isSpotLight ) {
+
+			const elements = camera.projectionMatrix.elements;
+			const limit = Math.PI / 2 - 1e-3;
+
+			// tangents of the sphere
+
+			const project = ( position, side, scale ) => {
+
+				const distance = Math.hypot( position, z );
+				const angle = distance > radius ? Math.atan2( position, - z ) + side * Math.asin( radius / distance ) : side * limit;
+
+				return ( 0.5 + 0.5 * scale * Math.tan( Math.max( - limit, Math.min( limit, angle ) ) ) ) * LEVEL_PAGES;
+
+			};
+
+			_bounds.minX = project( x, - 1, elements[ 0 ] );
+			_bounds.maxX = project( x, 1, elements[ 0 ] );
+			_bounds.minY = project( - y, - 1, elements[ 5 ] );
+			_bounds.maxY = project( - y, 1, elements[ 5 ] );
+
+		} else {
+
+			const pageSize = this.texelSize * PAGE_SIZE;
+
+			_bounds.minX = ( x - radius ) / pageSize;
+			_bounds.maxX = ( x + radius ) / pageSize;
+			_bounds.minY = ( - y - radius ) / pageSize;
+			_bounds.maxY = ( - y + radius ) / pageSize;
+
+		}
+
+		return _bounds;
+
+	}
+
+	/**
+	 * Computes the projection matrix that renders a single page.
+	 *
+	 * @param {VirtualShadowPool~Page} page - The page.
+	 * @param {Matrix4} target - The target matrix.
+	 * @return {Matrix4} The projection matrix.
+	 */
+	getPageProjection( { level, x, y }, target ) {
+
+		const origin = this.origins[ this.levels - 1 ];
+		const scale = 2 ** ( this.levels - 1 - level );
+		const count = this._getPageCount( level );
+
+		const offsetX = count - 1 - 2 * ( x - origin.x * scale );
+		const offsetY = count - 1 - 2 * ( y - origin.y * scale );
+
+		_cropMatrix.set(
+			count, 0, 0, offsetX,
+			0, count, 0, - offsetY,
+			0, 0, 1, 0,
+			0, 0, 0, 1
+		);
+
+		return target.multiplyMatrices( _cropMatrix, this.shadow.camera.projectionMatrix );
+
+	}
+
+	// TSL
+
+	_project( position, { matrix } ) {
+
+		const coord = matrix.mul( vec4( position, 1 ) ).toConst();
+		const ndc = coord.xyz.div( coord.w );
+
+		return vec4( ndc.x, ndc.y.oneMinus(), ndc.z, coord.w ).toConst();
+
+	}
+
+	// The texel size of a level in world units.
+
+	_getTexelSize( shadowCoord, level, { texelScale } ) {
+
+		const size = float( level ).exp2().mul( texelScale );
+
+		return this.light.isSpotLight ? size.mul( shadowCoord.w ) : size;
+
+	}
+
+	// The level with about one texel per pixel.
+
+	_getLevel( shadowCoord, pixelSize, uniforms ) {
+
+		const ratio = pixelSize.div( this._getTexelSize( shadowCoord, 0, uniforms ) ).max( 1e-6 );
+
+		return int( ratio.log2().add( uniforms.bias ).add( 0.5 ).floor().clamp( 0, this.levels - 1 ) );
+
+	}
+
+	// The position in pages, the slot in the page table and whether the page is part of the level.
+
+	_getPage( uv, level, { windows } ) {
+
+		const { levels } = this;
+		const isSpotLight = this.light.isSpotLight;
+
+		const count = isSpotLight ? int( LEVEL_PAGES ).shiftRight( level ) : int( LEVEL_PAGES ).shiftLeft( int( levels - 1 ).sub( level ) );
+		const position = uv.mul( float( count ) ).toConst();
+		const base = level.add( this.baseLevel ).mul( LEVEL_SLOTS );
+
+		const window = windows.element( level ).toConst();
+		const page = ivec2( position.floor() ).sub( window.xy ).toConst();
+		const size = isSpotLight ? count : int( LEVEL_PAGES );
+		const isInside = page.x.greaterThanEqual( 0 ).and( page.y.greaterThanEqual( 0 ) ).and( page.x.lessThan( size ) ).and( page.y.lessThan( size ) );
+
+		const slot = page.add( window.zw ).bitAnd( ivec2( LEVEL_PAGES - 1 ) ).toConst();
+
+		return { position, slot: base.add( slot.y.mul( LEVEL_PAGES ) ).add( slot.x ), isInside };
+
+	}
+
+	/**
+	 * Finds the finest page that can be sampled, starting with the given level.
+	 *
+	 * @param {Node<vec2>} uv - The shadow coordinates.
+	 * @param {Node<int>} level - The first level.
+	 * @return {{entry: Node<uint>, level: Node<int>, position: Node<vec2>}} The page table entry, which is `0` if there is no page, the level and the position in pages.
+	 */
+	lookup( uv, level ) {
+
+		const entry = uint( 0 ).toVar();
+		const entryLevel = int( this.levels - 1 ).toVar();
+		const position = vec3( 0 ).toVar();
+
+		Loop( { start: level, end: int( this.levels ), type: 'int', condition: '<', name: 'level' }, ( { level } ) => {
+
+			const page = this._getPage( uv, level, this._uniforms );
+
+			If( page.isInside, () => {
+
+				entry.assign( this.pool.tableNode.element( page.slot ) );
+
+			} );
+
+			If( entry.notEqual( 0 ), () => {
+
+				entryLevel.assign( level );
+				position.assign( vec3( page.position, 0 ) );
+				Break();
+
+			} );
+
+		} );
+
+		return { entry, level: entryLevel, position: position.xy };
+
+	}
+
+	/**
+	 * Returns the shadow coordinates and the requested level of a world position.
+	 *
+	 * @param {Node<vec3>} position - The world position.
+	 * @return {{shadowCoord: Node<vec4>, level: Node<int>, pixelSize: Node<float>, texelSize: Node<float>}} The coordinates, the level, and the size of a pixel and a texel in world units.
+	 */
+	locate( position ) {
+
+		const uniforms = this._uniforms;
+		const pixelSize = dot( this.pool.pixelPlane, vec4( position, 1 ) ).toConst();
+		const shadowCoord = this._project( position, uniforms );
+		const level = this._getLevel( shadowCoord, pixelSize, uniforms ).toConst();
+
+		return { shadowCoord, level, pixelSize, getTexelSize: ( level ) => this._getTexelSize( shadowCoord, level, uniforms ) };
+
+	}
+
+	_loadDepth( uv ) {
+
+		return Fn( ( { renderer } ) => {
+
+			const depth = float( renderer.reversedDepthBuffer ? 0 : 1 ).toVar();
+			const { entry, position } = this.lookup( uv, this._level );
+
+			If( entry.notEqual( 0 ), () => {
+
+				const tile = ivec2( int( entry.bitAnd( 0xff ) ), int( entry.shiftRight( 8 ).bitAnd( 0xff ) ) );
+				const texel = ivec2( position.fract().mul( PAGE_SIZE ) ).min( PAGE_SIZE - 1 );
+
+				depth.assign( textureLoad( this.pool.renderTarget.depthTexture, tile.mul( PAGE_SIZE ).add( texel ) ).r );
+
+			} );
+
+			return depth;
+
+		} )();
+
+	}
+
+	/**
+	 * Whether the shadow coordinates are inside the shadow camera.
+	 *
+	 * @param {Node<vec4>} shadowCoord - The shadow coordinates.
+	 * @return {Node<bool>} Whether the coordinates are covered.
+	 */
+	isCovered( shadowCoord ) {
+
+		return shadowCoord.x.greaterThanEqual( 0 ).and( shadowCoord.x.lessThanEqual( 1 ) )
+			.and( shadowCoord.y.greaterThanEqual( 0 ) ).and( shadowCoord.y.lessThanEqual( 1 ) )
+			.and( shadowCoord.z.greaterThanEqual( 0 ) ).and( shadowCoord.z.lessThanEqual( 1 ) )
+			.and( shadowCoord.w.greaterThan( 0 ) );
+
+	}
+
+	/**
+	 * Marks the page of a world position. Called when building the compute shader of the pool.
+	 *
+	 * @param {Node<vec3>} position - The world position.
+	 * @param {Node<float>} pixelSize - The size of a pixel at the position in world units.
+	 * @param {Node<vec2>} dilation - An offset in pages.
+	 * @param {Function} mark - Marks the given slot.
+	 */
+	setupMark( position, pixelSize, dilation, mark ) {
+
+		const uniforms = this._markUniforms;
+		const shadowCoord = this._project( position, uniforms );
+
+		If( this.isCovered( shadowCoord ).and( uniforms.visible.equal( 1 ) ), () => {
+
+			const level = this._getLevel( shadowCoord, pixelSize, uniforms ).toConst();
+
+			Loop( { start: level, end: int( this.levels ), type: 'int', condition: '<', name: 'level' }, ( { level } ) => {
+
+				const count = this.light.isSpotLight ? int( LEVEL_PAGES ).shiftRight( level ) : int( LEVEL_PAGES ).shiftLeft( int( this.levels - 1 ).sub( level ) );
+				const page = this._getPage( shadowCoord.xy.add( dilation.div( float( count ) ) ), level, uniforms );
+
+				If( page.isInside, () => {
+
+					mark( page.slot );
+					Break();
+
+				} );
+
+			} );
+
+		} );
+
+	}
+
+	setup( builder ) {
+
+		if ( builder.renderer.shadowMap.enabled === false ) return;
+
+		return Fn( () => {
+
+			this.setupShadowPosition( builder );
+
+			return this._setupShadow( builder );
+
+		} )();
+
+	}
+
+	_setupShadow( { renderer } ) {
+
+		const { shadow } = this;
+
+		const bias = reference( 'bias', 'float', shadow ).setGroup( renderGroup );
+		const normalBias = reference( 'normalBias', 'float', shadow ).setGroup( renderGroup );
+		const intensity = reference( 'intensity', 'float', shadow ).setGroup( renderGroup );
+
+		// an offset of one texel along the normal is sufficient since the lookups are not filtered
+
+		const receiver = this.locate( shadowPositionWorld );
+		this._level.assign( this.lookup( receiver.shadowCoord.xy, receiver.level ).level );
+
+		const offset = normalWorldGeometry.mul( receiver.getTexelSize( this._level ).add( normalBias ) );
+		const coord = this._project( shadowPositionWorld.add( offset ), this._uniforms );
+		const shadowCoord = vec3( coord.xy, renderer.reversedDepthBuffer ? coord.z.sub( bias ) : coord.z.add( bias ) ).toConst();
+
+		if ( shadow.filterNode === null || shadow.filterNode === undefined ) shadow.filterNode = rtssShadowFilter();
+
+		const visibility = float( 1 ).toVar();
+
+		If( this.isCovered( coord ), () => {
+
+			visibility.assign( shadow.filterNode( { depthTexture: this.pool.renderTarget.depthTexture, shadowCoord, shadow, depthLayer: 0 } ) );
+
+		} );
+
+		return mix( 1, visibility, intensity );
+
+	}
+
+	updateShadow( frame ) {
+
+		this.pool.update( frame, this );
+
+	}
+
+}
+
+export { VirtualShadowNode };

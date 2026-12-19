@@ -77,7 +77,10 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 			const mapSize = reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
 
-			const load = ( uv ) => toDepth( textureLoad( depthTexture, ivec2( uv.mul( mapSize ).clamp( vec2( 0 ), mapSize.sub( 1 ) ) ) ).r );
+			// virtual shadow maps look up the depth through their page table
+			const loadDepth = shadow.loadDepth || ( ( uv ) => textureLoad( depthTexture, ivec2( uv.mul( mapSize ).clamp( vec2( 0 ), mapSize.sub( 1 ) ) ) ).r );
+
+			const load = ( uv ) => toDepth( loadDepth( uv ) );
 
 			const diskToUV = getPenumbraScale( camera, angle, radius );
 
