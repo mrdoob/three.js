@@ -105,6 +105,7 @@
 	"webgpu_baking_lightprobes": [ "global illumination", "indirect diffuse" ],
 	"webgpu_baking_vertex": [ "global illumination", "compute", "three-mesh-bvh" ],
 	"webgpu_clearcoat": [ "anisotropy" ],
+	"webgpu_compute_army": [ "gpgpu", "crowd", "indirect", "impostor", "skinning", "animation" ],
 	"webgpu_compute_audio": [ "gpgpu" ],
 	"webgpu_compute_birds": [ "gpgpu" ],
 	"webgpu_compute_geometry": [ "gpgpu" ],
