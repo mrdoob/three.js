@@ -494,7 +494,6 @@
 		"webgpu_shadowmap_csm",
 		"webgpu_shadowmap_opacity",
 		"webgpu_shadowmap_pointlight",
-		"webgpu_shadowmap_soft",
 		"webgpu_shadowmap_virtual",
 		"webgpu_shadowmap_vsm",
 		"webgpu_skinning",

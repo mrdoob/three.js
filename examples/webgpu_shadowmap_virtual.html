@@ -40,11 +40,9 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { clamp, float, Fn, If, int, ivec2, mix, mrt, normalView, normalWorldGeometry, output, packNormalToRGB, pass, renderGroup, screenCoordinate, screenSize, smoothstep, texture, textureLoad, uint, uniform, vec2, vec3, vec4, velocity } from 'three/tsl';
+			import { clamp, float, Fn, If, int, ivec2, mix, mrt, normalView, normalWorldGeometry, output, packNormalToRGB, pass, screenCoordinate, screenSize, smoothstep, texture, textureLoad, uint, uniform, vec2, vec3, vec4, velocity } from 'three/tsl';
 			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-			import { pcssShadowFilter } from 'three/addons/tsl/shadows/PCSSShadowFilter.js';
-			import { rtssShadowFilter } from 'three/addons/tsl/shadows/RTSSShadowFilter.js';
 			import { VirtualShadowNode } from 'three/addons/tsl/shadows/VirtualShadowNode.js';
 			import { LEVEL_PAGES, LEVEL_SLOTS, VirtualShadowPool } from 'three/addons/tsl/shadows/VirtualShadowPool.js';
 
@@ -92,12 +90,10 @@
 			const params = {
 				scene: 'Street',
 				method: 'Virtual',
-				filter: 'RTSS',
+				filter: THREE.PCFShadowMap,
 				cameraPath: false,
 				animate: true,
 				lamps: 5,
-				sunAngle: 0.27,
-				lampRadius: 0.06,
 				resolutionScale: 0.75,
 				overlay: 'none',
 				light: 'Sun',
@@ -374,18 +370,6 @@
 				const isWebGPU = renderer.backend.isWebGPUBackend === true;
 				let prePass;
 
-				const sunAngle = uniform( 0 ).setGroup( renderGroup );
-				const lampRadius = uniform( 0 ).setGroup( renderGroup );
-
-				// PCF and basic shadow maps use the filter of the renderer
-
-				const filters = {
-					'RTSS': { type: THREE.PCFShadowMap, sun: rtssShadowFilter( { angle: sunAngle, rays: 1 } ), lamp: rtssShadowFilter( { radius: lampRadius, rays: 1 } ) },
-					'PCSS': { type: THREE.PCFShadowMap, sun: pcssShadowFilter( { angle: sunAngle } ), lamp: pcssShadowFilter( { radius: lampRadius } ) },
-					'PCF': { type: THREE.PCFShadowMap, sun: null, lamp: null },
-					'Basic': { type: THREE.BasicShadowMap, sun: null, lamp: null }
-				};
-
 				if ( isWebGPU ) {
 
 					prePass = pass( scene, camera, { type: THREE.UnsignedByteType } );
@@ -426,10 +410,8 @@
 
 				gui.add( params, 'scene', Object.keys( scenes ) ).name( 'Scene' ).onChange( updateScene );
 				gui.add( params, 'method', Object.keys( rigs ) ).name( 'Shadow Map' ).onChange( updateLights );
-				gui.add( params, 'filter', Object.keys( filters ) ).name( 'Filter' ).onChange( updateFilter );
+				gui.add( params, 'filter', { 'PCF': THREE.PCFShadowMap, 'Basic': THREE.BasicShadowMap } ).name( 'Filter' ).onChange( ( value ) => renderer.shadowMap.type = value );
 				gui.add( params, 'lamps', 0, 5, 1 ).name( 'Lamps' ).onChange( updateLights ).listen();
-				gui.add( params, 'sunAngle', 0, 3 ).name( 'Sun Angle (°)' ).onChange( updateSizes );
-				gui.add( params, 'lampRadius', 0, 0.5 ).name( 'Lamp Radius' ).onChange( updateSizes );
 				gui.add( params, 'resolutionScale', 0.5, 1, 0.25 ).name( 'Resolution Scale' ).onChange( ( value ) => {
 
 					scenePass.setResolutionScale( value );
@@ -465,34 +447,6 @@
 
 				}
 
-				function updateFilter() {
-
-					const { type, sun: sunFilter, lamp: lampFilter } = filters[ params.filter ];
-
-					renderer.shadowMap.type = type;
-
-					for ( const { sun, lamps } of Object.values( rigs ) ) {
-
-						sun.shadow.filterNode = sunFilter;
-						lamps.forEach( ( lamp ) => lamp.shadow.filterNode = lampFilter );
-
-					}
-
-					// the cascades have their own shadows
-
-					csm.lights.forEach( ( light ) => light.shadow.filterNode = sunFilter );
-
-				}
-
-				function updateSizes() {
-
-					sunAngle.value = THREE.MathUtils.degToRad( params.sunAngle );
-					lampRadius.value = params.lampRadius;
-
-				}
-
-				updateFilter();
-				updateSizes();
 				updateScene();
 
 				renderer.setAnimationLoop( animate );

@@ -22,7 +22,6 @@ const exceptionList = [
 	'webgpu_postprocessing_ssgi',
 	'webgpu_postprocessing_ssgi_ballpool',
 	'webgpu_postprocessing_traa',
-	'webgpu_shadowmap_soft',
 	'webgpu_shadowmap_virtual',
 	'webgpu_tsl_vfx_linkedparticles',
 	'webgpu_volume_lighting_traa',
