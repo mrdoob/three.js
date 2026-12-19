@@ -37,11 +37,62 @@ import {
 // - Fog / environment do not automatically update - must call "dispose"
 // - instanced mesh geometry cannot be shared
 
+const _geometryCacheKeys = new WeakMap();
+
+// copied from RenderObject.getGeometryCacheKey
+function getGeometryCacheKey( geometry ) {
+
+	let cacheKey = '';
+
+	for ( const name of Object.keys( geometry.attributes ).sort() ) {
+
+		const attribute = geometry.attributes[ name ];
+
+		cacheKey += name + ',';
+		cacheKey += attribute.array.constructor.name + ',';
+
+		if ( attribute.itemSize ) cacheKey += attribute.itemSize + ',';
+		if ( attribute.normalized ) cacheKey += 'n,';
+
+	}
+
+	// structural equality isn't sufficient for morph targets since the
+	// data are maintained in textures. only if the targets are all equal
+	// the texture and thus the `morphReference` can be shared.
+
+	for ( const name of Object.keys( geometry.morphAttributes ).sort() ) {
+
+		const targets = geometry.morphAttributes[ name ];
+
+		cacheKey += 'morph-' + name + ',';
+
+		for ( let i = 0, l = targets.length; i < l; i ++ ) {
+
+			const attribute = targets[ i ];
+
+			cacheKey += attribute.id + ',';
+
+		}
+
+	}
+
+	return cacheKey;
+
+}
+
 // hash any object parameters that will impact the resulting shader so we can force
 // a program update
 function getObjectHash( object ) {
 
-	return '' + object.receiveShadow;
+	const { geometry, skeleton, receiveShadow } = object;
+	if ( ! _geometryCacheKeys.has( geometry ) ) {
+
+		_geometryCacheKeys.set( geometry, getGeometryCacheKey( geometry ) );
+
+	}
+
+	const boneCount = skeleton ? skeleton.bones.length : 0;
+	return _geometryCacheKeys.get( geometry ) + boneCount + ',' + receiveShadow;
 
 }
 
