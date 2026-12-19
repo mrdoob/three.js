@@ -160,6 +160,16 @@ class Backend {
 	draw( /*renderObject, info*/ ) { }
 
 	/**
+	 * Executes the parts of the render bundles added to the given render context
+	 * that belong to the given phase. Only backends that support render bundles
+	 * (see `beginBundle()`) need to implement this method.
+	 *
+	 * @param {RenderContext} renderContext - The render context.
+	 * @param {('opaque'|'transparent')} phase - The phase of the render pass.
+	 */
+	drawBundles( /*renderContext, phase*/ ) { }
+
+	/**
 	 * Deletes the vertex state for the given render object.
 	 *
 	 * @abstract

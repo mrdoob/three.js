@@ -1734,7 +1734,7 @@ class Renderer {
 	 */
 	_bundleNeedsUpdate( bundleGroup, renderBundleData ) {
 
-		if ( renderBundleData.bundleGPU === undefined || bundleGroup.version !== renderBundleData.version || renderBundleData.drawingPipeline !== this.drawingPipeline ) return true;
+		if ( renderBundleData.bundles === undefined || bundleGroup.version !== renderBundleData.version || renderBundleData.drawingPipeline !== this.drawingPipeline ) return true;
 
 		// the recorded bundle references the buffers of its attributes. they are only verified after a disposal
 
@@ -1796,8 +1796,6 @@ class Renderer {
 
 		if ( renderBundleNeedsUpdate ) {
 
-			this.backend.beginBundle( renderContext );
-
 			// nested renders, like shadow maps updated by the objects of the bundle, record their own bundles
 
 			const previousRenderBundle = this._currentRenderBundle;
@@ -1815,14 +1813,29 @@ class Renderer {
 				opaque: opaqueObjects
 			} = renderList;
 
-			if ( this.opaque === true && opaqueObjects.length > 0 ) this._renderObjects( opaqueObjects, camera, sceneRef, lightsNode );
-			if ( this.transparent === true && transparentObjects.length > 0 ) this._renderTransparents( transparentObjects, transparentDoublePassObjects, camera, sceneRef, lightsNode );
+			// opaque and transparent objects are recorded into separate bundles, so each part
+			// can be executed in the matching phase of the render pass. empty parts are not recorded.
+			// the opaque and transparent flags of the renderer are checked when the parts are executed
+
+			const bundles = renderBundleData.bundles = { opaque: null, transparent: null };
+
+			if ( opaqueObjects.length > 0 ) {
+
+				this.backend.beginBundle( renderContext );
+				this._renderObjects( opaqueObjects, camera, sceneRef, lightsNode );
+				bundles.opaque = this.backend.finishBundle( renderContext );
+
+			}
+
+			if ( transparentObjects.length > 0 ) {
+
+				this.backend.beginBundle( renderContext );
+				this._renderTransparents( transparentObjects, transparentDoublePassObjects, camera, sceneRef, lightsNode );
+				bundles.transparent = this.backend.finishBundle( renderContext );
+
+			}
 
 			this._currentRenderBundle = previousRenderBundle;
-
-			//
-
-			this.backend.finishBundle( renderContext, renderBundle );
 
 		} else {
 
@@ -2294,7 +2307,9 @@ class Renderer {
 
 		if ( bundles.length > 0 ) this._renderBundles( bundles, sceneRef, lightsNode );
 		if ( this.opaque === true && opaqueObjects.length > 0 ) this._renderObjects( opaqueObjects, camera, sceneRef, lightsNode );
+		if ( this.opaque === true ) this.backend.drawBundles( renderContext, 'opaque' );
 		if ( this.transparent === true && transparentObjects.length > 0 ) this._renderTransparents( transparentObjects, transparentDoublePassObjects, camera, sceneRef, lightsNode );
+		if ( this.transparent === true ) this.backend.drawBundles( renderContext, 'transparent' );
 
 		// finish render pass
 

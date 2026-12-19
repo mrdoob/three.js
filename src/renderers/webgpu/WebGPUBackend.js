@@ -1163,7 +1163,7 @@ class WebGPUBackend extends Backend {
 
 		renderContextData.descriptor = descriptor;
 		renderContextData.encoder = encoder;
-		renderContextData.renderBundles = [];
+		renderContextData.bundles = { opaque: [], transparent: [] };
 
 		this._resetRenderContextData( renderContextData );
 
@@ -1450,12 +1450,6 @@ class WebGPUBackend extends Backend {
 		const renderContextData = this.get( renderContext );
 		const occlusionQueryCount = renderContext.occlusionQueryCount;
 		const occlusionData = this.getOcclusionData( renderContext );
-
-		if ( renderContextData.renderBundles.length > 0 ) {
-
-			renderContextData.currentPass.executeBundles( renderContextData.renderBundles );
-
-		}
 
 		const lastOcclusionObject = occlusionData.lastOcclusionObject;
 
@@ -2818,16 +2812,14 @@ class WebGPUBackend extends Backend {
 	 * After processing render bundles this method finalizes related work.
 	 *
 	 * @param {RenderContext} renderContext - The render context.
-	 * @param {RenderBundle} bundle - The render bundle.
+	 * @return {GPURenderBundle} The recorded render bundle.
 	 */
-	finishBundle( renderContext, bundle ) {
+	finishBundle( renderContext ) {
 
 		const renderContextData = this.get( renderContext );
 
 		const bundleEncoder = renderContextData.currentPass;
 		const bundleGPU = bundleEncoder.finish();
-
-		this.get( bundle ).bundleGPU = bundleGPU;
 
 		// restore render pass state
 
@@ -2836,19 +2828,48 @@ class WebGPUBackend extends Backend {
 		renderContextData._currentPass = null;
 		renderContextData._currentSets = null;
 
+		return bundleGPU;
+
 	}
 
 	/**
-	 * Adds a render bundle to the render context data.
+	 * Adds a render bundle to the render context data. Its opaque and transparent
+	 * parts are executed later via `drawBundles()`.
 	 *
 	 * @param {RenderContext} renderContext - The render context.
 	 * @param {RenderBundle} bundle - The render bundle to add.
 	 */
 	addBundle( renderContext, bundle ) {
 
-		const renderContextData = this.get( renderContext );
+		const { bundles } = this.get( renderContext );
+		const { opaque, transparent } = this.get( bundle ).bundles;
 
-		renderContextData.renderBundles.push( this.get( bundle ).bundleGPU );
+		if ( opaque !== null ) bundles.opaque.push( opaque );
+		if ( transparent !== null ) bundles.transparent.push( transparent );
+
+	}
+
+	/**
+	 * Executes the parts of the added render bundles that belong to the given phase.
+	 *
+	 * @param {RenderContext} renderContext - The render context.
+	 * @param {('opaque'|'transparent')} phase - The phase of the render pass.
+	 */
+	drawBundles( renderContext, phase ) {
+
+		const renderContextData = this.get( renderContext );
+		const bundles = renderContextData.bundles[ phase ];
+
+		if ( bundles.length === 0 ) return;
+
+		// an active occlusion query is left open. ending it here would split the query of an object
+		// whose draws span both phases, which the render list only allocates a single query for
+
+		renderContextData.currentPass.executeBundles( bundles );
+
+		// executeBundles() resets the pipeline, bind group, vertex and index buffer state of the pass
+
+		renderContextData.currentSets = { attributes: {}, bindingGroups: [], pipeline: null, index: null };
 
 	}
 
