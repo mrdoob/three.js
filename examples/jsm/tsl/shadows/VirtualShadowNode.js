@@ -201,6 +201,14 @@ class VirtualShadowNode extends ShadowBaseNode {
 		 */
 		this.hasScrolled = false;
 
+		/**
+		 * The layers of the shadow casters: the ones of the shadow camera, or the ones of the camera if they are not set.
+		 *
+		 * @type {number}
+		 * @readonly
+		 */
+		this.layersMask = 0;
+
 		this._windows = windows;
 		this._projection = new Float64Array( 20 );
 		this._stillFrames = 0;
@@ -257,6 +265,9 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		// light movement
 
+		const shadowMask = shadowCamera.layers.mask;
+		this.layersMask = ( shadowMask & 0xFFFFFFFE ) === 0 ? camera.layers.mask : shadowMask;
+
 		const matrix = shadowCamera.matrixWorld.elements;
 
 		this.hasMoved = false;
@@ -266,6 +277,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 		this._compare( 16, shadowCamera.near );
 		this._compare( 17, shadowCamera.far );
 		if ( light.isSpotLight ) this._compare( 18, shadowCamera.projectionMatrix.elements[ 0 ] );
+		this._compare( 19, this.layersMask );
 
 		this._stillFrames = this.hasMoved ? 0 : this._stillFrames + 1;
 

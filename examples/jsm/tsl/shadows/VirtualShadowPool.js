@@ -233,6 +233,7 @@ class VirtualShadowPool {
 		this._renderQueue = [];
 		this._staticQueue = [];
 		this._casterTypes = new Uint8Array( maxPagesPerFrame );
+		this._layerMasks = new Int32Array( maxPagesPerFrame );
 		this._shadowRenderObjectFunction = null;
 		this._renderObjectFunction = this._renderObject.bind( this );
 		this._compareQueue = this._compareRenderOrder.bind( this );
@@ -268,6 +269,7 @@ class VirtualShadowPool {
 
 			const mesh = new Mesh( geometry, material );
 			mesh.frustumCulled = false;
+			mesh.layers.enableAll();
 
 			return mesh;
 
@@ -419,7 +421,7 @@ class VirtualShadowPool {
 
 		this._mark( frame );
 
-		this._render( renderer, scene, camera, shadowNode );
+		this._render( renderer, scene, shadowNode );
 
 	}
 
@@ -919,7 +921,7 @@ class VirtualShadowPool {
 
 	}
 
-	_render( renderer, scene, camera, shadowNode ) {
+	_render( renderer, scene, shadowNode ) {
 
 		const { stats, pages } = this;
 		const queue = this._renderQueue;
@@ -974,8 +976,8 @@ class VirtualShadowPool {
 
 			this._updateStaticQueue();
 
-			this._renderPages( renderer, scene, camera, shadowMaterial, true );
-			this._renderPages( renderer, scene, camera, shadowMaterial, false );
+			this._renderPages( renderer, scene, shadowMaterial, true );
+			this._renderPages( renderer, scene, shadowMaterial, false );
 
 			shadowMaterial.depthNode = null;
 
@@ -1013,7 +1015,7 @@ class VirtualShadowPool {
 
 	}
 
-	_renderPages( renderer, scene, camera, shadowMaterial, isStatic ) {
+	_renderPages( renderer, scene, shadowMaterial, isStatic ) {
 
 		const queue = isStatic ? this._staticQueue : this._renderQueue;
 		const count = this._camera.cameras.length;
@@ -1022,7 +1024,7 @@ class VirtualShadowPool {
 
 		for ( let i = 0; i < queue.length; i += count ) {
 
-			this._updateCameras( renderer, camera, queue, i, isStatic );
+			this._updateCameras( renderer, queue, i, isStatic );
 
 			scene.overrideMaterial = null;
 			renderer.setRenderObjectFunction( null );
@@ -1084,7 +1086,7 @@ class VirtualShadowPool {
 
 			// the backend skips the cameras that do not share a layer with the object
 
-			cameras[ i ].layers.mask = isIncluded ? camera.layers.mask : 0;
+			cameras[ i ].layers.mask = isIncluded ? this._layerMasks[ i ] : 0;
 			isVisible = isVisible || isIncluded;
 
 		}
@@ -1099,12 +1101,13 @@ class VirtualShadowPool {
 
 	}
 
-	_updateCameras( renderer, camera, queue, offset, isStatic ) {
+	_updateCameras( renderer, queue, offset, isStatic ) {
 
 		const { cameras } = this._camera;
 		const { coordinateSystem, reversedDepthBuffer } = renderer;
 
 		this._cameraCount = Math.min( cameras.length, queue.length - offset );
+		this._camera.layers.mask = 0;
 
 		for ( let i = 0; i < cameras.length; i ++ ) {
 
@@ -1119,7 +1122,12 @@ class VirtualShadowPool {
 			const page = queue[ isUsed ? offset + i : offset ];
 			const shadowCamera = page.shadowNode.shadow.camera;
 
-			pageCamera.layers.mask = isUsed ? camera.layers.mask : 0;
+			const { layersMask } = page.shadowNode;
+
+			this._layerMasks[ i ] = layersMask;
+			this._camera.layers.mask |= layersMask;
+
+			pageCamera.layers.mask = isUsed ? layersMask : 0;
 			pageCamera.matrixWorld.copy( shadowCamera.matrixWorld );
 			pageCamera.matrixWorldInverse.copy( shadowCamera.matrixWorldInverse );
 			page.shadowNode.getPageProjection( page, pageCamera.projectionMatrix );
@@ -1140,7 +1148,6 @@ class VirtualShadowPool {
 
 		this._camera.coordinateSystem = coordinateSystem;
 		this._camera._reversedDepth = reversedDepthBuffer;
-		this._camera.layers.mask = camera.layers.mask;
 
 	}
 
