@@ -43,7 +43,6 @@
 			import { mix, mrt, normalWorldGeometry, output, pass, renderGroup, uniform, velocity, vec3 } from 'three/tsl';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
 			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-			import { contactShadowFilter } from 'three/addons/tsl/shadows/ContactShadowFilter.js';
 			import { rtssShadowFilter } from 'three/addons/tsl/shadows/RTSSShadowFilter.js';
 			import { VirtualShadowHelper } from 'three/addons/tsl/shadows/VirtualShadowHelper.js';
 			import { VirtualShadowNode } from 'three/addons/tsl/shadows/VirtualShadowNode.js';
@@ -98,7 +97,6 @@
 				lamps: 5,
 				sunAngle: 0.27,
 				lampRadius: 0.06,
-				contact: false,
 				overlay: 'none',
 				light: 'Sun',
 				level: 3,
@@ -171,13 +169,6 @@
 
 				const traaNode = traa( scenePassColor, scenePassDepth, scenePassVelocity, camera );
 
-				// depth for the contact shadows, only rendered if they are enabled
-
-				const prePass = pass( scene, camera );
-				prePass.name = 'Pre-Pass';
-				prePass.transparent = false;
-				prePass.overrideMaterial = new THREE.MeshBasicNodeMaterial( { side: THREE.DoubleSide } );
-
 				// lights
 
 				const isWebGPU = renderer.backend.isWebGPUBackend === true;
@@ -186,10 +177,6 @@
 				const lampRadius = uniform( 0 ).setGroup( renderGroup );
 				const sunFilter = rtssShadowFilter( { angle: sunAngle, rays: 1 } );
 				const lampFilter = rtssShadowFilter( { radius: lampRadius, rays: 1 } );
-
-				const contactOptions = { depthNode: prePass.getTextureNode( 'depth' ), maxDistance: 0.1, thickness: 0.03 };
-				const sunContactFilter = contactShadowFilter( sunFilter, contactOptions );
-				const lampContactFilter = contactShadowFilter( lampFilter, contactOptions );
 
 				if ( isWebGPU ) {
 
@@ -226,7 +213,6 @@
 				gui.add( params, 'lamps', 0, 5, 1 ).name( 'Lamps' ).onChange( updateLights ).listen();
 				gui.add( params, 'sunAngle', 0, 3 ).name( 'Sun Angle (°)' ).onChange( updateSizes );
 				gui.add( params, 'lampRadius', 0, 0.5 ).name( 'Lamp Radius' ).onChange( updateSizes );
-				gui.add( params, 'contact' ).name( 'Contact Shadows' ).onChange( updateFilters );
 				gui.add( params, 'cameraPath' ).name( 'Camera Path' ).onChange( () => {
 
 					path.time = 0;
@@ -260,19 +246,6 @@
 
 					sunAngle.value = THREE.MathUtils.degToRad( params.sunAngle );
 					lampRadius.value = params.lampRadius;
-
-				}
-
-				function updateFilters() {
-
-					for ( const { sun, lamps } of Object.values( rigs ) ) {
-
-						sun.shadow.filterNode = params.contact ? sunContactFilter : sunFilter;
-						for ( const lamp of lamps ) lamp.shadow.filterNode = params.contact ? lampContactFilter : lampFilter;
-
-					}
-
-					for ( const { shadow } of csm.lights ) shadow.filterNode = cascaded.sun.shadow.filterNode;
 
 				}
 
