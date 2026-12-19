@@ -236,6 +236,7 @@ class VirtualShadowPool {
 		}
 
 		this._camera = new ArrayCamera( cameras );
+		this._camera.perCameraFrustumCulled = true; // the pages do not overlap
 		this._sources = uniformArray( sources, 'ivec4' );
 
 		// a triangle that covers the viewport of each page
