@@ -435,6 +435,8 @@ class VirtualShadowPool {
 		this._clearMesh.geometry.dispose();
 		this._clearMesh.material.dispose();
 		this._copyMesh.material.dispose();
+		this.table.dispose();
+		this._marks.dispose();
 		this._readback.dispose();
 		this._disposeMarkNodes();
 
