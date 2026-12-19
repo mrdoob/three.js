@@ -1883,6 +1883,21 @@ ${ flowData.code }
 	}
 
 	/**
+	 * Enables the 64-bit min/max atomics of `atomic<vec2u>`.
+	 */
+	enableAtomicVec2uMinMax() {
+
+		if ( this.renderer.hasFeature( 'atomic-vec2u-min-max' ) === false ) {
+
+			error( 'WGSLNodeBuilder: The \'atomic-vec2u-min-max\' feature is not supported by the current device.' );
+
+		}
+
+		this.enableDirective( 'atomic_vec2u_min_max' );
+
+	}
+
+	/**
 	 * Enables hardware clipping.
 	 *
 	 * @param {number} planeCount - The clipping plane count.

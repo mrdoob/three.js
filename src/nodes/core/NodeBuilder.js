@@ -1419,6 +1419,17 @@ class NodeBuilder {
 	}
 
 	/**
+	 * Enables the 64-bit min/max atomics of `atomic<vec2u>`.
+	 *
+	 * @abstract
+	 */
+	enableAtomicVec2uMinMax() {
+
+		warn( 'Abstract function.' );
+
+	}
+
+	/**
 	 * Whether to flip texture data along its vertical axis or not. WebGL needs
 	 * this method evaluate to `true`, WebGPU to `false`.
 	 *
