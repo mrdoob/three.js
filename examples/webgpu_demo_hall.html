@@ -86,6 +86,7 @@
 			const params = {
 				bouncedLight: true,
 				lightShafts: true,
+				hazeResolution: 0.5,
 				reflections: true,
 				traa: true,
 				sunElevation: 18.5,
@@ -2596,7 +2597,7 @@
 				temporalRotation = uniform( 0 );
 
 				const material = new THREE.VolumeNodeMaterial();
-				material.steps = 32;
+				material.steps = 40;
 				material.transparent = true;
 				material.blending = THREE.AdditiveBlending;
 				material.depthNode = sceneDepth.sample( screenUV ); // the rays end at the first surface
@@ -3091,7 +3092,7 @@
 				hazePass = pass( scene, camera, { depthBuffer: false } );
 				hazePass.name = 'Haze';
 				hazePass.setLayers( hazeLayers );
-				hazePass.setResolutionScale( 0.75 );
+				hazePass.setResolutionScale( params.hazeResolution );
 
 				// Only the volume belongs in it, not the sky behind it.
 				const renderHaze = hazePass.updateBefore.bind( hazePass );
@@ -3214,43 +3215,65 @@
 
 				const gui = renderer.inspector.createParameters( 'Sunlit Hall' );
 
-				const light = gui.addFolder( 'Light' );
-				light.add( params, 'bouncedLight' ).name( 'bounced light' ).onChange( ( v ) => {
+				// A feature's settings show only while it is enabled.
+				const showWhen = ( enabled, controllers ) => {
 
-					hallProbes.visible = yardProbes.visible = poolProbes.visible = v;
+					for ( const controller of controllers ) enabled ? controller.show() : controller.hide();
+
+				};
+
+				const shaftsFolder = gui.addFolder( 'Light Shafts' );
+				shaftsFolder.add( params, 'lightShafts' ).name( 'enabled' ).onChange( ( v ) => {
+
+					hazeMesh.visible = v;
+					showWhen( v, shaftsSettings );
 
 				} );
-				light.add( params, 'lightShafts' ).name( 'light shafts' ).onChange( ( v ) => hazeMesh.visible = v );
-				light.add( params, 'reflections' ).name( 'reflections' ).onChange( ( v ) => reflectionStrength.value = v ? 1 : 0 );
-				light.add( wetness, 'value', 0, 1, 0.01 ).name( 'floor wetness' );
-				light.add( params, 'sunElevation', 4, 45, 0.5 ).name( 'sun elevation' ).onChange( () => {
+
+				const shaftsSettings = [
+					shaftsFolder.add( hazeDensity, 'value', 0, 2, 0.01 ).name( 'dust' ),
+					shaftsFolder.add( steamAmount, 'value', 0, 3, 0.01 ).name( 'steam' ),
+					shaftsFolder.add( hazeMesh.material, 'steps', 4, 64, 1 ).name( 'steps' ),
+					shaftsFolder.add( params, 'hazeResolution', 0.25, 1, 0.05 ).name( 'resolution' ).onChange( ( v ) => hazePass.setResolutionScale( v ) )
+				];
+
+				const waterFolder = gui.addFolder( 'Water' );
+				waterFolder.add( waterClarity, 'value', 0.2, 3, 0.01 ).name( 'turbidity' );
+				waterFolder.add( refractionStrength, 'value', 0, 0.1, 0.001 ).name( 'refraction' );
+				waterFolder.add( causticIntensity, 'value', 0, 12, 0.1 ).name( 'caustics' );
+				waterFolder.add( wetness, 'value', 0, 1, 0.01 ).name( 'floor wetness' );
+				waterFolder.add( params, 'reflections' ).name( 'reflections' ).onChange( ( v ) => reflectionStrength.value = v ? 1 : 0 );
+
+				const lightsFolder = gui.addFolder( 'Lights' );
+				lightsFolder.add( params, 'sunElevation', 4, 45, 0.5 ).name( 'sun elevation' ).onChange( () => {
 
 					updateSun();
 					requestBake();
 
 				} ).debounce( 300 );
-				light.add( params, 'sunAzimuth', - 60, 60, 0.5 ).name( 'sun azimuth' ).onChange( () => {
+				lightsFolder.add( params, 'sunAzimuth', - 60, 60, 0.5 ).name( 'sun azimuth' ).onChange( () => {
 
 					updateSun();
 					requestBake();
 
 				} ).debounce( 300 );
-				light.add( params, 'bounces', 0, 4, 1 ).name( 'bounces' ).onChange( requestBake ).debounce( 300 );
-				light.add( hazeDensity, 'value', 0, 2, 0.01 ).name( 'dust' );
-				light.add( causticIntensity, 'value', 0, 12, 0.1 ).name( 'caustics' );
-				light.add( interiorLights, 'value', 0, 3, 0.01 ).name( 'interior lights' );
+				lightsFolder.add( interiorLights, 'value', 0, 3, 0.01 ).name( 'interior lights' );
+				lightsFolder.add( params, 'bouncedLight' ).name( 'bounced light' ).onChange( ( v ) => {
 
-				const pool = gui.addFolder( 'Water' );
-				pool.add( waterClarity, 'value', 0.2, 3, 0.01 ).name( 'turbidity' );
-				pool.add( refractionStrength, 'value', 0, 0.1, 0.001 ).name( 'refraction' );
-				pool.add( steamAmount, 'value', 0, 3, 0.01 ).name( 'steam' );
+					hallProbes.visible = yardProbes.visible = poolProbes.visible = v;
+					showWhen( v, bouncedSettings );
 
-				const cam = gui.addFolder( 'Camera' );
-				cam.add( params, 'exposure', 0.3, 3, 0.01 ).name( 'exposure' ).onChange( ( v ) => renderer.toneMappingExposure = v );
-				cam.add( bloomStrength, 'value', 0, 1, 0.01 ).name( 'bloom' );
-				cam.add( grainAmount, 'value', 0, 0.12, 0.001 ).name( 'grain' );
-				cam.add( vignetteAmount, 'value', 0, 1.5, 0.01 ).name( 'vignette' );
-				cam.add( params, 'traa' ).name( 'TRAA' ).onChange( ( v ) => {
+				} );
+				const bouncedSettings = [
+					lightsFolder.add( params, 'bounces', 0, 4, 1 ).name( 'bounces' ).onChange( requestBake ).debounce( 300 )
+				];
+
+				const postFolder = gui.addFolder( 'Post-Processing' );
+				postFolder.add( params, 'exposure', 0.3, 3, 0.01 ).name( 'exposure' ).onChange( ( v ) => renderer.toneMappingExposure = v );
+				postFolder.add( bloomStrength, 'value', 0, 1, 0.01 ).name( 'bloom' );
+				postFolder.add( grainAmount, 'value', 0, 0.12, 0.001 ).name( 'grain' );
+				postFolder.add( vignetteAmount, 'value', 0, 1.5, 0.01 ).name( 'vignette' );
+				postFolder.add( params, 'traa' ).name( 'TRAA' ).onChange( ( v ) => {
 
 					renderPipeline.outputNode = v ? outputTRAA : outputRaw;
 					renderPipeline.needsUpdate = true;
