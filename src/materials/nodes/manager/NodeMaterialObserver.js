@@ -1101,7 +1101,8 @@ class NodeMaterialObserver {
 
 		let refreshType = RenderObjectRefreshType.NONE;
 
-		// Refresh shared bindings once per render even when the objects do not change.
+		// shared UBOs are potentially never updated when objects don't change. Below block
+		// make sure these UBOs are updated at least once.
 
 		if ( this.renderId !== renderId ) {
 
