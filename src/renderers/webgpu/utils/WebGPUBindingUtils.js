@@ -150,19 +150,46 @@ class WebGPUBindingUtils {
 		const bindLayoutGPU = this.createBindingsLayout( bindGroup );
 
 		let bindGroupGPU;
+		let cache = bindingsData;
 
 		if ( cacheKey !== '' ) {
 
-			if ( bindingsData.groups === undefined ) {
+			// Scope cached groups to the lifetime of each storage buffer. Destroying
+			// an attribute releases its backend data, even if the attribute is reused.
 
-				bindingsData.groups = {};
-				bindingsData.versions = {};
+			for ( const binding of bindGroup.bindings ) {
+
+				if ( binding.isStorageBuffer ) {
+
+					const bufferData = backend.get( binding.attribute );
+
+					if ( cache.groups === undefined ) cache.groups = new WeakMap();
+
+					let next = cache.groups.get( bufferData );
+
+					if ( next === undefined ) {
+
+						next = {};
+						cache.groups.set( bufferData, next );
+
+					}
+
+					cache = next;
+
+				}
 
 			}
 
-			if ( bindingsData.versions[ cacheKey ] === version ) {
+			if ( cache.groups === undefined ) {
 
-				bindGroupGPU = bindingsData.groups[ cacheKey ];
+				cache.groups = {};
+				cache.versions = {};
+
+			}
+
+			if ( cache.versions[ cacheKey ] === version ) {
+
+				bindGroupGPU = cache.groups[ cacheKey ];
 
 			}
 
@@ -174,8 +201,8 @@ class WebGPUBindingUtils {
 
 			if ( cacheKey !== '' ) {
 
-				bindingsData.groups[ cacheKey ] = bindGroupGPU;
-				bindingsData.versions[ cacheKey ] = version;
+				cache.groups[ cacheKey ] = bindGroupGPU;
+				cache.versions[ cacheKey ] = version;
 
 			}
 
