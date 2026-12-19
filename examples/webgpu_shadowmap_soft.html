@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - soft shadows</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - soft shadows">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_shadowmap_soft.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_shadowmap_soft.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Soft Shadows</span>
+			</div>
+
+			<small>
+				Soft shadows via Percent Closer (PCSS) and Depth Map Ray Tracing (RTSS) by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a>
+			</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { mrt, output, pass, renderGroup, uniform, velocity } from 'three/tsl';
+			import { traa } from 'three/addons/tsl/display/TRAANode.js';
+			import { rtssShadowFilter } from 'three/addons/tsl/shadows/RTSSShadowFilter.js';
+			import { pcssShadowFilter } from 'three/addons/tsl/shadows/PCSSShadowFilter.js';
+
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+			let camera, scene, renderer, renderPipeline, controls, sphere, knot;
+
+			const timer = new THREE.Timer();
+			const midHeight = ( 0.65 + 3 ) / 2;
+			const amplitude = ( 3 - 0.65 ) / 2;
+			let phase;
+
+			const params = {
+				light: 'Directional',
+				mode: 'PCSS',
+				angle: 3,
+				radius: 0.35,
+				pcfRadius: 3,
+				temporalAccumulation: false,
+				animate: false
+			};
+
+			init();
+
+			function init() {
+
+				timer.connect( document );
+
+				renderer = new THREE.WebGPURenderer();
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.setAnimationLoop( animate );
+				renderer.shadowMap.enabled = true;
+				renderer.toneMapping = THREE.NeutralToneMapping;
+				renderer.inspector = new Inspector();
+				document.body.appendChild( renderer.domElement );
+
+				camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 0.1, 100 );
+				camera.position.set( 6, 8.4, 13.5 );
+
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.target.set( 1.5, 2, 0.4 );
+				controls.maxPolarAngle = Math.PI / 2 - 0.05;
+				controls.enableDamping = true;
+
+				scene = new THREE.Scene();
+				scene.background = new THREE.Color( 0x7995ad );
+
+				scene.add( new THREE.HemisphereLight( 0xbfd4e6, 0xffe0c0, 1.65 ) );
+
+				const directionalLight = new THREE.DirectionalLight( 0xfff1dd, 4 );
+				directionalLight.position.set( - 3.5, 4.5, - 4 );
+				directionalLight.shadow.camera.left = directionalLight.shadow.camera.bottom = - 7;
+				directionalLight.shadow.camera.right = directionalLight.shadow.camera.top = 7;
+				directionalLight.shadow.camera.near = 1;
+
+				const spotLight = new THREE.SpotLight( 0xfff1dd, 220, 16, 0.9, 0.35 );
+				spotLight.position.set( - 0.7, 5.8, - 2 );
+				spotLight.shadow.camera.near = 1.5;
+
+				const pointLight = new THREE.PointLight( 0xfff1dd, 120 );
+				pointLight.position.set( 0, 4.5, 1.5 );
+				pointLight.shadow.camera.near = 0.5;
+
+				const lights = { Directional: directionalLight, Spot: spotLight, Point: pointLight };
+
+				const helpers = [
+					new THREE.DirectionalLightHelper( directionalLight, 1, 0xff9220 ),
+					new THREE.SpotLightHelper( spotLight, 0xff9220 ),
+					new THREE.PointLightHelper( pointLight, 0.5, 0xff9220 )
+				];
+
+				for ( const light of Object.values( lights ) ) {
+
+					light.castShadow = true;
+					light.shadow.mapSize.setScalar( 1024 );
+					light.shadow.camera.far = 40;
+					light.shadow.bias = 0.0009;
+					light.shadow.normalBias = 0.02;
+					scene.add( light );
+
+				}
+
+				// shows the size of the spot and point light
+
+				const bulb = new THREE.Mesh( new THREE.SphereGeometry( 1, 32, 16 ), new THREE.MeshBasicMaterial( { color: 0xfff1dd } ) );
+				scene.add( bulb, ...helpers );
+
+				// The piers touch the floor. The repeated openings show the penumbra widening with height.
+
+				const floor = new THREE.Mesh( new THREE.PlaneGeometry( 14, 12 ), new THREE.MeshStandardMaterial( { color: 0xeee4d4 } ) );
+				floor.position.z = 0.75;
+				floor.rotation.x = - Math.PI / 2;
+				floor.receiveShadow = true;
+				scene.add( floor );
+
+				const arch = new THREE.Shape();
+				arch.moveTo( - 1.25, 0 );
+				arch.lineTo( - 1.25, 3 );
+				arch.lineTo( 1.25, 3 );
+				arch.lineTo( 1.25, 0 );
+				arch.lineTo( 1, 0 );
+				arch.absarc( 0, 1.5, 1, 0, Math.PI );
+				arch.lineTo( - 1, 0 );
+
+				const geometry = new THREE.ExtrudeGeometry( arch, { depth: 0.5, bevelEnabled: false } );
+				const material = new THREE.MeshStandardMaterial( { color: 0x5189a6 } );
+
+				for ( let i = - 1; i <= 1; i ++ ) {
+
+					const mesh = new THREE.Mesh( geometry, material );
+					mesh.position.set( i * 2.5, 0, - 1.5 );
+					mesh.castShadow = mesh.receiveShadow = true;
+					scene.add( mesh );
+
+				}
+
+				// Lift the sphere to vary the blocker distance without changing the light.
+
+				sphere = new THREE.Mesh( new THREE.SphereGeometry( 0.65, 48, 32 ), new THREE.MeshStandardMaterial( { color: 0xf26332 } ) );
+				sphere.position.set( - 1.3, 1.5, 2.6 );
+				phase = Math.asin( ( sphere.position.y - midHeight ) / amplitude );
+				sphere.castShadow = sphere.receiveShadow = true;
+				scene.add( sphere );
+
+				// The knot casts shadows onto itself at several depths.
+
+				knot = new THREE.Mesh( new THREE.TorusKnotGeometry( 0.65, 0.22, 160, 24 ), sphere.material );
+				knot.position.set( 2, 1.15, 2.45 );
+				knot.castShadow = knot.receiveShadow = true;
+				scene.add( knot );
+
+				// shadows
+
+				// uniforms of a shadow filter are not observed per object, so they are updated per render
+				const angle = uniform( 0 ).setGroup( renderGroup );
+				const radius = uniform( 0 ).setGroup( renderGroup );
+				const rays = uniform( 1, 'int' ).setGroup( renderGroup );
+				const steps = uniform( 8, 'int' ).setGroup( renderGroup );
+
+				const blockerSamples = uniform( 8, 'int' ).setGroup( renderGroup );
+				const filterSamples = uniform( 8, 'int' ).setGroup( renderGroup );
+				const maxRadius = uniform( 64 ).setGroup( renderGroup );
+
+				const filters = {
+					RTSS: rtssShadowFilter( { angle, radius, rays, steps } ),
+					PCSS: pcssShadowFilter( { angle, radius, blockerSamples, filterSamples, maxRadius } ),
+					PCF: null
+				};
+
+				// postprocessing
+
+				const scenePass = pass( scene, camera );
+				scenePass.setMRT( mrt( { output, velocity } ) );
+
+				const scenePassColor = scenePass.getTextureNode( 'output' );
+				const scenePassDepth = scenePass.getTextureNode( 'depth' );
+				const scenePassVelocity = scenePass.getTextureNode( 'velocity' );
+				renderPipeline = new THREE.RenderPipeline( renderer, scenePassColor );
+				let traaNode = null;
+
+				// gui
+
+				const gui = renderer.inspector.createParameters( 'Settings' );
+				gui.add( params, 'light', Object.keys( lights ) ).name( 'Light Type' ).onChange( updateMode );
+				gui.add( params, 'mode', Object.keys( filters ) ).name( 'Filter Type' ).onChange( updateMode );
+				gui.add( params, 'temporalAccumulation' ).name( 'TRAA' ).onChange( updateTemporalAccumulation );
+				gui.add( params, 'animate' ).name( 'Animate' );
+
+				const folder = gui.addFolder( 'Shadow Filter' );
+				const angleControl = folder.add( params, 'angle', 0.1, 5 ).name( 'Angle (°)' ).onChange( updateSize );
+				const radiusControl = folder.add( params, 'radius', 0.02, 1 ).name( 'Radius (world)' ).onChange( updateSize );
+
+				// only the controls of the active filter are shown
+				const filterControls = {
+					RTSS: [
+						folder.add( rays, 'value', [ 1, 2, 4, 8, 16, 32, 64 ] ).name( 'Rays / Pixel' ),
+						folder.add( steps, 'value', 2, 32, 1 ).name( 'Ray Steps' )
+					],
+					PCSS: [
+						folder.add( blockerSamples, 'value', 1, 64, 1 ).name( 'Blocker Samples' ),
+						folder.add( filterSamples, 'value', 1, 64, 1 ).name( 'Filter Samples' ),
+						folder.add( maxRadius, 'value', 1, 128, 1 ).name( 'Max Radius (px)' )
+					],
+					PCF: [
+						folder.add( params, 'pcfRadius', 0, 10 ).name( 'Radius (px)' ).onChange( updateSize )
+					]
+				};
+
+				function updateSize() {
+
+					angle.value = THREE.MathUtils.degToRad( params.angle );
+					radius.value = params.radius;
+					bulb.scale.setScalar( params.radius );
+
+					for ( const light of Object.values( lights ) ) light.shadow.radius = params.pcfRadius;
+
+				}
+
+				function updateMode() {
+
+					const light = lights[ params.light ];
+					light.shadow.filterNode = filters[ params.mode ];
+
+					for ( const name in lights ) lights[ name ].visible = name === params.light;
+					for ( const helper of helpers ) helper.visible = helper.light.visible;
+
+					for ( const control of [ angleControl, radiusControl, ...Object.values( filterControls ).flat() ] ) control.hide();
+					for ( const control of filterControls[ params.mode ] ) control.show();
+
+					const softShadows = params.mode !== 'PCF';
+					if ( softShadows ) ( light.isDirectionalLight ? angleControl : radiusControl ).show();
+
+					bulb.visible = softShadows && ! light.isDirectionalLight;
+					bulb.position.copy( light.position );
+
+					// Start with fresh history when switching shadow filters.
+					updateTemporalAccumulation();
+
+				}
+
+				function updateTemporalAccumulation() {
+
+					const useTRAA = params.temporalAccumulation;
+					if ( ! useTRAA && traaNode === null ) return;
+
+					traaNode?.dispose();
+					traaNode = useTRAA ? traa( scenePassColor, scenePassDepth, scenePassVelocity, camera ) : null;
+					renderPipeline.outputNode = traaNode ?? scenePassColor;
+					renderPipeline.needsUpdate = true;
+
+				}
+
+				updateSize();
+				updateMode();
+
+				window.addEventListener( 'resize', onWindowResize );
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate() {
+
+				timer.update();
+
+				if ( params.animate ) {
+
+					const delta = timer.getDelta();
+					phase += delta * 1.5;
+					sphere.position.y = midHeight + amplitude * Math.sin( phase );
+					knot.rotation.y = ( knot.rotation.y + delta ) % ( 2 * Math.PI );
+
+				}
+
+				controls.update();
+				renderPipeline.render();
+
+			}
+
+		</script>
+	</body>
+</html>
