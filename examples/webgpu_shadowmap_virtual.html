@@ -41,7 +41,7 @@
 
 			import * as THREE from 'three/webgpu';
 			import { mix, mrt, normalWorldGeometry, output, pass, renderGroup, uniform, velocity, vec3 } from 'three/tsl';
-			import { traa } from 'three/addons/tsl/display/TRAANode.js';
+			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 			import { rtssShadowFilter } from 'three/addons/tsl/shadows/RTSSShadowFilter.js';
 			import { VirtualShadowHelper } from 'three/addons/tsl/shadows/VirtualShadowHelper.js';
@@ -97,6 +97,7 @@
 				lamps: 5,
 				sunAngle: 0.27,
 				lampRadius: 0.06,
+				resolutionScale: 1,
 				overlay: 'none',
 				light: 'Sun',
 				level: 3,
@@ -159,6 +160,7 @@
 				// postprocessing
 
 				const scenePass = pass( scene, camera );
+				scenePass.setResolutionScale( params.resolutionScale );
 				scenePass.setMRT( mrt( { output, velocity } ) );
 
 				const scenePassColor = scenePass.getTextureNode( 'output' );
@@ -167,7 +169,7 @@
 
 				renderPipeline = new THREE.RenderPipeline( renderer );
 
-				const traaNode = traa( scenePassColor, scenePassDepth, scenePassVelocity, camera );
+				const taauNode = taau( scenePassColor, scenePassDepth, scenePassVelocity, camera );
 
 				// lights
 
@@ -187,12 +189,12 @@
 					for ( const light of rig.lights ) light.shadow.shadowNode = new VirtualShadowNode( light, pool );
 
 					helper = new VirtualShadowHelper( pool, rig.lights.map( ( light ) => light.shadow.shadowNode ), camera );
-					renderPipeline.outputNode = helper.getNode( traaNode, scenePassDepth );
+					renderPipeline.outputNode = helper.getNode( taauNode, scenePassDepth );
 
 				} else {
 
 					params.method = 'Cascaded';
-					renderPipeline.outputNode = traaNode;
+					renderPipeline.outputNode = taauNode;
 
 				}
 
@@ -213,6 +215,7 @@
 				gui.add( params, 'lamps', 0, 5, 1 ).name( 'Lamps' ).onChange( updateLights ).listen();
 				gui.add( params, 'sunAngle', 0, 3 ).name( 'Sun Angle (°)' ).onChange( updateSizes );
 				gui.add( params, 'lampRadius', 0, 0.5 ).name( 'Lamp Radius' ).onChange( updateSizes );
+				gui.add( params, 'resolutionScale', 0.5, 1, 0.25 ).name( 'Resolution Scale' ).onChange( ( value ) => scenePass.setResolutionScale( value ) );
 				gui.add( params, 'cameraPath' ).name( 'Camera Path' ).onChange( () => {
 
 					path.time = 0;

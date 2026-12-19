@@ -315,10 +315,11 @@ class VirtualShadowPool {
 		const projection = camera.projectionMatrix.elements;
 		const view = camera.matrixWorldInverse.elements;
 
-		// clip space w of a world position, scaled to the height of a pixel
+		// clip space w of a world position, scaled to the height of an output pixel since the pass can be upscaled
 
 		const renderTarget = renderer.getRenderTarget();
-		const height = renderTarget !== null ? renderTarget.height : renderer.getDrawingBufferSize( _drawingBufferSize ).height;
+		const outputHeight = renderer.getDrawingBufferSize( _drawingBufferSize ).height;
+		const height = renderTarget !== null ? Math.max( renderTarget.height, outputHeight ) : outputHeight;
 		const z = projection[ 11 ];
 
 		this.pixelPlane.value
