@@ -454,11 +454,12 @@ class NodeBuilder {
 		this.structs = { vertex: [], fragment: [], compute: [], index: 0 };
 
 		/**
-		 * This dictionary holds the types of the builder.
+		 * This map holds the types of the builder. It maps a struct name to its
+		 * {@link StructTypeNode}.
 		 *
-		 * @type {Object}
+		 * @type {Map<string, StructTypeNode>}
 		 */
-		this.types = { vertex: [], fragment: [], compute: [], index: 0 };
+		this.types = new Map();
 
 		/**
 		 * This dictionary holds the bindings for each shader stage.
@@ -2480,16 +2481,15 @@ class NodeBuilder {
 	}
 
 	/**
-	 * Returns an instance of {@link StructType} for the given struct name and shader stage
+	 * Returns an instance of {@link StructTypeNode} for the given struct name
 	 * or null if not found.
 	 *
 	 * @param {string} name - The name of the struct.
-	 * @param {('vertex'|'fragment'|'compute'|'any')} [shaderStage=this.shaderStage] - The shader stage.
-	 * @return {?StructType} The struct type or null if not found.
+	 * @return {?StructTypeNode} The struct type node or null if not found.
 	 */
-	getStructTypeNode( name, shaderStage = this.shaderStage ) {
+	getStructTypeNode( name ) {
 
-		return this.types[ shaderStage ][ name ] || null;
+		return this.types.get( name ) || null;
 
 	}
 
@@ -2517,7 +2517,7 @@ class NodeBuilder {
 			structType = new StructType( name, membersLayout );
 
 			this.structs[ shaderStage ].push( structType );
-			this.types[ shaderStage ][ name ] = node;
+			this.types.set( name, node );
 
 			nodeData.structType = structType;
 

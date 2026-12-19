@@ -43,7 +43,9 @@ class VolumeNodeMaterial extends NodeMaterial {
 		this.isVolumeNodeMaterial = true;
 
 		/**
-		 * Number of steps used for raymarching.
+		 * Number of steps used for raymarching, taken by the longest ray through the
+		 * volume, the diagonal of its bounding box. Shorter rays take fewer steps at
+		 * the same distance between samples.
 		 *
 		 * @type {number}
 		 * @default 25
@@ -70,6 +72,17 @@ class VolumeNodeMaterial extends NodeMaterial {
 		 * @default null
 		 */
 		this.scatteringNode = null;
+
+		/**
+		 * Function used for emissive calculations. It receives `{ positionRay }`,
+		 * the current ray position in world space, and returns the light emitted
+		 * by the volume for that raymarching step, regardless of the lights in
+		 * the scene.
+		 *
+		 * @type {?(Function|FunctionNode)}
+		 * @default null
+		 */
+		this.scatteringEmissiveNode = null;
 
 		/**
 		 * Defines how much light is scattered forward or backward, in the range
