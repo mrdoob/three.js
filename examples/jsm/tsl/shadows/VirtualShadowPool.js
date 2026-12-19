@@ -165,8 +165,8 @@ class VirtualShadowPool {
 		this._staticPages = new Array( STATIC_PAGES_PER_AXIS * STATIC_PAGES_PER_AXIS ).fill( null );
 
 		/**
-		 * The page table. An entry holds the tile coordinates (2 x 8 bits), the frame in which the page was
-		 * rendered (12 bits) and, in the sign bit, whether the page can be sampled.
+		 * The page table. An entry holds the tile coordinates (2 x 8 bits) and, in the sign bit, whether the page
+		 * can be sampled.
 		 *
 		 * @type {StorageBufferAttribute}
 		 */
@@ -909,7 +909,7 @@ class VirtualShadowPool {
 
 		const x = page.index % pagesPerAxis;
 		const y = Math.floor( page.index / pagesPerAxis );
-		const entry = page.valid ? ( x | ( y << 8 ) | ( ( page.renderFrame & 0xfff ) << 16 ) | ( 1 << 31 ) ) >>> 0 : 0;
+		const entry = page.valid ? ( x | ( y << 8 ) | ( 1 << 31 ) ) >>> 0 : 0;
 
 		if ( table.array[ page.slot ] === entry ) return;
 
