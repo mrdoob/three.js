@@ -1,5 +1,5 @@
 import { AlwaysDepth, ArrayCamera, BufferGeometry, Camera, DepthTexture, Float32BufferAttribute, FloatType, Matrix4, Mesh, NodeMaterial, ReadbackBuffer, RendererUtils, RenderTarget, Sphere, StorageBufferAttribute, Vector2, Vector4 } from 'three/webgpu';
-import { atomicOr, atomicStore, cameraIndex, dot, float, Fn, globalId, If, instanceIndex, interleavedGradientNoise, ivec2, positionGeometry, renderGroup, storage, textureSize, uint, uniform, unpackRGBToNormal, vec2, vec4 } from 'three/tsl';
+import { atomicOr, atomicStore, cameraIndex, dot, float, Fn, globalId, If, instanceIndex, interleavedGradientNoise, ivec2, positionGeometry, renderGroup, screenCoordinate, storage, textureLoad, textureSize, uint, uniform, uniformArray, unpackRGBToNormal, vec2, vec4 } from 'three/tsl';
 
 const { resetRendererAndSceneState, restoreRendererAndSceneState } = RendererUtils;
 
@@ -12,6 +12,15 @@ const LEVEL_WORDS = LEVEL_SLOTS / 32;
 const MARK_STRIDE = 4;
 const MARK_LIFETIME = 24;
 
+// Pages with moving casters keep the depth of the static casters, so only the moving ones are redrawn.
+const STATIC_PAGES_PER_AXIS = 16;
+const MOVING_FRAMES = 30; // frames without movement until a caster is static
+
+// the casters that are drawn into a page
+const ALL_CASTERS = 0;
+const STATIC_CASTERS = 1;
+const MOVING_CASTERS = 2;
+
 const _drawingBufferSize = /*@__PURE__*/ new Vector2();
 
 let _rendererState;
@@ -21,7 +30,8 @@ let _rendererState;
  * and the page table that maps the virtual pages of the lights to it.
  *
  * A compute pass marks the pages that are visible in a pre-pass and face the light. New pages and pages whose shadow casters
- * have moved are rendered, all other pages are reused. The marks are read back, so new pages arrive a few frames
+ * have moved are rendered, all other pages are reused. Casters are treated as static until they move, pages with
+ * moving casters only redraw those. The marks are read back, so new pages arrive a few frames
  * later and coarser pages are sampled until then.
  *
  * Only supports the WebGPU backend. See {@link VirtualShadowNode} for the usage.
@@ -113,7 +123,7 @@ class VirtualShadowPool {
 
 		for ( let i = 0; i < this.capacity; i ++ ) {
 
-			this.pages.push( { index: i, shadowNode: null, level: 0, x: 0, y: 0, slot: 0, lastUsed: - 1, lastRequested: - 1, valid: false, dirty: false, dirtyFrame: 0, renderFrame: - 1 } );
+			this.pages.push( { index: i, shadowNode: null, level: 0, x: 0, y: 0, slot: 0, lastUsed: - 1, lastRequested: - 1, valid: false, dirty: false, dirtyFrame: 0, renderFrame: - 1, movingFrame: - 1, staticIndex: - 1, isStaticValid: false } );
 
 		}
 
@@ -134,6 +144,13 @@ class VirtualShadowPool {
 		this.renderTarget = new RenderTarget( size, size, { count: 0 } );
 		this.renderTarget.depthTexture = new DepthTexture( size, size, FloatType );
 		this.renderTarget.depthTexture.name = 'Virtual Shadow / Pages';
+
+		const staticSize = STATIC_PAGES_PER_AXIS * PAGE_SIZE;
+
+		this._staticTarget = new RenderTarget( staticSize, staticSize, { count: 0 } );
+		this._staticTarget.depthTexture = new DepthTexture( staticSize, staticSize, FloatType );
+		this._staticTarget.depthTexture.name = 'Virtual Shadow / Static Pages';
+		this._staticPages = new Array( STATIC_PAGES_PER_AXIS * STATIC_PAGES_PER_AXIS ).fill( null );
 
 		/**
 		 * The page table. An entry holds the tile coordinates (2 x 8 bits), the frame in which the page was
@@ -184,36 +201,66 @@ class VirtualShadowPool {
 		this._casters = new Map();
 		this._casterTime = 0;
 		this._renderQueue = [];
+		this._staticQueue = [];
+		this._casterTypes = new Uint8Array( maxPagesPerFrame );
+		this._renderObjectFunction = null;
+		this._cameraCount = 0;
 
 		const cameras = [];
+		const sources = []; // xy: the origin of the page in the static pages, z: whether it is used
 
 		for ( let i = 0; i < maxPagesPerFrame; i ++ ) {
 
 			const camera = new Camera();
 			camera.viewport = new Vector4( 0, 0, PAGE_SIZE, PAGE_SIZE );
 			cameras.push( camera );
+			sources.push( new Vector4() );
 
 		}
 
 		this._camera = new ArrayCamera( cameras );
+		this._sources = uniformArray( sources, 'ivec4' );
 
-		// covers the viewport of each page at the far plane
+		// a triangle that covers the viewport of each page
 
 		const geometry = new BufferGeometry().setAttribute( 'position', new Float32BufferAttribute( [ - 1, - 1, 0, 3, - 1, 0, - 1, 3, 0 ], 3 ) );
-		const material = new NodeMaterial();
-		material.name = 'Virtual Shadow / Clear';
-		material.depthFunc = AlwaysDepth;
+
+		const createMesh = ( name, depthNode ) => {
+
+			const material = new NodeMaterial();
+			material.name = name;
+			material.depthFunc = AlwaysDepth;
+			material.vertexNode = vec4( positionGeometry.xy, 0, 1 );
+			material.depthNode = depthNode;
+
+			const mesh = new Mesh( geometry, material );
+			mesh.frustumCulled = false;
+
+			return mesh;
+
+		};
+
+		const farDepth = Fn( ( { renderer } ) => float( renderer.reversedDepthBuffer ? 0 : 1 ) )();
 
 		// the index must be used, the backend expects it when rendering with an array camera
-		material.vertexNode = Fn( ( { renderer } ) => {
 
-			const far = renderer.reversedDepthBuffer ? 0 : 1;
-			return vec4( positionGeometry.xy, float( cameraIndex ).mul( 0 ).add( far ), 1 );
+		this._clearMesh = createMesh( 'Virtual Shadow / Clear', farDepth.add( float( cameraIndex ).mul( 0 ) ) );
 
-		} )();
+		this._copyMesh = createMesh( 'Virtual Shadow / Copy', Fn( () => {
 
-		this._clearMesh = new Mesh( geometry, material );
-		this._clearMesh.frustumCulled = false;
+			const source = this._sources.element( cameraIndex ).toConst();
+			const depth = farDepth.toVar();
+
+			If( source.z.notEqual( 0 ), () => {
+
+				const texel = ivec2( screenCoordinate.xy ).bitAnd( ivec2( PAGE_SIZE - 1 ) );
+				depth.assign( textureLoad( this._staticTarget.depthTexture, source.xy.add( texel ) ).r );
+
+			} );
+
+			return depth;
+
+		} )() );
 
 	}
 
@@ -243,6 +290,12 @@ class VirtualShadowPool {
 	 */
 	invalidate( sphere ) {
 
+		this._invalidate( sphere, true );
+
+	}
+
+	_invalidate( sphere, isStatic ) {
+
 		for ( const shadowNode of this._shadowNodes ) {
 
 			const { minX, maxX, minY, maxY } = shadowNode.getPageBounds( sphere );
@@ -251,14 +304,18 @@ class VirtualShadowPool {
 
 			for ( const page of this.pages ) {
 
-				if ( page.shadowNode !== shadowNode || page.dirty ) continue;
+				if ( page.shadowNode !== shadowNode ) continue;
 
 				const size = 2 ** page.level;
 
 				if ( page.x * size <= maxX && ( page.x + 1 ) * size >= minX && page.y * size <= maxY && ( page.y + 1 ) * size >= minY ) {
 
+					if ( page.dirty === false ) page.dirtyFrame = this.frame;
+
 					page.dirty = true;
-					page.dirtyFrame = this.frame;
+
+					if ( isStatic ) page.isStaticValid = false;
+					else page.movingFrame = this.frame;
 
 				}
 
@@ -303,8 +360,10 @@ class VirtualShadowPool {
 	dispose() {
 
 		this.renderTarget.dispose();
+		this._staticTarget.dispose();
 		this._clearMesh.geometry.dispose();
 		this._clearMesh.material.dispose();
+		this._copyMesh.material.dispose();
 		this._readback.dispose();
 		this._disposeMarkNodes();
 
@@ -357,6 +416,7 @@ class VirtualShadowPool {
 
 				page.valid = false;
 				page.dirty = true;
+				this._freeStatic( page );
 				this._updateEntry( page );
 
 			}
@@ -380,7 +440,7 @@ class VirtualShadowPool {
 
 			if ( caster === undefined ) {
 
-				caster = { matrix: new Matrix4(), sphere: new Sphere(), geometry: null, version: - 1, instanceVersion: - 1, time: 0 };
+				caster = { matrix: new Matrix4(), sphere: new Sphere(), geometry: null, version: - 1, instanceVersion: - 1, time: 0, isMoving: false, movingFrame: 0 };
 				casters.set( object, caster );
 
 			}
@@ -395,7 +455,14 @@ class VirtualShadowPool {
 
 				// redraw both the old and the new location
 
-				if ( caster.geometry !== null ) this.invalidate( caster.sphere );
+				if ( caster.geometry !== null ) {
+
+					this._invalidate( caster.sphere, caster.isMoving === false );
+
+					caster.isMoving = true;
+					caster.movingFrame = this.frame;
+
+				}
 
 				caster.matrix.copy( object.matrixWorld );
 				caster.geometry = geometry;
@@ -407,7 +474,12 @@ class VirtualShadowPool {
 
 				caster.sphere.copy( target.boundingSphere ).applyMatrix4( object.matrixWorld );
 
-				this.invalidate( caster.sphere );
+				this._invalidate( caster.sphere, caster.isMoving === false );
+
+			} else if ( caster.isMoving && this.frame - caster.movingFrame > MOVING_FRAMES ) {
+
+				caster.isMoving = false;
+				this._invalidate( caster.sphere, true );
 
 			}
 
@@ -417,7 +489,7 @@ class VirtualShadowPool {
 
 			if ( caster.time !== time ) {
 
-				this.invalidate( caster.sphere );
+				this._invalidate( caster.sphere, caster.isMoving === false );
 				casters.delete( object );
 
 			}
@@ -659,7 +731,52 @@ class VirtualShadowPool {
 
 	}
 
+	// Reserves memory for the static casters of a page, or takes it from the page without movement for the longest time.
+
+	_acquireStatic( page ) {
+
+		const pages = this._staticPages;
+
+		let index = 0;
+
+		for ( let i = 0; i < pages.length; i ++ ) {
+
+			if ( pages[ i ] === null ) {
+
+				index = i;
+				break;
+
+			}
+
+			if ( pages[ i ].movingFrame < pages[ index ].movingFrame ) index = i;
+
+		}
+
+		if ( pages[ index ] !== null ) {
+
+			if ( pages[ index ].dirty ) return; // waits for its update as well
+
+			this._freeStatic( pages[ index ] );
+
+		}
+
+		pages[ index ] = page;
+		page.staticIndex = index;
+
+	}
+
+	_freeStatic( page ) {
+
+		if ( page.staticIndex !== - 1 ) this._staticPages[ page.staticIndex ] = null;
+
+		page.staticIndex = - 1;
+		page.isStaticValid = false;
+
+	}
+
 	_free( page ) {
+
+		this._freeStatic( page );
 
 		page.valid = false;
 		this._updateEntry( page );
@@ -669,6 +786,7 @@ class VirtualShadowPool {
 		page.dirty = false;
 		page.lastUsed = - 1;
 		page.lastRequested = - 1;
+		page.movingFrame = - 1;
 
 	}
 
@@ -741,26 +859,36 @@ class VirtualShadowPool {
 			const currentSceneName = scene.name;
 
 			const shadowMaterial = shadowNode.getShadowMaterial();
-			const renderObjectFunction = shadowNode.getShadowRenderObjectFunction( renderer );
+			const renderObjectFunction = ( ...params ) => this._renderObject( ...params );
+
+			this._renderObjectFunction = shadowNode.getShadowRenderObjectFunction( renderer );
 
 			scene.matrixWorldAutoUpdate = false;
 			scene.name = 'Virtual Shadow Pages';
 			renderer.autoClear = false;
-			renderer.setRenderTarget( this.renderTarget );
 
-			for ( let i = 0; i < queue.length; i += cameras.length ) {
+			const renderPages = ( renderTarget, queue, isStatic ) => {
 
-				this._updateCameras( renderer, camera, i );
+				renderer.setRenderTarget( renderTarget );
 
-				scene.overrideMaterial = null;
-				renderer.setRenderObjectFunction( null );
-				renderer.render( this._clearMesh, this._camera );
+				for ( let i = 0; i < queue.length; i += cameras.length ) {
 
-				scene.overrideMaterial = shadowMaterial;
-				renderer.setRenderObjectFunction( renderObjectFunction );
-				renderer.render( scene, this._camera );
+					this._updateCameras( renderer, camera, queue, i, isStatic );
 
-			}
+					scene.overrideMaterial = null;
+					renderer.setRenderObjectFunction( null );
+					renderer.render( isStatic ? this._clearMesh : this._copyMesh, this._camera );
+
+					scene.overrideMaterial = shadowMaterial;
+					renderer.setRenderObjectFunction( renderObjectFunction );
+					renderer.render( scene, this._camera );
+
+				}
+
+			};
+
+			renderPages( this._staticTarget, this._updateStaticQueue(), true );
+			renderPages( this.renderTarget, queue, false );
 
 			scene.matrixWorldAutoUpdate = currentMatrixWorldAutoUpdate;
 			scene.name = currentSceneName;
@@ -783,28 +911,89 @@ class VirtualShadowPool {
 
 	}
 
+	// Collects the pages whose static casters must be rendered.
+
+	_updateStaticQueue() {
+
+		const queue = this._staticQueue;
+
+		queue.length = 0;
+
+		for ( const page of this._renderQueue ) {
+
+			// a new page draws all casters at once, the static ones are only worth storing if the page is redrawn
+
+			if ( this._isMoving( page ) === false ) continue;
+
+			if ( page.staticIndex === - 1 ) this._acquireStatic( page );
+			if ( page.staticIndex !== - 1 && page.isStaticValid === false ) queue.push( page );
+
+		}
+
+		for ( const page of queue ) page.isStaticValid = true;
+
+		return queue;
+
+	}
+
+	_isMoving( page ) {
+
+		return this.cache && page.valid && page.movingFrame >= page.dirtyFrame;
+
+	}
+
+	// Draws an object into the pages that require its type of caster.
+
+	_renderObject( object, scene, camera, ...params ) {
+
+		const caster = this._casters.get( object );
+
+		if ( caster === undefined ) return;
+
+		const { cameras } = this._camera;
+		const excludedType = caster.isMoving ? STATIC_CASTERS : MOVING_CASTERS;
+
+		let isVisible = false;
+
+		for ( let i = 0; i < this._cameraCount; i ++ ) {
+
+			const isIncluded = this._casterTypes[ i ] !== excludedType;
+
+			// the backend skips the cameras that do not share a layer with the object
+
+			cameras[ i ].layers.mask = isIncluded ? camera.layers.mask : 0;
+			isVisible = isVisible || isIncluded;
+
+		}
+
+		if ( isVisible ) this._renderObjectFunction( object, scene, camera, ...params );
+
+	}
+
 	_isRequested( page ) {
 
 		return page.lastRequested !== - 1 && this._markCount - page.lastRequested < MARK_LIFETIME;
 
 	}
 
-	_updateCameras( renderer, camera, offset ) {
+	_updateCameras( renderer, camera, queue, offset, isStatic ) {
 
 		const { cameras } = this._camera;
 		const { coordinateSystem, reversedDepthBuffer } = renderer;
 
+		this._cameraCount = Math.min( cameras.length, queue.length - offset );
+
 		for ( let i = 0; i < cameras.length; i ++ ) {
 
 			const pageCamera = cameras[ i ];
-			const isUsed = offset + i < this._renderQueue.length;
+			const isUsed = i < this._cameraCount;
 
 			pageCamera.coordinateSystem = coordinateSystem;
 			pageCamera._reversedDepth = reversedDepthBuffer;
 
 			// unused cameras repeat the first page but do not draw
 
-			const page = this._renderQueue[ isUsed ? offset + i : offset ];
+			const page = queue[ isUsed ? offset + i : offset ];
 			const shadowCamera = page.shadowNode.shadow.camera;
 
 			pageCamera.layers.mask = isUsed ? camera.layers.mask : 0;
@@ -813,8 +1002,16 @@ class VirtualShadowPool {
 			page.shadowNode.getPageProjection( page, pageCamera.projectionMatrix );
 			pageCamera.projectionMatrixInverse.copy( pageCamera.projectionMatrix ).invert();
 
-			pageCamera.viewport.x = ( page.index % this.pagesPerAxis ) * PAGE_SIZE;
-			pageCamera.viewport.y = Math.floor( page.index / this.pagesPerAxis ) * PAGE_SIZE;
+			const staticX = ( page.staticIndex % STATIC_PAGES_PER_AXIS ) * PAGE_SIZE;
+			const staticY = Math.floor( page.staticIndex / STATIC_PAGES_PER_AXIS ) * PAGE_SIZE;
+
+			pageCamera.viewport.x = isStatic ? staticX : ( page.index % this.pagesPerAxis ) * PAGE_SIZE;
+			pageCamera.viewport.y = isStatic ? staticY : Math.floor( page.index / this.pagesPerAxis ) * PAGE_SIZE;
+
+			const isCopied = isStatic === false && page.isStaticValid && this._isMoving( page );
+
+			this._sources.array[ i ].set( staticX, staticY, isCopied ? 1 : 0, 0 );
+			this._casterTypes[ i ] = isStatic ? STATIC_CASTERS : ( isCopied ? MOVING_CASTERS : ALL_CASTERS );
 
 		}
 
@@ -842,6 +1039,9 @@ class VirtualShadowPool {
  * @property {boolean} dirty - Whether the page must be rendered.
  * @property {number} dirtyFrame - The frame in which the page became outdated.
  * @property {number} renderFrame - The frame in which the page was last rendered.
+ * @property {number} movingFrame - The frame in which a moving caster last changed the page.
+ * @property {number} staticIndex - The index of the stored depth of the static casters, or `-1`.
+ * @property {boolean} isStaticValid - Whether the stored depth of the static casters is up to date.
  **/
 
 export { VirtualShadowPool, PAGE_SIZE, LEVEL_PAGES, LEVEL_SLOTS };
