@@ -478,6 +478,10 @@
 
 					}
 
+					// the cascades have their own shadows
+
+					csm.lights.forEach( ( light ) => light.shadow.filterNode = sunFilter );
+
 				}
 
 				function updateSizes() {
