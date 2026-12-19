@@ -336,7 +336,8 @@ class VirtualShadowPool {
 
 	/**
 	 * Marks the pages that are covered by the given sphere as outdated. Moved objects are detected automatically,
-	 * so this is only required for other changes like animated vertex nodes.
+	 * as well as changes of their geometry, instances and material version. This is only required for other changes
+	 * like animated vertex nodes or the visibility of batched instances.
 	 *
 	 * @param {Sphere} sphere - The bounding sphere in world space.
 	 */
@@ -486,15 +487,15 @@ class VirtualShadowPool {
 
 		scene.traverseVisible( ( object ) => {
 
-			if ( object.castShadow !== true || object.geometry === undefined ) return;
+			const { geometry, material } = object;
 
-			const { geometry } = object;
+			if ( object.castShadow !== true || geometry === undefined || material.visible === false ) return;
 
 			let caster = casters.get( object );
 
 			if ( caster === undefined ) {
 
-				caster = { matrix: new Matrix4(), sphere: new Sphere(), geometry: null, version: - 1, instanceVersion: - 1, time: 0, isMoving: false, movingFrame: 0 };
+				caster = { matrix: new Matrix4(), sphere: new Sphere(), geometry: null, version: - 1, material: null, materialVersion: - 1, instanceVersion: - 1, instanceCount: - 1, time: 0, isMoving: false, movingFrame: 0 };
 				casters.set( object, caster );
 
 			}
@@ -503,9 +504,25 @@ class VirtualShadowPool {
 
 			const isDeforming = object.isSkinnedMesh === true || object.morphTargetInfluences !== undefined;
 			const version = geometry.attributes.position.version;
-			const instanceVersion = object.isInstancedMesh ? object.instanceMatrix.version + object.count : 0;
 
-			if ( isDeforming || caster.geometry !== geometry || caster.version !== version || caster.instanceVersion !== instanceVersion || caster.matrix.equals( object.matrixWorld ) === false ) {
+			let instanceVersion = 0;
+			let instanceCount = 0;
+
+			if ( object.isInstancedMesh ) {
+
+				instanceVersion = object.instanceMatrix.version;
+				instanceCount = object.count;
+
+			} else if ( object.isBatchedMesh ) {
+
+				instanceVersion = object._matricesTexture.version;
+				instanceCount = object.instanceCount;
+
+			}
+
+			const haveInstancesChanged = caster.instanceVersion !== instanceVersion || caster.instanceCount !== instanceCount;
+
+			if ( isDeforming || haveInstancesChanged || caster.geometry !== geometry || caster.version !== version || caster.material !== material || caster.materialVersion !== material.version || caster.matrix.equals( object.matrixWorld ) === false ) {
 
 				// redraw both the old and the new location
 
@@ -521,10 +538,13 @@ class VirtualShadowPool {
 				caster.matrix.copy( object.matrixWorld );
 				caster.geometry = geometry;
 				caster.version = version;
+				caster.material = material;
+				caster.materialVersion = material.version;
 				caster.instanceVersion = instanceVersion;
+				caster.instanceCount = instanceCount;
 
 				const target = object.boundingSphere !== undefined ? object : geometry;
-				if ( target.boundingSphere === null || object.isSkinnedMesh ) target.computeBoundingSphere();
+				if ( target.boundingSphere === null || object.isSkinnedMesh || haveInstancesChanged ) target.computeBoundingSphere();
 
 				caster.sphere.copy( target.boundingSphere ).applyMatrix4( object.matrixWorld );
 
