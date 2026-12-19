@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - postprocessing traa follow camera</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - postprocessing traa follow camera">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_postprocessing_traa_follow.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_postprocessing_traa_follow.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>TRAA Follow Camera</span>
+			</div>
+
+			<small>
+				Stress test object and camera motion together by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a><br />
+				Ferrari 458 Italia model by <a href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6" target="_blank" rel="noopener">vicent091036</a>
+			</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { mrt, output, pass, velocity, vec4, velocityViewZ } from 'three/tsl';
+			import { traa } from 'three/addons/tsl/display/TRAANode.js';
+			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
+
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+			import { DRACOLoader, DRACO_GLTF_CONFIG } from 'three/addons/loaders/DRACOLoader.js';
+			import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+
+			const LENGTH = 2000; // of the road, in meters
+
+			const params = { method: 'TRAA', usePreviousViewZ: true, resolutionScale: 0.5 };
+
+			let camera, scene, renderer, renderPipeline, timer, controls, car, wheels;
+
+			init();
+
+			async function init() {
+
+				renderer = new THREE.WebGPURenderer();
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.toneMapping = THREE.ACESFilmicToneMapping;
+				renderer.inspector = new Inspector();
+				document.body.appendChild( renderer.domElement );
+
+				camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 0.1, 500 );
+				camera.position.set( 2.5, 1.8, - 295 );
+
+				scene = new THREE.Scene();
+				scene.background = new THREE.Color( 0x8fb4d9 );
+				scene.fog = new THREE.Fog( 0x8fb4d9, 20, 150 );
+				scene.environment = await new HDRLoader().loadAsync( 'textures/equirectangular/venice_sunset_1k.hdr' );
+				scene.environment.mapping = THREE.EquirectangularReflectionMapping;
+
+				timer = new THREE.Timer();
+
+				// the scene at rest: a road with lane marks and posts along it
+
+				const road = new THREE.Mesh( new THREE.PlaneGeometry( 400, LENGTH ), new THREE.MeshBasicMaterial( { color: 0x404448 } ) );
+				road.rotation.x = - Math.PI / 2;
+				road.position.z = - LENGTH / 2;
+				scene.add( road );
+
+				const markGeometry = new THREE.BoxGeometry( 0.15, 0.02, 4 );
+				const postGeometry = new THREE.BoxGeometry( 0.6, 5, 0.6 );
+				const postMaterials = [ new THREE.MeshBasicMaterial( { color: 0xb5523a } ), new THREE.MeshBasicMaterial( { color: 0xe8e2d0 } ) ];
+
+				for ( let i = 0; i < LENGTH / 10; i ++ ) {
+
+					for ( const side of [ - 1, 1 ] ) {
+
+						const post = new THREE.Mesh( postGeometry, postMaterials[ i % 2 ] );
+						post.position.set( side * 7, 2.5, - i * 10 );
+						scene.add( post );
+
+						const mark = new THREE.Mesh( markGeometry, postMaterials[ 1 ] );
+						mark.position.set( side * 2, 0, - i * 10 );
+						scene.add( mark );
+
+					}
+
+				}
+
+				// the car that moves
+
+				const loader = new GLTFLoader();
+				loader.setDRACOLoader( new DRACOLoader().setDecoderPath( DRACO_GLTF_CONFIG ) );
+
+				const gltf = await loader.loadAsync( 'models/gltf/ferrari.glb' );
+				car = gltf.scene;
+				car.position.z = - 300;
+				car.getObjectByName( 'body' ).material = new THREE.MeshPhysicalMaterial( { color: 0xc80903, metalness: 0.6, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 } );
+				car.getObjectByName( 'glass' ).material = new THREE.MeshStandardMaterial( { color: 0x101418, metalness: 1, roughness: 0.05 } );
+				scene.add( car );
+
+				const shadow = new THREE.Mesh( new THREE.PlaneGeometry( 2.62, 5.2 ), new THREE.MeshBasicMaterial( {
+					map: new THREE.TextureLoader().load( 'models/gltf/ferrari_ao.png' ),
+					blending: THREE.MultiplyBlending, transparent: true, premultipliedAlpha: true, fog: false
+				} ) );
+				shadow.rotation.x = - Math.PI / 2;
+				shadow.position.y = 0.02;
+				car.add( shadow );
+
+				wheels = [ 'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr' ].map( name => car.getObjectByName( name ) );
+
+				// the camera orbits the car and is carried along with it, see animate()
+
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.target.copy( car.position );
+				controls.minDistance = 3;
+				controls.maxDistance = 30;
+				controls.maxPolarAngle = Math.PI * 0.49;
+				controls.enablePan = false;
+				controls.update();
+
+				// postprocessing
+
+				renderPipeline = new THREE.RenderPipeline( renderer );
+				const scenePass = pass( scene, camera );
+
+				scenePass.setMRT( mrt( {
+					output: output,
+					velocity: vec4( velocity, 0, velocityViewZ ) // the view z delta is for the disocclusion test
+				} ) );
+
+				const scenePassColor = scenePass.getTextureNode( 'output' );
+				const scenePassDepth = scenePass.getTextureNode( 'depth' );
+				const scenePassVelocity = scenePass.getTextureNode( 'velocity' );
+
+				const updatePipeline = () => {
+
+					const isTAAU = params.method === 'TAAU';
+					const aaNode = ( isTAAU ? taau : traa )( scenePassColor, scenePassDepth, scenePassVelocity, camera );
+					aaNode.usePreviousViewZ = params.usePreviousViewZ;
+
+					scenePass.setResolutionScale( isTAAU ? params.resolutionScale : 1 );
+
+					resolutionScale[ isTAAU ? 'show' : 'hide' ]();
+
+					renderPipeline.outputNode.dispose();
+					renderPipeline.outputNode = aaNode;
+					renderPipeline.needsUpdate = true;
+
+				};
+
+				const gui = renderer.inspector.createParameters( 'Settings' );
+				gui.add( params, 'method', [ 'TRAA', 'TAAU' ] ).name( 'Method' ).onChange( updatePipeline );
+				gui.add( params, 'usePreviousViewZ' ).name( 'Depth motion' ).onChange( updatePipeline );
+				const resolutionScale = gui.add( params, 'resolutionScale', 0.25, 1, 0.25 ).name( 'Resolution scale' ).onChange( updatePipeline );
+
+				updatePipeline();
+
+				window.addEventListener( 'resize', onWindowResize );
+
+				renderer.setAnimationLoop( animate );
+
+			}
+
+			function onWindowResize() {
+
+				const width = window.innerWidth;
+				const height = window.innerHeight;
+
+				camera.aspect = width / height;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( width, height );
+
+			}
+
+			function animate() {
+
+				timer.update();
+
+				// the camera is carried along with the car, which never moves on the screen
+
+				const z = car.position.z;
+				car.position.z -= 20 * timer.getDelta();
+				if ( car.position.z < - LENGTH + 300 ) car.position.z = - 300;
+				if ( car.position.z > - 300 ) car.position.z = - LENGTH + 300;
+
+				for ( const wheel of wheels ) wheel.rotation.x = car.position.z / 0.34; // the wheel radius
+
+				camera.position.z += car.position.z - z;
+				controls.target.copy( car.position );
+				controls.update();
+
+				renderPipeline.render();
+
+			}
+
+		</script>
+	</body>
+</html>
