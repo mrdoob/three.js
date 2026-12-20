@@ -1,4 +1,4 @@
-import { add, float, Fn, If, luminance, max, struct, vec2, vec4, getViewPosition, logarithmicDepthToViewZ, viewZToOrthographicDepth, viewZToPerspectiveDepth } from 'three/tsl';
+import { add, float, Fn, If, luminance, max, struct, vec2, vec4, projectionDepth } from 'three/tsl';
 
 /**
  * Optimized version of AABB clipping.
@@ -27,15 +27,12 @@ export const clipAABB = Fn( ( [ currentColor, historyColor, minColor, maxColor ]
 		historyColor
 	);
 
-} ).setLayout( {
-	name: 'clipAABB',
-	type: 'vec4',
-	inputs: [
-		{ name: 'currentColor', type: 'vec4' },
-		{ name: 'historyColor', type: 'vec4' },
-		{ name: 'minColor', type: 'vec4' },
-		{ name: 'maxColor', type: 'vec4' }
-	]
+}, {
+	currentColor: 'vec4',
+	historyColor: 'vec4',
+	minColor: 'vec4',
+	maxColor: 'vec4',
+	return: 'vec4'
 } );
 
 /**
@@ -62,14 +59,6 @@ export const flickerReduction = Fn( ( [ currentColor, historyColor, currentWeigh
 
 	return add( currentColor.mul( weightCurrent ), historyColor.mul( weightHistory ) ).div( max( weightCurrent.add( weightHistory ), 0.00001 ) );
 
-} ).setLayout( {
-	name: 'flickerReduction',
-	type: 'vec4',
-	inputs: [
-		{ name: 'currentColor', type: 'vec4' },
-		{ name: 'historyColor', type: 'vec4' },
-		{ name: 'currentWeight', type: 'float' }
-	]
 } );
 
 /**
@@ -90,16 +79,17 @@ export const sampleCurrentDepth = Fn( ( [ depthNode, positionTexel, cameraNearFa
 	const closestDepth = float( 2 ).toVar();
 	const closestPositionTexel = vec2( 0 ).toVar();
 	const farthestDepth = float( - 1 ).toVar();
+	const maxTexel = vec2( depthNode.size() ).sub( 1 ).toConst();
 
 	for ( let x = - 1; x <= 1; ++ x ) {
 
 		for ( let y = - 1; y <= 1; ++ y ) {
 
-			const neighbor = positionTexel.add( vec2( x, y ) ).toVar();
+			// clamped since a load can read outside the image at the viewport edges
+			const neighbor = positionTexel.add( vec2( x, y ) ).clamp( vec2( 0 ), maxTexel ).toConst();
 			let depth = depthNode.load( neighbor ).r;
 			if ( builder.renderer.reversedDepthBuffer ) depth = depth.oneMinus();
-			if ( builder.renderer.logarithmicDepthBuffer ) depth = logarithmicToPerspectiveDepth( depth, cameraNearFar );
-			depth = depth.toVar();
+			depth = projectionDepth( depth, cameraNearFar.x, cameraNearFar.y ).toConst();
 
 			If( depth.lessThan( closestDepth ), () => {
 
@@ -122,74 +112,8 @@ export const sampleCurrentDepth = Fn( ( [ depthNode, positionTexel, cameraNearFa
 
 } );
 
-/**
- * Samples the previous depth buffer and reprojects the depth into the current view.
- *
- * @tsl
- * @private
- * @function
- * @param {TextureNode} previousDepthNode - The previous depth buffer.
- * @param {Node<vec2>} uv - The uv coordinates.
- * @param {Node<mat4>} previousCameraProjectionMatrixInverse - The previous camera projection matrix inverse.
- * @param {Node<mat4>} previousCameraWorldMatrix - The previous camera world matrix.
- * @param {Node<mat4>} cameraWorldMatrixInverse - The current camera world matrix inverse.
- * @param {Node<vec2>} cameraNearFar - The camera's near and far.
- * @param {Camera} camera - The camera.
- * @return {Node<float>} The reprojected depth.
- */
-export const samplePreviousDepth = Fn( ( [ previousDepthNode, uv, previousCameraProjectionMatrixInverse, previousCameraWorldMatrix, cameraWorldMatrixInverse, cameraNearFar, camera ], builder ) => {
-
-	let depth = previousDepthNode.sample( uv ).r;
-	if ( builder.renderer.logarithmicDepthBuffer ) depth = logarithmicToPerspectiveDepth( depth, cameraNearFar );
-	const positionView = getViewPosition( uv, depth, previousCameraProjectionMatrixInverse );
-	const positionWorld = previousCameraWorldMatrix.mul( vec4( positionView, 1 ) ).xyz;
-	const viewZ = cameraWorldMatrixInverse.mul( vec4( positionWorld, 1 ) ).z;
-	return camera.isOrthographicCamera
-		? viewZToOrthographicDepth( viewZ, cameraNearFar.x, cameraNearFar.y )
-		: viewZToPerspectiveDepth( viewZ, cameraNearFar.x, cameraNearFar.y );
-
-} );
-
-/**
- * Computes a sequence of Halton(2, 3) jitter offsets in the range [0, 1].
- *
- * @private
- * @function
- * @param {number} length - The number of offsets.
- * @return {Array<Array<number>>} The jitter offsets.
- */
-export function computeHaltonOffsets( length ) {
-
-	return Array.from( { length }, ( _, index ) => [ halton( index + 1, 2 ), halton( index + 1, 3 ) ] );
-
-}
-
 const currentDepthStruct = struct( {
 	closestDepth: 'float',
 	closestPositionTexel: 'vec2',
 	farthestDepth: 'float'
 } );
-
-const logarithmicToPerspectiveDepth = ( depth, cameraNearFar ) => {
-
-	const { x: near, y: far } = cameraNearFar;
-	const viewZ = logarithmicDepthToViewZ( depth, near, far );
-	return viewZToPerspectiveDepth( viewZ, near, far );
-
-};
-
-function halton( index, base ) {
-
-	let fraction = 1;
-	let result = 0;
-	while ( index > 0 ) {
-
-		fraction /= base;
-		result += fraction * ( index % base );
-		index = Math.floor( index / base );
-
-	}
-
-	return result;
-
-}

@@ -1,5 +1,5 @@
-import { abs, atan, bool, convertToTexture, cos, cross, Discard, dot, EPSILON, exp, float, Fn, getScreenPosition, getViewPosition, If, int, log, Loop, luminance, mat2, max, mix, nodeObject, NodeUpdateType, normalize, passTexture, PI, property, reflect, sin, smoothstep, sqrt, tan, texture, uniform, unpackRGBToNormal, uv, vec2, vec3, vec4, context } from 'three/tsl';
-import { HalfFloatType, MathUtils, Matrix4, NodeMaterial, QuadMesh, RendererUtils, RenderTarget, TempNode, Vector2 } from 'three/webgpu';
+import { abs, atan, bool, convertToTexture, cos, cross, Discard, dot, EPSILON, exp, float, Fn, getScreenPosition, getViewPosition, If, int, log, Loop, luminance, mat2, max, mix, nodeObject, NodeUpdateType, normalize, orthonormalBasis, outputStruct, passTexture, PI, property, reflect, sin, smoothstep, sqrt, struct, tan, texture, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth } from 'three/tsl';
+import { HalfFloatType, MathUtils, Matrix4, NodeMaterial, RedFormat, QuadMesh, RendererUtils, RenderTarget, Node, Vector2 } from 'three/webgpu';
 import { bindAnalyticNoise } from '../utils/RNoise.js';
 import { ENV_RAY_LENGTH_THRESHOLD } from '../utils/SpecularHelpers.js';
 
@@ -32,14 +32,7 @@ const vogelDisk = Fn( ( [ i, radius ] ) => {
 	const r = radius.mul( sqrt( i.add( 0.5 ).div( sampleCount ) ) );
 	return vec2( cos( theta ), sin( theta ) ).mul( r );
 
-} ).setLayout( {
-	name: 'vogelDisk',
-	type: 'vec2',
-	inputs: [
-		{ name: 'i', type: 'float' },
-		{ name: 'radius', type: 'float' }
-	]
-} );
+}, { i: 'float', radius: 'float', return: 'vec2' } );
 
 /**
  * Chromatic color-similarity distance between two linear base colors (albedo).
@@ -66,24 +59,9 @@ const diffuseColorDistance = Fn( ( [ a, b, compressLuma ] ) => {
 
 	return dLuma.add( dChroma.mul( DIFFUSE_CHROMA_WEIGHT ) );
 
-} ).setLayout( {
-	name: 'diffuseColorDistance',
-	type: 'float',
-	inputs: [
-		{ name: 'a', type: 'vec3' },
-		{ name: 'b', type: 'vec3' },
-		{ name: 'compressLuma', type: 'float' }
-	]
-} );
+}, { a: 'vec3', b: 'vec3', compressLuma: 'float', return: 'float' } );
 
-const _temporalWeight = Fn( ( [ x, strength ] ) => float( 1 ).div( x.pow( strength ) ) ).setLayout( {
-	name: 'temporalWeight',
-	type: 'float',
-	inputs: [
-		{ name: 'x', type: 'float' },
-		{ name: 'strength', type: 'float' }
-	]
-} );
+const _temporalWeight = Fn( ( [ x, strength ] ) => float( 1 ).div( x.pow( strength ) ), { x: 'float', strength: 'float', return: 'float' } );
 
 /**
  * Temporal accumulation variance factor in `[0, 1]`. Higher values mean more history confidence.
@@ -94,14 +72,7 @@ const getTemporalVarianceFactor = Fn( ( [ frameNum, strength ] ) => {
 
 	return _temporalWeight( frameNum, strength ).max( 0.05 );
 
-} ).setLayout( {
-	name: 'getTemporalVarianceFactor',
-	type: 'float',
-	inputs: [
-		{ name: 'frameNum', type: 'float' },
-		{ name: 'strength', type: 'float' }
-	]
-} );
+}, { frameNum: 'float', strength: 'float', return: 'float' } );
 
 /**
  * World-space frustum height at `viewZ`. Algorithm originally from REBLUR (NRD).
@@ -113,14 +84,7 @@ const computeFrustumSize = Fn( ( [ viewZ, tanHalfFovY ] ) => {
 
 	return float( 2 ).mul( viewZ ).mul( tanHalfFovY );
 
-} ).setLayout( {
-	name: 'computeFrustumSize',
-	type: 'float',
-	inputs: [
-		{ name: 'viewZ', type: 'float' },
-		{ name: 'tanHalfFovY', type: 'float' }
-	]
-} );
+}, { viewZ: 'float', tanHalfFovY: 'float', return: 'float' } );
 
 /**
  * Maps world-space SSR ray length to `[0, 1]`. Environment rays (`worldRayLength == 0`) map to `1`.
@@ -131,26 +95,18 @@ const computeFrustumSize = Fn( ( [ viewZ, tanHalfFovY ] ) => {
 const computeHitDistFactor = Fn( ( [ worldRayLength, viewZ, tanHalfFovY ] ) => {
 
 	const frustumSize = computeFrustumSize( viewZ, tanHalfFovY );
-	const factor = worldRayLength.div( frustumSize.max( 1e-6 ) ).clamp( 0, 1 );
+	const factor = worldRayLength.div( frustumSize.max( EPSILON ) ).clamp( 0, 1 );
 
 	return factor;
 
-} ).setLayout( {
-	name: 'computeHitDistFactor',
-	type: 'float',
-	inputs: [
-		{ name: 'worldRayLength', type: 'float' },
-		{ name: 'viewZ', type: 'float' },
-		{ name: 'tanHalfFovY', type: 'float' }
-	]
-} );
+}, { worldRayLength: 'float', viewZ: 'float', tanHalfFovY: 'float', return: 'float' } );
 
 /**
  * Maps an AO factor for edge-stopping comparisons.
  *
  * @tsl
  */
-const mapAo = Fn( ( [ aoVal ] ) => aoVal.pow( 0.1 ) );
+const mapAo = Fn( ( [ aoVal ] ) => aoVal.pow( 0.1 ), { aoVal: 'float', return: 'float' } );
 
 /**
  * Specular dominant direction — smooth surfaces lean toward reflection, rough toward normal.
@@ -161,15 +117,7 @@ const getSpecularDominantDirection = Fn( ( [ N, V, roughness ] ) => {
 
 	return normalize( mix( N, reflect( V.negate(), N ), roughness.oneMinus() ) );
 
-} ).setLayout( {
-	name: 'getSpecularDominantDirection',
-	type: 'vec3',
-	inputs: [
-		{ name: 'N', type: 'vec3' },
-		{ name: 'V', type: 'vec3' },
-		{ name: 'roughness', type: 'float' }
-	]
-} );
+}, { N: 'vec3', V: 'vec3', roughness: 'float', return: 'vec3' } );
 
 /**
  * GGX inverse-CDF: half-angle tangent enclosing `percent` of the specular lobe volume.
@@ -180,16 +128,9 @@ const getSpecularDominantDirection = Fn( ( [ N, V, roughness ] ) => {
 const specularLobeTanHalfAngle = Fn( ( [ roughness, percent ] ) => {
 
 	const alpha = roughness.mul( roughness );
-	return alpha.mul( sqrt( percent.div( float( 1 ).sub( percent ).max( 1e-6 ) ) ) );
+	return alpha.mul( sqrt( percent.div( float( 1 ).sub( percent ).max( EPSILON ) ) ) );
 
-} ).setLayout( {
-	name: 'specularLobeTanHalfAngle',
-	type: 'float',
-	inputs: [
-		{ name: 'roughness', type: 'float' },
-		{ name: 'percent', type: 'float' }
-	]
-} );
+}, { roughness: 'float', percent: 'float', return: 'float' } );
 
 const EXP_WEIGHT_SCALE = 4;
 const NORMAL_ENCODING_ERROR = 1.5 / 255;
@@ -211,15 +152,7 @@ const lobeNormalFalloff = Fn( ( [ roughness, aggressivity, invNormalPhi ] ) => {
 	const invHalfAngle = float( 1 ).div( lobeHalfAngle );
 	return invHalfAngle.mul( invHalfAngle ).mul( 2 * EXP_WEIGHT_SCALE );
 
-} ).setLayout( {
-	name: 'lobeNormalFalloff',
-	type: 'float',
-	inputs: [
-		{ name: 'roughness', type: 'float' },
-		{ name: 'aggressivity', type: 'float' },
-		{ name: 'invNormalPhi', type: 'float' }
-	]
-} );
+}, { roughness: 'float', aggressivity: 'float', invNormalPhi: 'float', return: 'float' } );
 
 /**
  * Adaptive lobe normal edge-stopping weight
@@ -237,15 +170,7 @@ const lobeNormalWeight = Fn( ( [ viewNormal, nNormalV, lobeFalloff ] ) => {
 
 	return exp( cosA.sub( 1 ).mul( lobeFalloff ) );
 
-} ).setLayout( {
-	name: 'lobeNormalWeight',
-	type: 'float',
-	inputs: [
-		{ name: 'viewNormal', type: 'vec3' },
-		{ name: 'nNormalV', type: 'vec3' },
-		{ name: 'lobeFalloff', type: 'float' }
-	]
-} );
+}, { viewNormal: 'vec3', nNormalV: 'vec3', lobeFalloff: 'float', return: 'float' } );
 
 /**
  * View-space plane distance between two surface points (edge-stopping geometry term).
@@ -256,18 +181,11 @@ const planeDistance = Fn( ( [ position, nPosition, normal ] ) => {
 
 	return abs( dot( position.sub( nPosition ), normal ) );
 
-} ).setLayout( {
-	name: 'planeDistance',
-	type: 'float',
-	inputs: [
-		{ name: 'position', type: 'vec3' },
-		{ name: 'nPosition', type: 'vec3' },
-		{ name: 'normal', type: 'vec3' },
-	]
-} );
+}, { position: 'vec3', nPosition: 'vec3', normal: 'vec3', return: 'float' } );
 
 /**
- * Inverse-luminance temporal blend with optional adaptive trust (Karis-style).
+ * Inverse-luminance temporal blend with optional adaptive trust (Karis-style). Returns the weight
+ * of the raw input, so the coverage blends like the color.
  *
  * @tsl
  */
@@ -284,21 +202,11 @@ const karisTemporalBlend = Fn( ( [ denoisedRgb, denoisedRaw, a, flickerSuppressi
 
 	const wHist = float( 1 ).sub( aTrust ).div( luminance( denoisedRgb ).mul( effFlicker ).mul( 10 ).add( 1 ) );
 	const wRaw = aTrust.div( luminance( denoisedRaw ).mul( effFlicker ).mul( 10 ).add( 1 ) );
-	return denoisedRgb.mul( wHist ).add( denoisedRaw.mul( wRaw ) ).div( wHist.add( wRaw ).max( EPSILON ) );
+	return wRaw.div( wHist.add( wRaw ).max( EPSILON ) );
 
-} ).setLayout( {
-	name: 'karisTemporalBlend',
-	type: 'vec3',
-	inputs: [
-		{ name: 'denoisedRgb', type: 'vec3' },
-		{ name: 'denoisedRaw', type: 'vec3' },
-		{ name: 'a', type: 'float' },
-		{ name: 'flickerSuppression', type: 'float' },
-		{ name: 'adaptiveTrust', type: 'float' },
-		{ name: 'nbhdMeanLuma', type: 'float' },
-		{ name: 'nbhdStddevLuma', type: 'float' }
-	]
 } );
+
+const denoiseStruct = struct( { color: 'vec4', frameWeight: 'float' } );
 
 const toTextureNode = ( value ) => {
 
@@ -315,19 +223,20 @@ const toTextureNode = ( value ) => {
  */
 
 /**
- * @typedef {'raylength'|'ao'|'none'} DenoiseAlphaSource
+ * @typedef {'ao'|'none'} DenoiseAlphaSource
  */
 
 /**
  * @typedef {Object} RecurrentDenoiseNodeOptions
  * @property {?Node<float>} [depth=null] - Scene depth buffer for view-space edge stopping.
- * @property {?Node<vec3>} [normal=null] - View-space normals for geometric edge stopping.
+ * @property {?Node<vec3>} [normal=null] - A sampleable node that returns unit view-space normals for geometric edge stopping.
  * @property {?Node<vec4>} [metalRoughness=null] - Roughness/metalness G-buffer for specular edge stopping.
  * @property {?Node<vec4>} [diffuse=null] - Scene base color (albedo) G-buffer for chromatic edge stopping.
  * @property {?Node<vec4>} [raw=null] - Unfiltered input (e.g. raw SSR/SSGI) for secondary sampling and temporal blend.
+ * @property {?Node<float>} [hitDistance=null] - Hit distance of the raw input for ray-length edge stopping, a node with `sample( uv )`, e.g. {@link SSRNode#getHitDistanceNode}.
  * @property {DenoiseMode} [mode='diffuse'] - Denoising kernel type.
  * @property {boolean} [accumulate=true] - When `true`, temporally blend the spatially-denoised result
- * (Karis-style) and write frame weight to alpha for feedback loops. When `false`, only spatial filtering is applied.
+ * (Karis-style) and write the frame weight for feedback loops. When `false`, only spatial filtering is applied.
  */
 
 /**
@@ -337,10 +246,10 @@ const toTextureNode = ( value ) => {
  * The denoising kernel is selected at construction time via `mode`:
  * `'diffuse'` (SSGI) or `'specular'` (SSR). The kernel uses a fixed 8-sample Vogel disk.
  *
- * @augments TempNode
+ * @augments Node
  * @three_import import { recurrentDenoise } from 'three/addons/tsl/display/RecurrentDenoiseNode.js';
  */
-class RecurrentDenoiseNode extends TempNode {
+class RecurrentDenoiseNode extends Node {
 
 	static get type() {
 
@@ -363,6 +272,7 @@ class RecurrentDenoiseNode extends TempNode {
 			metalRoughness = null,
 			diffuse = null,
 			raw = null,
+			hitDistance = null,
 			mode = 'diffuse',
 			accumulate = true,
 		} = options;
@@ -379,16 +289,24 @@ class RecurrentDenoiseNode extends TempNode {
 
 		/**
 		 * When `true`, apply temporal blending after spatial denoising. When `false`, output spatially
-		 * filtered colour only (alpha is passed through from the input temporal pass).
+		 * filtered colour only (the frame weight is passed through from the input temporal pass).
 		 *
 		 * @type {boolean}
 		 */
 		this.accumulate = accumulate;
 
 		this.textureNode = inputTexture;
+
+		/**
+		 * The frame weight of the input, `1 / frame count`, e.g. {@link TemporalReprojectNode#getFrameWeightNode}.
+		 *
+		 * @type {?Node<float>}
+		 */
+		this.frameWeightNode = inputTexture.passNode?.getFrameWeightNode?.() ?? null;
 		this.depthNode = depth !== null ? nodeObject( depth ) : null;
 		this.normalNode = normal !== null ? nodeObject( normal ) : null;
 		this.rawNode = toTextureNode( raw );
+		this.hitDistanceNode = hitDistance;
 		this.roughnessMetalnessNode = metalRoughness !== null ? nodeObject( metalRoughness ) : null;
 		this.diffuseNode = diffuse !== null ? nodeObject( diffuse ) : null;
 
@@ -407,14 +325,13 @@ class RecurrentDenoiseNode extends TempNode {
 		this.maxFrames = uniform( 32 );
 
 		/**
-		 * Which channel of the raw texture drives alpha-based edge stopping.
-		 * `'raylength'` — alpha encodes SSR ray length; `'ao'` — alpha encodes AO factor;
-		 * `'none'` — skip alpha-based edge stopping.
+		 * What the alpha of the raw texture holds for alpha-based edge stopping.
+		 * `'ao'` — alpha encodes AO factor; `'none'` — skip alpha-based edge stopping.
 		 *
 		 * @type {DenoiseAlphaSource}
-		 * @default 'raylength'
+		 * @default 'none'
 		 */
-		this.alphaSource = 'raylength';
+		this.alphaSource = 'none';
 
 		this.flickerSuppression = uniform( 1 );
 		this.adaptiveTrust = uniform( 0 );
@@ -427,13 +344,17 @@ class RecurrentDenoiseNode extends TempNode {
 		this._cameraProjectionMatrix = uniform( new Matrix4().copy( camera.projectionMatrix ) );
 		this._viewMatrix = uniform( new Matrix4().copy( camera.matrixWorldInverse ) );
 
-		this._renderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._renderTarget.texture.name = 'RecurrentDenoiseNode.output';
+		// RGB is the signal premultiplied by its coverage in alpha, the second texture holds the frame weight (1 / frame count)
+
+		this._renderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, count: 2 } );
+		this._renderTarget.textures[ 0 ].name = 'Recurrent Denoise / Output';
+		this._renderTarget.textures[ 1 ].name = 'Recurrent Denoise / Frame Weight';
+		this._renderTarget.textures[ 1 ].format = RedFormat;
 
 		this._material = new NodeMaterial();
 		this._material.name = 'RecurrentDenoise';
 
-		this._textureNode = passTexture( this, this._renderTarget.texture );
+		this._textureNode = passTexture( this, this._renderTarget.textures[ 0 ] );
 
 	}
 
@@ -496,7 +417,6 @@ class RecurrentDenoiseNode extends TempNode {
 
 		if ( needsRestart === true ) {
 
-			renderer.initRenderTarget( this._renderTarget );
 			renderer.setRenderTarget( this._renderTarget );
 			renderer.clear();
 			renderer.setRenderTarget( null );
@@ -505,7 +425,7 @@ class RecurrentDenoiseNode extends TempNode {
 
 		renderer.setRenderTarget( this._renderTarget );
 		_quadMesh.material = this._material;
-		_quadMesh.name = 'RecurrentDenoise';
+		_quadMesh.name = 'Recurrent Denoise';
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
 
@@ -522,12 +442,15 @@ class RecurrentDenoiseNode extends TempNode {
 			const angle = r.mul( 2 ).mul( PI );
 			return mat2( cos( angle ), sin( angle ).negate(), sin( angle ), cos( angle ) );
 
-		} );
+		}, { r: 'float', return: 'mat2' } );
 
 		const sampleTexture = ( uvCoord ) => texture( this.textureNode, uvCoord ).max( 0 );
-		const sampleRaw = ( uvCoord ) => this.rawNode?.sample( uvCoord )?.max( 0 ) ?? vec3( 0 ).max( 0 );
+		const sampleRaw = ( uvCoord ) => this.rawNode?.sample( uvCoord )?.max( 0 ) ?? vec4( 0 );
+		const sampleFrameWeight = ( uvCoord ) => this.frameWeightNode?.sample( uvCoord ).r ?? float( 1 );
+		const sampleHitDistance = ( uvCoord ) => this.hitDistanceNode.sample( uvCoord ).r.max( 0 );
+		const useHitDistance = this.hitDistanceNode !== null;
 		const sampleDepth = ( uvCoord ) => this.depthNode?.sample( uvCoord )?.x ?? float( 0.5 );
-		const sampleNormal = ( uvCoord ) => unpackRGBToNormal( this.normalNode?.sample( uvCoord )?.rgb ?? vec3( 0, 0, 1 ) );
+		const sampleNormal = ( uvCoord ) => this.normalNode?.sample( uvCoord ) ?? vec3( 0, 0, 1 );
 		const sampleRoughnessMetalness = ( uvCoord ) => this.roughnessMetalnessNode?.sample( uvCoord )?.rg ?? vec2( 0, 1 );
 		const sampleDiffuse = ( uvCoord ) => this.diffuseNode?.sample( uvCoord )?.rgb ?? vec3( 0 );
 
@@ -545,13 +468,12 @@ class RecurrentDenoiseNode extends TempNode {
 			// The center tap reuses the caller's already-sampled raw texel.
 			const accumulate = ( dx, dy, sample ) => {
 
-				const neighbor = sample !== undefined
-					? sample
-					: texture( this.rawNode, uvCoord.add( vec2( dx, dy ).div( this._resolution ) ) ).max( 0 ).toConst();
+				const sampleUv = sample !== undefined ? uvCoord : uvCoord.add( vec2( dx, dy ).div( this._resolution ) );
+				const neighbor = sample !== undefined ? sample : texture( this.rawNode, sampleUv ).max( 0 ).toConst();
 
-				if ( this.alphaSource === 'raylength' ) {
+				if ( useHitDistance ) {
 
-					const sampleRl = neighbor.a.toVar();
+					const sampleRl = sampleHitDistance( sampleUv ).toVar();
 					If( sampleRl.greaterThan( ENV_RAY_LENGTH_THRESHOLD ), () => {
 
 						sampleRl.assign( 0.25 );
@@ -582,24 +504,18 @@ class RecurrentDenoiseNode extends TempNode {
 			accumulate( 0, - 1 );
 			accumulate( 0, 1 );
 
-			const avgRayLength = this.alphaSource === 'raylength' ? rlSum.div( rlSumW ) : float( 1 );
+			const avgRayLength = useHitDistance ? rlSum.div( rlSumW ) : float( 1 );
 			const stddevLuma = sqrt( m2Luma.div( lumaCount.max( 1 ) ) );
 
 			// vec3( avgRayLength, meanLuma, stddevLuma )
 			return vec4( avgRayLength, meanLuma, stddevLuma, hasEnvRay.toFloat() );
 
-		} ).setLayout( {
-			name: 'getNeighborhoodStats',
-			type: 'vec4',
-			inputs: [
-				{ name: 'uvCoord', type: 'vec2' },
-				{ name: 'centerSample', type: 'vec4' }
-			]
 		} );
 
 		const denoiseFn = Fn( ( [ uvCoord ] ) => {
 
 			const result = property( 'vec4' );
+			const resultFrameWeight = property( 'float' );
 
 			const depth = sampleDepth( uvCoord ).toConst();
 
@@ -617,7 +533,8 @@ class RecurrentDenoiseNode extends TempNode {
 				const noiseTexel = sampleAnalyticNoise( uvCoord, this._noiseIndex );
 				const rotationMatrix = noiseRotationMatrix( noiseTexel.r );
 
-				const frameNum = float( 1 ).div( texel.a );
+				const texelFrameWeight = sampleFrameWeight( uvCoord ).toConst();
+				const frameNum = float( 1 ).div( texelFrameWeight );
 				const varianceFactor = getTemporalVarianceFactor( frameNum, this.strength.oneMinus() );
 				const aggressivity = varianceFactor.oneMinus();
 
@@ -629,7 +546,7 @@ class RecurrentDenoiseNode extends TempNode {
 				const nbhdStddevLuma = float( 0 ).toVar();
 				const hasEnvRay = bool( false ).toVar();
 
-				if ( this.alphaSource === 'raylength' ) {
+				if ( useHitDistance ) {
 
 					const stats = getNeighborhoodStats( uvCoord, raw );
 					rl.assign( stats.x );
@@ -649,25 +566,19 @@ class RecurrentDenoiseNode extends TempNode {
 
 				}
 
-				const tanHalfFovY = this.alphaSource === 'raylength' ? tan( this._fovY.mul( 0.5 ) ).toConst() : null;
-				const hitDistFactor = this.alphaSource === 'raylength'
+				const tanHalfFovY = useHitDistance ? tan( this._fovY.mul( 0.5 ) ).toConst() : null;
+				const hitDistFactor = useHitDistance
 					? computeHitDistFactor( rl, viewZ, tanHalfFovY ).toConst()
 					: float( 1 );
 
-				const denoised = texel.rgb.toVar();
+				const denoised = texel.toVar();
 				const totalWeight = float( 1 ).toVar();
 				const denoisedFrame = frameNum.toVar();
 				const totalFrameWeight = float( 1 ).toVar();
 
-				const denoisedRaw = raw.rgb.toVar();
+				// a miss is a valid sample with zero coverage
+				const denoisedRaw = raw.toVar();
 				const totalWeightRaw = float( 1 ).toVar();
-
-				If( raw.rgb.length().lessThan( 0.0001 ), () => {
-
-					denoisedRaw.assign( vec3( 0 ) );
-					totalWeightRaw.assign( 0 );
-
-				} );
 
 				const avgAo = this.alphaSource === 'ao' ? raw.a.toConst() : float( 1 );
 				const mappedAvgAo = this.alphaSource === 'ao' ? mapAo( avgAo ) : float( 0 );
@@ -704,15 +615,9 @@ class RecurrentDenoiseNode extends TempNode {
 
 				} else {
 
-					const up = vec3( 0, 0, 1 );
-					const Tv = cross( up, viewNormal ).normalize().toVar();
-					If( Tv.length().lessThan( EPSILON ), () => {
-
-						Tv.assign( cross( vec3( 0, 1, 0 ), viewNormal ).normalize() );
-
-					} );
-					T.assign( Tv );
-					B.assign( cross( viewNormal, Tv ).normalize() );
+					const TBN = orthonormalBasis( viewNormal ).toConst();
+					T.assign( TBN[ 0 ] );
+					B.assign( TBN[ 1 ] );
 
 				}
 
@@ -778,17 +683,18 @@ class RecurrentDenoiseNode extends TempNode {
 						kernelDiff.addAssign( ( aoW ) );
 
 
-					} else if ( this.alphaSource === 'raylength' ) {
+					} else if ( useHitDistance ) {
 
 						// Ray length edge stopping
 
-						const neighborHitDistFactor = computeHitDistFactor( rawNeighborColor.a, nViewZ, tanHalfFovY );
+						const neighborHitDistance = sampleHitDistance( sampleUv ).toConst();
+						const neighborHitDistFactor = computeHitDistFactor( neighborHitDistance, nViewZ, tanHalfFovY );
 						const hdfDiff = hitDistFactor.sub( neighborHitDistFactor ).abs();
 
 						const rayLengthFactor = hdfDiff.mul( this.alphaPhi ).div( viewPosition.z.abs() );
 
 						// Env rays are harder to compare so we accept if this sample is an env ray and there is an env ray in the neighborhood
-						kernelDiff.addAssign( rawNeighborColor.a.greaterThan( ENV_RAY_LENGTH_THRESHOLD ).and( hasEnvRay ).select( 1, rayLengthFactor ) );
+						kernelDiff.addAssign( neighborHitDistance.greaterThan( ENV_RAY_LENGTH_THRESHOLD ).and( hasEnvRay ).select( 1, rayLengthFactor ) );
 
 					}
 
@@ -815,17 +721,18 @@ class RecurrentDenoiseNode extends TempNode {
 					// to mitigate the effect of fireflies and high variance in recently disoccluded regions, we weigh by the inverse luminance for the first 5 frames
 					w.mulAssign( mix( float( 1 ).div( luminance( rawNeighborColor.rgb ).pow( 2 ).add( 0.01 ) ), 1, frameNum.div( 5 ).min( 1 ) ) );
 
-					denoisedRaw.addAssign( rawNeighborColor.rgb.mul( w ) );
+					denoisedRaw.addAssign( rawNeighborColor.mul( w ) );
 					totalWeightRaw.addAssign( w );
 
-					denoised.addAssign( neighborColor.rgb.mul( w ) );
+					denoised.addAssign( neighborColor.mul( w ) );
 					totalWeight.addAssign( w );
 
-					// Denoising the alpha (accumulation speed), to get smoother disocclusion transitions
+					// Denoising the frame weight (accumulation speed), to get smoother disocclusion transitions
 					If( this.smoothDisocclusions, () => {
 
-						const neighborAWeight = neighborColor.a.greaterThan( texel.a ).select( w.mul( 0.33 ), 0 );
-						denoisedFrame.addAssign( float( 1 ).div( neighborColor.a ).mul( neighborAWeight ) );
+						const neighborFrameWeight = sampleFrameWeight( sampleUv ).max( EPSILON );
+						const neighborAWeight = neighborFrameWeight.greaterThan( texelFrameWeight ).select( w.mul( 0.33 ), 0 );
+						denoisedFrame.addAssign( float( 1 ).div( neighborFrameWeight ).mul( neighborAWeight ) );
 						totalFrameWeight.addAssign( neighborAWeight );
 
 					} );
@@ -843,9 +750,9 @@ class RecurrentDenoiseNode extends TempNode {
 
 					if ( this.rawNode !== null ) {
 
-						const blended = karisTemporalBlend(
-							denoised,
-							denoisedRaw,
+						const rawWeight = karisTemporalBlend(
+							denoised.rgb,
+							denoisedRaw.rgb,
 							a,
 							this.flickerSuppression,
 							this.adaptiveTrust,
@@ -853,35 +760,39 @@ class RecurrentDenoiseNode extends TempNode {
 							nbhdStddevLuma
 						);
 
-						result.assign( vec4( blended, a ) );
+						result.assign( mix( denoised, denoisedRaw, rawWeight ) );
 
 					} else {
 
-						const finalDenoised = mix( denoised, denoisedRaw, a );
-						result.assign( vec4( finalDenoised, a ) );
+						result.assign( mix( denoised, denoisedRaw, a ) );
 
 					}
 
+					resultFrameWeight.assign( a );
+
 				} else {
 
-					result.assign( vec4( denoised, texel.a ) );
+					result.assign( denoised );
+					resultFrameWeight.assign( texelFrameWeight );
 
 				}
 
 			};
 
-			If( depth.greaterThanEqual( 1.0 ), () => {
+			If( isBackgroundDepth( depth ), () => {
 
 				Discard();
 
 			} ).Else( runDenoise );
 
-			return result;
+			return denoiseStruct( result, resultFrameWeight );
 
 		} );
 
 		this._material.contextNode = context( builder.getSharedContext() );
-		this._material.fragmentNode = denoiseFn( uv() );
+		const denoised = denoiseFn( uv() );
+
+		this._material.fragmentNode = outputStruct( denoised.get( 'color' ), denoised.get( 'frameWeight' ) );
 		this._material.needsUpdate = true;
 
 		return this._textureNode;
@@ -908,8 +819,8 @@ export default RecurrentDenoiseNode;
  * @param {RecurrentDenoiseNodeOptions} [options={}]
  * @returns {RecurrentDenoiseNode}
  */
-export const recurrentDenoise = ( inputTexture, camera, options = {} ) => nodeObject( new RecurrentDenoiseNode(
+export const recurrentDenoise = ( inputTexture, camera, options = {} ) => new RecurrentDenoiseNode(
 	toTextureNode( inputTexture ),
 	camera,
 	options
-) );
+);

@@ -1,4 +1,4 @@
-import { HalfFloatType, RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, TempNode, NodeUpdateType } from 'three/webgpu';
+import { HalfFloatType, RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType } from 'three/webgpu';
 import { Fn, float, vec3, vec4, ivec2, int, uv, floor, abs, max, min, exp2, nodeObject, passTexture, textureSize, textureLoad, convertToTexture, context } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -11,10 +11,10 @@ let _rendererState;
  *
  * Reference: {@link https://gpuopen.com/fidelityfx-superresolution/}.
  *
- * @augments TempNode
+ * @augments Node
  * @three_import import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
  */
-class SharpenNode extends TempNode {
+class SharpenNode extends Node {
 
 	static get type() {
 
@@ -72,7 +72,7 @@ class SharpenNode extends TempNode {
 		 * @type {RenderTarget}
 		 */
 		this._renderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._renderTarget.texture.name = 'SharpenNode.output';
+		this._renderTarget.texture.name = 'Sharpen / Output';
 
 		/**
 		 * The result of the effect as a texture node.
@@ -132,7 +132,7 @@ class SharpenNode extends TempNode {
 		renderer.setRenderTarget( this._renderTarget );
 
 		_quadMesh.material = this._material;
-		_quadMesh.name = 'Sharpen [ RCAS ]';
+		_quadMesh.name = 'Sharpen';
 		_quadMesh.render( renderer );
 
 		//
@@ -161,7 +161,6 @@ class SharpenNode extends TempNode {
 	setup( builder ) {
 
 		const textureNode = this.textureNode;
-		const inputTex = textureNode.value;
 
 		// RCAS: Robust Contrast-Adaptive Sharpening.
 		//
@@ -174,15 +173,15 @@ class SharpenNode extends TempNode {
 		const rcas = Fn( () => {
 
 			const targetUV = uv();
-			const texSize = textureSize( textureLoad( inputTex ) );
+			const texSize = textureSize( textureLoad( textureNode ) );
 
 			const p = ivec2( int( floor( targetUV.x.mul( texSize.x ) ) ), int( floor( targetUV.y.mul( texSize.y ) ) ) ).toConst();
 
-			const e = textureLoad( inputTex, p );
-			const b = textureLoad( inputTex, p.add( ivec2( 0, - 1 ) ) );
-			const d = textureLoad( inputTex, p.add( ivec2( - 1, 0 ) ) );
-			const f = textureLoad( inputTex, p.add( ivec2( 1, 0 ) ) );
-			const h = textureLoad( inputTex, p.add( ivec2( 0, 1 ) ) );
+			const e = textureLoad( textureNode, p );
+			const b = textureLoad( textureNode, p.add( ivec2( 0, - 1 ) ) );
+			const d = textureLoad( textureNode, p.add( ivec2( - 1, 0 ) ) );
+			const f = textureLoad( textureNode, p.add( ivec2( 1, 0 ) ) );
+			const h = textureLoad( textureNode, p.add( ivec2( 0, 1 ) ) );
 
 			// Approximate luminance (luma times 2).
 

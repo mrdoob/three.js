@@ -1,5 +1,5 @@
-import { DepthTexture, FloatType, RenderTarget, Vector2, TempNode, QuadMesh, NodeMaterial, SpriteNodeMaterial, RendererUtils, NodeUpdateType } from 'three/webgpu';
-import { Loop, int, exp, min, float, mul, uv, vec2, vec3, Fn, textureSize, orthographicDepthToViewZ, screenUV, nodeObject, uniform, vec4, passTexture, texture, perspectiveDepthToViewZ, positionView, reference, color } from 'three/tsl';
+import { DepthTexture, FloatType, RenderTarget, Vector2, Node, QuadMesh, NodeMaterial, SpriteNodeMaterial, RendererUtils, NodeUpdateType } from 'three/webgpu';
+import { Loop, int, exp, min, float, mul, uv, vec2, vec3, Fn, textureSize, screenUV, nodeObject, uniform, vec4, passTexture, texture, depthToViewZ, positionView, reference, color } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -39,10 +39,10 @@ let _rendererState;
  * renderPipeline.outputNode = outlineColor.add( scenePass );
  * ```
  *
- * @augments TempNode
+ * @augments Node
  * @three_import import { outline } from 'three/addons/tsl/display/OutlineNode.js';
  */
-class OutlineNode extends TempNode {
+class OutlineNode extends Node {
 
 	static get type() {
 
@@ -358,6 +358,49 @@ class OutlineNode extends TempNode {
 		this._compositeMaterial.name = 'OutlineNode.composite';
 
 		/**
+		 * An internal cache for depth materials.
+		 *
+		 * @private
+		 * @type {Map<Material, NodeMaterial>}
+		 */
+		this._depthMaterialCache = new Map();
+
+		/**
+		 * An internal cache for mask materials.
+		 *
+		 * @private
+		 * @type {Map<Material, NodeMaterial>}
+		 */
+		this._prepareMaskMaterialCache = new Map();
+
+		/**
+		 * Disposes the pass materials of a disposed material.
+		 *
+		 * @private
+		 * @type {Function}
+		 */
+		this._onMaterialDispose = ( event ) => {
+
+			const originalMaterial = event.target;
+
+			originalMaterial.removeEventListener( 'dispose', this._onMaterialDispose );
+
+			for ( const cache of [ this._depthMaterialCache, this._prepareMaskMaterialCache ] ) {
+
+				const passMaterial = cache.get( originalMaterial );
+
+				if ( passMaterial !== undefined ) {
+
+					passMaterial.dispose();
+					cache.delete( originalMaterial );
+
+				}
+
+			}
+
+		};
+
+		/**
 		 * A set to cache selected objects in the scene.
 		 *
 		 * @private
@@ -509,7 +552,8 @@ class OutlineNode extends TempNode {
 
 			if ( this._selectionCache.has( object ) === false ) {
 
-				const overrideMaterial = object.isSprite ? this._depthSpriteMaterial : this._depthMaterial;
+				const baseMaterial = object.isSprite ? this._depthSpriteMaterial : this._depthMaterial;
+				const overrideMaterial = this._getPassMaterial( this._depthMaterialCache, baseMaterial, material );
 
 				renderer.renderObject( object, scene, camera, geometry, overrideMaterial, group, lightsNode, clippingContext );
 
@@ -517,7 +561,7 @@ class OutlineNode extends TempNode {
 
 		} );
 
-		scene.name = 'Outline [ Non-Selected Objects Pass ]';
+		scene.name = 'Outline / Non-Selected Objects Pass';
 		renderer.render( scene, camera );
 
 		// 2. Draw only the selected objects by comparing the depth buffer of non-selected objects
@@ -527,7 +571,8 @@ class OutlineNode extends TempNode {
 
 			if ( this._selectionCache.has( object ) === true ) {
 
-				const overrideMaterial = object.isSprite ? this._prepareMaskSpriteMaterial : this._prepareMaskMaterial;
+				const baseMaterial = object.isSprite ? this._prepareMaskSpriteMaterial : this._prepareMaskMaterial;
+				const overrideMaterial = this._getPassMaterial( this._prepareMaskMaterialCache, baseMaterial, material );
 
 				renderer.renderObject( object, scene, camera, geometry, overrideMaterial, group, lightsNode, clippingContext );
 
@@ -535,7 +580,7 @@ class OutlineNode extends TempNode {
 
 		} );
 
-		scene.name = 'Outline [ Selected Objects Pass ]';
+		scene.name = 'Outline / Selected Objects Pass';
 		renderer.render( scene, camera );
 
 		//
@@ -549,14 +594,14 @@ class OutlineNode extends TempNode {
 		// 3. Downsample to (at least) half resolution
 
 		_quadMesh.material = this._materialCopy;
-		_quadMesh.name = 'Outline [ Downsample ]';
+		_quadMesh.name = 'Outline / Downsample';
 		renderer.setRenderTarget( this._renderTargetMaskDownSampleBuffer );
 		_quadMesh.render( renderer );
 
 		// 4. Perform edge detection (half resolution)
 
 		_quadMesh.material = this._edgeDetectionMaterial;
-		_quadMesh.name = 'Outline [ Edge Detection ]';
+		_quadMesh.name = 'Outline / Edge Detection';
 		renderer.setRenderTarget( this._renderTargetEdgeBuffer1 );
 		_quadMesh.render( renderer );
 
@@ -566,7 +611,7 @@ class OutlineNode extends TempNode {
 		this._blurDirection.value.copy( _BLUR_DIRECTION_X );
 
 		_quadMesh.material = this._separableBlurMaterial;
-		_quadMesh.name = 'Outline [ Blur Half Resolution ]';
+		_quadMesh.name = 'Outline / Blur Half Resolution';
 		renderer.setRenderTarget( this._renderTargetBlurBuffer1 );
 		_quadMesh.render( renderer );
 
@@ -582,7 +627,7 @@ class OutlineNode extends TempNode {
 		this._blurDirection.value.copy( _BLUR_DIRECTION_X );
 
 		_quadMesh.material = this._separableBlurMaterial2;
-		_quadMesh.name = 'Outline [ Blur Quarter Resolution ]';
+		_quadMesh.name = 'Outline / Blur Quarter Resolution';
 		renderer.setRenderTarget( this._renderTargetBlurBuffer2 );
 		_quadMesh.render( renderer );
 
@@ -595,7 +640,7 @@ class OutlineNode extends TempNode {
 		// 7. Composite
 
 		_quadMesh.material = this._compositeMaterial;
-		_quadMesh.name = 'Outline [ Blur Quarter Resolution ]';
+		_quadMesh.name = 'Outline / Blur Quarter Resolution';
 		renderer.setRenderTarget( this._renderTargetComposite );
 		_quadMesh.render( renderer );
 
@@ -619,17 +664,7 @@ class OutlineNode extends TempNode {
 
 			const depth = this._depthTextureUniform.sample( screenUV );
 
-			let viewZNode;
-
-			if ( this.camera.isPerspectiveCamera ) {
-
-				viewZNode = perspectiveDepthToViewZ( depth, this._cameraNear, this._cameraFar );
-
-			} else {
-
-				viewZNode = orthographicDepthToViewZ( depth, this._cameraNear, this._cameraFar );
-
-			}
+			const viewZNode = depthToViewZ( depth, this._cameraNear, this._cameraFar, this.camera );
 
 			const depthTest = positionView.z.lessThanEqual( viewZNode ).select( 1, 0 );
 			return vec3( 0.0, depthTest, 1.0 );
@@ -771,6 +806,20 @@ class OutlineNode extends TempNode {
 		this._separableBlurMaterial2.dispose();
 		this._compositeMaterial.dispose();
 
+		for ( const cache of [ this._depthMaterialCache, this._prepareMaskMaterialCache ] ) {
+
+			for ( const [ originalMaterial, passMaterial ] of cache ) {
+
+				originalMaterial.removeEventListener( 'dispose', this._onMaterialDispose );
+
+				passMaterial.dispose();
+
+			}
+
+			cache.clear();
+
+		}
+
 	}
 
 	/**
@@ -790,6 +839,49 @@ class OutlineNode extends TempNode {
 			} );
 
 		}
+
+	}
+
+	/**
+	 * For the given material, this method returns the corresponding pass material.
+	 *
+	 * @private
+	 * @param {Map<Material, NodeMaterial>} cache - The material cache of the pass.
+	 * @param {NodeMaterial} baseMaterial - The pass material to derive from.
+	 * @param {Material} originalMaterial - The object's material.
+	 * @return {NodeMaterial} The pass material.
+	 */
+	_getPassMaterial( cache, baseMaterial, originalMaterial ) {
+
+		if ( ! originalMaterial.positionNode ) return baseMaterial; // early out if there are no node modifications
+
+		let force = false;
+		let passMaterial = cache.get( originalMaterial );
+
+		// create
+
+		if ( passMaterial === undefined ) {
+
+			passMaterial = baseMaterial.clone();
+
+			cache.set( originalMaterial, passMaterial );
+
+			originalMaterial.addEventListener( 'dispose', this._onMaterialDispose );
+
+			force = true;
+
+		}
+
+		// update
+
+		if ( passMaterial.version !== originalMaterial.version || force === true ) {
+
+			passMaterial.positionNode = originalMaterial.positionNode || null;
+			passMaterial.version = originalMaterial.version;
+
+		}
+
+		return passMaterial;
 
 	}
 

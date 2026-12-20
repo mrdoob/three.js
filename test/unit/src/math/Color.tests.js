@@ -451,6 +451,28 @@ export default QUnit.module( 'Maths', () => {
 
 		} );
 
+		QUnit.test( 'lerpHSL', ( assert ) => {
+
+			ColorManagement.enabled = false; // TODO: Update and enable.
+
+			const c = new Color( 1, 0, 0 );
+			c.lerpHSL( new Color( 0, 1, 0 ), 0.5 );
+			assert.ok( c.getHex() === 0xffff00, 'Red to green passes through yellow: ' + c.getHexString() );
+
+			const white = new Color( 1, 1, 1 );
+			white.lerpHSL( new Color( 0, 0, 1 ), 0.5 );
+			assert.ok( white.getHex() === 0x9f9fdf, 'White to blue keeps the hue of blue: ' + white.getHexString() );
+
+			const blue = new Color( 0, 0, 1 );
+			blue.lerpHSL( new Color( 0.5, 0.5, 0.5 ), 0.5 );
+			assert.ok( blue.getHex() === 0x4040bf, 'Blue to gray keeps the hue of blue: ' + blue.getHexString() );
+
+			const gray = new Color( 0.2, 0.2, 0.2 );
+			gray.lerpHSL( new Color( 0.6, 0.6, 0.6 ), 0.5 );
+			assert.ok( gray.r === gray.g && gray.g === gray.b, 'Gray to gray stays gray: ' + gray.getHexString() );
+
+		} );
+
 		QUnit.test( 'equals', ( assert ) => {
 
 			ColorManagement.enabled = false; // TODO: Update and enable.
@@ -690,6 +712,18 @@ export default QUnit.module( 'Maths', () => {
 
 		} );
 
+		QUnit.test( 'setStyleRGBPercentWithDecimals', ( assert ) => {
+
+			ColorManagement.enabled = false; // TODO: Update and enable.
+
+			const c = new Color();
+			c.setStyle( 'rgb(100%,50.5%,10.25%)' );
+			assert.ok( c.r == 1, 'Red: ' + c.r );
+			assert.ok( c.g == 0.505, 'Green: ' + c.g );
+			assert.ok( c.b == 0.1025, 'Blue: ' + c.b );
+
+		} );
+
 		QUnit.test( 'setStyleHSLRed', ( assert ) => {
 
 			ColorManagement.enabled = false; // TODO: Update and enable.
@@ -727,6 +761,18 @@ export default QUnit.module( 'Maths', () => {
 			assert.ok( c.r == 1, 'Red: ' + c.r );
 			assert.ok( c.g === 0, 'Green: ' + c.g );
 			assert.ok( c.b === 0, 'Blue: ' + c.b );
+
+		} );
+
+		QUnit.test( 'setStyleHSLNegativeHue', ( assert ) => {
+
+			ColorManagement.enabled = false; // TODO: Update and enable.
+
+			const c = new Color();
+			c.setStyle( 'hsl(-120,100%,50%)' );
+			assert.ok( c.r === 0, 'Red: ' + c.r );
+			assert.ok( c.g === 0, 'Green: ' + c.g );
+			assert.ok( c.b == 1, 'Blue: ' + c.b );
 
 		} );
 

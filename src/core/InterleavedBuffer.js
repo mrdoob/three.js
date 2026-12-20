@@ -41,7 +41,8 @@ class InterleavedBuffer {
 		this.stride = stride;
 
 		/**
-		 * The total number of elements in the array
+		 * The number of items (vertices) stored in the buffer, computed by dividing
+		 * the `array` length by the `stride`.
 		 *
 		 * @type {number}
 		 * @readonly
@@ -94,7 +95,7 @@ class InterleavedBuffer {
 	 * Flag to indicate that this attribute has changed and should be re-sent to
 	 * the GPU. Set this to `true` when you modify the value of the array.
 	 *
-	 * @type {number}
+	 * @type {boolean}
 	 * @default false
 	 * @param {boolean} value
 	 */
@@ -119,9 +120,10 @@ class InterleavedBuffer {
 	}
 
 	/**
-	 * Adds a range of data in the data array to be updated on the GPU.
+	 * Adds a range of data in the data array to be updated on the GPU. The ranges are
+	 * applied with the next upload triggered via `needsUpdate` and cleared afterwards.
 	 *
-	 * @param {number} start - Position at which to start update.
+	 * @param {number} start - The index into the array (in elements, not items) at which to start the update.
 	 * @param {number} count - The number of components to update.
 	 */
 	addUpdateRange( start, count ) {
@@ -199,7 +201,7 @@ class InterleavedBuffer {
 	/**
 	 * Returns a new interleaved buffer with copied values from this instance.
 	 *
-	 * @param {Object} [data] - An object with shared array buffers that allows to retain shared structures.
+	 * @param {Object} data - An object with shared array buffers that allows to retain shared structures.
 	 * @return {InterleavedBuffer} A clone of this instance.
 	 */
 	clone( data ) {
@@ -210,19 +212,15 @@ class InterleavedBuffer {
 
 		}
 
-		if ( this.array.buffer._uuid === undefined ) {
+		const key = getArrayKey( this.array );
 
-			this.array.buffer._uuid = generateUUID();
+		if ( data.arrayBuffers[ key ] === undefined ) {
 
-		}
-
-		if ( data.arrayBuffers[ this.array.buffer._uuid ] === undefined ) {
-
-			data.arrayBuffers[ this.array.buffer._uuid ] = this.array.slice( 0 ).buffer;
+			data.arrayBuffers[ key ] = this.array.slice( 0 ).buffer;
 
 		}
 
-		const array = new this.array.constructor( data.arrayBuffers[ this.array.buffer._uuid ] );
+		const array = new this.array.constructor( data.arrayBuffers[ key ] );
 
 		const ib = new this.constructor( array, this.stride );
 		ib.setUsage( this.usage );
@@ -250,7 +248,7 @@ class InterleavedBuffer {
 	/**
 	 * Serializes the interleaved buffer into JSON.
 	 *
-	 * @param {Object} [data] - An optional value holding meta information about the serialization.
+	 * @param {Object} data - An object holding meta information about the serialization.
 	 * @return {Object} A JSON object representing the serialized interleaved buffer.
 	 */
 	toJSON( data ) {
@@ -261,17 +259,11 @@ class InterleavedBuffer {
 
 		}
 
-		// generate UUID for array buffer if necessary
+		const key = getArrayKey( this.array );
 
-		if ( this.array.buffer._uuid === undefined ) {
+		if ( data.arrayBuffers[ key ] === undefined ) {
 
-			this.array.buffer._uuid = generateUUID();
-
-		}
-
-		if ( data.arrayBuffers[ this.array.buffer._uuid ] === undefined ) {
-
-			data.arrayBuffers[ this.array.buffer._uuid ] = Array.from( new Uint32Array( this.array.buffer ) );
+			data.arrayBuffers[ key ] = Array.from( new Uint32Array( this.array.slice( 0 ).buffer ) );
 
 		}
 
@@ -279,7 +271,7 @@ class InterleavedBuffer {
 
 		const json = {
 			uuid: this.uuid,
-			buffer: this.array.buffer._uuid,
+			buffer: key,
 			type: this.array.constructor.name,
 			stride: this.stride
 		};
@@ -289,6 +281,26 @@ class InterleavedBuffer {
 		return json;
 
 	}
+
+}
+
+// Returns the key under which the data of the given typed array is shared when cloning or serializing.
+// Interleaved buffers can be views at different offsets into the same array buffer (e.g. the interleaved
+// accessors of a glTF buffer view), so only views over the same range share their data.
+
+function getArrayKey( array ) {
+
+	// generate UUID for array buffer if necessary
+
+	if ( array.buffer._uuid === undefined ) {
+
+		array.buffer._uuid = generateUUID();
+
+	}
+
+	if ( array.byteOffset === 0 && array.byteLength === array.buffer.byteLength ) return array.buffer._uuid;
+
+	return array.buffer._uuid + ':' + array.byteOffset + ':' + array.byteLength;
 
 }
 

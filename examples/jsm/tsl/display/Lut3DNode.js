@@ -1,13 +1,13 @@
-import { TempNode } from 'three/webgpu';
+import { Node } from 'three/webgpu';
 import { nodeObject, Fn, float, uniform, vec3, vec4, mix } from 'three/tsl';
 
 /**
  * A post processing node for color grading via lookup tables.
  *
- * @augments TempNode
+ * @augments Node
  * @three_import import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
  */
-class Lut3DNode extends TempNode {
+class Lut3DNode extends Node {
 
 	static get type() {
 
@@ -67,7 +67,7 @@ class Lut3DNode extends TempNode {
 
 		const { inputNode, lutNode } = this;
 
-		const sampleLut = ( uv ) => lutNode.sample( uv );
+		const sampleLut = ( uv ) => lutNode.sample( uv ).level( 0 );
 
 		const lut3D = Fn( () => {
 

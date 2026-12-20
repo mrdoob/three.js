@@ -11,7 +11,9 @@ import {
 	DirectionalLight,
 	Euler,
 	Group,
+	ImageLoader,
 	LoaderUtils,
+	LinearSRGBColorSpace,
 	Matrix4,
 	Mesh,
 	MeshPhysicalMaterial,
@@ -79,11 +81,12 @@ const USD_CAMERA_DEFAULTS = {
  */
 class USDComposer {
 
-	constructor( manager = null ) {
+	constructor( manager ) {
 
 		this.textureCache = {};
 		this.skinnedMeshes = [];
 		this.manager = manager;
+		this.imageLoader = new ImageLoader( manager );
 		this.texturePromises = [];
 
 	}
@@ -240,18 +243,19 @@ class USDComposer {
 
 					}
 
-				} else if ( opName === 'xformOp:rotateXYZ' ) {
+				} else if ( /^xformOp:rotate(XYZ|XZY|YXZ|YZX|ZXY|ZYX)$/.test( opName ) ) {
 
-					const r = data[ 'xformOp:rotateXYZ' ];
+					const r = data[ opName ];
 					if ( r ) {
 
 						// USD rotateXYZ: matrix = Rx * Ry * Rz
 						// Three.js Euler 'ZYX' order produces same result
+						const order = opName.slice( - 3 ).split( '' ).reverse().join( '' );
 						const euler = new Euler(
 							r[ 0 ] * Math.PI / 180,
 							r[ 1 ] * Math.PI / 180,
 							r[ 2 ] * Math.PI / 180,
-							'ZYX'
+							order
 						);
 						tempMatrix.makeRotationFromEuler( euler );
 						if ( isInverse ) tempMatrix.invert();
@@ -894,6 +898,9 @@ class USDComposer {
 		if ( referencedData.specsByPath ) {
 
 			const composer = new USDComposer( this.manager );
+			composer.imageLoader.setCrossOrigin( this.imageLoader.crossOrigin );
+			composer.imageLoader.setPriority( this.imageLoader.priority );
+			composer.imageLoader.setCache( this.imageLoader.cache );
 			const newBasePath = this._getBasePath( resolvedPath );
 			const composedGroup = composer.compose( referencedData, this.assets, mergedVariants, newBasePath );
 
@@ -1206,6 +1213,67 @@ class USDComposer {
 	}
 
 	/**
+	 * Apply primvars:displayColor and primvars:displayOpacity to a material (or an array of materials)
+	 * that has no color or opacity of its own.
+	 */
+	_applyDisplayPrimvars( material, attrs, applyOpacity = true ) {
+
+		const displayColor = attrs[ 'primvars:displayColor' ];
+		if ( displayColor && displayColor.length >= 3 ) {
+
+			const applyDisplayColor = ( mat ) => {
+
+				if ( mat.color && mat.color.r === 1 && mat.color.g === 1 && mat.color.b === 1 && ! mat.map ) {
+
+					mat.color.setRGB( displayColor[ 0 ], displayColor[ 1 ], displayColor[ 2 ], LinearSRGBColorSpace );
+
+				}
+
+			};
+
+			if ( Array.isArray( material ) ) {
+
+				material.forEach( applyDisplayColor );
+
+			} else {
+
+				applyDisplayColor( material );
+
+			}
+
+		}
+
+		const displayOpacity = attrs[ 'primvars:displayOpacity' ];
+		if ( displayOpacity && displayOpacity.length === 1 && applyOpacity ) {
+
+			const opacity = displayOpacity[ 0 ];
+
+			const applyDisplayOpacity = ( mat ) => {
+
+				if ( opacity < 1 && mat.opacity === 1 && mat.transparent === false ) {
+
+					mat.opacity = opacity;
+					mat.transparent = true;
+
+				}
+
+			};
+
+			if ( Array.isArray( material ) ) {
+
+				material.forEach( applyDisplayOpacity );
+
+			} else {
+
+				applyDisplayOpacity( material );
+
+			}
+
+		}
+
+	}
+
+	/**
 	 * Build a mesh from a USD geometric primitive (Cube, Sphere, Cylinder, Cone, Capsule).
 	 */
 	_buildGeomPrimitive( path, spec, typeName ) {
@@ -1276,6 +1344,8 @@ class USDComposer {
 		}
 
 		const material = this._buildMaterial( path, spec.fields );
+		this._applyDisplayPrimvars( material, attrs );
+
 		const mesh = new Mesh( geometry, material );
 		mesh.name = name;
 
@@ -1323,56 +1393,12 @@ class USDComposer {
 
 		}
 
-		const displayColor = attrs[ 'primvars:displayColor' ];
-		if ( displayColor && displayColor.length >= 3 ) {
+		this._applyDisplayPrimvars( material, attrs, geomSubsets.length === 0 );
 
-			const applyDisplayColor = ( mat ) => {
+		if ( geometry.hasAttribute( 'normal' ) === false ) {
 
-				if ( mat.color && mat.color.r === 1 && mat.color.g === 1 && mat.color.b === 1 && ! mat.map ) {
-
-					mat.color.setRGB( displayColor[ 0 ], displayColor[ 1 ], displayColor[ 2 ], SRGBColorSpace );
-
-				}
-
-			};
-
-			if ( Array.isArray( material ) ) {
-
-				material.forEach( applyDisplayColor );
-
-			} else {
-
-				applyDisplayColor( material );
-
-			}
-
-		}
-
-		const displayOpacity = attrs[ 'primvars:displayOpacity' ];
-		if ( displayOpacity && displayOpacity.length === 1 && geomSubsets.length === 0 ) {
-
-			const opacity = displayOpacity[ 0 ];
-
-			const applyDisplayOpacity = ( mat ) => {
-
-				if ( opacity < 1 && mat.opacity === 1 && mat.transparent === false ) {
-
-					mat.opacity = opacity;
-					mat.transparent = true;
-
-				}
-
-			};
-
-			if ( Array.isArray( material ) ) {
-
-				material.forEach( applyDisplayOpacity );
-
-			} else {
-
-				applyDisplayOpacity( material );
-
-			}
+			const materials = Array.isArray( material ) ? material : [ material ];
+			for ( const m of materials ) m.flatShading = true;
 
 		}
 
@@ -1540,17 +1566,21 @@ class USDComposer {
 
 			case 'DistantLight':
 				light = new DirectionalLight( color, intensity );
+				light.target.position.set( 0, 0, - 1 );
+				light.add( light.target );
 				break;
 
 			case 'SphereLight': {
 
-				const coneAngle = this._parseNumber( attrs[ 'shaping:cone:angle' ], 0 );
+				const coneAngle = this._parseNumber( attrs[ 'inputs:shaping:cone:angle' ], 0 );
 
 				if ( coneAngle > 0 ) {
 
 					const angle = coneAngle * Math.PI / 180;
-					const softness = this._parseNumber( attrs[ 'shaping:cone:softness' ], 0 );
+					const softness = this._parseNumber( attrs[ 'inputs:shaping:cone:softness' ], 0 );
 					light = new SpotLight( color, intensity, 0, angle, softness );
+					light.target.position.set( 0, 0, - 1 );
+					light.add( light.target );
 
 				} else {
 
@@ -1581,6 +1611,8 @@ class USDComposer {
 			}
 
 		}
+
+		light.position.set( 0, 0, 0 );
 
 		return light;
 
@@ -1799,7 +1831,7 @@ class USDComposer {
 
 			geometry.setAttribute( 'normal', new BufferAttribute( new Float32Array( normalData ), 3 ) );
 
-		} else {
+		} else if ( fields[ 'subdivisionScheme' ] !== 'none' && fields[ 'subdivisionScheme' ] !== 'bilinear' ) {
 
 			// Compute vertex normals from the original indexed topology where
 			// vertices are shared, then expand them like positions.
@@ -2073,7 +2105,7 @@ class USDComposer {
 
 		// When no normals are provided, compute vertex normals from
 		// the indexed topology so that shared vertices produce averaged normals.
-		const vertexNormals = ( ! normals && origIndices.length > 0 )
+		const vertexNormals = ( ! normals && origIndices.length > 0 && fields[ 'subdivisionScheme' ] !== 'none' && fields[ 'subdivisionScheme' ] !== 'bilinear' )
 			? this._computeVertexNormals( points, origIndices )
 			: null;
 
@@ -2188,7 +2220,11 @@ class USDComposer {
 
 		}
 
-		geometry.setAttribute( 'normal', new BufferAttribute( normalData, 3 ) );
+		if ( normalData ) {
+
+			geometry.setAttribute( 'normal', new BufferAttribute( normalData, 3 ) );
+
+		}
 
 		if ( skinSrcIndices && skinSrcWeights ) {
 
@@ -2977,6 +3013,7 @@ class USDComposer {
 
 		// Build and apply the material
 		const material = new MeshPhysicalMaterial();
+		material.flatShading = mesh.geometry.hasAttribute( 'normal' ) === false;
 		this._applyMaterial( material, materialPath );
 		mesh.material = material;
 
@@ -3082,6 +3119,9 @@ class USDComposer {
 
 		const fields = this._getAttributes( shaderPath );
 
+		// UsdPreviewSurface roughness fallback
+		material.roughness = 0.5;
+
 		const applyTexture = ( attrName, textureProperty, colorSpace, valueCallback ) => {
 
 			return this._applyTextureOrValue(
@@ -3107,7 +3147,7 @@ class USDComposer {
 
 				if ( Array.isArray( color ) && color.length >= 3 ) {
 
-					material.color.setRGB( color[ 0 ], color[ 1 ], color[ 2 ], SRGBColorSpace );
+					material.color.setRGB( color[ 0 ], color[ 1 ], color[ 2 ], LinearSRGBColorSpace );
 
 				}
 
@@ -3120,7 +3160,7 @@ class USDComposer {
 			const scale = material.map.userData.scale;
 			if ( Array.isArray( scale ) && scale.length >= 3 ) {
 
-				material.color.setRGB( scale[ 0 ], scale[ 1 ], scale[ 2 ], SRGBColorSpace );
+				material.color.setRGB( scale[ 0 ], scale[ 1 ], scale[ 2 ], LinearSRGBColorSpace );
 
 			}
 
@@ -3135,7 +3175,7 @@ class USDComposer {
 
 				if ( Array.isArray( color ) && color.length >= 3 ) {
 
-					material.emissive.setRGB( color[ 0 ], color[ 1 ], color[ 2 ], SRGBColorSpace );
+					material.emissive.setRGB( color[ 0 ], color[ 1 ], color[ 2 ], LinearSRGBColorSpace );
 
 				}
 
@@ -3149,7 +3189,7 @@ class USDComposer {
 				const scale = material.emissiveMap.userData.scale;
 				if ( Array.isArray( scale ) && scale.length >= 3 ) {
 
-					material.emissive.setRGB( scale[ 0 ], scale[ 1 ], scale[ 2 ], SRGBColorSpace );
+					material.emissive.setRGB( scale[ 0 ], scale[ 1 ], scale[ 2 ], LinearSRGBColorSpace );
 
 				}
 
@@ -3168,8 +3208,9 @@ class USDComposer {
 		if ( material.normalMap && material.normalMap.userData.scale ) {
 
 			const scale = material.normalMap.userData.scale;
-			// UsdUVTexture scale is float4 (r,g,b,a), use first two components for normalScale
-			material.normalScale = new Vector2( scale[ 0 ], scale[ 1 ] );
+			// UsdUVTexture scale is float4 (r,g,b,a), use first two components for normalScale.
+			// The normal map already decodes 2t - 1, so the strength is half the scale.
+			material.normalScale.set( scale[ 0 ] / 2, scale[ 1 ] / 2 );
 
 		}
 
@@ -3228,7 +3269,7 @@ class USDComposer {
 
 				if ( Array.isArray( color ) && color.length >= 3 ) {
 
-					material.specularColor.setRGB( color[ 0 ], color[ 1 ], color[ 2 ], SRGBColorSpace );
+					material.specularColor.setRGB( color[ 0 ], color[ 1 ], color[ 2 ], LinearSRGBColorSpace );
 
 				}
 
@@ -3241,7 +3282,7 @@ class USDComposer {
 			const scale = material.specularColorMap.userData.scale;
 			if ( Array.isArray( scale ) && scale.length >= 3 ) {
 
-				material.specularColor.setRGB( scale[ 0 ], scale[ 1 ], scale[ 2 ], SRGBColorSpace );
+				material.specularColor.setRGB( scale[ 0 ], scale[ 1 ], scale[ 2 ], LinearSRGBColorSpace );
 
 			}
 
@@ -3322,7 +3363,7 @@ class USDComposer {
 
 				if ( Array.isArray( color ) && color.length >= 3 ) {
 
-					material.color.setRGB( color[ 0 ], color[ 1 ], color[ 2 ], SRGBColorSpace );
+					material.color.setRGB( color[ 0 ], color[ 1 ], color[ 2 ], LinearSRGBColorSpace );
 
 				}
 
@@ -3335,7 +3376,7 @@ class USDComposer {
 			const scale = material.map.userData.scale;
 			if ( Array.isArray( scale ) && scale.length >= 3 ) {
 
-				material.color.setRGB( scale[ 0 ], scale[ 1 ], scale[ 2 ], SRGBColorSpace );
+				material.color.setRGB( scale[ 0 ], scale[ 1 ], scale[ 2 ], LinearSRGBColorSpace );
 
 			}
 
@@ -3382,7 +3423,7 @@ class USDComposer {
 
 				if ( Array.isArray( color ) && color.length >= 3 ) {
 
-					material.emissive.setRGB( color[ 0 ], color[ 1 ], color[ 2 ], SRGBColorSpace );
+					material.emissive.setRGB( color[ 0 ], color[ 1 ], color[ 2 ], LinearSRGBColorSpace );
 
 				}
 
@@ -3426,7 +3467,7 @@ class USDComposer {
 
 			if ( transmissionColor !== undefined && Array.isArray( transmissionColor ) ) {
 
-				material.attenuationColor.setRGB( transmissionColor[ 0 ], transmissionColor[ 1 ], transmissionColor[ 2 ] );
+				material.attenuationColor.setRGB( transmissionColor[ 0 ], transmissionColor[ 1 ], transmissionColor[ 2 ], LinearSRGBColorSpace );
 				material.attenuationDistance = transmissionDepth || 1.0;
 
 			}
@@ -3490,7 +3531,8 @@ class USDComposer {
 
 				// OpenPBR uses micrometers, Three.js uses nanometers
 				const thicknessNm = thinFilmThickness * 1000;
-				material.iridescenceThicknessRange = [ thicknessNm, thicknessNm ];
+				material.iridescenceThicknessMinimum = thicknessNm;
+				material.iridescenceThicknessMaximum = thicknessNm;
 
 			}
 
@@ -3509,7 +3551,7 @@ class USDComposer {
 
 		if ( specularColor !== undefined && Array.isArray( specularColor ) ) {
 
-			material.specularColor.setRGB( specularColor[ 0 ], specularColor[ 1 ], specularColor[ 2 ] );
+			material.specularColor.setRGB( specularColor[ 0 ], specularColor[ 1 ], specularColor[ 2 ], LinearSRGBColorSpace );
 
 		}
 
@@ -3870,13 +3912,7 @@ class USDComposer {
 			// Try loading via LoadingManager if available
 			if ( this.manager ) {
 
-				const url = this.manager.resolveURL( baseName );
-				if ( url !== baseName ) {
-
-					// URL modifier found a match - load it
-					return this._createTextureFromData( url, textureAttrs, transformAttrs );
-
-				}
+				return this._createTextureFromData( baseName, textureAttrs, transformAttrs );
 
 			}
 
@@ -3913,11 +3949,9 @@ class USDComposer {
 
 		}
 
-		const image = new Image();
-
 		this.texturePromises.push( new Promise( ( resolve ) => {
 
-			image.onload = function () {
+			this.imageLoader.load( url, function ( image ) {
 
 				texture.image = image;
 
@@ -3939,9 +3973,7 @@ class USDComposer {
 
 				resolve();
 
-			};
-
-			image.onerror = function () {
+			}, undefined, function () {
 
 				console.warn( 'USDLoader: Failed to load texture:', url );
 
@@ -3953,11 +3985,9 @@ class USDComposer {
 
 				resolve();
 
-			};
+			} );
 
 		} ) );
-
-		image.src = url;
 
 		return texture;
 

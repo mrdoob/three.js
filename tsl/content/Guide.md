@@ -174,6 +174,10 @@ flowchart TD
     Events --> Operations
 ```
 
+### Dead Code Elimination
+
+`NodeBuilder` removes the code that does not contribute to the output: variables that are never read, the assignments to them, and branches or loops that only assign such variables are not analyzed, generated or updated. The call of a TSL function whose return value is not used is kept as a statement only if the function has side effects, e.g. it writes to a storage buffer or assigns a global variable.
+
 ### Node
 
 The `Node` class is the fundamental abstraction representing every operation, value, texture sample, uniform, and expression within the TSL shading graph. Each node defines its own sub-graph, manages how it is compiled into backend shader code, and interfaces with the compilation pipeline through three primary stages:
@@ -508,6 +512,8 @@ model.material.colorNode = caustics( {
 } );
 ```
 
+> AI: When writing custom node classes, extend `Node` directly. `TempNode` is deprecated since r187, since temporary variable caching is now handled by `Node` itself.
+
 </page>
 
 <page name="TSL Extensions">
@@ -742,7 +748,9 @@ material.metalness = 0.8;
 
 ::: api .iridescenceIORNode : float - Index of refraction for the thin-film iridescence layer. :::
 
-::: api .iridescenceThicknessNode : float - Physical thickness of the thin-film layer in nanometers. :::
+::: api .iridescenceThicknessNode : float - Physical thickness of the thin-film layer in nanometers. Overrides `iridescenceThicknessMinimum`, `iridescenceThicknessMaximum` and `iridescenceThicknessMap`. :::
+
+::: api .diffuseRoughnessNode : float - Diffuse roughness for the Energy-Preserving Oren-Nayar (EON) diffuse BRDF. Overrides `diffuseRoughness` and `diffuseRoughnessMap`. :::
 
 ::: api .specularColorNode : vec3 - Specular highlight tint color. :::
 
@@ -785,6 +793,8 @@ material.metalness = 0.8;
 ::: api .sizeNode : float - Point size in pixels or world units. :::
 
 :::
+
+> AI: `MeshPhysicalMaterial.iridescenceThicknessRange` is deprecated since r187. Use `iridescenceThicknessMinimum` and `iridescenceThicknessMaximum` instead, or override the value with `iridescenceThicknessNode`. `emissiveNode` is also available on `MeshLambertNodeMaterial`, `MeshPhongNodeMaterial` and `MeshToonNodeMaterial`.
 
 ### Modifying vs Overriding Inputs
 
@@ -909,45 +919,85 @@ Input functions can be used to create constants and do explicit conversions.
 
 > Note: Conversions are also performed automatically if the output and input are of different types.
 
-::: api float( value: Node | number ) : float - Convert or create a float node. :::
+::: api float( value ) : float - Convert or create a float node.
+- **value**: `Node | number`
+:::
 
-::: api int( value: Node | number ) : int - Convert or create an integer node. :::
+::: api int( value ) : int - Convert or create an integer node.
+- **value**: `Node | number`
+:::
 
-::: api uint( value: Node | number ) : uint - Convert or create an unsigned integer node. :::
+::: api uint( value ) : uint - Convert or create an unsigned integer node.
+- **value**: `Node | number`
+:::
 
-::: api bool( value: Node | boolean ) : bool - Convert or create a boolean node. :::
+::: api bool( value ) : bool - Convert or create a boolean node.
+- **value**: `Node | boolean`
+:::
 
-::: api color( ...value: Node | Color | string | number ) : color - Convert or create a color node. :::
+::: api color( ...value ) : color - Convert or create a color node.
+- **...value**: `Node | Color | string | number`
+:::
 
-::: api vec2( ...value: Node | Vector2 | number ) : vec2 - Convert or create a Vector2 node. :::
+::: api vec2( ...value ) : vec2 - Convert or create a Vector2 node.
+- **...value**: `Node | Vector2 | number`
+:::
 
-::: api vec3( ...value: Node | Vector3 | number ) : vec3 - Convert or create a Vector3 node. :::
+::: api vec3( ...value ) : vec3 - Convert or create a Vector3 node.
+- **...value**: `Node | Vector3 | number`
+:::
 
-::: api vec4( ...value: Node | Vector4 | number ) : vec4 - Convert or create a Vector4 node. :::
+::: api vec4( ...value ) : vec4 - Convert or create a Vector4 node.
+- **...value**: `Node | Vector4 | number`
+:::
 
-::: api mat2( ...value: Node | Matrix2 | number ) : mat2 - Convert or create a Matrix2 node. :::
+::: api mat2( ...value ) : mat2 - Convert or create a Matrix2 node.
+- **...value**: `Node | Matrix2 | number`
+:::
 
-::: api mat3( ...value: Node | Matrix3 | number ) : mat3 - Convert or create a Matrix3 node. :::
+::: api mat3( ...value ) : mat3 - Convert or create a Matrix3 node.
+- **...value**: `Node | Matrix3 | number`
+:::
 
-::: api mat4( ...value: Node | Matrix4 | number ) : mat4 - Convert or create a Matrix4 node. :::
+::: api mat4( ...value ) : mat4 - Convert or create a Matrix4 node.
+- **...value**: `Node | Matrix4 | number`
+:::
 
-::: api ivec2( ...value: Node | number ) : ivec2 - Convert or create an integer Vector2 node. :::
+::: api ivec2( ...value ) : ivec2 - Convert or create an integer Vector2 node.
+- **...value**: `Node | number`
+:::
 
-::: api ivec3( ...value: Node | number ) : ivec3 - Convert or create an integer Vector3 node. :::
+::: api ivec3( ...value ) : ivec3 - Convert or create an integer Vector3 node.
+- **...value**: `Node | number`
+:::
 
-::: api ivec4( ...value: Node | number ) : ivec4 - Convert or create an integer Vector4 node. :::
+::: api ivec4( ...value ) : ivec4 - Convert or create an integer Vector4 node.
+- **...value**: `Node | number`
+:::
 
-::: api uvec2( ...value: Node | number ) : uvec2 - Convert or create an unsigned integer Vector2 node. :::
+::: api uvec2( ...value ) : uvec2 - Convert or create an unsigned integer Vector2 node.
+- **...value**: `Node | number`
+:::
 
-::: api uvec3( ...value: Node | number ) : uvec3 - Convert or create an unsigned integer Vector3 node. :::
+::: api uvec3( ...value ) : uvec3 - Convert or create an unsigned integer Vector3 node.
+- **...value**: `Node | number`
+:::
 
-::: api uvec4( ...value: Node | number ) : uvec4 - Convert or create an unsigned integer Vector4 node. :::
+::: api uvec4( ...value ) : uvec4 - Convert or create an unsigned integer Vector4 node.
+- **...value**: `Node | number`
+:::
 
-::: api bvec2( ...value: Node | boolean ) : bvec2 - Convert or create a boolean Vector2 node. :::
+::: api bvec2( ...value ) : bvec2 - Convert or create a boolean Vector2 node.
+- **...value**: `Node | boolean`
+:::
 
-::: api bvec3( ...value: Node | boolean ) : bvec3 - Convert or create a boolean Vector3 node. :::
+::: api bvec3( ...value ) : bvec3 - Convert or create a boolean Vector3 node.
+- **...value**: `Node | boolean`
+:::
 
-::: api bvec4( ...value: Node | boolean ) : bvec4 - Convert or create a boolean Vector4 node. :::
+::: api bvec4( ...value ) : bvec4 - Convert or create a boolean Vector4 node.
+- **...value**: `Node | boolean`
+:::
 
 Example:
 
@@ -1027,6 +1077,8 @@ model.material.colorNode = color( 0x1e90ff );
 
 > IA: In TSL, wrapping numeric literals with `float( 1.0 )` is only necessary when using **method chaining** (e.g., `float( 1 ).div( ... )`) or when assigning directly as material node inputs (such as `material.colorNode = float( 1 )`). For function parameters like `sin( 1 )`, `cos( 0.5 )`, or `mul( uv(), 10 )`, primitive numbers are automatically converted into nodes.
 
+> AI: Since r187, explicit integer constants are truncated instead of rounded: `int( 1.5 )` is `1`, `int( - 1.5 )` is `-1` and `uint( 0.6 )` is `0u`. See the Type Promotion section of [Operators](#operators) for how plain JavaScript numbers adapt to the other operand.
+
 </page>
 
 
@@ -1034,47 +1086,89 @@ model.material.colorNode = color( 0x1e90ff );
 
 TSL nodes support all standard mathematical, logical, and bitwise operators as chainable methods:
 
-::: api .add( ...value: Node | number ) : Node - Return the addition of two or more values. :::
+::: api .add( ...value ) : Node - Return the addition of two or more values.
+- **...value**: `Node | number`
+:::
 
-::: api .sub( value: Node | number ) : Node - Return the subtraction of two or more values. :::
+::: api .sub( value ) : Node - Return the subtraction of two or more values.
+- **value**: `Node | number`
+:::
 
-::: api .mul( value: Node | number ) : Node - Return the multiplication of two or more values. :::
+::: api .mul( value ) : Node - Return the multiplication of two or more values.
+- **value**: `Node | number`
+:::
 
-::: api .div( value: Node | number ) : Node - Return the division of two or more values. :::
+::: api .div( value ) : Node - Return the division of two or more values.
+- **value**: `Node | number`
+:::
 
-::: api .mod( value: Node | number ) : Node - Computes the remainder of dividing the first node by the second. :::
+::: api .mod( value ) : Node - Computes the remainder of dividing the first node by the second.
+- **value**: `Node | number`
+:::
 
-::: api .equal( value: Node | number | boolean ) : bool - Checks if two nodes are equal. :::
+::: api .equal( value ) : bool - Checks if two nodes are equal.
+- **value**: `Node | number | boolean`
+:::
 
-::: api .notEqual( value: Node | number | boolean ) : bool - Checks if two nodes are not equal. :::
+::: api .notEqual( value ) : bool - Checks if two nodes are not equal.
+- **value**: `Node | number | boolean`
+:::
 
-::: api .lessThan( value: Node | number | boolean ) : bool - Checks if the first node is less than the second. :::
+::: api .lessThan( value ) : bool - Checks if the first node is less than the second.
+- **value**: `Node | number | boolean`
+:::
 
-::: api .greaterThan( value: Node | number | boolean ) : bool - Checks if the first node is greater than the second. :::
+::: api .greaterThan( value ) : bool - Checks if the first node is greater than the second.
+- **value**: `Node | number | boolean`
+:::
 
-::: api .lessThanEqual( value: Node | number | boolean ) : bool - Checks if the first node is less than or equal to the second. :::
+::: api .lessThanEqual( value ) : bool - Checks if the first node is less than or equal to the second.
+- **value**: `Node | number | boolean`
+:::
 
-::: api .greaterThanEqual( value: Node | number | boolean ) : bool - Checks if the first node is greater than or equal to the second. :::
+::: api .greaterThanEqual( value ) : bool - Checks if the first node is greater than or equal to the second.
+- **value**: `Node | number | boolean`
+:::
 
-::: api .and( value: Node | boolean ) : bool - Performs logical AND on two nodes. :::
+::: api .and( value ) : bool - Performs logical AND on two nodes.
+- **value**: `Node | boolean`
+:::
 
-::: api .or( value: Node | boolean ) : bool - Performs logical OR on two nodes. :::
+::: api .or( value ) : bool - Performs logical OR on two nodes.
+- **value**: `Node | boolean`
+:::
 
-::: api .not( value: Node | boolean ) : bool - Performs logical NOT on a node. :::
+::: api .not( value ) : bool - Performs logical NOT on a node.
+- **value**: `Node | boolean`
+:::
 
-::: api .xor( value: Node | boolean ) : bool - Performs logical XOR on two nodes. :::
+::: api .xor( value ) : bool - Performs logical XOR on two nodes.
+- **value**: `Node | boolean`
+:::
 
-::: api .bitAnd( value: Node | number ) : Node - Performs bitwise AND on two nodes. :::
+::: api .bitAnd( value ) : Node - Performs bitwise AND on two nodes.
+- **value**: `Node | number`
+:::
 
-::: api .bitNot( value: Node | number ) : Node - Performs bitwise NOT on a node. :::
+::: api .bitNot( value ) : Node - Performs bitwise NOT on a node.
+- **value**: `Node | number`
+:::
 
-::: api .bitOr( value: Node | number ) : Node - Performs bitwise OR on two nodes. :::
+::: api .bitOr( value ) : Node - Performs bitwise OR on two nodes.
+- **value**: `Node | number`
+:::
 
-::: api .bitXor( value: Node | number ) : Node - Performs bitwise XOR on two nodes. :::
+::: api .bitXor( value ) : Node - Performs bitwise XOR on two nodes.
+- **value**: `Node | number`
+:::
 
-::: api .shiftLeft( value: Node | number ) : Node - Shifts a node to the left. :::
+::: api .shiftLeft( value ) : Node - Shifts a node to the left.
+- **value**: `Node | number`
+:::
 
-::: api .shiftRight( value: Node | number ) : Node - Shifts a node to the right. :::
+::: api .shiftRight( value ) : Node - Shifts a node to the right.
+- **value**: `Node | number`
+:::
 
 ```tsl
 import 'scenes/shaderball';
@@ -1089,6 +1183,27 @@ const mixedColor = red.mul( 0.5 ).add( blue.mul( 0.5 ) ); // results in purple!
 
 model.material.colorNode = mixedColor;
 ```
+
+### Type Promotion
+
+Operators and math functions resolve a common component type for all their inputs:
+
+- **Explicit types** promote to the broader component type, in either operand order: `bool` < `uint` < `int` < `float`. For example, `int( 1 ).mul( float( 0.5 ) )` and `float( 0.5 ).mul( int( 1 ) )` are both `float`.
+- **Plain JavaScript numbers** are *weak* constants: they adopt the type of the other operand instead of forcing `float`. For example, `int( 2 ).add( 1 )` stays `int` and `instanceIndex.div( 64 )` performs an unsigned integer division.
+- Weak numbers are truncated like other integer constants when they adopt an integer type. Only values out of the integer range promote it, e.g. `uint( 1 ).add( - 1 )` is `int`.
+- Inputs consisting only of weak numbers default to `float`, e.g. `mul( 1, 2 )`.
+- Float-only math functions such as `pow()` or `sin()` promote integer arguments to `float`, while integer-compatible functions such as `max()` or `clamp()` keep them as integers.
+
+```js
+import { float, instanceIndex, uint } from 'three/tsl';
+
+const row = instanceIndex.div( 64 ); // uint: integer division
+const half = uint( 1 ).mul( 0.5 ); // uint: 0.5 is truncated to 0u
+const ratio = instanceIndex.toFloat().mul( 0.5 ); // float
+const mixed = instanceIndex.mul( float( 0.5 ) ); // float: explicit float promotes the integer
+```
+
+> AI: Before r187, any plain number in an operation with an integer node promoted the result to `float`. Since r187, plain numbers adopt the integer type, so fractional literals are truncated: `instanceIndex.mul( 0.5 )` is `instanceIndex * 0u`. When migrating, convert integer nodes with `.toFloat()` or wrap fractional literals with `float()` whenever floating-point math is intended, and remove manual conversions that only existed to force integer math.
 
 </page>
 
@@ -1267,6 +1382,10 @@ TSL provides all standard mathematical constants and functions as both direct fu
 
 ::: api oneMinus( x ) : Node - Computes `1 - x`.
 - **x**: `Node | number` - Input value or node.
+:::
+
+::: api orthonormalBasis( normal ) : mat3 - Returns a right-handed orthonormal basis around a unit vector, with the tangent, the bitangent and the normal as columns. Useful to transform directions sampled in tangent space, e.g. hemisphere samples, to the space of the normal.
+- **normal**: `vec3` - The unit vector.
 :::
 
 ::: api pow( x, y ) : Node - Computes `x` raised to power `y` (`x^y`).
@@ -1545,6 +1664,10 @@ A **Layout** defines the signature of a TSL function, specifying its parameter t
 - **Layout**:
   - Generates an equivalent native function based on the `NodeBuilder` target backend (e.g. WGSL or GLSL).
   - Compiled once into the shader program and efficiently reused across materials via a persistent cache.
+  - The function body must depend only on its explicit inputs, constants and uniforms, not on material context. A function that only uses its inputs and constants is shared across shaders, while a function that reads uniforms is generated per shader, since each shader declares its own uniforms.
+  - Inputs can be textures, declared with the types `'texture'`, `'cubeTexture'` or `'texture3D'`, so each call samples the texture node passed to it.
+  - Variables declared outside of the function with `.toVar()` can be read and assigned in its body. They are declared in module scope and shared with the caller, see [Variables](#variables).
+  - Parameters can have default values. Missing inputs are completed with the defaults at the call site, so values like `uv()` are evaluated where the function is called.
 
 <code name="layoutExample">Layout example</code>
 
@@ -1576,7 +1699,25 @@ const clampColorLayout = Fn( ( { val } ) => {
 	return val;
 
 }, { val: 'float', return: 'float' } );
+
+// Layout with default parameters: `scaleUV()` calls the native function with ( 2.0, uv )
+const scaleUV = Fn( ( [ scale = float( 2 ), coord = uv() ] ) => {
+
+	return coord.mul( scale );
+
+}, { scale: 'float', coord: 'vec2', return: 'vec2' } );
+
+// Layout with a texture input: each call passes its own texture node
+const sampleMap = Fn( ( [ map, coord ] ) => {
+
+	return map.sample( coord ).rgb;
+
+}, { map: 'texture', coord: 'vec2', return: 'vec3' } );
+
+const blended = sampleMap( texture( mapA ), uv() ).add( sampleMap( texture( mapB ), uv().yx ) );
 ```
+
+> AI: Prefer the compact layout object `Fn( fn, { a: 'float', return: 'vec3' } )` over the verbose `.setLayout( { name, type, inputs } )` form. Since r187, layout functions support default parameters. The defaults are resolved once per function and shared by all calls, so a default that must be evaluated per build should be a node like `Fn( ... ).once()().toVar( name )` (e.g. `workingLuminanceCoefficients`). If a default depends on another parameter, the call is expanded inline instead of generating a native function.
 
 ```tsl layoutExample
 import 'scenes/shaderball';
@@ -1671,27 +1812,49 @@ model.material.colorNode = createChecker( 8.0 );
 <page name="Assignments">
 
 TSL variables and parameters inside a custom function `Fn` can be updated dynamically using assignment methods:
-::: api .assign( value: Node | number ) : Node - Assigns a value and returns the node. :::
+::: api .assign( value ) : Node - Assigns a value and returns the node.
+- **value**: `Node | number`
+:::
 
-::: api .addAssign( value: Node | number ) : Node - Adds a value and assigns the result. :::
+::: api .addAssign( value ) : Node - Adds a value and assigns the result.
+- **value**: `Node | number`
+:::
 
-::: api .subAssign( value: Node | number ) : Node - Subtracts a value and assigns the result. :::
+::: api .subAssign( value ) : Node - Subtracts a value and assigns the result.
+- **value**: `Node | number`
+:::
 
-::: api .mulAssign( value: Node | number ) : Node - Multiplies a value and assigns the result. :::
+::: api .mulAssign( value ) : Node - Multiplies a value and assigns the result.
+- **value**: `Node | number`
+:::
 
-::: api .divAssign( value: Node | number ) : Node - Divides a value and assigns the result. :::
+::: api .divAssign( value ) : Node - Divides a value and assigns the result.
+- **value**: `Node | number`
+:::
 
-::: api .modAssign( value: Node | number ) : Node - Computes the remainder and assigns the result. :::
+::: api .modAssign( value ) : Node - Computes the remainder and assigns the result.
+- **value**: `Node | number`
+:::
 
-::: api .bitAndAssign( value: Node | number ) : Node - Performs bitwise AND and assigns the result. :::
+::: api .bitAndAssign( value ) : Node - Performs bitwise AND and assigns the result.
+- **value**: `Node | number`
+:::
 
-::: api .bitOrAssign( value: Node | number ) : Node - Performs bitwise OR and assigns the result. :::
+::: api .bitOrAssign( value ) : Node - Performs bitwise OR and assigns the result.
+- **value**: `Node | number`
+:::
 
-::: api .bitXorAssign( value: Node | number ) : Node - Performs bitwise XOR and assigns the result. :::
+::: api .bitXorAssign( value ) : Node - Performs bitwise XOR and assigns the result.
+- **value**: `Node | number`
+:::
 
-::: api .shiftLeftAssign( value: Node | number ) : Node - Shifts left and assigns the result. :::
+::: api .shiftLeftAssign( value ) : Node - Shifts left and assigns the result.
+- **value**: `Node | number`
+:::
 
-::: api .shiftRightAssign( value: Node | number ) : Node - Shifts right and assigns the result. :::
+::: api .shiftRightAssign( value ) : Node - Shifts right and assigns the result.
+- **value**: `Node | number`
+:::
 
 ```tsl
 import 'scenes/shaderball';
@@ -1720,8 +1883,9 @@ TSL allows creating explicit shader variables and constants to store intermediat
 
 ### Chainable Methods
 
-::: api .toVar( name? )
+::: api .toVar( name?, addressSpace? )
 - **name**: `string` - (Optional) Name of the variable in the shader. Defaults to `null`.
+- **addressSpace**: `'private'` - (Optional) Declares the variable in module scope, outside of the shader's main function. Defaults to `null`, in which case the node system defines where the variable is declared.
 :::
 
 ::: api .toConst( name? )
@@ -1734,9 +1898,10 @@ Direct functions create variables or constants explicitly by taking a TSL node a
 
 > Note: Notice here `Var` and `Const` are capitalized.
 
-::: api Var( node, name? )
+::: api Var( node, name?, addressSpace? )
 - **node**: `Node` - TSL node or expression to initialize the variable with.
 - **name**: `string` - (Optional) Name of the variable in the shader. Defaults to `null`.
+- **addressSpace**: `'private'` - (Optional) Declares the variable in module scope. Defaults to `null`.
 :::
 
 <code name="varyingPropertyExample">Varying property example</code>
@@ -1769,6 +1934,8 @@ model.material.colorNode = texture( map, uvScaled );
 ```
 
 > IA: When the `NodeBuilder` encounters issues generating the optimal shader structure or variable optimizations, `.toVar()` can help by explicitly declaring a variable in the shader scope rather than relying on automatic generation. While not recommended for common use (since TSL manages variables automatically), it is an effective tool for debugging: you can assign a custom name like `.toVar( 'debugVal' )` and inspect the generated variable directly in the compiled WGSL / GLSL output.
+
+> AI: `VarIntent()` and `.toVarIntent()` were removed in r187. Nodes are now their own variable intents: TSL declares a variable automatically when a node is reused or assigned, so remove these calls and use `.toVar()` only when an explicit variable is needed. For custom node extensions, `nodeProxyIntent()` and `nodeObjectIntent()` were replaced by `nodeProxyAssignable()` and `nodeObjectAssignable()`.
 
 </page>
 
@@ -1823,6 +1990,8 @@ TSL includes pre-defined property nodes representing values computed during the 
 ::: api sheenRoughness : float - Sheen roughness. :::
 
 ::: api iridescence : float - Iridescence intensity. :::
+
+::: api diffuseRoughness : float - Diffuse roughness of the EON (Energy-Preserving Oren-Nayar) diffuse BRDF. :::
 
 ::: api transmission : float - Optical transmission (refraction) factor. :::
 
@@ -2374,6 +2543,22 @@ GPU compute execution is structured into a hierarchy of execution units:
 - **workgroupSize**: `Array<number>` - (Optional) Workgroup thread dimensions. Defaults to `[ 64 ]`.
 :::
 
+::: api computeKernel( node, workgroupSize? ) : ComputeNode - Creates a compute kernel without an invocation count. The number of workgroups is passed at dispatch time with `renderer.compute( kernel, dispatchSize )`.
+- **node**: `Node` - TSL function containing the compute shader logic.
+- **workgroupSize**: `Array<number>` - (Optional) Workgroup thread dimensions. Defaults to `[ 64 ]`.
+:::
+
+::: api .computeKernel( workgroupSize? ) : ComputeNode - Chains a compute kernel definition directly onto a TSL function call. :::
+
+```js
+// Dispatch 8x8 workgroups of 16x16 threads
+const kernel = computeFn().computeKernel( [ 16, 16 ] );
+
+renderer.compute( kernel, [ 8, 8, 1 ] );
+```
+
+> AI: Since r187, `renderer.compute( node, dispatchSize )` throws an error if the node was created with `compute( count )`. Use `.compute( count )` and call `renderer.compute( node )` when the total invocation count is known, or use `.computeKernel( workgroupSize )` and pass the workgroup count (or an `IndirectStorageBufferAttribute`) as `dispatchSize`.
+
 ::: api workgroupArray( type, count ) : Node - Allocates high-speed on-chip shared memory accessible by all invocations within the local workgroup.
 - **type**: `string` - The data type of the buffer elements (e.g. `'float'`, `'vec3'`, `'vec4'`).
 - **count**: `number` - Total number of elements in the workgroup buffer.
@@ -2437,7 +2622,7 @@ const geometry = new THREE.TorusGeometry( 1, 0.35, 64, 128 );
 const count = geometry.attributes.position.count;
 
 // 2. Create storage buffers for base and computed positions
-const basePositions = storage( new THREE.StorageBufferAttribute( geometry.attributes.position.array, 3 ), 'vec3', count );
+const basePositions = storage( new THREE.StorageBufferAttribute( geometry.attributes.position.array, 3 ), 'vec3' );
 const currentPositions = attributeArray( count, 'vec3' );
 
 // 3. Define a compute shader that deforms vertices over time
@@ -2658,23 +2843,41 @@ Events are registered directly inside a TSL function `Fn()` using event function
 
 <code name="eventsExample" default="true">Centralized Material Updates</code>
 
-::: api OnFrameUpdate( callback: Function ) : EventNode - Executes a callback once per animation frame on the CPU. :::
+::: api OnFrameUpdate( callback ) : EventNode - Executes a callback once per animation frame on the CPU.
+- **callback**: `Function`
+:::
 
-::: api OnBeforeFrameUpdate( callback: Function ) : EventNode - Executes a callback before frame node updates begin. :::
+::: api OnBeforeFrameUpdate( callback ) : EventNode - Executes a callback before frame node updates begin.
+- **callback**: `Function`
+:::
 
-::: api OnMaterialUpdate( callback: Function ) : EventNode - Executes a callback when the material is rendered. :::
+::: api OnMaterialUpdate( callback ) : EventNode - Executes a callback when the material is rendered.
+- **callback**: `Function`
+:::
 
-::: api OnBeforeMaterialUpdate( callback: Function ) : EventNode - Executes a callback before the material is updated. :::
+::: api OnBeforeMaterialUpdate( callback ) : EventNode - Executes a callback before the material is updated.
+- **callback**: `Function`
+:::
 
-::: api OnObjectUpdate( callback: Function ) : EventNode - Executes a callback each time an individual object using the material is rendered. :::
+::: api OnObjectUpdate( callback ) : EventNode - Executes a callback each time an individual object using the material is rendered.
+- **callback**: `Function`
+:::
 
-::: api OnBeforeObjectUpdate( callback: Function ) : EventNode - Executes a callback before each individual object is rendered. :::
+::: api OnBeforeObjectUpdate( callback ) : EventNode - Executes a callback before each individual object is rendered.
+- **callback**: `Function`
+:::
 
-::: api OnAfterObjectUpdate( callback: Function ) : EventNode - Executes a callback after an individual object finishes rendering. :::
+::: api OnAfterObjectUpdate( callback ) : EventNode - Executes a callback after an individual object finishes rendering.
+- **callback**: `Function`
+:::
 
-::: api OnBeforeRenderPipeline( callback: Function ) : EventNode - Executes a callback before the post-processing render pipeline starts. :::
+::: api OnBeforeRenderPipeline( callback ) : EventNode - Executes a callback before the post-processing render pipeline starts.
+- **callback**: `Function`
+:::
 
-::: api OnAfterRenderPipeline( callback: Function ) : EventNode - Executes a callback after the post-processing render pipeline completes. :::
+::: api OnAfterRenderPipeline( callback ) : EventNode - Executes a callback after the post-processing render pipeline completes.
+- **callback**: `Function`
+:::
 
 ```tsl eventsExample
 import 'scenes/shaderball';
@@ -2758,11 +2961,42 @@ import { storage, atomicAdd } from 'three/tsl';
 const counterAttr = new THREE.StorageBufferAttribute( new Uint32Array( [ 0 ] ), 1 );
 
 // 2. Define the storage buffer in TSL and mark it as atomic
-const counter = storage( counterAttr, 'uint', 1 ).toAtomic();
+const counter = storage( counterAttr, 'uint' ).toAtomic();
 
 // 3. Perform an atomic add operation in your shader (increments the counter and returns the previous value)
 const previousValue = atomicAdd( counter.element( 0 ), 1 );
 ```
+
+### Functions
+
+All atomic functions take a pointer to an atomic variable, such as an element of an atomic storage buffer, a member of an atomic struct or an element of an atomic `workgroupArray()`. `atomicLoad()` returns the stored value, `atomicStore()` returns nothing, and the other functions return the value stored before the operation.
+
+::: api atomicLoad( pointer ) : Node - Loads the value stored in the atomic variable. :::
+
+::: api atomicStore( pointer, value ) : void - Stores a value in the atomic variable. :::
+
+::: api atomicAdd( pointer, value ) : Node - Adds a value to the atomic variable. :::
+
+::: api atomicSub( pointer, value ) : Node - Subtracts a value from the atomic variable. :::
+
+::: api atomicMax( pointer, value ) : Node - Stores the maximum between the atomic variable and a value. :::
+
+::: api atomicMin( pointer, value ) : Node - Stores the minimum between the atomic variable and a value. :::
+
+::: api atomicAnd( pointer, value ) : Node - Stores the bitwise AND of the atomic variable and a value. :::
+
+::: api atomicOr( pointer, value ) : Node - Stores the bitwise OR of the atomic variable and a value. :::
+
+::: api atomicXor( pointer, value ) : Node - Stores the bitwise XOR of the atomic variable and a value. :::
+
+::: api atomicExchange( pointer, value ) : Node - Stores a value in the atomic variable and returns the original value. :::
+
+```js
+// Claim a slot: write the new value and get the previous one in a single operation
+const previousOwner = atomicExchange( owners.element( cellIndex ), instanceIndex );
+```
+
+> AI: `atomicExchange()` was added in r188. Use it instead of an `atomicLoad()` followed by an `atomicStore()`, since another invocation can modify the value between the two calls.
 
 </page>
 
@@ -2807,6 +3041,22 @@ Attributes are inputs that are defined per-vertex or per-instance in the geometr
 ::: api instance( instancedMesh )
 - **instancedMesh**: `InstancedMesh` - Creates an instance node for InstancedMesh.
 :::
+
+::: api referenceAttribute( name, type?, object? ) : ReferenceAttributeNode - Binds a buffer attribute stored as a property of the rendered object, such as `instanceMatrix` or `instanceColor`. Unlike `attribute()`, the buffer isn't part of the program: each object binds its own attribute, so objects can share the same shader. Matrices are bound as columns and storage buffer attributes as storage buffers.
+- **name**: `string` - Name of the property that holds the buffer attribute.
+- **type**: `string` - (Optional) Explicit TSL type name. Inferred from the attribute if not set.
+- **object**: `Object` - (Optional) The object the property belongs to. Defaults to the rendered object.
+:::
+
+::: api morphColor( color ) : vec4 - Applies the color morph targets of the geometry to the given color. The result is computed in the vertex stage.
+- **color**: `vec4` - The color to morph. Must be available in the vertex stage.
+:::
+
+```js
+// Shared shader for all instanced meshes, each mesh binds its own buffers
+const matrix = referenceAttribute( 'instanceMatrix', 'mat4' );
+const color = referenceAttribute( 'instanceColor' );
+```
 
 ```tsl attributesExample
 import 'scenes/shaderball';
@@ -2885,19 +3135,35 @@ In TSL, `texture( map, uv? )` samples a 2D texture with automatic filtering, mip
 - **value**: `Texture | Node` - The texture instance or node.
 :::
 
+::: api textureMatrix( value ) : mat3 - Returns a uniform with the UV transformation matrix of the texture (`offset`, `repeat`, `rotation` and `center`). If a texture node is given, the matrix follows the node's current texture.
+- **value**: `Texture | TextureNode` - The texture or texture node that provides the matrix.
+:::
+
 ### Methods
 
-::: api .uv( uvNode: vec2 ) : Node - Returns a sample of the texture using new UV coordinates. :::
+::: api .uv( uvNode ) : Node - Returns a sample of the texture using new UV coordinates.
+- **uvNode**: `vec2`
+:::
 
-::: api .level( levelNode: int ) : Node - Explicitly selects the mipmap level for sampling. :::
+::: api .level( levelNode ) : Node - Explicitly selects the mipmap level for sampling.
+- **levelNode**: `int`
+:::
 
-::: api .bias( biasNode: float ) : Node - Applies a level-of-detail bias to mipmap selection. :::
+::: api .bias( biasNode ) : Node - Applies a level-of-detail bias to mipmap selection.
+- **biasNode**: `float`
+:::
 
-::: api .size( level?: int ) : uvec2 - Returns the dimensions of the texture at the specified mip level. :::
+::: api .size( level? ) : uvec2 - Returns the dimensions of the texture at the specified mip level.
+- **level**: `int` - (Optional) The mip level to query. Defaults to `0`.
+:::
 
-::: api .sample( uvNode: vec2 ) : vec4 - Samples the texture with filtering at the given UV coordinates. :::
+::: api .sample( uvNode ) : vec4 - Samples the texture with filtering at the given UV coordinates.
+- **uvNode**: `vec2`
+:::
 
-::: api .load( uvNode: ivec2 ) : vec4 - Loads the texel at the given pixel coordinates without filtering. :::
+::: api .load( uvNode ) : vec4 - Loads the texel at the given pixel coordinates without filtering.
+- **uvNode**: `ivec2`
+:::
 
 ```tsl textureExample
 import 'scenes/shaderball';
@@ -2920,6 +3186,31 @@ model.material.colorNode = mapNode.rgb;
 
 > IA: Avoid using `textureNode.uv( uv() )` to sample a texture with different coordinates; use `textureNode.sample( uv() )` instead. Calling `.uv()` mutates the texture node's UV property, whereas `.sample( customUV )` performs a dedicated sample operation at the given coordinates.
 
+### UV Transformation
+
+The UV transformation of the texture (`offset`, `repeat`, `rotation` and `center`) is applied only when the texture is sampled with its default UVs, e.g. `texture( map )`. Custom UVs are used as they are; use `textureMatrix()` to apply the transformation to them:
+
+```js
+import { texture, textureMatrix, uv, vec3 } from 'three/tsl';
+
+const customUV = uv().mul( 2 );
+
+// apply map.offset, map.repeat, map.rotation and map.center to the custom UVs
+const transformedUV = textureMatrix( map ).mul( vec3( customUV, 1 ) ).xy;
+
+const color = texture( map, transformedUV );
+```
+
+Texture methods such as `.sample()`, `.level()`, `.load()` or `.size()` can also be called on nodes that resolve to a texture during the build, e.g. the return of a TSL function:
+
+```js
+const getDetailMap = Fn( ( [ scale ] ) => texture( detailMap, uv().mul( scale ) ) );
+
+const detail = getDetailMap( 4 );
+
+const color = detail.level( 2 ).add( detail.sample( uv().mul( 8 ) ) );
+```
+
 </page>
 
 <page name="Uniform">
@@ -2936,11 +3227,17 @@ Uniforms are useful to update values of variables like colors, lighting, or tran
 
 It is also possible to create update events on `uniforms`, which can be defined by the user:
 
-::: api .onObjectUpdate( callback: Function ) - It will be updated every time an object like `Mesh` is rendered with this `Node` in `Material`. :::
+::: api .onObjectUpdate( callback ) - It will be updated every time an object like `Mesh` is rendered with this `Node` in `Material`.
+- **callback**: `Function`
+:::
 
-::: api .onRenderUpdate( callback: Function ) - It will be updated once per render, common and shared materials, fog, tone mapping, etc. :::
+::: api .onRenderUpdate( callback ) - It will be updated once per render, common and shared materials, fog, tone mapping, etc.
+- **callback**: `Function`
+:::
 
-::: api .onFrameUpdate( callback: Function ) - It will be updated only once per frame, regardless of when `render-pass` the frame has, cases like `time` for example. :::
+::: api .onFrameUpdate( callback ) - It will be updated only once per frame, regardless of when `render-pass` the frame has, cases like `time` for example.
+- **callback**: `Function`
+:::
 
 ```tsl uniformEventUpdate
 import 'scenes/shaderball';
@@ -3048,7 +3345,7 @@ model.material.colorNode = Fn( () => {
 It is possible to use the same [Array](#array) logic for uniforms using Three.js native components or primitive values.
 
 ::: api uniformArray( values, type? )
-- **values**: `Array` - Array of initial values (e.g. `Color`, `Vector3`, numbers, etc.).
+- **values**: `Array` - Array of initial values (e.g. `Color`, `Vector3`, numbers, or constant nodes such as `vec3( 1, 0, 0 )`).
 - **type**: `string` - (Optional) Explicit TSL type name (e.g. `'color'`, `'vec3'`, etc.). Defaults to `null`.
 :::
 
@@ -3095,10 +3392,14 @@ Unlike standard uniforms, storage buffers can be modified directly on the GPU â€
 
 ### Functions
 
-::: api storage( value, type?, count? ) : Node - Creates a storage buffer node for read/write GPU buffer access.
+::: api storage( value, type? ) : Node - Creates a storage buffer node for read/write GPU buffer access. The number of elements is taken from the buffer attribute.
 - **value**: `StorageBufferAttribute | StorageInstancedBufferAttribute | BufferAttribute` - The buffer data attribute.
 - **type**: `string` - (Optional) TSL type name (e.g. `'float'`, `'vec3'`, `'mat4'`, or a Struct).
-- **count**: `number` - (Optional) Number of elements in the buffer.
+:::
+
+::: api storageStruct( value, structType ) : Node - Binds a storage buffer as a single struct instead of an array of elements. The last member of the struct can be a runtime-sized array, whose length follows the size of the buffer. Members are accessed directly with `.get( name )`. WebGPU only.
+- **value**: `StorageBufferAttribute` - The buffer data attribute.
+- **structType**: `Struct` - The struct type created with `struct()`.
 :::
 
 ::: api storageBarrier() : Node - Emits a memory barrier ensuring all pending storage reads and writes are synchronized across GPU invocations.
@@ -3106,7 +3407,9 @@ Unlike standard uniforms, storage buffers can be modified directly on the GPU â€
 
 ### Methods
 
-::: api .element( index: int ) : Node - Accesses an element in the storage buffer at the specified index. :::
+::: api .element( index ) : Node - Accesses an element in the storage buffer at the specified index.
+- **index**: `int`
+:::
 
 ::: api .toAttribute() : Node - Converts the storage buffer into an attribute node for vertex or instance rendering. :::
 
@@ -3126,7 +3429,7 @@ import { storage, Fn, instanceIndex, time, float, color, positionLocal, normalLo
 // 1. Create a storage buffer for dynamic vertex displacement
 const count = 1024;
 const bufferAttribute = new THREE.StorageBufferAttribute( count, 1 );
-const displacementBuffer = storage( bufferAttribute, 'float', count );
+const displacementBuffer = storage( bufferAttribute, 'float' );
 
 // 2. Compute shader that writes harmonic wave oscillations into the storage buffer
 const computeDisplacement = Fn( () => {
@@ -3153,6 +3456,28 @@ model.material.positionNode = positionLocal.add( normalLocal.mul( disp ) );
 // 5. Color the mesh based on displacement intensity
 const heatColor = disp.mul( 10.0 ).add( 0.5 );
 model.material.colorNode = heatColor.mix( color( 0x112244 ), color( 0x00ffcc ) );
+```
+
+A buffer bound with `storageStruct()` is a single struct, so a header like an atomic counter can be followed by a runtime-sized array:
+
+```js
+import * as THREE from 'three/webgpu';
+import { struct, storageStruct, atomicAdd, instanceIndex, Fn } from 'three/tsl';
+
+const Queue = struct( {
+	length: { type: 'uint', atomic: true },
+	elements: 'array<u32>'
+}, 'Queue' );
+
+const queue = storageStruct( new THREE.StorageBufferAttribute( new Uint32Array( count + 1 ), 1 ), Queue );
+
+const enqueue = Fn( () => {
+
+	const index = atomicAdd( queue.get( 'length' ), 1 );
+
+	queue.get( 'elements' ).element( index ).assign( instanceIndex );
+
+} )().compute( count );
 ```
 
 #### Related
@@ -3197,7 +3522,9 @@ They are ideal for procedural texture generation, image processing filters, flui
 
 ::: api .toReadWrite() : Node - Sets the storage texture access mode to read-write. :::
 
-::: api .setMipLevel( level: int ) : Node - Sets the mipmap level to write to. :::
+::: api .setMipLevel( level ) : Node - Sets the mipmap level to write to.
+- **level**: `int`
+:::
 
 ```tsl storageTextureExample
 import 'scenes/shaderball';
@@ -3415,6 +3742,9 @@ model.material.colorNode = gridLines.mix( color( 0x1f2937 ), stripeColor );
 
 Normal nodes provide access to surface direction vectors at different transformation stages. In TSL, these values are mapped to specific [Coordinate Spaces](#coordinate-spaces) (Geometry, Local, World, or View) to allow precise control over lighting, reflections, and normal mapping.
 
+<code name="xrayExample" default="true">X-Ray</code>
+<code name="bumpMapExample">Bump Map</code>
+
 ::: api normalGeometry : vec3 - Normal attribute of geometry. :::
 
 ::: api normalLocal : vec3 - Local variable for normal. :::
@@ -3429,7 +3759,32 @@ Normal nodes provide access to surface direction vectors at different transforma
 
 > Note: The transformed term here also includes following the correct orientation of the face, so that the normals are inverted inside the geometry.
 
-```tsl
+> AI: The deprecated `transformedNormalView`, `transformedNormalWorld` and `transformedClearcoatNormalView` nodes were removed in r187. Use `normalView`, `normalWorld` and `clearcoatNormalView` instead.
+
+### Normal Mapping
+
+Normal mapping functions return a perturbed view-space normal that can be assigned to `material.normalNode`:
+
+::: api normalMap( node, scaleNode? ) : vec3 - Perturbs the surface normal using tangent-space normal map data.
+- **node**: `vec3` - The normal map data, e.g. `texture( normalTex )`.
+- **scaleNode**: `vec2` - (Optional) Controls the intensity of the effect. Defaults to `null`.
+:::
+
+::: api bumpMap( textureNode, scaleNode?, normalNode? ) : vec3 - Perturbs the surface normal from height data using screen-space derivatives.
+- **textureNode**: `float` - The height data, e.g. `texture( bumpTex ).r`. It must be texture-based, since the texture is sampled at offset UVs to compute the height derivatives.
+- **scaleNode**: `float` - (Optional) Controls the intensity of the bump effect. Defaults to `1`.
+- **normalNode**: `vec3` - (Optional) The view-space normal to perturb. Defaults to `normalView`.
+:::
+
+```js
+// Bump details on top of the geometry normal
+material.normalNode = bumpMap( texture( bumpTex ).r, 2 );
+
+// Layer bump details on top of a normal map
+material.normalNode = bumpMap( texture( bumpTex ).r, 2, normalMap( texture( normalTex ) ) );
+```
+
+```tsl xrayExample
 import 'scenes/shaderball';
 import * as THREE from 'three';
 import { normalView, positionViewDirection, color } from 'three/tsl';
@@ -3443,6 +3798,31 @@ model.material.colorNode = color( 0x00f3ff );
 model.material.opacityNode = xray;
 model.material.transparent = true;
 model.material.side = THREE.DoubleSide;
+```
+
+```tsl bumpMapExample
+import 'scenes/shaderball';
+import * as THREE from 'three';
+import { texture, uv, normalMap, bumpMap, color, time } from 'three/tsl';
+
+// Load the height and normal textures with repeat wrapping
+const loader = new THREE.TextureLoader();
+
+const bumpTex = loader.load( '../examples/textures/brick_bump.jpg' );
+bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
+
+const normalTex = loader.load( '../examples/textures/waternormals.jpg' );
+normalTex.wrapS = normalTex.wrapT = THREE.RepeatWrapping;
+
+// 1. Animated water ripples from the normal map
+const ripples = normalMap( texture( normalTex, uv().mul( 2 ).add( time.mul( 0.05 ) ) ) );
+
+// 2. Layer brick bump details on top of the ripples using the normalNode parameter
+const height = texture( bumpTex, uv().mul( 3 ) ).r;
+
+model.material.normalNode = bumpMap( height, 2, ripples );
+model.material.colorNode = color( 0xb45f3c );
+model.material.roughness = 0.4;
 ```
 
 </page>
@@ -3599,6 +3979,31 @@ const ripple = wave.sin().abs().oneMinus().pow( 3.0 ); // Soft, high-contrast gl
 model.material.colorNode = ripple.mix( color( 0x050c18 ), color( 0xffaa00 ) );
 ```
 
+### Level of Detail Transition
+
+With `lod.transition = true`, adjacent levels of a `LOD` crossfade instead of switching at once: the `hysteresis` of a level, a fraction of its distance, becomes the band before that distance over which it fades in while the previous level fades out. Both levels are drawn in the band, and their materials blend them with `lodTransition` or `lodDither()`.
+
+::: api lodTransition : float - Opacity of the level of detail drawn by the current object, from `0` to `1`. The opacities of the two levels in a transition add up to `1`. `1` for objects outside of a `LOD` and levels drawn alone. :::
+
+::: api lodDither( noise? ) : bool - Returns whether the current fragment is drawn during a transition, a screen-door mask without blending. The masks of the two levels are complementary, so every pixel is drawn by one of them.
+- **noise**: `float` - (Optional) The threshold of the fragment in `[0, 1)`, the same for both levels. Defaults to `interleavedGradientNoise( screenCoordinate )`.
+:::
+
+::: api lodTransitionState : float - Crossfade state of the level of the nearest `LOD` above the object: the progress of the transition when the level fades in, the progress minus one when it fades out, and `1` when it is drawn alone. :::
+
+```js
+import * as THREE from 'three/webgpu';
+import { lodDither } from 'three/tsl';
+
+statueMaterial.maskNode = lodDither();
+impostorMaterial.maskNode = lodDither();
+
+const lod = new THREE.LOD();
+lod.transition = true;
+lod.addLevel( statue, 0 );
+lod.addLevel( impostor, 50, 0.2 ); // crossfade from 40 to 50 units: the hysteresis is a fraction of the distance
+```
+
 </page>
 
 <page name="Screen">
@@ -3669,6 +4074,34 @@ Viewport nodes return values and textures representing the screen-space viewport
 - **uv**: `Node` - (Optional) Coordinate node used for sampling the depth texture. Defaults to `screenUV`.
 - **level**: `Node` - (Optional) Mipmap level node to sample from. Defaults to `null`.
 :::
+
+::: api projectionDepth( depth, near, far ) : float - Returns the depth value as produced by the camera's projection matrix. Converts logarithmic depth when `renderer.logarithmicDepthBuffer` is enabled, otherwise returns `depth` unchanged.
+- **depth**: `float` - Depth value, e.g. sampled from a depth texture.
+- **near**: `float` - The camera's near value.
+- **far**: `float` - The camera's far value.
+:::
+
+::: api isBackgroundDepth( depth ) : bool - Returns `true` if the depth value belongs to the background (the cleared far plane). Takes the renderer's reversed depth buffer into account.
+- **depth**: `float` - Depth value, e.g. sampled from a depth texture.
+:::
+
+::: api isDepthInFront( depth, referenceDepth ) : bool - Returns `true` if the depth value is in front of the reference depth value, i.e. closer to the camera. Takes the renderer's reversed depth buffer into account.
+- **depth**: `float` - The depth value.
+- **referenceDepth**: `float` - The reference depth value.
+:::
+
+::: api linearDepth( depth? ) : float - Converts a depth buffer value to linear depth in the `[0, 1]` range (near to far). Perspective, orthographic, logarithmic and reversed depth are handled according to the camera and renderer.
+- **depth**: `float` - (Optional) The depth buffer value. Defaults to the depth of the current fragment.
+:::
+
+::: api depthToViewZ( depth, near, far, camera ) : float - Converts a depth buffer value to view-space Z. Supports perspective and orthographic cameras and any depth buffer type.
+- **depth**: `float` - The depth buffer value.
+- **near**: `float` - The camera's near value.
+- **far**: `float` - The camera's far value.
+- **camera**: `Camera` - The camera that produced the depth value.
+:::
+
+> AI: Prefer `isBackgroundDepth( depth )` over manual checks like `depth.greaterThanEqual( 1.0 )` or `depth.equal( 1.0 )` to detect background pixels in post-processing, since the far plane is `0` with a reversed depth buffer.
 
 ### Utils
 
@@ -3771,15 +4204,15 @@ You can decouple an individual material from global scene lights by assigning a 
 
 <code name="tslLightingSystem" default="true">TSL Lighting System</code>
 
-::: api lights( lights: Array<Light> = [] ) : LightsNode - Creates a lighting node that manages a specific set of lights and their shadow evaluations.
-- **lights**: `Array<Light>` - (Optional) Array of Three.js light instances to include in the lighting group.
+::: api lights( lights? ) : LightsNode - Creates a lighting node that manages a specific set of lights and their shadow evaluations.
+- **lights**: `Array<Light>` - (Optional) Array of Three.js light instances to include in the lighting group. Defaults to `[]`.
 :::
 
 ::: api material.lightsNode : LightsNode - Property on NodeMaterial to override or isolate the lights illuminating the material. :::
 
-::: api lightingContext( lightsNode: LightsNode, lightingModel: LightingModel = null ) : LightingContextNode - Wraps lighting execution within a custom lights node and optional lighting model.
+::: api lightingContext( lightsNode, lightingModel? ) : LightingContextNode - Wraps lighting execution within a custom lights node and optional lighting model.
 - **lightsNode**: `LightsNode` - The target lights node to evaluate.
-- **lightingModel**: `LightingModel` - (Optional) Custom lighting model (e.g. Lambert, Phong, Standard, Physical, Toon).
+- **lightingModel**: `LightingModel` - (Optional) Custom lighting model (e.g. Lambert, Phong, Standard, Physical, Toon). Defaults to `null`.
 :::
 
 ```tsl tslLightingSystem
@@ -3819,6 +4252,9 @@ export function update() {
 | `lights( lightsArray )` | Function | Creates a `LightsNode` containing a designated array of lights. |
 | `material.lightsNode` | Property | Per-material override for scene light sources. |
 | `lightingContext( lightsNode, model )` | Function | Wraps lighting computation within a custom lights node and lighting model. |
+| `CustomLight.registerNode( CustomLightNode )` | Static Method | Registers the light node class that `WebGPURenderer` uses to shade a custom light type. |
+
+> AI: `renderer.library.addLight()` and `getLightNodeClass()` are deprecated since r187. Register custom light nodes on the light class instead, e.g. `SunLight.registerNode( SunLightNode )`, where the node class extends `AnalyticLightNode`.
 
 #### Related
 - [Light Functions](#light-functions)
@@ -3836,27 +4272,27 @@ These functions return uniform nodes that update automatically when light object
 
 <code name="lightFunctionsExample" default="true">Light Functions</code>
 
-::: api lightPosition( light: Light ) : vec3 - Returns a uniform node representing the light source's position in world space.
+::: api lightPosition( light ) : vec3 - Returns a uniform node representing the light source's position in world space.
 - **light**: `Light` - The light instance to access.
 :::
 
-::: api lightTargetPosition( light: Light ) : vec3 - Returns a uniform node for the target position of a directional or spot light in world space.
+::: api lightTargetPosition( light ) : vec3 - Returns a uniform node for the target position of a directional or spot light in world space.
 - **light**: `Light` - The light instance to access.
 :::
 
-::: api lightViewPosition( light: Light ) : vec3 - Returns a uniform node representing the light source's position in camera view space.
+::: api lightViewPosition( light ) : vec3 - Returns a uniform node representing the light source's position in camera view space.
 - **light**: `Light` - The light instance to access.
 :::
 
-::: api lightTargetDirection( light: Light ) : vec3 - Returns the normalized target direction vector of the light in camera view space.
+::: api lightTargetDirection( light ) : vec3 - Returns the normalized target direction vector of the light in camera view space.
 - **light**: `Light` - The light instance to access.
 :::
 
-::: api lightShadowMatrix( light: Light ) : mat4 - Returns the shadow projection matrix uniform node for the specified light.
+::: api lightShadowMatrix( light ) : mat4 - Returns the shadow projection matrix uniform node for the specified light.
 - **light**: `Light` - The light source whose shadow matrix to retrieve.
 :::
 
-::: api lightProjectionUV( light: Light, position: vec3 = null ) : vec3 - Computes projected UV coordinates from a light's shadow projection matrix for spotlights and projector effects.
+::: api lightProjectionUV( light, position? ) : vec3 - Computes projected UV coordinates from a light's shadow projection matrix for spotlights and projector effects.
 - **light**: `Light` - The light source used for projection.
 - **position**: `vec3` - (Optional) The world-space position to project. Defaults to `positionWorld`.
 :::
@@ -3914,12 +4350,12 @@ Beyond standard shadow mapping, [Node Material](#node-material) provides dedicat
 <code name="castShadowNode" default="true">Cast Shadow Node</code>
 <code name="displacedShadowPosition">Displaced Shadow Position</code>
 
-::: api shadow( light: Light, shadow?: LightShadow ) : ShadowNode - Creates a shadow node for directional or spot lights.
+::: api shadow( light, shadow? ) : ShadowNode - Creates a shadow node for directional or spot lights.
 - **light**: `Light` - The shadow casting light.
 - **shadow**: `LightShadow` - (Optional) The light shadow instance. Defaults to `light.shadow`.
 :::
 
-::: api pointShadow( light: PointLight, shadow?: LightShadow ) : PointShadowNode - Creates an omnidirectional point shadow node.
+::: api pointShadow( light, shadow? ) : PointShadowNode - Creates an omnidirectional point shadow node.
 - **light**: `PointLight` - The shadow casting point light.
 - **shadow**: `LightShadow` - (Optional) The point light shadow instance.
 :::
@@ -3927,6 +4363,8 @@ Beyond standard shadow mapping, [Node Material](#node-material) provides dedicat
 `shadowPositionWorld` represents the world-space position evaluated when sampling shadow maps. It defaults to `positionWorld`, but can be overridden per-material via `receivedShadowPositionNode` or inside custom shading contexts (e.g. volumetric raymarching) via `context.shadowPositionWorld`:
 
 ::: api shadowPositionWorld : vec3 - Accessor representing the world-space position evaluated during shadow map sampling and shadow passes. :::
+
+Custom shading contexts can also replace the shadow filter of the lights with `context.shadowFilter`, e.g. a single shadow sample per step in volumetric raymarching, where the steps of the ray already smooth the shadow. The function receives the same object as the built-in filters, such as `BasicShadowFilter`, `PCFShadowFilter`, `VSMShadowFilter` and `BasicPointShadowFilter`: `{ depthTexture, shadowCoord, shadow, depthLayer }` for directional and spot lights, and `{ depthTexture, bd3D, dp, distance, shadow }` for point lights.
 
 ```tsl castShadowNode
 import 'scenes/plane';
@@ -4410,6 +4848,26 @@ glowMaterial.mrtNode = mrt( {
 } );
 ```
 
+### Motion Vectors
+
+Temporal effects such as TRAA, motion blur, SSR and SSGI reproject the previous frame with motion vectors written to an MRT attachment:
+
+::: api velocity : vec2 - The screen-space motion of the fragment since the previous frame, the difference between the current and previous position in NDC space (`xy`, Y up). Skinned, morphed, instanced and batched meshes are supported. :::
+
+::: api velocityViewZ : float - The change of the view-space depth of the fragment since the previous frame. It depends on the uniforms of `velocity`, so both must be used in the same material. :::
+
+```js
+import { pass, mrt, output, normalView, velocity, velocityViewZ, vec3 } from 'three/tsl';
+
+const scenePass = pass( scene, camera );
+
+scenePass.setMRT( mrt( {
+	output,
+	normal: normalView,
+	velocity: vec3( velocity, velocityViewZ )
+} ) );
+```
+
 ```tsl splitView
 import 'scenes/shaderball';
 import { pass, mrt, output, normalWorld, positionWorld, screenUV, step, mix } from 'three/tsl';
@@ -4496,6 +4954,12 @@ Effects are encapsulated into reusable nodes from `three/addons/tsl/display/` th
 - **params**: `Object` - (Optional) Lensflare parameters.
 :::
 
+::: api lensDirt( node, dirtTextureNode, intensity? ) : Node - Reveals a lens dirt texture wherever the scene is bright. The input is typically a blurred luminance of the scene, such as a bloom pass; a wider blur reveals the dirt over a larger area. Import from `three/addons/tsl/display/lensDirt.js`.
+- **node**: `Node` - Blurred scene luminance, e.g. the result of `bloom()`.
+- **dirtTextureNode**: `TextureNode` - The lens dirt texture.
+- **intensity**: `float` - (Optional) Intensity of the lens dirt. Defaults to `1`.
+:::
+
 ::: api dof( node, viewZNode, focusDistance?, focalLength?, bokehScale? ) : DepthOfFieldNode - Creates a realistic bokeh Depth of Field lens blur.
 - **node**: `Node` - Input color texture or pass node.
 - **viewZNode**: `Node` - View-space Z depth buffer node (e.g. `pass.getViewZNode()`).
@@ -4575,6 +5039,15 @@ Effects are encapsulated into reusable nodes from `three/addons/tsl/display/` th
 ::: api smaa( node ) : SMAANode - Applies Subpixel Morphological Anti-Aliasing (SMAA) with subpixel pattern reconstruction.
 - **node**: `Node` - Input linear scene pass node.
 - **options**: `Object` - (Optional) Additional options.
+:::
+
+::: api reprojectedBeauty( beautyPass, prePass ) : ReprojectedBeautyNode - Reprojects the beauty of the previous frame into the current one, so screen-space effects such as SSR or SSGI can trace it before the beauty of the current frame is rendered. RGB holds the color, alpha the history support. Import from `three/addons/tsl/display/ReprojectedBeautyNode.js`.
+- **beautyPass**: `PassNode` - The beauty pass, rendered after the effect.
+- **prePass**: `PassNode` - The pre-pass providing the depth and a `velocity` output with `vec3( velocity, velocityViewZ )`.
+:::
+
+::: api clampHalfFloat( color ) : vec4 - Clamps a color to the finite range of half float render targets, so NaN, negative and infinite values can't enter them, e.g. the history of temporal effects.
+- **color**: `vec4` - The color to clamp.
 :::
 
 ```tsl bloomExample
@@ -4744,10 +5217,17 @@ For such scenarios, set **`renderPipeline.outputColorTransform = false`** and us
 
 ::: api renderPipeline.outputColorTransform : boolean - Controls whether default tone mapping and color space transformation are automatically applied to the pipeline's output node. Defaults to `true`. :::
 
-::: api renderOutput( colorNode, toneMapping?, outputColorSpace? ) : RenderOutputNode - Applies tone mapping and color space transformation to a color node.
+::: api renderOutput( colorNode, toneMapping?, outputColorSpace?, dithering? ) : RenderOutputNode - Applies tone mapping, color space transformation and dithering to a color node.
 - **colorNode**: `Node` - The color or pass node to transform.
 - **toneMapping**: `number` - (Optional) Tone mapping technique to apply. Defaults to the renderer's active tone mapping.
 - **outputColorSpace**: `string` - (Optional) Target color space. Defaults to the renderer's active output color space (typically `SRGBColorSpace`).
+- **dithering**: `boolean` - (Optional) Whether to apply dithering. Defaults to the renderer's `dithering` setting.
+:::
+
+::: api renderer.dithering : boolean - Adds a small amount of screen-space noise to the final output to remove the appearance of banding in smooth gradients. Defaults to `false`. :::
+
+::: api dither( color ) : vec4 - Applies the dithering of the output to a color: noise in the range of Â±0.5/255, to be used on the final color right before it is written to an 8-bit target.
+- **color**: `vec4` - The input color.
 :::
 
 ```js
@@ -4876,6 +5356,26 @@ Timer nodes allow accessing the elapsed time and the delta time of the current f
 
 ::: api deltaTime : float - Represents the delta time in seconds. :::
 
+By default, the renderer starts a new frame on each tick of its animation loop, which updates `time`, `deltaTime` and the nodes with frame events. To render offline at a fixed frame rate or render multiple subframes per animation frame, disable `frameAutoUpdate` and update the frame manually:
+
+::: api renderer.frameAutoUpdate : boolean - Whether the renderer starts a new frame automatically in its animation loop. Defaults to `true`. :::
+
+::: api renderer.updateFrame( deltaTime? ) : void - Finishes the current frame and starts a new one. Call it once per frame when `frameAutoUpdate` is `false`.
+- **deltaTime**: `number` - (Optional) The delta time in seconds. Defaults to the elapsed time since the last frame update.
+:::
+
+```js
+// Render a video at a fixed rate of 30 frames per second
+renderer.frameAutoUpdate = false;
+
+for ( let i = 0; i < frameCount; i ++ ) {
+
+	renderer.updateFrame( 1 / 30 );
+	renderer.render( scene, camera );
+
+}
+```
+
 ```tsl timeExample
 import 'scenes/shaderball';
 import { positionLocal, time, color } from 'three/tsl';
@@ -4966,13 +5466,16 @@ Rotation functions allow you to rotate 2D coordinates or 3D positions/vectors. T
 
 <code name="teapotEmitter" default="true">Teapot Emitter</code>
 
-::: api rotate( position, rotation, order='XYZ' ) : Node - Applies a rotation to the given position or vector node.
+::: api rotate( position, rotation, order? ) : Node - Applies a rotation to the given position or vector node.
 - **position**: `vec2 | vec3` - The 2D or 3D vector to rotate.
 - **rotation**: `float | vec3` - For 2D positions, a single float angle (in radians). For 3D positions, a Euler rotation vector containing rotation angles for the X, Y, and Z axes.
-- **order**: `string` - The Euler rotation order (e.g. `'XYZ'`, `'YZX'`, `'ZXY'`, `'XZY'`, `'YXZ'`, `'ZYX'`). Only used for 3D rotation. Defaults to `'XYZ'`.
+- **order**: `string` - (Optional) The Euler rotation order (e.g. `'XYZ'`, `'YZX'`, `'ZXY'`, `'XZY'`, `'YXZ'`, `'ZYX'`). Only used for 3D rotation. Defaults to `'XYZ'`.
 :::
 
-::: api .rotate( rotation, order='XYZ' ) : Node - Method chaining helper to rotate the current position or vector node. :::
+::: api .rotate( rotation, order? ) : Node - Method chaining helper to rotate the current position or vector node.
+- **rotation**: `float | vec3` - Rotation angle in radians for 2D positions, or Euler rotation angles for 3D positions.
+- **order**: `string` - (Optional) The Euler rotation order. Only used for 3D rotation. Defaults to `'XYZ'`.
+:::
 
 ```tsl teapotEmitter
 import 'scenes/empty';
@@ -5066,9 +5569,9 @@ TSL provides dedicated utility functions for transforming 2D UV texture coordina
 
 <code name="replaceDefaultUVExample">Replace Default UV</code>
 
-::: api replaceDefaultUV( callback, node = null ) : ContextNode - Replaces the default UV coordinates used in texture lookups across a material or sub-graph.
+::: api replaceDefaultUV( callback, node? ) : ContextNode - Replaces the default UV coordinates used in texture lookups across a material or sub-graph.
 - **callback**: `Function(Node): Node<vec2> | Node<vec2>` - A callback receiving the texture node and returning the new UV coordinates, or a replacement UV node directly.
-- **node**: `Node` - (Optional) An optional target node to which the context will be applied. Defaults to `null`.
+- **node**: `Node` - (Optional) Target node to which the context will be applied. Defaults to `null`.
 :::
 
 ### Example
@@ -5512,6 +6015,14 @@ In modern rendering and deferred pipelines (MRT), packing reduces memory bandwid
 - **xy**: `vec2` - The X and Y coordinates in the `[-1, 1]` range.
 :::
 
+::: api packNormalToOctahedral( normal ) : vec2 - Encodes a nonzero direction as signed octahedral coordinates in `[-1, 1]`. The input does not need to be normalized. Store the result in a signed two-channel format such as RG16F.
+- **normal**: `vec3` - The nonzero direction to encode.
+:::
+
+::: api unpackOctahedralToNormal( encoded ) : vec3 - Decodes signed octahedral coordinates back into a normalized direction.
+- **encoded**: `vec2` - The signed octahedral coordinates in `[-1, 1]`.
+:::
+
 ### Float & Vector Bit-Packing
 
 ::: api packSnorm2x16( value ) : uint - Packs two signed normalized floats into a single 32-bit unsigned integer. :::
@@ -5762,18 +6273,22 @@ Functions for adjusting and manipulating colors.
 
 <code name="colorAdjustmentsExample" default="true">Color Adjustments Showcase</code>
 
-::: api grayscale( color ) - Computes a grayscale color value for the given RGB color based on luminance. Returns `vec3`.
+::: api grayscale( color, luminanceCoefficients? ) - Computes a grayscale value for the given RGB color based on luminance. Returns `float`.
 - **color**: `vec3` - Input RGB color value.
+- **luminanceCoefficients**: `vec3` - (Optional) Luminance coefficients node. Defaults to `workingLuminanceCoefficients`.
 :::
+
+::: api workingLuminanceCoefficients : vec3 - Luminance coefficients of the current working color space. Evaluated once per build, so it can be used as the default value of a parameter in functions with layout. :::
 
 ::: api luminance( color, luminanceCoefficients? ) - Calculates the luminance (perceived brightness) of an RGB color. Returns `float`.
 - **color**: `vec3` - Input RGB color value.
 - **luminanceCoefficients**: `vec3` - (Optional) Luminance coefficients node. Defaults to current working color space coefficients.
 :::
 
-::: api saturation( color, adjustment? ) - Adjusts the saturation of an RGB color. Returns `vec3`.
+::: api saturation( color, adjustment?, luminanceCoefficients? ) - Adjusts the saturation of an RGB color. Returns `vec3`.
 - **color**: `vec3` - Input RGB color value.
 - **adjustment**: `float` - (Optional) Conversion factor. Values `< 1` desaturate, values `> 1` super-saturate. Defaults to `float( 1 )`.
+- **luminanceCoefficients**: `vec3` - (Optional) Luminance coefficients node. Defaults to `workingLuminanceCoefficients`.
 :::
 
 ::: api vibrance( color, adjustment? ) - Selectively enhances the intensity of less saturated RGB colors while preserving saturated ones. Returns `vec3`.
@@ -5908,6 +6423,8 @@ When referenced in a TSL graph, nodes like `materialColor`, `materialRoughness`,
 
 ::: api materialDispersion : float - Chromatic dispersion strength. :::
 
+::: api materialDiffuseRoughness : float - Diffuse roughness of the EON diffuse BRDF (composed via `diffuseRoughness * diffuseRoughnessMap.r`). :::
+
 ### Environment & Occlusion
 
 ::: api materialAO : float - Ambient occlusion value (composed via `aoMap.r - 1 * aoMapIntensity + 1`). :::
@@ -5927,6 +6444,26 @@ When referenced in a TSL graph, nodes like `materialColor`, `materialRoughness`,
 :::
 
 > Note: `materialReference()` creates a live link to any JavaScript material property: whenever `material[ name ]` is modified on the CPU, the GPU uniform updates automatically without triggering a shader recompilation.
+
+### Node Material Instance
+
+`NodeMaterialInstance` creates material instances that reuse the shader of a node material with their own property values. All instances created from the same node material share a single shader build, and their values are read in the shared node graph with `materialReference( name, type )`:
+
+```js
+import * as THREE from 'three/webgpu';
+import { materialReference } from 'three/tsl';
+
+const nodeMaterial = new THREE.MeshBasicNodeMaterial();
+nodeMaterial.colorNode = materialReference( 'myColor', 'color' );
+
+const redMaterial = new THREE.NodeMaterialInstance( nodeMaterial );
+redMaterial.myColor = new THREE.Color( 1, 0, 0 );
+
+const blueMaterial = new THREE.NodeMaterialInstance( nodeMaterial );
+blueMaterial.myColor = new THREE.Color( 0, 0, 1 );
+```
+
+> Note: Configure the node material before creating instances. Node properties such as `colorNode` are read-only on the instance and always read from the node material.
 
 ```tsl materialInputsExample
 import 'scenes/shaderball';
@@ -6253,6 +6790,10 @@ It allows materials, render passes, and individual sub-graphs to inject configur
 
 ::: api getAO : Function - Callback `( inputNode, { material } ) => Node` to customize or modulate ambient occlusion evaluation across the sub-tree. :::
 
+::: api getAttribute : Function - Callback `( name, builder ) => Node | null` that provides the values of geometry attributes (e.g. `'uv'`, `'normal'`) in the sub-tree, like an override. Useful when vertices are pulled from storage buffers or the surface is reconstructed per fragment. Return the same node for the same attribute, or `null` to keep the geometry attribute. :::
+
+::: api getTextureGradient : Function - Callback `( textureNode, builder ) => [ dUVdx, dUVdy ] | null` that provides analytic UV gradients for textures sampled with the default UV, without an explicit `level`, `bias` or `grad`. The texture matrix is applied to the gradients automatically. :::
+
 ### Context Hierarchy Cascade
 
 Context configuration flows downward from the highest level of the rendering engine down to individual node expressions:
@@ -6441,22 +6982,36 @@ plane.material.colorNode = finalColor.debug();
 
 <page name="Builtin Context">
 
-TSL provides pre-built context helpers such as **`builtinAOContext()`** and **`builtinShadowContext()`** to quickly modify ambient occlusion and lighting shadow behavior across a material or node sub-graph without manually writing custom `getAO` or `getShadow` context handler objects.
+TSL provides pre-built context helpers such as **`builtinAOContext()`**, **`builtinShadowContext()`**, **`builtinIndirectDiffuseContext()`** and **`builtinIndirectSpecularContext()`** to quickly modify ambient occlusion, shadows and indirect lighting across a material or node sub-graph without manually writing custom context handler objects. They are typically assigned to `pass.contextNode` to feed screen-space effects such as SSAO, SSGI and SSR back into the lighting of the scene.
 
-::: api builtinAOContext( aoNode, node = null ) : ContextNode - Intercepts `getAO` to modulate ambient occlusion for non-transparent materials by `aoNode`.
+::: api builtinAOContext( aoNode, node? ) : ContextNode - Intercepts `getAO` to modulate ambient occlusion for non-transparent materials by `aoNode`.
 - **aoNode**: `Node` - The ambient occlusion node to multiply.
-- **node**: `Node` - Optional node expression to wrap with this AO context. Defaults to `null`.
+- **node**: `Node` - (Optional) Node expression to wrap with this AO context. Defaults to `null`.
 :::
 
 ::: api .builtinAOContext( aoNode ) : ContextNode - Method chaining helper to wrap the current node expression with a built-in AO context. :::
 
-::: api builtinShadowContext( shadowNode, light, node = null ) : ContextNode - Intercepts `getShadow` to modulate the shadow color of a specific light by `shadowNode`.
+::: api builtinShadowContext( shadowNode, light, node? ) : ContextNode - Intercepts `getShadow` to modulate the shadow color of a specific light by `shadowNode`.
 - **shadowNode**: `Node` - The shadow modulation node.
 - **light**: `Light` - The target light whose shadow should be modulated.
-- **node**: `Node` - Optional node expression to wrap with this shadow context. Defaults to `null`.
+- **node**: `Node` - (Optional) Node expression to wrap with this shadow context. Defaults to `null`.
 :::
 
 ::: api .builtinShadowContext( shadowNode, light ) : ContextNode - Method chaining helper to wrap the current node expression with a built-in shadow context. :::
+
+::: api builtinIndirectDiffuseContext( diffuseNode, node? ) : ContextNode - Adds indirect diffuse lighting, e.g. global illumination, to the materials. The materials add the irradiance as is, without applying occlusion, and scale their own occluded irradiance by one minus the coverage. Materials with `transparent` enabled are skipped.
+- **diffuseNode**: `vec4` - The indirect diffuse irradiance in RGB and its coverage in alpha.
+- **node**: `Node` - (Optional) Node expression to wrap with this context. Defaults to `null`.
+:::
+
+::: api .builtinIndirectDiffuseContext( diffuseNode ) : ContextNode - Method chaining helper to wrap the current node expression with a built-in indirect diffuse context. :::
+
+::: api builtinIndirectSpecularContext( specularNode, node? ) : ContextNode - Adds indirect specular lighting, e.g. screen-space reflections, to the materials. The materials add the radiance as is and scale their own radiance by one minus the coverage, then shade the sum with their BRDF. Materials with `transparent` enabled are skipped.
+- **specularNode**: `vec4` - The indirect specular radiance in RGB and its coverage in alpha.
+- **node**: `Node` - (Optional) Node expression to wrap with this context. Defaults to `null`.
+:::
+
+::: api .builtinIndirectSpecularContext( specularNode ) : ContextNode - Method chaining helper to wrap the current node expression with a built-in indirect specular context. :::
 
 ### Example
 
@@ -6465,6 +7020,18 @@ import { builtinAOContext } from 'three/tsl';
 
 // Modulate global ambient occlusion and shadow for the material
 myPass.contextNode = builtinAOContext( screenSpaceAO ).builtinShadowContext( screenSpaceShadow, dirLight );
+```
+
+```js
+import { builtinIndirectDiffuseContext, builtinIndirectSpecularContext, vec4, screenUV } from 'three/tsl';
+
+// SSGI: irradiance in RGB, the coverage of the AO in alpha
+const giContext = builtinIndirectDiffuseContext( vec4( gi.sample( screenUV ).rgb.mul( Math.PI ), ao.sample( screenUV ).r.oneMinus() ) );
+
+// SSR: reflected radiance in RGB, the coverage of the hits in alpha
+const ssrContext = builtinIndirectSpecularContext( ssr.sample( screenUV ) );
+
+beautyPass.contextNode = giContext;
 ```
 
 </page>
@@ -6482,8 +7049,10 @@ This acts as dynamic dependency injection for shaders, allowing you to replace f
 - **callbackOrNode**: `Function | Node` - A callback `(builder) => Node` returning the replacement, or the replacement `Node` directly.
 :::
 
-::: api overrideNodes( overrides ) : OverrideContextNode - Overrides multiple target nodes simultaneously during compilation.
+::: api overrideNodes( overrides, flowNode?, shaderStage? ) : OverrideContextNode - Overrides multiple target nodes simultaneously during compilation.
 - **overrides**: `Array<[Node, Function | Node]> | Map<Node, Function | Node>` - Map or array of pairs mapping target nodes to their respective replacement callbacks or nodes.
+- **flowNode**: `Node` - (Optional) The node whose context should be modified. Defaults to `null`.
+- **shaderStage**: `string` - (Optional) The shader stage the overrides apply to (`'vertex'` or `'fragment'`). Defaults to `null` (all stages). With `'fragment'`, all varyings of the context are evaluated in the fragment stage, e.g. if the surface is reconstructed per fragment.
 :::
 
 ```js
@@ -6499,7 +7068,7 @@ material.contextNode = overrideNodes( [
 
 ::: api .overrideNode( targetNode, callbackOrNode ) : OverrideContextNode - Method chaining helper to override a single target node for a specific node expression. :::
 
-::: api .overrideNodes( overrides ) : OverrideContextNode - Method chaining helper to override multiple target nodes for a specific node expression. :::
+::: api .overrideNodes( overrides, shaderStage? ) : OverrideContextNode - Method chaining helper to override multiple target nodes for a specific node expression. :::
 
 ### Compilation Flow
 
@@ -6525,6 +7094,16 @@ resolveMaterial.contextNode = overrideNodes( [
 	[ positionViewDirection, gBufferPositionView.negate().normalize() ],
 	[ normalView, gBufferNormalView ]
 ] );
+```
+
+If the overrides only make sense per fragment, pass the shader stage so the vertex stage keeps the original nodes:
+
+```js
+// Overrides only apply in the fragment stage, varyings of the context are evaluated per fragment
+resolveMaterial.contextNode = overrideNodes( [
+	[ positionView, gBufferPositionView ],
+	[ normalView, gBufferNormalView ]
+], null, 'fragment' );
 ```
 
 #### 3. Scoped Sub-Graph Substitution
@@ -6598,7 +7177,7 @@ However, if you want to evaluate the **same node** under different parameters (s
 
 `isolate( node )` or `.isolate()` tells TSL to create an **isolated cache scope**, forcing the node to be evaluated fresh without reusing or overwriting existing cache data.
 
-::: api isolate( node: Node ) : IsolateNode - Creates an isolated cache wrapper for a node.
+::: api isolate( node ) : IsolateNode - Creates an isolated cache wrapper for a node.
 - **node**: `Node` - The node whose evaluation cache should be isolated.
 :::
 
@@ -6667,19 +7246,19 @@ Calling `.once()` on a `Fn()` creates a **singleton function**: TSL evaluates it
 
 **Sub-Builds** solve this by creating scoped compilation layers (like `'POSITION'` or `'NORMAL'`). Passing `.once( [ 'POSITION' ] )` tells TSL to maintain a separate cache for that specific stage instead of reusing a single global value.
 
-::: api Fn().once( subBuilds: Array<string> = null ) : FunctionNode - Configures a TSL function to execute and cache its output node once per build, with optional isolated caching across specified sub-build layers.
-- **subBuilds**: `Array<string>` - (Optional) Array of sub-build layer names (e.g. `[ 'NORMAL', 'VERTEX' ]`) under which the function is cached independently.
+::: api fn.once( subBuilds? ) : FunctionNode - Configures a TSL function, `fn`, to execute and cache its output node once per build, with optional isolated caching across specified sub-build layers.
+- **subBuilds**: `Array<string>` - (Optional) Array of sub-build layer names (e.g. `[ 'NORMAL', 'VERTEX' ]`) under which the function is cached independently. Defaults to `null`.
 :::
 
-::: api subBuild( node: Node, name: string, type: string = null ) : SubBuildNode - Wraps a node to be built within an isolated sub-build scope (e.g. `'VERTEX'`, `'NORMAL'`, `'POSITION'`).
+::: api subBuild( node, name, type? ) : SubBuildNode - Wraps a node to be built within an isolated sub-build scope (e.g. `'VERTEX'`, `'NORMAL'`, `'POSITION'`).
 - **node**: `Node` - The target node to evaluate inside the sub-build layer.
 - **name**: `string` - The name of the sub-build compilation layer.
-- **type**: `string` - (Optional) The output type of the node.
+- **type**: `string` - (Optional) The output type of the node. Defaults to `null`.
 :::
 
-::: api builder.getSubBuildProperty( property: string = '', node: Node = null ) : string - Returns a sub-build prefixed property or varying identifier (e.g. `'POSITION_v_positionWorld'`).
-- **property**: `string` - The base property or varying name to prefix.
-- **node**: `Node` - (Optional) Target node used to resolve the closest sub-build scope.
+::: api builder.getSubBuildProperty( property?, node? ) : string - Returns a sub-build prefixed property or varying identifier (e.g. `'POSITION_v_positionWorld'`).
+- **property**: `string` - (Optional) The base property or varying name to prefix. Defaults to `''`.
+- **node**: `Node` - (Optional) Target node used to resolve the closest sub-build scope. Defaults to `null`.
 :::
 
 ### How `positionWorld` Works

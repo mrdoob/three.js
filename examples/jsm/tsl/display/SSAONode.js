@@ -1,5 +1,5 @@
-import { RenderTarget, Vector2, TempNode, QuadMesh, NodeMaterial, RendererUtils, RedFormat } from 'three/webgpu';
-import { reference, logarithmicDepthToViewZ, viewZToPerspectiveDepth, getViewPosition, getScreenPositionFromClip, vogelDiskSample, interleavedGradientNoise, nodeObject, Fn, float, NodeUpdateType, uv, uniform, Loop, vec4, int, dot, max, clamp, length, screenCoordinate, PI2, texture, passTexture, context } from 'three/tsl';
+import { RenderTarget, Vector2, Node, QuadMesh, NodeMaterial, RendererUtils, RedFormat } from 'three/webgpu';
+import { reference, getViewPosition, getScreenPositionFromClip, vogelDiskSample, interleavedGradientNoise, nodeObject, Fn, float, NodeUpdateType, uv, uniform, Loop, vec4, int, dot, max, clamp, length, screenCoordinate, PI2, texture, passTexture, context, isBackgroundDepth, projectionDepth } from 'three/tsl';
 import { depthAwareBlur } from './depthAwareBlur.js';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -15,21 +15,39 @@ let _rendererState;
  * lower cost. A built-in separable, depth-aware blur denoises the result so it can be used without
  * temporal accumulation.
  * ```js
+ * const renderPipeline = new THREE.RenderPipeline( renderer );
+ *
+ * // pre-pass for normals and depth
+ *
+ * const prePass = pass( scene, camera );
+ * prePass.transparent = false;
+ * prePass.setMRT( mrt( {
+ * 	output: normalView
+ * } ) );
+ *
+ * const prePassNormal = prePass.getTextureNode();
+ * const prePassDepth = prePass.getTextureNode( 'depth' );
+ *
+ * // scene pass
+ *
  * const scenePass = pass( scene, camera );
- * scenePass.setMRT( mrt( { output, normal: normalView } ) );
- * const scenePassColor = scenePass.getTextureNode( 'output' );
- * const scenePassDepth = scenePass.getTextureNode( 'depth' );
- * const scenePassNormal = scenePass.getTextureNode( 'normal' );
  *
- * const aoPass = ssao( scenePassDepth, scenePassNormal, camera );
+ * // ao
  *
- * renderPipeline.outputNode = scenePassColor.mul( aoPass.r );
+ * const aoPass = ssao( prePassDepth, prePassNormal, camera );
+ * const aoPassOutput = aoPass.getTextureNode();
+ *
+ * // apply the ambient occlusion to the scene
+ *
+ * scenePass.contextNode = builtinAOContext( aoPassOutput.sample( screenUV ).r );
+ *
+ * renderPipeline.outputNode = scenePass;
  * ```
  *
- * @augments TempNode
+ * @augments Node
  * @three_import import { ssao } from 'three/addons/tsl/display/SSAONode.js';
  */
-class SSAONode extends TempNode {
+class SSAONode extends Node {
 
 	static get type() {
 
@@ -140,7 +158,7 @@ class SSAONode extends TempNode {
 		 * @type {RenderTarget}
 		 */
 		this._aoRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, format: RedFormat } );
-		this._aoRenderTarget.texture.name = 'SSAONode.AO';
+		this._aoRenderTarget.texture.name = 'SSAO / AO';
 
 		/**
 		 * The render target the intermediate (horizontally blurred) result is rendered into.
@@ -149,7 +167,7 @@ class SSAONode extends TempNode {
 		 * @type {RenderTarget}
 		 */
 		this._blurRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, format: RedFormat } );
-		this._blurRenderTarget.texture.name = 'SSAONode.Blur';
+		this._blurRenderTarget.texture.name = 'SSAO / Blur';
 
 		/**
 		 * Represents the projection matrix of the scene's camera.
@@ -283,7 +301,7 @@ class SSAONode extends TempNode {
 		// ambient occlusion
 
 		_quadMesh.material = this._aoMaterial;
-		_quadMesh.name = 'SSAO.AO';
+		_quadMesh.name = 'SSAO / AO';
 		renderer.setRenderTarget( this._aoRenderTarget );
 		_quadMesh.render( renderer );
 
@@ -292,7 +310,7 @@ class SSAONode extends TempNode {
 		if ( this.blurEnabled === true ) {
 
 			_quadMesh.material = this._blurMaterial;
-			_quadMesh.name = 'SSAO.Blur';
+			_quadMesh.name = 'SSAO / Blur';
 
 			this._blurInput.value = this._aoRenderTarget.texture;
 			this._blurDirection.value.set( 1 / this.resolution.x, 0 );
@@ -320,21 +338,7 @@ class SSAONode extends TempNode {
 
 		const uvNode = uv();
 
-		const sampleDepth = ( uv ) => {
-
-			const depth = this.depthNode.sample( uv ).r;
-
-			if ( builder.renderer.logarithmicDepthBuffer === true ) {
-
-				const viewZ = logarithmicDepthToViewZ( depth, this._cameraNear, this._cameraFar );
-
-				return viewZToPerspectiveDepth( viewZ, this._cameraNear, this._cameraFar );
-
-			}
-
-			return depth;
-
-		};
+		const sampleDepth = ( uv ) => projectionDepth( this.depthNode.sample( uv ).r, this._cameraNear, this._cameraFar );
 
 		// ambient occlusion
 
@@ -342,7 +346,7 @@ class SSAONode extends TempNode {
 
 			const depth = sampleDepth( uvNode ).toVar();
 
-			depth.greaterThanEqual( 1.0 ).discard();
+			isBackgroundDepth( depth ).discard();
 
 			const viewPosition = getViewPosition( uvNode, depth, this._cameraProjectionMatrixInverse ).toVar();
 			const viewNormal = this.normalNode.sample( uvNode ).rgb.normalize().toVar();

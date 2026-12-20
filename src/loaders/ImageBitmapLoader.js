@@ -23,7 +23,7 @@ const _errorMap = new WeakMap();
  *
  * ```js
  * const loader = new THREE.ImageBitmapLoader();
- * loader.setOptions( { imageOrientation: 'flipY' } ); // set options if needed
+ * loader.setOptions( { imageOrientation: 'flipY', premultiplyAlpha: 'none' } ); // set options if needed
  * const imageBitmap = await loader.loadAsync( 'image.png' );
  *
  * const texture = new THREE.Texture( imageBitmap );
@@ -85,6 +85,8 @@ class ImageBitmapLoader extends Loader {
 	/**
 	 * Sets the given loader options. The structure of the object must match the `options` parameter of
 	 * [createImageBitmap](https://developer.mozilla.org/en-US/docs/Web/API/Window/createImageBitmap).
+	 * The given object replaces the current options (including the default `premultiplyAlpha: 'none'`),
+	 * it is not merged. `colorSpaceConversion` is always set to `'none'`.
 	 *
 	 * Note: When caching is enabled, the cache key is based on the URL only. Loading the same URL with
 	 * different options will return the cached result of the first request.
@@ -166,8 +168,10 @@ class ImageBitmapLoader extends Loader {
 		}
 
 		const fetchOptions = {};
-		fetchOptions.credentials = ( this.crossOrigin === 'anonymous' ) ? 'same-origin' : 'include';
+		fetchOptions.credentials = ( this.withCredentials || this.crossOrigin !== 'anonymous' ) ? 'include' : 'same-origin';
 		fetchOptions.headers = this.requestHeader;
+		fetchOptions.priority = this.priority;
+		fetchOptions.cache = this.cache;
 		fetchOptions.signal = ( typeof AbortSignal.any === 'function' ) ? AbortSignal.any( [ this._abortController.signal, this.manager.abortController.signal ] ) : this._abortController.signal;
 
 		const promise = fetch( url, fetchOptions ).then( function ( res ) {
@@ -176,7 +180,7 @@ class ImageBitmapLoader extends Loader {
 
 		} ).then( function ( blob ) {
 
-			return createImageBitmap( blob, Object.assign( scope.options, { colorSpaceConversion: 'none' } ) );
+			return createImageBitmap( blob, Object.assign( {}, scope.options, { colorSpaceConversion: 'none' } ) );
 
 		} ).then( function ( imageBitmap ) {
 

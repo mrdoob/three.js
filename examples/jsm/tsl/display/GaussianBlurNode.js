@@ -1,4 +1,4 @@
-import { RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, TempNode, NodeUpdateType, warnOnce } from 'three/webgpu';
+import { RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType, warnOnce } from 'three/webgpu';
 import { Fn, float, uv, uniform, convertToTexture, vec2, vec4, passTexture, premultiplyAlpha, unpremultiplyAlpha, context, texture } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -8,10 +8,10 @@ let _rendererState;
 /**
  * Post processing node for creating a gaussian blur effect.
  *
- * @augments TempNode
+ * @augments Node
  * @three_import import { gaussianBlur, premultipliedGaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js';
  */
-class GaussianBlurNode extends TempNode {
+class GaussianBlurNode extends Node {
 
 	static get type() {
 
@@ -69,7 +69,7 @@ class GaussianBlurNode extends TempNode {
 		 * @type {RenderTarget}
 		 */
 		this._horizontalRT = new RenderTarget( 1, 1, { depthBuffer: false } );
-		this._horizontalRT.texture.name = 'GaussianBlurNode.horizontal';
+		this._horizontalRT.texture.name = 'Gaussian Blur / Horizontal';
 
 		/**
 		 * The render target used for the vertical pass.
@@ -78,7 +78,7 @@ class GaussianBlurNode extends TempNode {
 		 * @type {RenderTarget}
 		 */
 		this._verticalRT = new RenderTarget( 1, 1, { depthBuffer: false } );
-		this._verticalRT.texture.name = 'GaussianBlurNode.vertical';
+		this._verticalRT.texture.name = 'Gaussian Blur / Vertical';
 
 		/**
 		 * The result of the effect is represented as a separate texture node.
@@ -187,7 +187,7 @@ class GaussianBlurNode extends TempNode {
 
 		renderer.setRenderTarget( this._horizontalRT );
 
-		_quadMesh.name = 'Gaussian Blur [ Horizontal Pass ]';
+		_quadMesh.name = 'Gaussian Blur / Horizontal';
 		_quadMesh.render( renderer );
 
 		// vertical
@@ -196,7 +196,7 @@ class GaussianBlurNode extends TempNode {
 
 		renderer.setRenderTarget( this._verticalRT );
 
-		_quadMesh.name = 'Gaussian Blur [ Vertical Pass ]';
+		_quadMesh.name = 'Gaussian Blur / Vertical';
 		_quadMesh.render( renderer );
 
 		// restore

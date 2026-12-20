@@ -5,16 +5,21 @@ import {
 	Plane,
 	Line3,
 	DepthTexture,
+	Compatibility,
 	LessCompare,
+	GreaterEqualCompare,
+	LinearFilter,
+	NearestFilter,
+	PCFShadowMap,
 	Vector2,
-	RedFormat,
 	ArrayCamera,
 	VSMShadowMap,
 	RendererUtils,
-	Quaternion
+	Quaternion,
+	UnsignedIntType
 } from 'three/webgpu';
 
-import { min, Fn, shadow, NodeUpdateType } from 'three/tsl';
+import { Fn, int, lightShadowMatrix, mix, normalWorld, reference, renderGroup, shadow, shadowPositionWorld, texture, vec2, vec3, vec4, NodeUpdateType } from 'three/tsl';
 
 const { resetRendererAndSceneState, restoreRendererAndSceneState } = RendererUtils;
 let _rendererState;
@@ -57,6 +62,7 @@ class TileShadowNode extends ShadowBaseNode {
 	 * @param {number} [options.tilesX=2] - The number of tiles along the X-axis.
 	 * @param {number} [options.tilesY=2] - The number of tiles along the Y-axis.
 	 * @param {Object} [options.resolution] - The resolution of the shadow map.
+	 * @param {number} [options.depthType=UnsignedIntType] - The type of the tile depth texture. `UnsignedShortType` halves the memory when the depth range allows it.
 	 * @param {boolean} [options.debug=false] - Whether to enable debug mode.
 	 */
 	constructor( light, options = {} ) {
@@ -67,7 +73,8 @@ class TileShadowNode extends ShadowBaseNode {
 		this.config = {
 			tilesX: options.tilesX || 2,
 			tilesY: options.tilesY || 2,
-			resolution: options.resolution || light.shadow.mapSize,
+			resolution: options.resolution || this.shadow.mapSize,
+			depthType: options.depthType || UnsignedIntType,
 			debug: options.debug !== undefined ? options.debug : false
 		};
 
@@ -80,13 +87,11 @@ class TileShadowNode extends ShadowBaseNode {
 		this.initialLightDirection = new Vector3();
 		this.updateLightDirection();
 
-		this._cameraFrameId = new WeakMap();
-
 		this.shadowSize = {
-			top: light.shadow.camera.top,
-			bottom: light.shadow.camera.bottom,
-			left: light.shadow.camera.left,
-			right: light.shadow.camera.right,
+			top: this.shadow.camera.top,
+			bottom: this.shadow.camera.bottom,
+			left: this.shadow.camera.left,
+			right: this.shadow.camera.right,
 		};
 
 		this.lights = [];
@@ -159,12 +164,14 @@ class TileShadowNode extends ShadowBaseNode {
 		// Clear existing lights/nodes if re-initializing
 		this.disposeLightsAndNodes();
 
-		const depthTexture = new DepthTexture( shadowWidth, shadowHeight, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, tileCount );
-		depthTexture.compareFunction = LessCompare;
-		depthTexture.name = 'ShadowDepthArrayTexture';
-		const shadowMap = builder.createRenderTarget( shadowWidth, shadowHeight, { format: RedFormat, depth: tileCount, useArrayDepthTexture: true } );
+		const depthTexture = new DepthTexture( shadowWidth, shadowHeight, this.config.depthType, undefined, undefined, undefined, undefined, undefined, undefined, undefined, tileCount );
+		depthTexture.compareFunction = builder.renderer.reversedDepthBuffer ? GreaterEqualCompare : LessCompare;
+		depthTexture.name = 'Tile Shadow / Depth';
+		// The color attachment is only sampled for transmitted shadows, which read its color and alpha.
+		const count = builder.renderer.shadowMap.transmitted === true ? 1 : 0;
+		const shadowMap = builder.createRenderTarget( shadowWidth, shadowHeight, { count, depth: tileCount, useArrayDepthTexture: true } );
 		shadowMap.depthTexture = depthTexture;
-		shadowMap.texture.name = 'ShadowTexture';
+		if ( count > 0 ) shadowMap.texture.name = 'Tile Shadow / Shadow';
 		this.shadowMap = shadowMap;
 		const cameras = [];
 
@@ -174,16 +181,15 @@ class TileShadowNode extends ShadowBaseNode {
 
 			const lwLight = new LwLight();
 			lwLight.castShadow = true;
-			const lShadow = light.shadow.clone();
-			lShadow.filterNode = light.shadow.filterNode;
+			const lShadow = this.shadow.clone();
 			const tile = this.tiles[ i ];
 			lShadow.camera.left = this.shadowSize.left + width * tile.x[ 0 ];
 			lShadow.camera.right = this.shadowSize.left + width * tile.x[ 1 ];
 			lShadow.camera.top = this.shadowSize.bottom + height * tile.y[ 1 ];
 			lShadow.camera.bottom = this.shadowSize.bottom + height * tile.y[ 0 ];
-			lShadow.bias = light.shadow.bias;
-			lShadow.camera.near = light.shadow.camera.near;
-			lShadow.camera.far = light.shadow.camera.far;
+			lShadow.bias = this.shadow.bias;
+			lShadow.camera.near = this.shadow.camera.near;
+			lShadow.camera.far = this.shadow.camera.far;
 			lShadow.camera.userData.tileIndex = i;
 			lwLight.shadow = lShadow;
 
@@ -221,6 +227,10 @@ class TileShadowNode extends ShadowBaseNode {
 		const cameraArray = new ArrayCamera( cameras );
 		this.cameraArray = cameraArray;
 
+		// setup() reads depth through this camera.
+		this.shadow.camera.coordinateSystem = builder.renderer.coordinateSystem;
+		this.shadow.camera._reversedDepth = builder.renderer.reversedDepthBuffer;
+
 	}
 
 	/**
@@ -230,7 +240,7 @@ class TileShadowNode extends ShadowBaseNode {
 
 		const light = this.originalLight;
 
-		const shadowCam = light.shadow.camera;
+		const shadowCam = this.shadow.camera;
 		const lsMin = new Vector2( shadowCam.left, shadowCam.bottom );
 		const lsMax = new Vector2( shadowCam.right, shadowCam.top );
 		const fullWidth = lsMax.x - lsMin.x;
@@ -250,14 +260,19 @@ class TileShadowNode extends ShadowBaseNode {
 			lShadow.camera.right = tileRight;
 			lShadow.camera.bottom = tileBottom;
 			lShadow.camera.top = tileTop;
-			lShadow.camera.near = light.shadow.camera.near;
-			lShadow.camera.far = light.shadow.camera.far;
+			lShadow.camera.near = this.shadow.camera.near;
+			lShadow.camera.far = this.shadow.camera.far;
 			lShadow.camera.updateProjectionMatrix();
 			lShadow.camera.updateWorldMatrix( true, false );
 			lShadow.camera.updateMatrixWorld( true );
 			this._shadowNodes[ i ].shadow.needsUpdate = true;
 
 		}
+
+		// The original light does not render a shadow map, but setup() uses its shadow matrix.
+
+		shadowCam.updateProjectionMatrix();
+		this.shadow.updateMatrices( light );
 
 	}
 
@@ -267,16 +282,19 @@ class TileShadowNode extends ShadowBaseNode {
      */
 	updateShadow( frame ) {
 
+		this.update();
+
 		const { shadowMap, light } = this;
 		const { renderer, scene, camera } = frame;
 		const shadowType = renderer.shadowMap.type;
-		const depthVersion = shadowMap.depthTexture.version;
-		this._depthVersionCached = depthVersion;
 		const currentRenderObjectFunction = renderer.getRenderObjectFunction();
 
 		_rendererState = resetRendererAndSceneState( renderer, scene, _rendererState );
 		scene.overrideMaterial = this.getShadowMaterial();
 		renderer.setRenderTarget( this.shadowMap );
+
+		const cameraArrayLayers = this.cameraArray.layers.mask;
+		this.cameraArray.layers.mask = 0;
 
 		for ( let index = 0; index < this.lights.length; index ++ ) {
 
@@ -294,12 +312,18 @@ class TileShadowNode extends ShadowBaseNode {
 
 			shadow.updateMatrices( light );
 
+			// The tiles render through the array camera, so it has to see every tile's layers.
+			this.cameraArray.layers.mask |= shadow.camera.layers.mask;
+
 			renderer.setRenderObjectFunction( this.getShadowRenderObjectFunction( renderer, shadow ) );
 			this.shadowMap.setSize( shadow.mapSize.width, shadow.mapSize.height, shadowMap.depth );
 
 		}
 
+		const sceneName = scene.name;
+		scene.name = 'Tiled Shadow Map';
 		renderer.render( scene, this.cameraArray );
+		scene.name = sceneName;
 		renderer.setRenderObjectFunction( currentRenderObjectFunction );
 
 		if ( light.isPointLight !== true && shadowType === VSMShadowMap ) {
@@ -311,6 +335,8 @@ class TileShadowNode extends ShadowBaseNode {
 
 		restoreRendererAndSceneState( renderer, scene, _rendererState );
 
+		this.cameraArray.layers.mask = cameraArrayLayers;
+
 		for ( let index = 0; index < this.lights.length; index ++ ) {
 
 			const light = this.lights[ index ];
@@ -321,44 +347,6 @@ class TileShadowNode extends ShadowBaseNode {
 		}
 
 		_cameraLayers.length = 0;
-
-	}
-
-	/**
-	 * The implementation performs the update of the shadow map if necessary.
-	 *
-	 * @param {NodeFrame} frame - A reference to the current node frame.
-	 */
-	updateBefore( frame ) {
-
-		const shadow = this.originalLight.shadow;
-
-		let needsUpdate = shadow.needsUpdate || shadow.autoUpdate;
-
-		if ( needsUpdate ) {
-
-			if ( this._cameraFrameId[ frame.camera ] === frame.frameId ) {
-
-				needsUpdate = false;
-
-			}
-
-			this._cameraFrameId[ frame.camera ] = frame.frameId;
-
-		}
-
-		if ( needsUpdate ) {
-
-			this.update();
-			this.updateShadow( frame );
-
-			if ( this.shadowMap.depthTexture.version === this._depthVersionCached ) {
-
-				shadow.needsUpdate = false;
-
-			}
-
-		}
 
 	}
 
@@ -394,16 +382,85 @@ class TileShadowNode extends ShadowBaseNode {
 	 */
 	setup( builder ) {
 
-		if ( this.lights.length === 0 ) {
+		// The shadow map has a color attachment only for transmitted shadows (see init()).
+
+		if ( this.lights.length === 0 || ( this.shadowMap.textures.length > 0 ) !== ( builder.renderer.shadowMap.transmitted === true ) ) {
 
 			this.init( builder );
+
+		}
+
+		// Hardware-filtered depth comparisons for PCF, as in ShadowNode. The shadow type can change between
+		// builds, so this is checked every time; disposing the shadow map recreates it with the new filter.
+
+		const { renderer } = builder;
+		const filter = renderer.shadowMap.type === PCFShadowMap && renderer.hasCompatibility( Compatibility.TEXTURE_COMPARE ) ? LinearFilter : NearestFilter;
+		const depthTexture = this.shadowMap.depthTexture;
+
+		if ( depthTexture.magFilter !== filter ) {
+
+			depthTexture.minFilter = filter;
+			depthTexture.magFilter = filter;
+
+			this.shadowMap.dispose();
 
 		}
 
 		return Fn( ( builder ) => {
 
 			this.setupShadowPosition( builder );
-			return min( ...this._shadowNodes ).toVar( 'shadowValue' );
+
+			// The fragment's position in the full shadow camera gives its tile and the coordinate within it.
+
+			const { tilesX, tilesY } = this.config;
+			const tileShadowNode = this._shadowNodes[ 0 ];
+			const tileShadow = this.lights[ 0 ].shadow;
+			const shadow = this.shadow;
+			const normalBias = reference( 'normalBias', 'float', shadow ).setGroup( renderGroup );
+
+			const shadowPosition = lightShadowMatrix( this.originalLight ).mul( vec4( shadowPositionWorld.add( normalWorld.mul( normalBias ) ), 1 ) );
+			const shadowCoord = tileShadowNode.setupShadowCoord( builder, shadowPosition );
+
+			const grid = shadowCoord.xy.mul( vec2( tilesX, tilesY ) ); // tiles start from the top row
+			const tile = grid.floor().clamp( vec2( 0 ), vec2( tilesX - 1, tilesY - 1 ) );
+			const depthLayer = int( tile.y.mul( tilesX ).add( tile.x ) );
+
+			const tileCoord = vec3( grid.sub( tile ), shadowCoord.z );
+
+			const filterFn = tileShadow.filterNode || tileShadowNode.getShadowFilterFn( builder.renderer.shadowMap.type );
+			const shadowValue = tileShadowNode.setupShadowFilter( builder, {
+				filterFn,
+				depthTexture,
+				shadowCoord: tileCoord,
+				shadow: tileShadow,
+				depthLayer
+			} );
+
+			const shadowIntensity = reference( 'intensity', 'float', shadow ).setGroup( renderGroup );
+
+			let shadowOutput;
+
+			if ( builder.renderer.shadowMap.transmitted === true ) {
+
+				const shadowColor = texture( this.shadowMap.texture, tileCoord ).depth( depthLayer );
+
+				shadowOutput = mix( 1, shadowValue.rgb.mix( shadowColor, 1 ), shadowIntensity.mul( shadowColor.a ) ).toVar( 'shadowValue' );
+
+			} else {
+
+				shadowOutput = mix( 1, shadowValue, shadowIntensity ).toVar( 'shadowValue' );
+
+			}
+
+			// As in ShadowNode.setup(), which the tiles no longer go through.
+
+			if ( builder.material.receivedShadowNode ) {
+
+				shadowOutput = builder.material.receivedShadowNode( shadowOutput );
+
+			}
+
+			return shadowOutput;
 
 		} )();
 

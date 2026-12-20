@@ -26,6 +26,8 @@ const _tempVec3 = /*@__PURE__*/ new Vector3();
  *
  * Note: After the initial use of a texture, its dimensions, format, and type
  * cannot be changed. Instead, call {@link Texture#dispose} on the texture and instantiate a new one.
+ * Changing sampling or upload parameters like wrap modes, filters, anisotropy or `flipY`
+ * after the initial use requires setting {@link Texture#needsUpdate} to `true`.
  *
  * @augments EventDispatcher
  */
@@ -103,7 +105,7 @@ class Texture extends EventDispatcher {
 		 * How the texture is applied to the object. The value `UVMapping`
 		 * is the default, where texture or uv coordinates are used to apply the map.
 		 *
-		 * @type {(UVMapping|CubeReflectionMapping|CubeRefractionMapping|EquirectangularReflectionMapping|EquirectangularRefractionMapping|CubeUVReflectionMapping)}
+		 * @type {(UVMapping|CubeReflectionMapping|CubeRefractionMapping|EquirectangularReflectionMapping|EquirectangularRefractionMapping)}
 		 * @default UVMapping
 		*/
 		this.mapping = mapping;
@@ -127,7 +129,7 @@ class Texture extends EventDispatcher {
 		this.wrapS = wrapS;
 
 		/**
-		 * This defines how the texture is wrapped horizontally and corresponds to
+		 * This defines how the texture is wrapped vertically and corresponds to
 		 * *V* in UV mapping.
 		 *
 		 * @type {(RepeatWrapping|ClampToEdgeWrapping|MirroredRepeatWrapping)}
@@ -257,11 +259,23 @@ class Texture extends EventDispatcher {
 		this.generateMipmaps = true;
 
 		/**
+		 * Whether the renderer regenerates the mipmaps automatically whenever the
+		 * texture is uploaded, rendered to or copied into. Set this to `false` to
+		 * pause the regeneration and write the mip levels yourself. Requires
+		 * {@link Texture#generateMipmaps}.
+		 *
+		 * @type {boolean}
+		 * @default true
+		 */
+		this.mipmapsAutoUpdate = true;
+
+		/**
 		 * If set to `true`, the alpha channel, if present, is multiplied into the
 		 * color channels when the texture is uploaded to the GPU.
 		 *
-		 * Note that this property has no effect when using `ImageBitmap`. You need to
-		 * configure premultiply alpha on bitmap creation instead.
+		 * Note that with `WebGLRenderer` and the WebGL backend of `WebGPURenderer` this property
+		 * has no effect when using `ImageBitmap`. You need to configure premultiply alpha on bitmap
+		 * creation instead. The WebGPU backend applies this property to `ImageBitmap` as well.
 		 *
 		 * @type {boolean}
 		 * @default false
@@ -272,8 +286,9 @@ class Texture extends EventDispatcher {
 		 * If set to `true`, the texture is flipped along the vertical axis when
 		 * uploaded to the GPU.
 		 *
-		 * Note that this property has no effect when using `ImageBitmap`. You need to
-		 * configure the flip on bitmap creation instead.
+		 * Note that with `WebGLRenderer` and the WebGL backend of `WebGPURenderer` this property
+		 * has no effect when using `ImageBitmap`. You need to configure the flip on bitmap
+		 * creation instead. The WebGPU backend applies this property to `ImageBitmap` as well.
 		 *
 		 * @type {boolean}
 		 * @default true
@@ -288,7 +303,7 @@ class Texture extends EventDispatcher {
 		 * @type {number}
 		 * @default 4
 		 */
-		this.unpackAlignment = 4;	// valid values: 1, 2, 4, 8 (see http://www.khronos.org/opengles/sdk/docs/man/xhtml/glPixelStorei.xml)
+		this.unpackAlignment = 4;	// valid values: 1, 2, 4, 8 (see https://registry.khronos.org/OpenGL-Refpages/es3.0/html/glPixelStorei.xhtml)
 
 		/**
 		 * Textures containing color data should be annotated with `SRGBColorSpace` or `LinearSRGBColorSpace`.
@@ -307,8 +322,8 @@ class Texture extends EventDispatcher {
 		this.userData = {};
 
 		/**
-		 * This can be used to only update a subregion or specific rows of the texture (for example, just the
-		 * first 3 rows). Use the `addUpdateRange()` function to add ranges to this array.
+		 * This can be used to only update parts of a data texture (for example, just a few rows).
+		 * Use the `addUpdateRange()` function to add ranges to this array.
 		 *
 		 * @type {Array<Object>}
 		 */
@@ -359,14 +374,24 @@ class Texture extends EventDispatcher {
 		this.isArrayTexture = image && image.depth && image.depth > 1 ? true : false;
 
 		/**
-		 * Indicates whether this texture should be processed by `PMREMGenerator` or not
-		 * (only relevant for render target textures).
+		 * Counts how many times {@link Texture#needsPMREMUpdate} was set to `true`. Used
+		 * by the renderer to detect when the PMREM of this texture must be regenerated.
 		 *
 		 * @type {number}
 		 * @readonly
 		 * @default 0
 		 */
 		this.pmremVersion = 0;
+
+		/**
+		 * Indicates whether this texture is a prefiltered cube environment map generated
+		 * by {@link PMREMGenerator}.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 * @default false
+		 */
+		this.isPMREMTexture = false;
 
 		/**
 		 * Whether the texture should use one of the 16 bit integer formats which are normalized
@@ -380,7 +405,8 @@ class Texture extends EventDispatcher {
 	}
 
 	/**
-	 * The width of the texture in pixels.
+	 * The width of the texture in pixels. Returns `0` for cube textures (whose
+	 * `image` is an array) and when no image is set.
 	 */
 	get width() {
 
@@ -389,7 +415,8 @@ class Texture extends EventDispatcher {
 	}
 
 	/**
-	 * The height of the texture in pixels.
+	 * The height of the texture in pixels. Returns `0` for cube textures (whose
+	 * `image` is an array) and when no image is set.
 	 */
 	get height() {
 
@@ -398,7 +425,8 @@ class Texture extends EventDispatcher {
 	}
 
 	/**
-	 * The depth of the texture in pixels.
+	 * The depth of the texture in pixels, read from `image.depth`. Returns `0` if the
+	 * image has no depth, e.g. for cube textures and image, canvas or video sources.
 	 */
 	get depth() {
 
@@ -436,8 +464,12 @@ class Texture extends EventDispatcher {
 	/**
 	 * Adds a range of data in the data texture to be updated on the GPU.
 	 *
-	 * @param {number} start - Position at which to start update.
-	 * @param {number} count - The number of components to update.
+	 * Update ranges assume four components per texel, so they currently only work with `RGBAFormat`.
+	 * Each range must stay within a single row of the texture. To update several rows, add one
+	 * range per row. Update ranges are only supported in `WebGLRenderer`.
+	 *
+	 * @param {number} start - Index of the first array element to update.
+	 * @param {number} count - The number of array elements to update.
 	 */
 	addUpdateRange( start, count ) {
 
@@ -503,6 +535,7 @@ class Texture extends EventDispatcher {
 		this.matrix.copy( source.matrix );
 
 		this.generateMipmaps = source.generateMipmaps;
+		this.mipmapsAutoUpdate = source.mipmapsAutoUpdate;
 		this.premultiplyAlpha = source.premultiplyAlpha;
 		this.flipY = source.flipY;
 		this.unpackAlignment = source.unpackAlignment;
@@ -510,6 +543,7 @@ class Texture extends EventDispatcher {
 
 		this.renderTarget = source.renderTarget;
 		this.isRenderTargetTexture = source.isRenderTargetTexture;
+		this.isPMREMTexture = source.isPMREMTexture;
 		this.isArrayTexture = source.isArrayTexture;
 
 		this.userData = JSON.parse( JSON.stringify( source.userData ) );
@@ -621,6 +655,7 @@ class Texture extends EventDispatcher {
 			flipY: this.flipY,
 
 			generateMipmaps: this.generateMipmaps,
+			mipmapsAutoUpdate: this.mipmapsAutoUpdate,
 			premultiplyAlpha: this.premultiplyAlpha,
 			unpackAlignment: this.unpackAlignment
 
@@ -641,6 +676,10 @@ class Texture extends EventDispatcher {
 	/**
 	 * Frees the GPU-related resources allocated by this instance. Call this
 	 * method whenever this instance is no longer used in your app.
+	 *
+	 * Textures that belong to a render target are managed by the render target.
+	 * Calling this method on such a texture only dispatches the dispose event but
+	 * does not free any GPU resources. Use {@link RenderTarget#dispose} instead.
 	 *
 	 * @fires Texture#dispose
 	 */
@@ -764,7 +803,8 @@ class Texture extends EventDispatcher {
 
 	/**
 	 * Setting this property to `true` indicates the engine the PMREM
-	 * must be regenerated.
+	 * must be regenerated. Note that `WebGLRenderer` only honors this
+	 * property for render target textures.
 	 *
 	 * @type {boolean}
 	 * @default false

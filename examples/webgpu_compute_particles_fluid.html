@@ -37,7 +37,7 @@
 
 			import * as THREE from 'three/webgpu';
 
-			import { Fn, If, Return, instancedArray, instanceIndex, uniform, attribute, float, clamp, struct, atomicStore, int, ivec3, array, vec3, atomicAdd, Loop, atomicLoad, max, pow, mat3, vec4, cross, step, storage } from 'three/tsl';
+			import { Fn, If, Return, instancedArray, instanceIndex, uniform, attribute, float, clamp, struct, int, ivec3, array, vec3, atomicAdd, Loop, atomicLoad, max, pow, mat3, vec4, cross, step, atomicExchange } from 'three/tsl';
 
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 
@@ -57,10 +57,9 @@
 			const gridSize = new THREE.Vector3( gridSize1d, gridSize1d, gridSize1d );
 			const fixedPointMultiplier = 1e7;
 
-			let particleCountUniform, stiffnessUniform, restDensityUniform, dynamicViscosityUniform, dtUniform, gravityUniform, gridSizeUniform;
+			let stiffnessUniform, restDensityUniform, dynamicViscosityUniform, dtUniform, gravityUniform, gridSizeUniform;
 			let particleBuffer, cellBuffer, cellBufferFloat;
-			let clearGridKernel, p2g1Kernel, p2g2Kernel, updateGridKernel, g2pKernel, workgroupKernel;
-			let p2g1KernelWorkgroupBuffer, p2g2KernelWorkgroupBuffer, g2pKernelWorkgroupBuffer;
+			let p2g1Kernel, p2g2Kernel, updateGridKernel, g2pKernel;
 			let particleMesh;
 			const mouseCoord = new THREE.Vector3();
 			const prevMouseCoord = new THREE.Vector3();
@@ -112,26 +111,6 @@
 				setupParticles();
 
 				const gui = renderer.inspector.createParameters( 'Settings' );
-			
-				const numWorkgroups = Math.ceil( params.particleCount / workgroupSize );
-
-				p2g1KernelWorkgroupBuffer = new THREE.IndirectStorageBufferAttribute( new Uint32Array( [ numWorkgroups, 1, 1 ] ), 1 );
-				p2g2KernelWorkgroupBuffer = new THREE.IndirectStorageBufferAttribute( new Uint32Array( [ numWorkgroups, 1, 1 ] ), 1 );
-				g2pKernelWorkgroupBuffer = new THREE.IndirectStorageBufferAttribute( new Uint32Array( [ numWorkgroups, 1, 1 ] ), 1 );
-
-				const p2g1WorkgroupStorage = storage( p2g1KernelWorkgroupBuffer, 'uint', 3 );
-				const p2g2WorkgroupStorage = storage( p2g2KernelWorkgroupBuffer, 'uint', 3 );
-				const g2pWorkgroupStorage = storage( g2pKernelWorkgroupBuffer, 'uint', 3 );
-
-				workgroupKernel = Fn( () => {
-
-					const workgroupsToDispatch = ( particleCountUniform.sub( 1 ) ).div( workgroupSize ).add( 1 );
-
-					p2g1WorkgroupStorage.element( 0 ).assign( workgroupsToDispatch );
-					p2g2WorkgroupStorage.element( 0 ).assign( workgroupsToDispatch );
-					g2pWorkgroupStorage.element( 0 ).assign( workgroupsToDispatch );
-
-				} )().compute( 1 );
 
 				gui.add( params, 'particleCount', 4096, maxParticles, 4096 ).onChange( value => {
 
@@ -139,12 +118,11 @@
 					p2g1Kernel.count = value;
 					p2g2Kernel.count = value;
 					g2pKernel.count = value;
-					particleCountUniform.value = value;
 
 				} );
 
 				await renderer.init();
-				await renderer.compileComputeAsync( [ clearGridKernel, p2g1Kernel, p2g2Kernel, updateGridKernel, g2pKernel ] );
+				await renderer.compileComputeAsync( [ p2g1Kernel, p2g2Kernel, updateGridKernel, g2pKernel ] );
 				await renderer.compileAsync( scene, camera );
 
 				window.addEventListener( 'resize', onWindowResize );
@@ -190,7 +168,6 @@
 			function setupUniforms() {
 
 				gridSizeUniform = uniform( gridSize );
-				particleCountUniform = uniform( params.particleCount, 'uint' );
 				stiffnessUniform = uniform( 50 );
 				restDensityUniform = uniform( 1.5 );
 				dynamicViscosityUniform = uniform( 0.1 );
@@ -207,11 +184,10 @@
 
 			function setupComputeShaders() {
 
-				// the MLS-MPM system uses five compute shaders:
-				// 1. clearGridKernel: this clears the grid before each pass
-				// 2. p2g1Kernel & 3. p2g2Kernel: These particle2grid kernels transfer the particles' energy to the grid
-				// 4. updateGridKernel: updates the grid
-				// 5. g2pKernel: grid2particle kernel, transfers the grid energy back to the particles
+				// the MLS-MPM system uses four compute shaders:
+				// 1. p2g1Kernel & 2. p2g2Kernel: These particle2grid kernels transfer the particles' energy to the grid
+				// 3. updateGridKernel: updates the grid and clears the atomic cell buffer in place for the next pass
+				// 4. g2pKernel: grid2particle kernel, transfers the grid energy back to the particles
 				// the implementation closely follows https://github.com/matsuoka-601/WebGPU-Ocean
 
 				// because webgpu only supports int atomics, we use fixed point floats by multiplying/dividing the float values with a high integer constant
@@ -228,14 +204,6 @@
 				};
 
 				const cellCount = gridSize.x * gridSize.y * gridSize.z;
-				clearGridKernel = Fn( () => {
-
-					atomicStore( cellBuffer.element( instanceIndex ).get( 'x' ), 0 );
-					atomicStore( cellBuffer.element( instanceIndex ).get( 'y' ), 0 );
-					atomicStore( cellBuffer.element( instanceIndex ).get( 'z' ), 0 );
-					atomicStore( cellBuffer.element( instanceIndex ).get( 'mass' ), 0 );
-			
-				} )().compute( cellCount ).setName( 'clearGridKernel' );
 
 				p2g1Kernel = Fn( () => {
 
@@ -278,7 +246,7 @@
 			
 					} );
 			
-				} )().compute( params.particleCount, [ workgroupSize, 1, 1 ] ).setName( 'p2g1Kernel' );
+				} )().compute( params.particleCount, [ workgroupSize, 1, 1 ] ).setName( 'Fluid Simulation / Particle to Grid, Transfer' );
 
 				p2g2Kernel = Fn( () => {
 
@@ -344,21 +312,25 @@
 			
 					} );
 			
-				} )().compute( params.particleCount, [ workgroupSize, 1, 1 ] ).setName( 'p2g2Kernel' );
+				} )().compute( params.particleCount, [ workgroupSize, 1, 1 ] ).setName( 'Fluid Simulation / Particle to Grid, Stress' );
 
 				updateGridKernel = Fn( () => {
 
 					const cell = cellBuffer.element( instanceIndex );
-					const mass = decodeFixedPoint( atomicLoad( cell.get( 'mass' ) ) ).toConst();
+					const mass = decodeFixedPoint( atomicExchange( cell.get( 'mass' ), 0 ) ).toConst();
+					const cellX = atomicExchange( cell.get( 'x' ), 0 );
+					const cellY = atomicExchange( cell.get( 'y' ), 0 );
+					const cellZ = atomicExchange( cell.get( 'z' ), 0 );
+
 					If( mass.lessThanEqual( 0 ), () => {
 
 						Return();
 
 					} );
 
-					const vx = decodeFixedPoint( atomicLoad( cell.get( 'x' ) ) ).div( mass ).toVar();
-					const vy = decodeFixedPoint( atomicLoad( cell.get( 'y' ) ) ).div( mass ).toVar();
-					const vz = decodeFixedPoint( atomicLoad( cell.get( 'z' ) ) ).div( mass ).toVar();
+					const vx = decodeFixedPoint( cellX ).div( mass ).toVar();
+					const vy = decodeFixedPoint( cellY ).div( mass ).toVar();
+					const vz = decodeFixedPoint( cellZ ).div( mass ).toVar();
 
 					const x = int( instanceIndex ).div( int( gridSize.z * gridSize.y ) );
 					const y = int( instanceIndex ).div( int( gridSize.z ) ).mod( int( gridSize.y ) );
@@ -381,7 +353,7 @@
 
 					cellBufferFloat.element( instanceIndex ).assign( vec4( vx, vy, vz, mass ) );
 			
-				} )().compute( cellCount ).setName( 'updateGridKernel' );
+				} )().compute( cellCount ).setName( 'Fluid Simulation / Update Grid' );
 
 
 				const clampToRoundedBox = ( pos, box, radius ) => {
@@ -482,7 +454,7 @@
 					particleBuffer.element( instanceIndex ).get( 'position' ).assign( particlePosition );
 					particleBuffer.element( instanceIndex ).get( 'velocity' ).assign( particleVelocity );
 			
-				} )().compute( params.particleCount, [ workgroupSize, 1, 1 ] ).setName( 'g2pKernel' );
+				} )().compute( params.particleCount, [ workgroupSize, 1, 1 ] ).setName( 'Fluid Simulation / Grid to Particle' );
 
 			}
 
@@ -568,14 +540,9 @@
 
 				prevMouseCoord.copy( mouseCoord );
 
-				renderer.compute( workgroupKernel );
-
-				//renderer.compute( [ clearGridKernel, p2g1Kernel, p2g2Kernel, updateGridKernel, g2pKernel ] );
-				renderer.compute( clearGridKernel );
-				renderer.compute( p2g1Kernel, p2g1KernelWorkgroupBuffer );
-				renderer.compute( p2g2Kernel, p2g2KernelWorkgroupBuffer );
-				renderer.compute( updateGridKernel );
-				renderer.compute( g2pKernel, g2pKernelWorkgroupBuffer );
+				const kernels = [ p2g1Kernel, p2g2Kernel, updateGridKernel, g2pKernel ];
+				kernels.name = 'Fluid Simulation / Step';
+				renderer.compute( kernels );
 
 				renderer.render( scene, camera );
 

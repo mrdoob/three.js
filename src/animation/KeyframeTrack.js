@@ -305,6 +305,13 @@ class KeyframeTrack {
 
 			}
 
+			if ( AnimationUtils.hasTangents( this.settings ) ) {
+
+				shiftTangentTimes( this.settings.inTangents, timeOffset );
+				shiftTangentTimes( this.settings.outTangents, timeOffset );
+
+			}
+
 		}
 
 		return this;
@@ -626,6 +633,18 @@ class KeyframeTrack {
 
 }
 
+function shiftTangentTimes( tangents, timeOffset ) {
+
+	// tangents are [ time, value ] pairs, so only every second entry is a time
+
+	for ( let i = 0, n = tangents.length; i !== n; i += 2 ) {
+
+		tangents[ i ] += timeOffset;
+
+	}
+
+}
+
 function scaleTangentTimes( tangents, timeScale ) {
 
 	// tangents are [ time, value ] pairs, so only every second entry is a time
@@ -649,16 +668,16 @@ KeyframeTrack.prototype.ValueTypeName = '';
 /**
  * The time buffer type of this keyframe track.
  *
- * @type {TypedArray|Array}
- * @default Float32Array.constructor
+ * @type {(TypedArray.constructor|Array.constructor)}
+ * @default Float32Array
  */
 KeyframeTrack.prototype.TimeBufferType = Float32Array;
 
 /**
  * The value buffer type of this keyframe track.
  *
- * @type {TypedArray|Array}
- * @default Float32Array.constructor
+ * @type {(TypedArray.constructor|Array.constructor)}
+ * @default Float32Array
  */
 KeyframeTrack.prototype.ValueBufferType = Float32Array;
 

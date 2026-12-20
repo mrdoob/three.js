@@ -77,7 +77,17 @@ class InstancedMesh extends Mesh {
 		this.morphTexture = null;
 
 		/**
-		 * The number of instances.
+		 * A texture holding the morph target weights of the previous frame.
+		 * Required for computing velocity.
+		 *
+		 * @type {?DataTexture}
+		 * @default null
+		 */
+		this.previousMorphTexture = null;
+
+		/**
+		 * The number of instances to render. It can be lowered at runtime but must not
+		 * exceed the instance count passed to the constructor.
 		 *
 		 * @type {number}
 		 */
@@ -185,13 +195,13 @@ class InstancedMesh extends Mesh {
 
 		this.instanceMatrix.copy( source.instanceMatrix );
 
-		if ( source.morphTexture !== null ) this.morphTexture = source.morphTexture.clone();
-		if ( source.instanceColor !== null ) this.instanceColor = source.instanceColor.clone();
+		this.morphTexture = source.morphTexture !== null ? source.morphTexture.clone() : null;
+		this.instanceColor = source.instanceColor !== null ? source.instanceColor.clone() : null;
 
 		this.count = source.count;
 
-		if ( source.boundingBox !== null ) this.boundingBox = source.boundingBox.clone();
-		if ( source.boundingSphere !== null ) this.boundingSphere = source.boundingSphere.clone();
+		this.boundingBox = source.boundingBox !== null ? source.boundingBox.clone() : null;
+		this.boundingSphere = source.boundingSphere !== null ? source.boundingSphere.clone() : null;
 
 		return this;
 
@@ -397,10 +407,25 @@ class InstancedMesh extends Mesh {
 
 		super.dispose();
 
+		this.instanceMatrix.dispose();
+
+		if ( this.instanceColor !== null ) {
+
+			this.instanceColor.dispose();
+
+		}
+
 		if ( this.morphTexture !== null ) {
 
 			this.morphTexture.dispose();
 			this.morphTexture = null;
+
+		}
+
+		if ( this.previousMorphTexture !== null ) {
+
+			this.previousMorphTexture.dispose();
+			this.previousMorphTexture = null;
 
 		}
 

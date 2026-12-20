@@ -8,13 +8,16 @@ import {
 	NeutralToneMapping,
 	CustomToneMapping,
 	SRGBTransfer,
-	HalfFloatType
+	HalfFloatType,
+	DepthStencilFormat,
+	UnsignedInt248Type
 } from '../../constants.js';
 import { BufferGeometry } from '../../core/BufferGeometry.js';
 import { Float32BufferAttribute } from '../../core/BufferAttribute.js';
 import { RawShaderMaterial } from '../../materials/RawShaderMaterial.js';
 import { Mesh } from '../../objects/Mesh.js';
 import { OrthographicCamera } from '../../cameras/OrthographicCamera.js';
+import { DepthTexture } from '../../textures/DepthTexture.js';
 import { WebGLRenderTarget } from '../WebGLRenderTarget.js';
 import { ColorManagement } from '../../math/ColorManagement.js';
 
@@ -45,6 +48,9 @@ function WebGLOutput( type, width, height, antialias, depth, stencil ) {
 	// single-sampled ping-pong buffers for post-processing effects, allocated on demand
 	let targetA = null;
 	let targetB = null;
+
+	// scene depth for effects with needsDepthTexture set to true, allocated on demand
+	let depthTexture = null;
 
 	// create fullscreen triangle geometry
 	const geometry = new BufferGeometry();
@@ -118,6 +124,7 @@ function WebGLOutput( type, width, height, antialias, depth, stencil ) {
 	let _savedRenderTarget = null;
 	let _effects = [];
 	let _hasRenderPass = false;
+	let _lastTime = performance.now();
 
 	this.setSize = function ( width, height ) {
 
@@ -150,10 +157,40 @@ function WebGLOutput( type, width, height, antialias, depth, stencil ) {
 
 		}
 
+		// only store and resolve the scene depth if an effect reads it
+
+		const needsDepthTexture = depth === true && _effects.some( ( effect ) => effect.needsDepthTexture === true );
+
+		if ( needsDepthTexture !== ( targetScene.depthTexture !== null ) ) {
+
+			if ( needsDepthTexture === true && depthTexture === null ) {
+
+				depthTexture = new DepthTexture( width, height );
+
+				if ( stencil === true ) {
+
+					depthTexture.format = DepthStencilFormat;
+					depthTexture.type = UnsignedInt248Type;
+
+				}
+
+			}
+
+			// release GPU resources so the scene target is rebuilt with the new depth setup
+
+			targetScene.dispose();
+
+			targetScene.depthTexture = needsDepthTexture ? depthTexture : null;
+			targetScene.resolveDepthBuffer = needsDepthTexture;
+			targetScene.storeMultisampledDepthBuffer = needsDepthTexture;
+
+		}
+
 		for ( let i = 0; i < _effects.length; i ++ ) {
 
 			const effect = _effects[ i ];
 			if ( effect.setSize ) effect.setSize( width, height );
+			if ( needsDepthTexture && effect.needsDepthTexture === true && effect.setDepthTexture ) effect.setDepthTexture( depthTexture );
 
 		}
 
@@ -203,12 +240,17 @@ function WebGLOutput( type, width, height, antialias, depth, stencil ) {
 
 	};
 
-	this.end = function ( renderer, deltaTime ) {
+	this.end = function ( renderer ) {
 
 		// restore tone mapping
 		renderer.toneMapping = _savedToneMapping;
 
 		_isCompositing = true;
+
+		// effects receive the time since the previous frame in seconds
+		const time = performance.now();
+		const deltaTime = ( time - _lastTime ) / 1000;
+		_lastTime = time;
 
 		// run post-processing effects - the scene lives in the multisampled targetScene,
 		// effects ping-pong between the single-sampled targetA and targetB
@@ -272,6 +314,7 @@ function WebGLOutput( type, width, height, antialias, depth, stencil ) {
 
 		if ( targetA !== null ) targetA.dispose();
 		if ( targetB !== null ) targetB.dispose();
+		if ( depthTexture !== null ) depthTexture.dispose();
 
 		geometry.dispose();
 		material.dispose();

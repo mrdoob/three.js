@@ -1,4 +1,4 @@
-import { RenderTarget, Vector2, TempNode, NodeUpdateType, QuadMesh, RendererUtils, NodeMaterial } from 'three/webgpu';
+import { RenderTarget, Vector2, Node, NodeUpdateType, QuadMesh, RendererUtils, NodeMaterial } from 'three/webgpu';
 import { convertToTexture, nodeObject, Fn, passTexture, uv, vec2, vec3, vec4, max, float, sub, int, Loop, fract, pow, distance, context } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -13,10 +13,10 @@ let _rendererState;
  * - {@link https://john-chapman-graphics.blogspot.com/2013/02/pseudo-lens-flare.html}.
  * - {@link https://john-chapman.github.io/2017/11/05/pseudo-lens-flare.html}.
  *
- * @augments TempNode
+ * @augments Node
  * @three_import import { lensflare } from 'three/addons/tsl/display/LensflareNode.js';
  */
-class LensflareNode extends TempNode {
+class LensflareNode extends Node {
 
 	static get type() {
 
@@ -114,7 +114,7 @@ class LensflareNode extends TempNode {
 		 * @type {RenderTarget}
 		 */
 		this._renderTarget = new RenderTarget( 1, 1, { depthBuffer: false } );
-		this._renderTarget.texture.name = 'LensflareNode';
+		this._renderTarget.texture.name = 'Lensflare';
 
 		/**
 		 * The node material that holds the effect's TSL code.
@@ -123,7 +123,7 @@ class LensflareNode extends TempNode {
 		 * @type {NodeMaterial}
 		 */
 		this._material = new NodeMaterial();
-		this._material.name = 'LensflareNode';
+		this._material.name = 'Lens Flare';
 
 		/**
 		 * The result of the effect is represented as a separate texture node.

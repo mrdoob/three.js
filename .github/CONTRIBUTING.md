@@ -1,7 +1,7 @@
 # Contributing
 ## Introduction
 
-It is assumed that you know a little about Node.js and Git. If not, [here's some help to get started with Git](https://help.github.com/en/github/using-git) and [here’s some help to get started with Node.js.](https://nodejs.org/en/docs/guides/getting-started-guide/)
+It is assumed that you know a little about Node.js and Git. If not, [here's some help to get started with Git](https://help.github.com/en/github/using-git) and [here’s some help to get started with Node.js.](https://nodejs.org/learn/getting-started/introduction-to-nodejs)
 
 * Install [Node.js](https://nodejs.org/)
 * Install [Git](https://git-scm.com/)
@@ -68,7 +68,7 @@ When you’ve decided to make changes, start with the following:
 * Not all new features will need a new example. Simpler features could be incorporated into an existing example. Bigger features may be asked to add an example demonstrating the feature.
 * Making changes may require changes to the documentation. To update the docs in other languages, simply copy the English to begin with.
 * It's good to also add an example and screenshot for it, for showing how it's used and for end-to-end testing.
-* If you modify existing code, run relevant examples to check they didn't break and there wasn't performance regress.
+* If you modify existing code, run relevant examples to check they didn't break and there wasn't a performance regression.
 * If you add some assets for the examples (models, textures, sounds, etc), make sure they have a proper license allowing for their use here, less restrictive the better. It is unlikely for large assets to be accepted.
 * If some issue is relevant to the patch/feature, please mention it with a hash (e.g. #2774) in a commit message to get cross-reference in GitHub.
 * If the end-to-end test failed and you are sure that all is correct, follow the instructions it outputs.
@@ -77,3 +77,13 @@ When you’ve decided to make changes, start with the following:
 * If you make a PR but it is not actually ready to be pulled into the dev branch then please [convert it to a draft PR](https://docs.github.com/en/github/collaborating-with-issues-and-pull-requests/changing-the-stage-of-a-pull-request#converting-a-pull-request-to-a-draft).
 
 This project is currently contributed mostly via everyone's spare time. Please keep that in mind as it may take some time for the appropriate feedback to get to you. If you are unsure about adding a new feature, it might be better to ask first to see whether other people think it's a good idea.
+
+## AI Policy
+
+We welcome the thoughtful use of AI tools when contributing to three.js, provided you follow these guidelines:
+
+1. **Understand and review your changes** — Only submit code you have personally reviewed, tested, and can explain.
+2. **Keep PR descriptions concise** — Using AI to help write a PR description is fine, as long as it is clear and concise. Avoid pasting verbose, unedited AI output.
+3. **Focus on real issues** — Prefer fixing issues you have encountered yourself. Avoid using AI to scan the repository for hypothetical bugs or submitting speculative fixes without reproducing and verifying the problem.
+
+Issues or pull requests that appear to be unreviewed AI output may be closed directly, and accounts that violate these guidelines may be blocked from the repository.

@@ -70,6 +70,10 @@ export class LUT3dlLoader extends Loader {
 	load( url, onLoad, onProgress, onError ) {
 
 		const loader = new FileLoader( this.manager );
+		loader.setPriority( this.priority );
+		loader.setCache( this.cache );
+		loader.setRequestHeader( this.requestHeader );
+		loader.setWithCredentials( this.withCredentials );
 		loader.setPath( this.path );
 		loader.setResponseType( 'text' );
 		loader.load( url, text => {
@@ -119,19 +123,8 @@ export class LUT3dlLoader extends Loader {
 		}
 
 		const gridLines = result[ 0 ].trim().split( /\s+/g ).map( Number );
-		const gridStep = gridLines[ 1 ] - gridLines[ 0 ];
 		const size = gridLines.length;
 		const sizeSq = size ** 2;
-
-		for ( let i = 1, l = gridLines.length; i < l; ++ i ) {
-
-			if ( gridStep !== ( gridLines[ i ] - gridLines[ i - 1 ] ) ) {
-
-				throw new Error( 'THREE.LUT3dlLoader: Inconsistent grid size' );
-
-			}
-
-		}
 
 		const dataFloat = new Float32Array( size ** 3 * 4 );
 		let maxValue = 0.0;
@@ -160,8 +153,8 @@ export class LUT3dlLoader extends Loader {
 		}
 
 		// Determine the bit depth to scale the values to [0.0, 1.0].
-		const bits = Math.ceil( Math.log2( maxValue ) );
-		const maxBitValue = Math.pow( 2, bits );
+		const bits = Math.max( 0, Math.ceil( Math.log2( maxValue ) ) );
+		const maxBitValue = Math.max( 1, Math.pow( 2, bits ) - 1 );
 
 		const data = this.type === UnsignedByteType ? new Uint8Array( dataFloat.length ) : dataFloat;
 		const scale = this.type === UnsignedByteType ? 255 : 1;

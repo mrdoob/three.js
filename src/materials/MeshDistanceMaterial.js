@@ -6,8 +6,8 @@ import { Material } from './Material.js';
  *
  * Can also be used to customize the shadow casting of an object by assigning
  * an instance of `MeshDistanceMaterial` to {@link Object3D#customDistanceMaterial}.
- * The following examples demonstrates this approach in order to ensure
- * transparent parts of objects do not cast shadows.
+ * This approach can be used to ensure transparent parts of objects do not
+ * cast shadows.
  *
  * @augments Material
  */
@@ -90,7 +90,7 @@ class MeshDistanceMaterial extends Material {
 		 * map set, this value is not applied.
 		 *
 		 * @type {number}
-		 * @default 0
+		 * @default 1
 		 */
 		this.displacementScale = 1;
 

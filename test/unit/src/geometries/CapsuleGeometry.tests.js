@@ -66,6 +66,41 @@ export default QUnit.module( 'Geometries', () => {
 
 		} );
 
+		QUnit.test( 'uvs', ( assert ) => {
+
+			const geometry = new CapsuleGeometry();
+			geometry.computeBoundingBox();
+
+			const position = geometry.getAttribute( 'position' );
+			const uv = geometry.getAttribute( 'uv' );
+			const index = geometry.getIndex();
+			const poles = [ geometry.boundingBox.min.y, geometry.boundingBox.max.y ];
+
+			let offCenterPoles = 0;
+
+			for ( let i = 0; i < index.count; i += 3 ) {
+
+				const face = [ index.getX( i ), index.getX( i + 1 ), index.getX( i + 2 ) ];
+
+				for ( const y of poles ) {
+
+					const pole = face.filter( ( v ) => position.getY( v ) === y );
+					const ring = face.filter( ( v ) => position.getY( v ) !== y );
+
+					if ( pole.length !== 1 ) continue;
+
+					const center = ( uv.getX( ring[ 0 ] ) + uv.getX( ring[ 1 ] ) ) / 2;
+
+					if ( Math.abs( uv.getX( pole[ 0 ] ) - center ) > 1e-6 ) offCenterPoles ++;
+
+				}
+
+			}
+
+			assert.strictEqual( offCenterPoles, 0, 'Pole uvs are centered between their ring vertices.' );
+
+		} );
+
 	} );
 
 } );
