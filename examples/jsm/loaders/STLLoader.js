@@ -9,6 +9,35 @@ import {
 	SRGBColorSpace
 } from 'three';
 
+const _isLittleEndian = new Uint16Array( new Uint8Array( [ 1, 0 ] ).buffer )[ 0 ] === 1;
+
+function _copyBinaryChunkF64( srcView, dstV, dstN, faceStart, faceEnd ) {
+
+	let s = 84 + faceStart * 50;
+	let d = faceStart * 36;
+
+	for ( let f = faceStart; f < faceEnd; f ++, s += 50, d += 36 ) {
+
+		const n01 = srcView.getFloat64( s, true );
+		const n2 = srcView.getUint32( s + 8, true );
+
+		dstN.setFloat64( d, n01, true );
+		dstN.setUint32( d + 8, n2, true );
+		dstN.setFloat64( d + 12, n01, true );
+		dstN.setUint32( d + 20, n2, true );
+		dstN.setFloat64( d + 24, n01, true );
+		dstN.setUint32( d + 32, n2, true );
+
+		dstV.setFloat64( d, srcView.getFloat64( s + 12, true ), true );
+		dstV.setFloat64( d + 8, srcView.getFloat64( s + 20, true ), true );
+		dstV.setFloat64( d + 16, srcView.getFloat64( s + 28, true ), true );
+		dstV.setFloat64( d + 24, srcView.getFloat64( s + 36, true ), true );
+		dstV.setUint32( d + 32, srcView.getUint32( s + 44, true ), true );
+
+	}
+
+}
+
 /**
  * A loader for the STL format, as created by Solidworks and other CAD programs.
  *
@@ -175,7 +204,7 @@ class STLLoader extends Loader {
 		function parseBinary( data ) {
 
 			const reader = new DataView( data );
-			const faces = reader.getUint32( 80, true );
+			const faces = reader.byteLength >= 84 ? reader.getUint32( 80, true ) : 0;
 
 			let r, g, b, hasColors = false, colors;
 			let defaultR, defaultG, defaultB, alpha;
@@ -211,55 +240,77 @@ class STLLoader extends Loader {
 
 			const color = new Color();
 
-			for ( let face = 0; face < faces; face ++ ) {
+			if ( _isLittleEndian && ! hasColors ) {
 
-				const start = dataOffset + face * faceLength;
-				const normalX = reader.getFloat32( start, true );
-				const normalY = reader.getFloat32( start + 4, true );
-				const normalZ = reader.getFloat32( start + 8, true );
+				// Ramped chunks let V8 tier up via function-entry TurboFan instead of discarding OSR code.
 
-				if ( hasColors ) {
+				const dstV = new DataView( vertices.buffer );
+				const dstN = new DataView( normals.buffer );
+				let f = 0;
+				let step = 64;
 
-					const packedColor = reader.getUint16( start + 48, true );
+				while ( f < faces ) {
 
-					if ( ( packedColor & 0x8000 ) === 0 ) {
-
-						// facet has its own unique color
-
-						r = ( packedColor & 0x1F ) / 31;
-						g = ( ( packedColor >> 5 ) & 0x1F ) / 31;
-						b = ( ( packedColor >> 10 ) & 0x1F ) / 31;
-
-					} else {
-
-						r = defaultR;
-						g = defaultG;
-						b = defaultB;
-
-					}
+					const end = Math.min( f + step, faces );
+					_copyBinaryChunkF64( reader, dstV, dstN, f, end );
+					f = end;
+					if ( step < 4096 ) step <<= 2;
 
 				}
 
-				for ( let i = 1; i <= 3; i ++ ) {
+			} else {
 
-					const vertexstart = start + i * 12;
-					const componentIdx = ( face * 3 * 3 ) + ( ( i - 1 ) * 3 );
+				for ( let face = 0; face < faces; face ++ ) {
 
-					vertices[ componentIdx ] = reader.getFloat32( vertexstart, true );
-					vertices[ componentIdx + 1 ] = reader.getFloat32( vertexstart + 4, true );
-					vertices[ componentIdx + 2 ] = reader.getFloat32( vertexstart + 8, true );
-
-					normals[ componentIdx ] = normalX;
-					normals[ componentIdx + 1 ] = normalY;
-					normals[ componentIdx + 2 ] = normalZ;
+					const start = dataOffset + face * faceLength;
+					const normalX = reader.getFloat32( start, true );
+					const normalY = reader.getFloat32( start + 4, true );
+					const normalZ = reader.getFloat32( start + 8, true );
 
 					if ( hasColors ) {
 
-						color.setRGB( r, g, b, SRGBColorSpace );
+						const packedColor = reader.getUint16( start + 48, true );
 
-						colors[ componentIdx ] = color.r;
-						colors[ componentIdx + 1 ] = color.g;
-						colors[ componentIdx + 2 ] = color.b;
+						if ( ( packedColor & 0x8000 ) === 0 ) {
+
+							// facet has its own unique color
+
+							r = ( packedColor & 0x1F ) / 31;
+							g = ( ( packedColor >> 5 ) & 0x1F ) / 31;
+							b = ( ( packedColor >> 10 ) & 0x1F ) / 31;
+
+						} else {
+
+							r = defaultR;
+							g = defaultG;
+							b = defaultB;
+
+						}
+
+					}
+
+					for ( let i = 1; i <= 3; i ++ ) {
+
+						const vertexstart = start + i * 12;
+						const componentIdx = ( face * 3 * 3 ) + ( ( i - 1 ) * 3 );
+
+						vertices[ componentIdx ] = reader.getFloat32( vertexstart, true );
+						vertices[ componentIdx + 1 ] = reader.getFloat32( vertexstart + 4, true );
+						vertices[ componentIdx + 2 ] = reader.getFloat32( vertexstart + 8, true );
+
+						normals[ componentIdx ] = normalX;
+						normals[ componentIdx + 1 ] = normalY;
+						normals[ componentIdx + 2 ] = normalZ;
+
+						if ( hasColors ) {
+
+							color.setRGB( r, g, b, SRGBColorSpace );
+
+							colors[ componentIdx ] = color.r;
+							colors[ componentIdx + 1 ] = color.g;
+							colors[ componentIdx + 2 ] = color.b;
+
+						}
 
 					}
 
