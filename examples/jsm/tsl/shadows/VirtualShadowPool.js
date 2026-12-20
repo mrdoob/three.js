@@ -10,7 +10,7 @@ const LEVEL_WORDS = LEVEL_SLOTS / 32;
 
 // The marked pixels cycle through the cells of a 4 x 4 grid, so a page stays in use for longer than one cycle.
 const MARK_STRIDE = 4;
-const MARK_LIFETIME = 24;
+const MARK_LIFETIME = 32; // cover a full TAAU jitter cycle when marking every frame
 
 // Pages with moving casters keep the depth of the static casters, so only the moving ones are redrawn.
 const STATIC_PAGES_PER_AXIS = 16;
