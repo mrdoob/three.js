@@ -867,7 +867,9 @@ class Node extends EventDispatcher {
 
 				type = this.generateNodeType( builder, output );
 
-				nodeData.typeFromOutput[ output ] = type;
+				// an unresolved type can still change when the node is set up
+
+				if ( type !== null ) nodeData.typeFromOutput[ output ] = type;
 
 			}
 
@@ -879,7 +881,9 @@ class Node extends EventDispatcher {
 
 				type = this.generateNodeType( builder );
 
-				nodeData.type = type;
+				// an unresolved type can still change when the node is set up
+
+				if ( type !== null ) nodeData.type = type;
 
 			}
 
