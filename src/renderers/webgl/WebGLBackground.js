@@ -75,8 +75,6 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 				renderTarget: null,
 				onTextureDispose: function () {
 
-					if ( blurGenerator !== null ) blurGenerator.release( entry.texture );
-
 					entry.texture.removeEventListener( 'dispose', entry.onTextureDispose );
 					entry.texture = null;
 

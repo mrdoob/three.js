@@ -23,19 +23,10 @@ class BackgroundBlurNode extends Node {
 
 	/**
 	 * Constructs a new background blur node.
-	 *
-	 * @param {BackgroundBlurGenerator} generator - The generator that bakes the blur. It belongs to the renderer.
 	 */
-	constructor( generator ) {
+	constructor() {
 
 		super( 'vec3' );
-
-		/**
-		 * The generator that bakes the blur.
-		 *
-		 * @type {BackgroundBlurGenerator}
-		 */
-		this.generator = generator;
 
 		/**
 		 * The `updateBeforeType` is set to `NodeUpdateType.RENDER`.
@@ -61,8 +52,6 @@ class BackgroundBlurNode extends Node {
 		this._blurriness = 0;
 
 		this._onTextureDispose = () => {
-
-			this.generator.release( this._texture );
 
 			this._texture.removeEventListener( 'dispose', this._onTextureDispose );
 			this._texture = null;
@@ -92,7 +81,7 @@ class BackgroundBlurNode extends Node {
 
 			if ( ! isReady ) return false;
 
-			this._renderTarget = this.generator.fromTexture( texture, blurriness, this._renderTarget );
+			this._renderTarget = renderer.getBackgroundBlurGenerator().fromTexture( texture, blurriness, this._renderTarget );
 
 			if ( this._texture !== texture ) {
 
@@ -126,4 +115,4 @@ class BackgroundBlurNode extends Node {
 
 export default BackgroundBlurNode;
 
-export const backgroundBlur = ( generator ) => nodeObject( new BackgroundBlurNode( generator ) );
+export const backgroundBlur = () => nodeObject( new BackgroundBlurNode() );
