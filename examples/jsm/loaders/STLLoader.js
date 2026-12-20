@@ -410,11 +410,54 @@ class STLLoader extends Loader {
 
 		}
 
+		function isBinaryString( str ) {
+
+			const len = str.length;
+
+			if ( len >= 84 ) {
+
+				const nFaces = (
+					( str.charCodeAt( 80 ) & 0xff ) |
+					( ( str.charCodeAt( 81 ) & 0xff ) << 8 ) |
+					( ( str.charCodeAt( 82 ) & 0xff ) << 16 ) |
+					( ( str.charCodeAt( 83 ) & 0xff ) << 24 )
+				) >>> 0;
+
+				if ( 84 + nFaces * 50 === len ) return true;
+
+			}
+
+			const maxOff = Math.min( 5, len - 4 );
+
+			for ( let off = 0; off < maxOff; off ++ ) {
+
+				if (
+					str.charCodeAt( off ) === 115 &&
+					str.charCodeAt( off + 1 ) === 111 &&
+					str.charCodeAt( off + 2 ) === 108 &&
+					str.charCodeAt( off + 3 ) === 105 &&
+					str.charCodeAt( off + 4 ) === 100
+				) {
+
+					return false;
+
+				}
+
+			}
+
+			return true;
+
+		}
+
 		// start
 
-		const binData = ensureBinary( data );
+		if ( typeof data === 'string' ) {
 
-		return isBinary( binData ) ? parseBinary( binData ) : parseASCII( ensureString( data ) );
+			return isBinaryString( data ) ? parseBinary( ensureBinary( data ) ) : parseASCII( data );
+
+		}
+
+		return isBinary( data ) ? parseBinary( data ) : parseASCII( ensureString( data ) );
 
 	}
 
