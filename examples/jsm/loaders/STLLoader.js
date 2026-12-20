@@ -2,12 +2,46 @@ import {
 	BufferAttribute,
 	BufferGeometry,
 	Color,
+	ColorManagement,
 	FileLoader,
 	Float32BufferAttribute,
+	LinearSRGBColorSpace,
 	Loader,
 	Vector3,
 	SRGBColorSpace
 } from 'three';
+
+let _srgb5Lut = null;
+let _srgb5LutEnabled = null;
+let _srgb5LutWorkingSpace = null;
+
+function _getSRGB5Lut() {
+
+	const enabled = ColorManagement.enabled;
+	const workingSpace = ColorManagement.workingColorSpace;
+
+	if ( enabled && workingSpace !== LinearSRGBColorSpace ) return null;
+
+	if ( _srgb5Lut === null || _srgb5LutEnabled !== enabled || _srgb5LutWorkingSpace !== workingSpace ) {
+
+		_srgb5Lut = new Float32Array( 32 );
+		const color = new Color();
+
+		for ( let i = 0; i < 32; i ++ ) {
+
+			color.setRGB( i / 31, 0, 0, SRGBColorSpace );
+			_srgb5Lut[ i ] = color.r;
+
+		}
+
+		_srgb5LutEnabled = enabled;
+		_srgb5LutWorkingSpace = workingSpace;
+
+	}
+
+	return _srgb5Lut;
+
+}
 
 /**
  * A loader for the STL format, as created by Solidworks and other CAD programs.
@@ -210,6 +244,18 @@ class STLLoader extends Loader {
 			const normals = new Float32Array( faces * 3 * 3 );
 
 			const color = new Color();
+			let defLinearR = 0, defLinearG = 0, defLinearB = 0;
+			let colorLut = null;
+
+			if ( hasColors ) {
+
+				color.setRGB( defaultR, defaultG, defaultB, SRGBColorSpace );
+				defLinearR = color.r;
+				defLinearG = color.g;
+				defLinearB = color.b;
+				colorLut = _getSRGB5Lut();
+
+			}
 
 			for ( let face = 0; face < faces; face ++ ) {
 
@@ -226,15 +272,31 @@ class STLLoader extends Loader {
 
 						// facet has its own unique color
 
-						r = ( packedColor & 0x1F ) / 31;
-						g = ( ( packedColor >> 5 ) & 0x1F ) / 31;
-						b = ( ( packedColor >> 10 ) & 0x1F ) / 31;
+						if ( colorLut !== null ) {
+
+							r = colorLut[ packedColor & 0x1F ];
+							g = colorLut[ ( packedColor >> 5 ) & 0x1F ];
+							b = colorLut[ ( packedColor >> 10 ) & 0x1F ];
+
+						} else {
+
+							color.setRGB(
+								( packedColor & 0x1F ) / 31,
+								( ( packedColor >> 5 ) & 0x1F ) / 31,
+								( ( packedColor >> 10 ) & 0x1F ) / 31,
+								SRGBColorSpace
+							);
+							r = color.r;
+							g = color.g;
+							b = color.b;
+
+						}
 
 					} else {
 
-						r = defaultR;
-						g = defaultG;
-						b = defaultB;
+						r = defLinearR;
+						g = defLinearG;
+						b = defLinearB;
 
 					}
 
@@ -255,11 +317,9 @@ class STLLoader extends Loader {
 
 					if ( hasColors ) {
 
-						color.setRGB( r, g, b, SRGBColorSpace );
-
-						colors[ componentIdx ] = color.r;
-						colors[ componentIdx + 1 ] = color.g;
-						colors[ componentIdx + 2 ] = color.b;
+						colors[ componentIdx ] = r;
+						colors[ componentIdx + 1 ] = g;
+						colors[ componentIdx + 2 ] = b;
 
 					}
 
