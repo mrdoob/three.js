@@ -20,8 +20,9 @@
 			</div>
 
 			<small>
-				Virtual shadow maps render and cache shadow tiles as they become visible by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a><br />
-				Click to look around, WASD to move, SPACE to jump.
+				The sun and the street lamps share one pool of shadow map pages.<br />
+				Only the pages that are visible are rendered, and they are reused until something moves.<br />
+				Drag to orbit, right-drag to pan, scroll to zoom.
 			</small>
 		</div>
 
@@ -46,31 +47,21 @@
 			import { LEVEL_PAGES, LEVEL_SLOTS, VirtualShadowPool } from 'three/addons/tsl/shadows/VirtualShadowPool.js';
 
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
-			import { Capsule } from 'three/addons/math/Capsule.js';
-			import { Octree } from 'three/addons/math/Octree.js';
+			import { SkyscraperGenerator, createSkyscraperMaterial } from 'three/addons/generators/city/SkyscraperGenerator.js';
+			import { sky } from 'three/addons/objects/SkyMesh.js';
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 			const STREET_LENGTH = 240;
 			const CHUNK_LENGTH = 12;
 
-			let camera, scene, renderer, renderPipeline;
+			let camera, scene, renderer, renderPipeline, controls;
 			let pool, overlay, csm, drone, sign, street, stage, ball, knot;
 
 			const rigs = {};
-			const colliders = {};
-
-			const GRAVITY = 30;
-			const STEPS_PER_FRAME = 5;
-			const COLLISION_LAYER = 1;
-
-			const playerCollider = new Capsule( new THREE.Vector3( 0, 0.35, 0 ), new THREE.Vector3( 0, 1.6, 0 ), 0.35 );
-			const playerVelocity = new THREE.Vector3();
-			const playerDirection = new THREE.Vector3();
-			const keyStates = {};
-
-			let playerOnFloor = false;
+			const middayFog = new THREE.Color( 0xcadff2 );
+			const middaySun = new THREE.Color( 0xfff4e8 );
 
 			const timer = new THREE.Timer();
-			const random = mulberry32( 7 );
 
 			// Simple scenes that show the light types in isolation, and a street that combines them.
 
@@ -89,9 +80,9 @@
 			const params = {
 				scene: 'Street',
 				method: 'Virtual',
-				filter: THREE.PCFShadowMap,
-				cameraPath: false,
-				animate: true,
+				filter: THREE.BasicShadowMap,
+				animate: false,
+				timeOfDay: 17,
 				lamps: 5,
 				resolutionScale: 0.75,
 				overlay: 'none',
@@ -102,27 +93,6 @@
 				freezeRequests: false,
 				cache: true,
 				capacity: 4096
-			};
-
-			// a vista, a walk towards the railing and a close-up that is held at the end
-
-			const path = {
-				duration: 18,
-				time: 0,
-				position: new THREE.CatmullRomCurve3( [
-					new THREE.Vector3( 2, 11, 66 ),
-					new THREE.Vector3( 1, 6, 42 ),
-					new THREE.Vector3( - 1, 2.4, 22 ),
-					new THREE.Vector3( - 4.2, 1.7, 8 ),
-					new THREE.Vector3( - 5.7, 1.1, 3.2 )
-				] ),
-				target: new THREE.CatmullRomCurve3( [
-					new THREE.Vector3( 0, 2, - 10 ),
-					new THREE.Vector3( 0, 1.5, 0 ),
-					new THREE.Vector3( - 1, 1, 0 ),
-					new THREE.Vector3( - 5.5, 0.4, 0 ),
-					new THREE.Vector3( - 6.6, 0.15, 1.6 )
-				] )
 			};
 
 			const MODES = [ 'none', 'state', 'level', 'density', 'borders', 'lights' ];
@@ -332,23 +302,30 @@
 				renderer.setPixelRatio( window.devicePixelRatio );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				renderer.shadowMap.enabled = true;
+				renderer.shadowMap.type = params.filter;
 				renderer.toneMapping = THREE.NeutralToneMapping;
 				renderer.inspector = new Inspector();
 				document.body.appendChild( renderer.domElement );
 
 				await renderer.init();
 
-				camera = new THREE.PerspectiveCamera( 50, window.innerWidth / window.innerHeight, 0.05, 600 );
-				camera.rotation.order = 'YXZ';
+				camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 0.05, 600 );
+
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.enableDamping = true;
+				controls.maxPolarAngle = Math.PI * 0.495;
+				controls.minDistance = 0.5;
+				controls.maxDistance = 300;
+				controls.autoRotate = true;
+				controls.autoRotateSpeed = 0.3;
 
 				scene = new THREE.Scene();
-				scene.backgroundNode = mix( vec3( 1, 0.45, 0.2 ), vec3( 0.1, 0.16, 0.34 ), normalWorldGeometry.y.max( 0 ).pow( 0.45 ) );
+				scene.backgroundNode = sky( normalWorldGeometry );
 				scene.fog = new THREE.Fog( 0xb07a68, 60, 420 );
 				scene.add( new THREE.HemisphereLight( 0x8fa4d8, 0x54443c, 1.5 ) );
 
 				createStreet();
 				createStage();
-				createPlayer();
 
 				// postprocessing
 
@@ -411,19 +388,14 @@
 				gui.add( params, 'method', Object.keys( rigs ) ).name( 'Shadow Map' ).onChange( updateLights );
 				gui.add( params, 'filter', { 'PCF': THREE.PCFShadowMap, 'Basic': THREE.BasicShadowMap } ).name( 'Filter' ).onChange( ( value ) => renderer.shadowMap.type = value );
 				gui.add( params, 'lamps', 0, 5, 1 ).name( 'Lamps' ).onChange( updateLights ).listen();
-				gui.add( params, 'resolutionScale', 0.5, 1, 0.01 ).name( 'TAAU Resolution' ).onChange( ( value ) => {
+				gui.add( params, 'resolutionScale', 0.5, 1, 0.25 ).name( 'Resolution Scale' ).onChange( ( value ) => {
 
 					scenePass.setResolutionScale( value );
 					if ( isWebGPU ) prePass.setResolutionScale( value );
 
 				} );
-				gui.add( params, 'cameraPath' ).name( 'Camera Path' ).onChange( () => {
-
-					path.time = 0;
-					if ( ! params.cameraPath ) setView( camera.position );
-
-				} ).listen();
 				gui.add( params, 'animate' ).name( 'Animate Objects' );
+				gui.add( params, 'timeOfDay', 6, 18, 0.1 ).name( 'Time of Day' ).onChange( updateSun );
 
 				if ( isWebGPU ) {
 
@@ -446,11 +418,34 @@
 
 				}
 
+				updateSun();
 				updateScene();
 
 				renderer.setAnimationLoop( animate );
 
 				window.addEventListener( 'resize', onWindowResize );
+
+			}
+
+			function updateSun() {
+
+				// Sunrise in the east, noon above the street and sunset in the west.
+
+				const t = ( params.timeOfDay - 12 ) / 6;
+				const elevation = THREE.MathUtils.degToRad( 72 * ( 1 - t * t ) );
+				const direction = scene.backgroundNode.sunPosition.value;
+				direction.setFromSphericalCoords( 1, Math.PI / 2 - elevation, - t * Math.PI / 2 );
+
+				const daylight = Math.sqrt( Math.sin( elevation ) );
+				scene.fog.color.setHex( 0xb07a68 ).lerp( middayFog, daylight );
+
+				for ( const { sun } of Object.values( rigs ) ) {
+
+					sun.position.copy( direction ).multiplyScalar( 210 );
+					sun.color.setHex( 0xff8030 ).lerp( middaySun, daylight );
+					sun.intensity = 7 * daylight;
+
+				}
 
 			}
 
@@ -461,10 +456,7 @@
 				street.visible = isStreet;
 				stage.visible = ! isStreet;
 
-				for ( const { sun, lamps } of Object.values( rigs ) ) {
-
-					if ( isStreet ) sun.position.set( - 180, 78, 70 );
-					else sun.position.set( - 90, 150, 110 );
+				for ( const { lamps } of Object.values( rigs ) ) {
 
 					lamps.forEach( ( lamp, i ) => {
 
@@ -479,19 +471,21 @@
 
 				}
 
-				path.time = 0;
 				params.lamps = scenes[ params.scene ].lamps;
 
 				if ( isStreet ) {
 
-					setView( new THREE.Vector3( - 3, 1.7, 22 ), new THREE.Vector3( 0, 1.7, 0 ) );
+					camera.position.set( - 5, 5, 10 );
+					controls.target.set( 0, 4, 4 );
 
 				} else {
 
-					setView( new THREE.Vector3( 2, 1.7, 6 ), new THREE.Vector3( 0, 0.8, 0 ) );
+					camera.position.set( 2, 1.7, 6 );
+					controls.target.set( 0, 0.8, 0 );
 
 				}
 
+				controls.update();
 				updateLights();
 
 			}
@@ -527,7 +521,7 @@
 
 			function createRig( name ) {
 
-				const sun = new THREE.DirectionalLight( 0xffa860, 4.5 );
+				const sun = new THREE.DirectionalLight();
 				sun.castShadow = true;
 				sun.shadow.camera.left = sun.shadow.camera.bottom = - 130;
 				sun.shadow.camera.right = sun.shadow.camera.top = 130;
@@ -564,7 +558,6 @@
 				const iron = new THREE.MeshStandardMaterial( { color: 0x2b3233, roughness: 0.5, metalness: 0.4 } );
 				const bark = new THREE.MeshStandardMaterial( { color: 0x5a4334, roughness: 1 } );
 				const leaves = new THREE.MeshStandardMaterial( { color: 0x5f7a36, roughness: 0.8, side: THREE.DoubleSide } );
-				const glass = new THREE.MeshStandardMaterial( { color: 0x28323c, roughness: 0.2, metalness: 0.5 } );
 				const accent = new THREE.MeshStandardMaterial( { color: 0xb5452c, roughness: 0.6 } );
 				const bulb = new THREE.MeshBasicMaterial( { color: 0xffe2b0 } );
 
@@ -599,9 +592,10 @@
 
 				}
 
-				addBox( iron, - 7.6, 1.5, 0, 0.1, 3, STREET_LENGTH ).visible = false; // keeps the player on the promenade
-
 				// trees
+
+				const random = THREE.MathUtils.seededRandom;
+				random( 7 );
 
 				const leaf = new THREE.PlaneGeometry( 0.2, 0.32 );
 				leaf.computeBoundingSphere();
@@ -635,46 +629,21 @@
 
 				addBox( stone, - 5.6, 4.8, - 25, 0.8, 0.5, 31.5 );
 
-				// buildings with windows and balconies
+				// buildings
 
-				for ( let z = - STREET_LENGTH / 2 + 7; z < STREET_LENGTH / 2; z += 14 ) {
+				const material = createSkyscraperMaterial();
 
-					const floors = 3 + Math.floor( random() * 4 );
-					const height = floors * 3.4 + 1;
-					const facade = new THREE.MeshStandardMaterial( { color: new THREE.Color().setHSL( 0.06 + random() * 0.06, 0.2 + random() * 0.25, 0.5 + random() * 0.25 ), roughness: 0.9 } );
+				for ( let z = - STREET_LENGTH / 2 + 10; z < STREET_LENGTH / 2; z += 20 ) {
 
-					addBox( facade, 15, height / 2, z, 10, height, 13.4 );
-					addBox( stone, 14.9, height + 0.15, z, 10.5, 0.3, 13.9 );
+					const generator = new SkyscraperGenerator( {
+						seed: z + STREET_LENGTH / 2,
+						totalHeight: 16 + random() * 16,
+						footprint: { width: 14, depth: 18 }
+					}, material );
 
-					for ( let floor = 0; floor < floors; floor ++ ) {
-
-						const y = floor * 3.4 + 2;
-
-						for ( let i = - 2; i <= 2; i ++ ) {
-
-							const x = z + i * 2.5;
-
-							batches.add( box, glass, 9.99, y, x, 0.06, 1.9, 1.1 );
-							batches.add( box, stone, 9.92, y + 1.05, x, 0.28, 0.16, 1.5 );
-							batches.add( box, stone, 9.92, y - 1.02, x, 0.34, 0.12, 1.5 );
-							batches.add( box, stone, 9.94, y, x - 0.62, 0.16, 2, 0.12 );
-							batches.add( box, stone, 9.94, y, x + 0.62, 0.16, 2, 0.12 );
-							batches.add( box, iron, 9.95, y, x, 0.05, 1.9, 0.05 );
-
-							if ( floor > 0 && ( i & 1 ) === 0 ) {
-
-								batches.add( box, stone, 9.5, y - 1.15, x, 1, 0.12, 2 );
-								batches.add( box, iron, 9.03, y - 0.15, x, 0.04, 0.04, 2 );
-
-								for ( let j = 0; j <= 14; j ++ ) batches.add( rod, iron, 9.03, y - 0.6, x - 0.98 + j * 0.14, 0.01, 0.95, 0.01 );
-
-							}
-
-						}
-
-					}
-
-					batches.add( box, accent, 9.2, 3.2, z, 1.7, 0.06, 6, new THREE.Euler( 0, 0, 0.35 ) );
+					const building = generator.build();
+					building.position.set( 17, 0, z );
+					street.add( building );
 
 				}
 
@@ -782,10 +751,7 @@
 					const mesh = new THREE.Mesh( box, material );
 					mesh.position.set( x, y, z );
 					mesh.scale.set( width, height, depth );
-					mesh.layers.enable( COLLISION_LAYER );
 					street.add( mesh );
-
-					return mesh;
 
 				}
 
@@ -827,115 +793,12 @@
 
 				stage.add( floor, wall, box, sphere, knot, fence, ball );
 				for ( const mesh of stage.children ) mesh.castShadow = mesh.receiveShadow = true;
-				for ( const mesh of [ floor, wall, box, sphere ] ) mesh.layers.enable( COLLISION_LAYER );
 
 				lampSpots.stage.push(
 					{ parent: stage, position: new THREE.Vector3( 2.5, 4.5, 3 ), target: new THREE.Vector3( 0, 0, 0 ) },
 					{ parent: stage, position: new THREE.Vector3( - 3, 4, 3 ), target: new THREE.Vector3( 0, 0, 0 ) },
 					{ parent: stage, position: new THREE.Vector3( 0, 4, - 2 ), target: new THREE.Vector3( 0, 0, 1 ) }
 				);
-
-			}
-
-			// first person movement from games_fps
-
-			function createPlayer() {
-
-				for ( const group of [ street, stage ] ) {
-
-					const octree = new Octree();
-					octree.layers.set( COLLISION_LAYER );
-					octree.fromGraphNode( group );
-					colliders[ group === street ? 'street' : 'stage' ] = octree;
-
-				}
-
-				document.addEventListener( 'keydown', ( event ) => {
-
-					keyStates[ event.code ] = true;
-
-					if ( params.cameraPath && /^(Key[WASD]|Arrow|Space)/.test( event.code ) ) {
-
-						params.cameraPath = false;
-						setView( camera.position );
-
-					}
-
-				} );
-
-				document.addEventListener( 'keyup', ( event ) => keyStates[ event.code ] = false );
-				window.addEventListener( 'blur', () => Object.keys( keyStates ).forEach( ( key ) => keyStates[ key ] = false ) );
-
-				renderer.domElement.addEventListener( 'mousedown', () => renderer.domElement.requestPointerLock() );
-
-				document.addEventListener( 'mousemove', ( event ) => {
-
-					if ( document.pointerLockElement !== renderer.domElement || params.cameraPath ) return;
-
-					camera.rotation.y -= event.movementX / 500;
-					camera.rotation.x = THREE.MathUtils.clamp( camera.rotation.x - event.movementY / 500, - 1.5, 1.5 );
-
-				} );
-
-			}
-
-			// places the player, with the eyes at the given position
-
-			function setView( position, target = null ) {
-
-				playerCollider.translate( new THREE.Vector3().subVectors( position, playerCollider.end ) );
-				playerVelocity.set( 0, 0, 0 );
-				camera.position.copy( position );
-
-				if ( target !== null ) camera.lookAt( target );
-
-			}
-
-			function updatePlayer( delta ) {
-
-				// movement, with a bit of air control
-
-				const speed = delta * ( playerOnFloor ? 25 : 8 );
-
-				const forward = ( keyStates.KeyW || keyStates.ArrowUp ? 1 : 0 ) - ( keyStates.KeyS || keyStates.ArrowDown ? 1 : 0 );
-				const side = ( keyStates.KeyD || keyStates.ArrowRight ? 1 : 0 ) - ( keyStates.KeyA || keyStates.ArrowLeft ? 1 : 0 );
-
-				camera.getWorldDirection( playerDirection ).setY( 0 ).normalize();
-				playerVelocity.addScaledVector( playerDirection, forward * speed );
-				playerVelocity.addScaledVector( playerDirection.cross( camera.up ), side * speed );
-
-				if ( playerOnFloor && keyStates.Space ) playerVelocity.y = 10;
-
-				let damping = Math.exp( - 4 * delta ) - 1;
-
-				if ( playerOnFloor === false ) {
-
-					playerVelocity.y -= GRAVITY * delta;
-					damping *= 0.1; // small air resistance
-
-				}
-
-				playerVelocity.addScaledVector( playerVelocity, damping );
-				playerCollider.translate( playerDirection.copy( playerVelocity ).multiplyScalar( delta ) );
-
-				// collisions
-
-				const result = colliders[ street.visible ? 'street' : 'stage' ].capsuleIntersect( playerCollider );
-
-				playerOnFloor = false;
-
-				if ( result ) {
-
-					playerOnFloor = result.normal.y >= 0.15; // ignore walls
-
-					if ( playerOnFloor === false ) playerVelocity.addScaledVector( result.normal, - result.normal.dot( playerVelocity ) );
-					if ( result.depth >= 1e-10 ) playerCollider.translate( result.normal.multiplyScalar( result.depth ) );
-
-				}
-
-				camera.position.copy( playerCollider.end );
-
-				if ( camera.position.y < - 25 ) setView( new THREE.Vector3( 0, 1.7, 6 ) );
 
 			}
 
@@ -979,19 +842,6 @@
 
 			}
 
-			function mulberry32( seed ) {
-
-				return () => {
-
-					seed = ( seed + 0x6D2B79F5 ) | 0;
-					let t = Math.imul( seed ^ ( seed >>> 15 ), 1 | seed );
-					t = ( t + Math.imul( t ^ ( t >>> 7 ), 61 | t ) ) ^ t;
-					return ( ( t ^ ( t >>> 14 ) ) >>> 0 ) / 4294967296;
-
-				};
-
-			}
-
 			function onWindowResize() {
 
 				camera.aspect = window.innerWidth / window.innerHeight;
@@ -1006,8 +856,7 @@
 			function animate() {
 
 				timer.update();
-
-				const delta = Math.min( timer.getDelta(), 0.1 );
+				controls.update( timer.getDelta() );
 
 				if ( params.animate ) {
 
@@ -1025,20 +874,6 @@
 						for ( const { lamps } of Object.values( rigs ) ) lamps[ 0 ].position.x = 2.5 * Math.cos( time * 0.7 );
 
 					}
-
-				}
-
-				if ( params.cameraPath ) {
-
-					path.time = Math.min( path.time + delta / path.duration, 1 );
-
-					const t = THREE.MathUtils.smoothstep( path.time, 0, 1 );
-					path.position.getPoint( t, camera.position );
-					camera.lookAt( path.target.getPoint( t ) );
-
-				} else {
-
-					for ( let i = 0; i < STEPS_PER_FRAME; i ++ ) updatePlayer( Math.min( delta, 0.05 ) / STEPS_PER_FRAME );
 
 				}
 
