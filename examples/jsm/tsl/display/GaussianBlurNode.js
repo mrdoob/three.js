@@ -225,7 +225,8 @@ class GaussianBlurNode extends Node {
 	setup( builder ) {
 
 		const uvNode = uv();
-		const directionNode = vec2( this.directionNode || 1 );
+		const direction = this.directionNode || 1;
+		const directionNode = vec2( direction );
 
 		const blur = Fn( ( [ textureNode, passDirection ], builder ) => {
 
@@ -252,10 +253,13 @@ class GaussianBlurNode extends Node {
 
 			const diffuseSum = vec4( sampleTexture( uvNode ).mul( gaussianCoefficients[ 0 ] ) ).toVar();
 
-			// merge adjacent taps into one bilinear fetch (skipped for premultiplied alpha since lerp runs before multiply)
+			// merge adjacent taps into one bilinear fetch (skipped for premultiplied alpha since lerp runs before multiply).
+			// only exact for taps one texel apart: a direction of 1 and an input of the same size as the output
 
 			const { magFilter, minFilter, type } = textureNode.value;
 			const canMerge = this.premultipliedAlpha === false &&
+				direction === 1 &&
+				( this.resolutionScale === 1 || textureNode.value === this._horizontalRT.texture ) &&
 				magFilter === LinearFilter &&
 				( minFilter === LinearFilter || minFilter === LinearMipmapNearestFilter || minFilter === LinearMipmapLinearFilter ) &&
 				( type !== FloatType || builder.isAvailable( 'float32Filterable' ) );
