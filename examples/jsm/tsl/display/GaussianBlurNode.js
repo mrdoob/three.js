@@ -252,9 +252,7 @@ class GaussianBlurNode extends Node {
 
 			const diffuseSum = vec4( sampleTexture( uvNode ).mul( gaussianCoefficients[ 0 ] ) ).toVar();
 
-			// adjacent taps are merged into one bilinear fetch at their weighted offset when the pass
-			// input is linearly filtered; not possible with premultiplied alpha since the hardware
-			// lerp happens before the multiply.
+			// merge adjacent taps into one bilinear fetch (skipped for premultiplied alpha since lerp runs before multiply)
 
 			const { magFilter, minFilter, type } = textureNode.value;
 			const canMerge = this.premultipliedAlpha === false &&
