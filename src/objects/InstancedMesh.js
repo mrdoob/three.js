@@ -10,6 +10,7 @@ const _instanceLocalMatrix = /*@__PURE__*/ new Matrix4();
 const _instanceWorldMatrix = /*@__PURE__*/ new Matrix4();
 
 const _instanceIntersects = [];
+const _instanceMorphTargetInfluences = [];
 
 const _box3 = /*@__PURE__*/ new Box3();
 const _identity = /*@__PURE__*/ new Matrix4();
@@ -273,6 +274,19 @@ class InstancedMesh extends Mesh {
 		_mesh.geometry = this.geometry;
 		_mesh.material = this.material;
 
+		if ( this.morphTexture !== null ) {
+
+			// morph target weights are stored per instance, see setMorphAt()
+
+			_instanceMorphTargetInfluences.length = this.morphTexture.source.data.width - 1;
+			_mesh.morphTargetInfluences = _instanceMorphTargetInfluences;
+
+		} else {
+
+			_mesh.morphTargetInfluences = undefined;
+
+		}
+
 		if ( _mesh.material === undefined ) return;
 
 		// test with bounding sphere first
@@ -297,6 +311,8 @@ class InstancedMesh extends Mesh {
 			// the mesh represents this single instance
 
 			_mesh.matrixWorld = _instanceWorldMatrix;
+
+			if ( this.morphTexture !== null ) this.getMorphAt( instanceId, _mesh );
 
 			_mesh.raycast( raycaster, _instanceIntersects );
 
