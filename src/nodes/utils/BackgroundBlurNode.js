@@ -1,9 +1,9 @@
-import Node from '../../../nodes/core/Node.js';
-import { cubeTexture } from '../../../nodes/accessors/CubeTextureNode.js';
-import { cubeTextureBicubic } from '../../../nodes/utils/CubeTextureBicubic.js';
-import { NodeUpdateType } from '../../../nodes/core/constants.js';
-import { nodeObject } from '../../../nodes/tsl/TSLBase.js';
-import { CubeTexture } from '../../../textures/CubeTexture.js';
+import Node from '../core/Node.js';
+import { cubeTexture } from '../accessors/CubeTextureNode.js';
+import { cubeTextureBicubic } from './CubeTextureBicubic.js';
+import { NodeUpdateType } from '../core/constants.js';
+import { nodeObject } from '../tsl/TSLBase.js';
+import { CubeTexture } from '../../textures/CubeTexture.js';
 
 /**
  * Represents the blurred background of a scene: an angular Gaussian blur of

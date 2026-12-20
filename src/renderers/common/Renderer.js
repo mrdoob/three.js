@@ -21,6 +21,8 @@ import InspectorBase from './InspectorBase.js';
 import CanvasTarget from './CanvasTarget.js';
 import { AttributeType } from './Constants.js';
 import StandardDrawingPipeline from './StandardDrawingPipeline.js';
+import BackgroundBlurGenerator from './extras/BackgroundBlurGenerator.js';
+import PMREMGenerator from './extras/PMREMGenerator.js';
 
 import NodeMaterial from '../../materials/nodes/NodeMaterial.js';
 
@@ -447,6 +449,24 @@ class Renderer {
 		 * @default null
 		 */
 		this._nodes = null;
+
+		/**
+		 * The generator of the PMREMs, created when an environment needs one.
+		 *
+		 * @private
+		 * @type {?PMREMGenerator}
+		 * @default null
+		 */
+		this._pmremGenerator = null;
+
+		/**
+		 * The generator of the blurred backgrounds, created when a scene needs one.
+		 *
+		 * @private
+		 * @type {?BackgroundBlurGenerator}
+		 * @default null
+		 */
+		this._backgroundBlurGenerator = null;
 
 		/**
 		 * A reference to a renderer module for managing the internal animation loop.
@@ -3147,6 +3167,20 @@ class Renderer {
 
 		if ( this._initialized === true ) {
 
+			if ( this._pmremGenerator !== null ) {
+
+				this._pmremGenerator.dispose();
+				this._pmremGenerator = null;
+
+			}
+
+			if ( this._backgroundBlurGenerator !== null ) {
+
+				this._backgroundBlurGenerator.dispose();
+				this._backgroundBlurGenerator = null;
+
+			}
+
 			// the drawing pipeline frees its resources while the managers of the renderer still track them
 
 			this.drawingPipeline.dispose();
@@ -4299,6 +4333,32 @@ class Renderer {
 	_onCanvasTargetResize() {
 
 		if ( this._initialized ) this.backend.updateSize();
+
+	}
+
+	/**
+	 * Returns the PMREM generator of this renderer. It is disposed together with the renderer.
+	 *
+	 * @return {PMREMGenerator} The PMREM generator.
+	 */
+	getPMREMGenerator() {
+
+		if ( this._pmremGenerator === null ) this._pmremGenerator = new PMREMGenerator( this );
+
+		return this._pmremGenerator;
+
+	}
+
+	/**
+	 * Returns the background blur generator of this renderer. It is disposed together with the renderer.
+	 *
+	 * @return {BackgroundBlurGenerator} The background blur generator.
+	 */
+	getBackgroundBlurGenerator() {
+
+		if ( this._backgroundBlurGenerator === null ) this._backgroundBlurGenerator = new BackgroundBlurGenerator( this );
+
+		return this._backgroundBlurGenerator;
 
 	}
 
