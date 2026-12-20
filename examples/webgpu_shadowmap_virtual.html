@@ -412,7 +412,7 @@
 				gui.add( params, 'method', Object.keys( rigs ) ).name( 'Shadow Map' ).onChange( updateLights );
 				gui.add( params, 'filter', { 'PCF': THREE.PCFShadowMap, 'Basic': THREE.BasicShadowMap } ).name( 'Filter' ).onChange( ( value ) => renderer.shadowMap.type = value );
 				gui.add( params, 'lamps', 0, 5, 1 ).name( 'Lamps' ).onChange( updateLights ).listen();
-				gui.add( params, 'resolutionScale', 0.5, 1, 0.25 ).name( 'Resolution Scale' ).onChange( ( value ) => {
+				gui.add( params, 'resolutionScale', 0.5, 1, 0.01 ).name( 'TAAU Resolution' ).onChange( ( value ) => {
 
 					scenePass.setResolutionScale( value );
 					if ( isWebGPU ) prePass.setResolutionScale( value );
