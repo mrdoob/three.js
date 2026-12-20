@@ -1,5 +1,5 @@
 import { FloatType, LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType, warnOnce } from 'three/webgpu';
-import { Fn, float, uv, uniform, convertToTexture, vec2, vec4, passTexture, premultiplyAlpha, unpremultiplyAlpha, context, texture } from 'three/tsl';
+import { Fn, uv, uniform, convertToTexture, vec2, vec4, passTexture, premultiplyAlpha, unpremultiplyAlpha, context, texture } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 
@@ -269,9 +269,8 @@ class GaussianBlurNode extends Node {
 
 				const wa = gaussianCoefficients[ i ];
 				const wb = ( step === 2 && i + 1 < kernelSize ) ? gaussianCoefficients[ i + 1 ] : 0;
-
-				const x = float( ( i * wa + ( i + 1 ) * wb ) / ( wa + wb ) );
-				const w = float( wa + wb );
+				const w = wa + wb;
+				const x = i + wb / w;
 
 				const uvOffset = vec2( direction.mul( invSize.mul( x ) ) ).toVar();
 
