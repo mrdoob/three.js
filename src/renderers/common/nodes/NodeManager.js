@@ -97,6 +97,15 @@ class NodeManager extends DataMap {
 		 */
 		this.backgroundBlurGenerator = null;
 
+		/**
+		 * Tracks active background blur nodes so their render targets and event
+		 * listeners can be disposed on renderer disposal.
+		 *
+		 * @private
+		 * @type {Set<BackgroundBlurNode>}
+		 */
+		this._backgroundBlurNodes = new Set();
+
 	}
 
 	/**
@@ -544,7 +553,10 @@ class NodeManager extends DataMap {
 
 						if ( this.backgroundBlurGenerator === null ) this.backgroundBlurGenerator = new BackgroundBlurGenerator( this.renderer );
 
-						return backgroundBlur( this.backgroundBlurGenerator );
+						const node = backgroundBlur( this.backgroundBlurGenerator );
+						this._backgroundBlurNodes.add( node );
+
+						return node;
 
 					} );
 
@@ -999,6 +1011,14 @@ class NodeManager extends DataMap {
 		this.nodeFrame = new NodeFrame();
 		this.nodeBuilderCache = new Map();
 		this.cacheLib = {};
+
+		for ( const node of this._backgroundBlurNodes ) {
+
+			node.dispose();
+
+		}
+
+		this._backgroundBlurNodes.clear();
 
 		if ( this.backgroundBlurGenerator !== null ) {
 

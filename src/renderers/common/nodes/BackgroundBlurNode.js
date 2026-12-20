@@ -122,6 +122,33 @@ class BackgroundBlurNode extends Node {
 
 	}
 
+	/**
+	 * Frees the GPU-related resources allocated by this instance.
+	 */
+	dispose() {
+
+		if ( this._texture !== null ) {
+
+			this.generator.release( this._texture );
+
+			this._texture.removeEventListener( 'dispose', this._onTextureDispose );
+			this._texture = null;
+
+		}
+
+		if ( this._renderTarget !== null ) {
+
+			this._renderTarget.dispose();
+			this._renderTarget = null;
+
+		}
+
+		this._cubeTextureNode.value = this._defaultTexture;
+
+		super.dispose();
+
+	}
+
 }
 
 export default BackgroundBlurNode;

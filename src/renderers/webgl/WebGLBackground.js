@@ -30,6 +30,7 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 	let currentTonemapping = null;
 
 	let blurredMaps = new WeakMap();
+	const blurredEntries = new Set();
 	let blurGenerator = null;
 
 	function getBackground( scene ) {
@@ -87,6 +88,7 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 			};
 
 			blurredMaps.set( scene, entry );
+			blurredEntries.add( entry );
 
 		}
 
@@ -342,6 +344,25 @@ function WebGLBackground( renderer, environments, state, objects, alpha, premult
 
 		}
 
+		for ( const entry of blurredEntries ) {
+
+			if ( entry.texture !== null ) {
+
+				entry.texture.removeEventListener( 'dispose', entry.onTextureDispose );
+				entry.texture = null;
+
+			}
+
+			if ( entry.renderTarget !== null ) {
+
+				entry.renderTarget.dispose();
+				entry.renderTarget = null;
+
+			}
+
+		}
+
+		blurredEntries.clear();
 		blurredMaps = new WeakMap();
 
 		if ( blurGenerator !== null ) {
