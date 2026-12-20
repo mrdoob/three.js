@@ -257,13 +257,13 @@ class GaussianBlurNode extends Node {
 			// input is linearly filtered; not possible with premultiplied alpha since the hardware
 			// lerp happens before the multiply.
 
-			const map = textureNode.value;
-			const linearFiltering = this.premultipliedAlpha === false &&
-				map.magFilter === LinearFilter &&
-				( map.minFilter === LinearFilter || map.minFilter === LinearMipmapNearestFilter || map.minFilter === LinearMipmapLinearFilter ) &&
-				( map.type !== FloatType || builder.isAvailable( 'float32Filterable' ) );
+			const { magFilter, minFilter, type } = textureNode.value;
+			const canMerge = this.premultipliedAlpha === false &&
+				magFilter === LinearFilter &&
+				( minFilter === LinearFilter || minFilter === LinearMipmapNearestFilter || minFilter === LinearMipmapLinearFilter ) &&
+				( type !== FloatType || builder.isAvailable( 'float32Filterable' ) );
 
-			const step = linearFiltering ? 2 : 1;
+			const step = canMerge ? 2 : 1;
 
 			for ( let i = 1; i < kernelSize; i += step ) {
 
