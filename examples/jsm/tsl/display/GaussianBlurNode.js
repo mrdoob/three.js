@@ -248,8 +248,7 @@ class GaussianBlurNode extends Node {
 			const kernelSize = 3 + ( 2 * this.sigma );
 			const gaussianCoefficients = this._getCoefficients( kernelSize );
 
-			const invSize = this._invSize;
-			const direction = directionNode.mul( passDirection );
+			const uvStep = directionNode.mul( passDirection ).mul( this._invSize );
 
 			const diffuseSum = vec4( sampleTexture( uvNode ).mul( gaussianCoefficients[ 0 ] ) ).toVar();
 
@@ -272,7 +271,7 @@ class GaussianBlurNode extends Node {
 				const w = wa + wb;
 				const x = i + wb / w;
 
-				const uvOffset = vec2( direction.mul( invSize.mul( x ) ) ).toVar();
+				const uvOffset = uvStep.mul( x ).toVar();
 
 				const sample1 = sampleTexture( uvNode.add( uvOffset ) );
 				const sample2 = sampleTexture( uvNode.sub( uvOffset ) );
