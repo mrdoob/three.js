@@ -451,7 +451,7 @@ class Renderer {
 		this._nodes = null;
 
 		/**
-		 * The generator of the PMREMs, created when an environment needs one.
+		 * The generator of the internal PMREMs.
 		 *
 		 * @private
 		 * @type {?PMREMGenerator}
@@ -460,7 +460,7 @@ class Renderer {
 		this._pmremGenerator = null;
 
 		/**
-		 * The generator of the blurred backgrounds, created when a scene needs one.
+		 * The generator of blurred scene backgrounds.
 		 *
 		 * @private
 		 * @type {?BackgroundBlurGenerator}
