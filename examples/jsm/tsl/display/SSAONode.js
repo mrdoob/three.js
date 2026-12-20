@@ -15,15 +15,33 @@ let _rendererState;
  * lower cost. A built-in separable, depth-aware blur denoises the result so it can be used without
  * temporal accumulation.
  * ```js
+ * const renderPipeline = new THREE.RenderPipeline( renderer );
+ *
+ * // pre-pass for normals and depth
+ *
+ * const prePass = pass( scene, camera );
+ * prePass.transparent = false;
+ * prePass.setMRT( mrt( {
+ * 	output: normalView
+ * } ) );
+ *
+ * const prePassNormal = prePass.getTextureNode();
+ * const prePassDepth = prePass.getTextureNode( 'depth' );
+ *
+ * // scene pass
+ *
  * const scenePass = pass( scene, camera );
- * scenePass.setMRT( mrt( { output, normal: normalView } ) );
- * const scenePassColor = scenePass.getTextureNode( 'output' );
- * const scenePassDepth = scenePass.getTextureNode( 'depth' );
- * const scenePassNormal = scenePass.getTextureNode( 'normal' );
  *
- * const aoPass = ssao( scenePassDepth, scenePassNormal, camera );
+ * // ao
  *
- * renderPipeline.outputNode = scenePassColor.mul( aoPass.r );
+ * const aoPass = ssao( prePassDepth, prePassNormal, camera );
+ * const aoPassOutput = aoPass.getTextureNode();
+ *
+ * // apply the ambient occlusion to the scene
+ *
+ * scenePass.contextNode = builtinAOContext( aoPassOutput.sample( screenUV ).r );
+ *
+ * renderPipeline.outputNode = scenePass;
  * ```
  *
  * @augments Node
