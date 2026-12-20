@@ -3,11 +3,601 @@ import {
 	BufferGeometry,
 	Color,
 	FileLoader,
-	Float32BufferAttribute,
 	Loader,
-	Vector3,
 	SRGBColorSpace
 } from 'three';
+
+const _posPow10 = new Float64Array( 45 );
+const _negPow10 = new Float64Array( 45 );
+
+for ( let e = - 22; e <= 22; e ++ ) {
+
+	const v = Number( '1e' + e );
+	_posPow10[ e + 22 ] = v;
+	_negPow10[ e + 22 ] = - v;
+
+}
+
+let _textDecoder = null;
+let _textEncoder = null;
+
+function _decodeNameBytes( u8, start, end ) {
+
+	for ( let i = start; i < end; i ++ ) {
+
+		if ( u8[ i ] >= 128 ) {
+
+			if ( _textDecoder === null ) _textDecoder = new TextDecoder();
+			return _textDecoder.decode( u8.subarray( start, end ) );
+
+		}
+
+	}
+
+	let out = '';
+
+	for ( let i = start; i < end; i ++ ) {
+
+		out += String.fromCharCode( u8[ i ] );
+
+	}
+
+	return out;
+
+}
+
+function _parseFloatBytes( u8, start, end ) {
+
+	let s = '';
+
+	for ( let i = start; i < end; i ++ ) {
+
+		s += String.fromCharCode( u8[ i ] );
+
+	}
+
+	return parseFloat( s );
+
+}
+
+function _growFloat32Array( arr, minCapacity ) {
+
+	let newCap = arr.length * 2;
+	while ( newCap < minCapacity ) newCap *= 2;
+	const next = new Float32Array( newCap );
+	next.set( arr );
+	return next;
+
+}
+
+// Zero-call canonical-facet batch kernel: parses runs of standard
+// `facet normal ... outer loop vertex ... vertex ... vertex ... endloop endfacet`
+// blocks and stops cleanly on `endsolid`, EOF, or non-canonical tokens.
+function _parseASCIIBatchBytes( u8, view, p, o, maxOut, outV, outN, state ) {
+
+	const len = u8.length | 0;
+	let nx = 0.0, ny = 0.0, nz = 0.0;
+	let faces = 0;
+
+	p = p | 0;
+	o = o | 0;
+	maxOut = maxOut | 0;
+
+	facetLoop: while ( ( o + 9 ) <= maxOut ) {
+
+		while ( p < len && u8[ p ] <= 32 ) p = ( p + 1 ) | 0;
+
+		if ( ( p + 6 ) >= len || view.getUint32( p, true ) !== 0x65636166 || u8[ p + 4 ] !== 116 || u8[ p + 5 ] > 32 ) break;
+		let cur = ( p + 6 ) | 0;
+
+		while ( cur < len && u8[ cur ] <= 32 ) cur = ( cur + 1 ) | 0;
+
+		if ( ( cur + 7 ) >= len || view.getUint32( cur, true ) !== 0x6d726f6e || view.getUint16( cur + 4, true ) !== 0x6c61 || u8[ cur + 6 ] > 32 ) break;
+		cur = ( cur + 7 ) | 0;
+
+		for ( let fIdx = 0; fIdx < 12; fIdx = ( fIdx + 1 ) | 0 ) {
+
+			if ( fIdx === 3 ) {
+
+				while ( cur < len && u8[ cur ] <= 32 ) cur = ( cur + 1 ) | 0;
+				if ( ( cur + 6 ) >= len || view.getUint32( cur, true ) !== 0x6574756f || u8[ cur + 4 ] !== 114 || u8[ cur + 5 ] > 32 ) break facetLoop;
+				cur = ( cur + 6 ) | 0;
+
+				while ( cur < len && u8[ cur ] <= 32 ) cur = ( cur + 1 ) | 0;
+				if ( ( cur + 5 ) >= len || view.getUint32( cur, true ) !== 0x706f6f6c || u8[ cur + 4 ] > 32 ) break facetLoop;
+				cur = ( cur + 5 ) | 0;
+
+				while ( cur < len && u8[ cur ] <= 32 ) cur = ( cur + 1 ) | 0;
+				if ( ( cur + 7 ) >= len || view.getUint32( cur, true ) !== 0x74726576 || view.getUint16( cur + 4, true ) !== 0x7865 || u8[ cur + 6 ] > 32 ) break facetLoop;
+				cur = ( cur + 7 ) | 0;
+
+			} else if ( fIdx === 6 || fIdx === 9 ) {
+
+				while ( cur < len && u8[ cur ] <= 32 ) cur = ( cur + 1 ) | 0;
+				if ( ( cur + 7 ) >= len || view.getUint32( cur, true ) !== 0x74726576 || view.getUint16( cur + 4, true ) !== 0x7865 || u8[ cur + 6 ] > 32 ) break facetLoop;
+				cur = ( cur + 7 ) | 0;
+
+			}
+
+			while ( cur < len && u8[ cur ] <= 32 ) cur = ( cur + 1 ) | 0;
+			const numStart = cur;
+			let neg = 0;
+
+			if ( cur < len ) {
+
+				const sc = u8[ cur ];
+				if ( sc === 45 ) {
+
+					neg = 1;
+					cur = ( cur + 1 ) | 0;
+
+				} else if ( sc === 43 ) {
+
+					cur = ( cur + 1 ) | 0;
+
+				}
+
+			}
+
+			let hasZero = 0;
+			while ( cur < len && u8[ cur ] === 48 ) {
+
+				hasZero = 1;
+				cur = ( cur + 1 ) | 0;
+
+			}
+
+			let mant = 0;
+			let mantLo = 0;
+			let digits = 0;
+			let loDigits = 0;
+			let overflow = 0;
+
+			while ( cur < len ) {
+
+				const d = ( u8[ cur ] - 48 ) >>> 0;
+				if ( d > 9 ) break;
+
+				if ( digits < 9 ) {
+
+					mant = ( Math.imul( mant, 10 ) + d ) | 0;
+					digits = ( digits + 1 ) | 0;
+
+				} else if ( loDigits < 6 ) {
+
+					mantLo = ( Math.imul( mantLo, 10 ) + d ) | 0;
+					loDigits = ( loDigits + 1 ) | 0;
+
+				} else {
+
+					overflow = 1;
+
+				}
+
+				cur = ( cur + 1 ) | 0;
+
+			}
+
+			let exp = 0;
+
+			if ( cur < len && u8[ cur ] === 46 ) {
+
+				cur = ( cur + 1 ) | 0;
+				const fStart = cur;
+
+				if ( digits === 0 ) {
+
+					while ( cur < len && u8[ cur ] === 48 ) {
+
+						hasZero = 1;
+						cur = ( cur + 1 ) | 0;
+
+					}
+
+				}
+
+				while ( cur < len ) {
+
+					const d = ( u8[ cur ] - 48 ) >>> 0;
+					if ( d > 9 ) break;
+
+					if ( digits < 9 ) {
+
+						mant = ( Math.imul( mant, 10 ) + d ) | 0;
+						digits = ( digits + 1 ) | 0;
+
+					} else if ( loDigits < 6 ) {
+
+						mantLo = ( Math.imul( mantLo, 10 ) + d ) | 0;
+						loDigits = ( loDigits + 1 ) | 0;
+
+					} else {
+
+						overflow = 1;
+
+					}
+
+					cur = ( cur + 1 ) | 0;
+
+				}
+
+				exp = ( fStart - cur ) | 0;
+
+			}
+
+			if ( cur < len && ( u8[ cur ] | 32 ) === 101 ) {
+
+				cur = ( cur + 1 ) | 0;
+				let eNeg = 0;
+
+				if ( cur < len ) {
+
+					const esc = u8[ cur ];
+					if ( esc === 45 ) {
+
+						eNeg = 1;
+						cur = ( cur + 1 ) | 0;
+
+					} else if ( esc === 43 ) {
+
+						cur = ( cur + 1 ) | 0;
+
+					}
+
+				}
+
+				let eVal = 0;
+
+				while ( cur < len ) {
+
+					const d = ( u8[ cur ] - 48 ) >>> 0;
+					if ( d > 9 ) break;
+					if ( eVal < 1000 ) eVal = ( Math.imul( eVal, 10 ) + d ) | 0;
+					cur = ( cur + 1 ) | 0;
+
+				}
+
+				exp = ( exp + ( eNeg ? - eVal : eVal ) ) | 0;
+
+			}
+
+			let val = 0.0;
+
+			if ( ! overflow && ( digits > 0 || hasZero ) && exp >= - 22 && exp <= 22 ) {
+
+				const scale = neg ? _negPow10[ exp + 22 ] : _posPow10[ exp + 22 ];
+				val = loDigits === 0 ? mant * scale : ( mant * _posPow10[ loDigits + 22 ] + mantLo ) * scale;
+
+			} else {
+
+				if ( cur === numStart ) break facetLoop;
+				val = _parseFloatBytes( u8, numStart, cur );
+				if ( val !== val ) break facetLoop;
+
+			}
+
+			if ( fIdx < 3 ) {
+
+				if ( fIdx === 0 ) nx = val;
+				else if ( fIdx === 1 ) ny = val;
+				else nz = val;
+
+			} else {
+
+				outV[ o + fIdx - 3 ] = val;
+
+			}
+
+		}
+
+		while ( cur < len && u8[ cur ] <= 32 ) cur = ( cur + 1 ) | 0;
+		if ( ( cur + 8 ) >= len || view.getUint32( cur, true ) !== 0x6c646e65 || view.getUint16( cur + 4, true ) !== 0x6f6f || u8[ cur + 6 ] !== 112 || u8[ cur + 7 ] > 32 ) break;
+		cur = ( cur + 8 ) | 0;
+
+		while ( cur < len && u8[ cur ] <= 32 ) cur = ( cur + 1 ) | 0;
+		if ( ( cur + 8 ) > len || view.getUint32( cur, true ) !== 0x66646e65 || view.getUint32( cur + 4, true ) !== 0x74656361 || ( ( cur + 8 ) < len && u8[ cur + 8 ] > 32 ) ) break;
+
+		outN[ o ] = nx;
+		outN[ o + 1 ] = ny;
+		outN[ o + 2 ] = nz;
+		outN[ o + 3 ] = nx;
+		outN[ o + 4 ] = ny;
+		outN[ o + 5 ] = nz;
+		outN[ o + 6 ] = nx;
+		outN[ o + 7 ] = ny;
+		outN[ o + 8 ] = nz;
+
+		p = ( cur + 8 ) | 0;
+		o = ( o + 9 ) | 0;
+		faces = ( faces + 1 ) | 0;
+
+	}
+
+	state[ 0 ] = p;
+	state[ 1 ] = o;
+	return faces;
+
+}
+
+function _readThreeFloatsFallback( u8, pos, len, out, outIdx ) {
+
+	for ( let k = 0; k < 3; k ++ ) {
+
+		while ( pos < len && u8[ pos ] <= 32 ) pos ++;
+		const numStart = pos;
+		if ( pos < len && ( u8[ pos ] === 45 || u8[ pos ] === 43 ) ) pos ++;
+		while ( pos < len && ( ( u8[ pos ] - 48 ) >>> 0 ) <= 9 ) pos ++;
+		if ( pos < len && u8[ pos ] === 46 ) {
+
+			pos ++;
+			while ( pos < len && ( ( u8[ pos ] - 48 ) >>> 0 ) <= 9 ) pos ++;
+
+		}
+
+		if ( pos < len && ( u8[ pos ] | 32 ) === 101 ) {
+
+			pos ++;
+			if ( pos < len && ( u8[ pos ] === 45 || u8[ pos ] === 43 ) ) pos ++;
+			while ( pos < len && ( ( u8[ pos ] - 48 ) >>> 0 ) <= 9 ) pos ++;
+
+		}
+
+		if ( pos === numStart ) {
+
+			out[ outIdx + k ] = NaN;
+			while ( pos < len && u8[ pos ] > 32 ) pos ++;
+
+		} else {
+
+			out[ outIdx + k ] = _parseFloatBytes( u8, numStart, pos );
+
+		}
+
+	}
+
+	return pos;
+
+}
+
+function _parseASCII( u8, view ) {
+
+	const geometry = new BufferGeometry();
+	const len = u8.length;
+
+	let capacity = Math.max( 1024, ( ( len / 180 ) | 0 ) * 9 );
+	let vertices = new Float32Array( capacity );
+	let normals = new Float32Array( capacity );
+	let outIdx = 0;
+
+	const groupNames = [];
+	const state = new Int32Array( 2 );
+	const normalOut = new Float32Array( 3 );
+	let groupCount = 0;
+	let startVertex = 0;
+	let faceCounter = 0;
+
+	let inSolid = false;
+	let inFacet = false;
+	let normalCountPerFace = 0;
+	let vertexCountPerFace = 0;
+	let faceStartIdx = 0;
+	let nx = 0, ny = 0, nz = 0;
+
+	let pos = 0;
+	let batchFacets = 16;
+
+	if ( len >= 3 && u8[ 0 ] === 0xEF && u8[ 1 ] === 0xBB && u8[ 2 ] === 0xBF ) {
+
+		pos = 3;
+
+	}
+
+	while ( pos < len ) {
+
+		if ( inSolid && ! inFacet ) {
+
+			if ( outIdx + 9 > capacity ) {
+
+				vertices = _growFloat32Array( vertices, outIdx + 9 );
+				normals = _growFloat32Array( normals, outIdx + 9 );
+				capacity = vertices.length;
+
+			}
+
+			const limit = Math.min( capacity, outIdx + batchFacets * 9 );
+			const parsedFaces = _parseASCIIBatchBytes( u8, view, pos, outIdx, limit, vertices, normals, state );
+
+			if ( parsedFaces > 0 ) {
+
+				pos = state[ 0 ];
+				outIdx = state[ 1 ];
+				faceCounter += parsedFaces;
+				if ( batchFacets < 512 ) batchFacets <<= 2;
+				continue;
+
+			}
+
+		}
+
+		while ( pos < len && u8[ pos ] <= 32 ) pos ++;
+		if ( pos >= len ) break;
+
+		const c = u8[ pos ];
+
+		if ( c === 118 /* 'v' */ ) {
+
+			if (
+				inFacet &&
+				pos + 6 < len &&
+				u8[ pos + 1 ] === 101 && u8[ pos + 2 ] === 114 && u8[ pos + 3 ] === 116 &&
+				u8[ pos + 4 ] === 101 && u8[ pos + 5 ] === 120 && u8[ pos + 6 ] <= 32
+			) {
+
+				if ( outIdx + 3 > capacity ) {
+
+					vertices = _growFloat32Array( vertices, outIdx + 3 );
+					normals = _growFloat32Array( normals, outIdx + 3 );
+					capacity = vertices.length;
+
+				}
+
+				pos = _readThreeFloatsFallback( u8, pos + 6, len, vertices, outIdx );
+				normals[ outIdx ] = nx;
+				normals[ outIdx + 1 ] = ny;
+				normals[ outIdx + 2 ] = nz;
+				outIdx += 3;
+				vertexCountPerFace ++;
+				continue;
+
+			}
+
+		} else if ( c === 102 /* 'f' */ ) {
+
+			if (
+				inSolid &&
+				pos + 5 < len &&
+				u8[ pos + 1 ] === 97 && u8[ pos + 2 ] === 99 && u8[ pos + 3 ] === 101 &&
+				u8[ pos + 4 ] === 116 && u8[ pos + 5 ] <= 32
+			) {
+
+				pos += 5;
+				inFacet = true;
+				normalCountPerFace = 0;
+				vertexCountPerFace = 0;
+				faceStartIdx = outIdx;
+				continue;
+
+			}
+
+		} else if ( c === 110 /* 'n' */ ) {
+
+			if (
+				inFacet &&
+				pos + 6 < len &&
+				u8[ pos + 1 ] === 111 && u8[ pos + 2 ] === 114 && u8[ pos + 3 ] === 109 &&
+				u8[ pos + 4 ] === 97 && u8[ pos + 5 ] === 108 && u8[ pos + 6 ] <= 32
+			) {
+
+				pos = _readThreeFloatsFallback( u8, pos + 6, len, normalOut, 0 );
+				nx = normalOut[ 0 ];
+				ny = normalOut[ 1 ];
+				nz = normalOut[ 2 ];
+				normalCountPerFace ++;
+
+				if ( vertexCountPerFace > 0 ) {
+
+					for ( let i = faceStartIdx; i < outIdx; i += 3 ) {
+
+						normals[ i ] = nx;
+						normals[ i + 1 ] = ny;
+						normals[ i + 2 ] = nz;
+
+					}
+
+				}
+
+				continue;
+
+			}
+
+		} else if ( c === 101 /* 'e' */ ) {
+
+			if (
+				inFacet &&
+				pos + 8 <= len &&
+				u8[ pos + 1 ] === 110 && u8[ pos + 2 ] === 100 && u8[ pos + 3 ] === 102 &&
+				u8[ pos + 4 ] === 97 && u8[ pos + 5 ] === 99 && u8[ pos + 6 ] === 101 && u8[ pos + 7 ] === 116 &&
+				( pos + 8 === len || u8[ pos + 8 ] <= 32 )
+			) {
+
+				pos += 8;
+
+				if ( normalCountPerFace !== 1 ) {
+
+					console.error( 'THREE.STLLoader: Something isn\'t right with the normal of face number ' + faceCounter );
+
+				}
+
+				if ( vertexCountPerFace !== 3 ) {
+
+					console.error( 'THREE.STLLoader: Something isn\'t right with the vertices of face number ' + faceCounter );
+
+				}
+
+				faceCounter ++;
+				inFacet = false;
+				continue;
+
+			} else if (
+				inSolid &&
+				pos + 8 <= len &&
+				u8[ pos + 1 ] === 110 && u8[ pos + 2 ] === 100 && u8[ pos + 3 ] === 115 &&
+				u8[ pos + 4 ] === 111 && u8[ pos + 5 ] === 108 && u8[ pos + 6 ] === 105 && u8[ pos + 7 ] === 100 &&
+				( pos + 8 === len || u8[ pos + 8 ] <= 32 )
+			) {
+
+				pos += 8;
+				const endVertex = outIdx / 3;
+
+				geometry.userData.groupNames = groupNames;
+				geometry.addGroup( startVertex, endVertex - startVertex, groupCount );
+				groupCount ++;
+				inSolid = false;
+				inFacet = false;
+
+				while ( pos < len && u8[ pos ] !== 10 && u8[ pos ] !== 13 ) pos ++;
+				continue;
+
+			}
+
+		} else if ( c === 115 /* 's' */ ) {
+
+			if (
+				! inSolid &&
+				pos + 5 <= len &&
+				u8[ pos + 1 ] === 111 && u8[ pos + 2 ] === 108 && u8[ pos + 3 ] === 105 && u8[ pos + 4 ] === 100 &&
+				( pos + 5 === len || u8[ pos + 5 ] <= 32 )
+			) {
+
+				pos += 5;
+				inSolid = true;
+				startVertex = outIdx / 3;
+
+				let name = '';
+
+				if ( pos < len && ( u8[ pos ] === 32 || u8[ pos ] === 9 ) ) {
+
+					pos ++;
+					const nameStart = pos;
+					while ( pos < len && u8[ pos ] !== 10 && u8[ pos ] !== 13 ) pos ++;
+					if ( pos > nameStart ) name = _decodeNameBytes( u8, nameStart, pos );
+
+				} else {
+
+					while ( pos < len && u8[ pos ] !== 10 && u8[ pos ] !== 13 ) pos ++;
+
+				}
+
+				groupNames.push( name );
+				continue;
+
+			}
+
+		}
+
+		while ( pos < len && u8[ pos ] > 32 ) pos ++;
+
+	}
+
+	const finalVertices = outIdx === capacity ? vertices : ( outIdx * 4 >= capacity * 3 ? vertices.subarray( 0, outIdx ) : vertices.slice( 0, outIdx ) );
+	const finalNormals = outIdx === capacity ? normals : ( outIdx * 4 >= capacity * 3 ? normals.subarray( 0, outIdx ) : normals.slice( 0, outIdx ) );
+
+	geometry.setAttribute( 'position', new BufferAttribute( finalVertices, 3 ) );
+	geometry.setAttribute( 'normal', new BufferAttribute( finalNormals, 3 ) );
+
+	return geometry;
+
+}
 
 /**
  * A loader for the STL format, as created by Solidworks and other CAD programs.
@@ -282,113 +872,6 @@ class STLLoader extends Loader {
 
 		}
 
-		function parseASCII( data ) {
-
-			const geometry = new BufferGeometry();
-			const patternSolid = /solid([\s\S]*?)endsolid/g;
-			const patternFace = /facet([\s\S]*?)endfacet/g;
-			const patternName = /solid\s(.+)/;
-			let faceCounter = 0;
-
-			const patternFloat = /[\s]+([+-]?(?:\d*)(?:\.\d*)?(?:[eE][+-]?\d+)?)/.source;
-			const patternVertex = new RegExp( 'vertex' + patternFloat + patternFloat + patternFloat, 'g' );
-			const patternNormal = new RegExp( 'normal' + patternFloat + patternFloat + patternFloat, 'g' );
-
-			const vertices = [];
-			const normals = [];
-			const groupNames = [];
-
-			const normal = new Vector3();
-
-			let result;
-
-			let groupCount = 0;
-			let startVertex = 0;
-			let endVertex = 0;
-
-			while ( ( result = patternSolid.exec( data ) ) !== null ) {
-
-				startVertex = endVertex;
-
-				const solid = result[ 0 ];
-
-				const name = ( result = patternName.exec( solid ) ) !== null ? result[ 1 ] : '';
-				groupNames.push( name );
-
-				while ( ( result = patternFace.exec( solid ) ) !== null ) {
-
-					let vertexCountPerFace = 0;
-					let normalCountPerFace = 0;
-
-					const text = result[ 0 ];
-
-					while ( ( result = patternNormal.exec( text ) ) !== null ) {
-
-						normal.x = parseFloat( result[ 1 ] );
-						normal.y = parseFloat( result[ 2 ] );
-						normal.z = parseFloat( result[ 3 ] );
-						normalCountPerFace ++;
-
-					}
-
-					while ( ( result = patternVertex.exec( text ) ) !== null ) {
-
-						vertices.push( parseFloat( result[ 1 ] ), parseFloat( result[ 2 ] ), parseFloat( result[ 3 ] ) );
-						normals.push( normal.x, normal.y, normal.z );
-						vertexCountPerFace ++;
-						endVertex ++;
-
-					}
-
-					// every face have to own ONE valid normal
-
-					if ( normalCountPerFace !== 1 ) {
-
-						console.error( 'THREE.STLLoader: Something isn\'t right with the normal of face number ' + faceCounter );
-
-					}
-
-					// each face have to own THREE valid vertices
-
-					if ( vertexCountPerFace !== 3 ) {
-
-						console.error( 'THREE.STLLoader: Something isn\'t right with the vertices of face number ' + faceCounter );
-
-					}
-
-					faceCounter ++;
-
-				}
-
-				const start = startVertex;
-				const count = endVertex - startVertex;
-
-				geometry.userData.groupNames = groupNames;
-
-				geometry.addGroup( start, count, groupCount );
-				groupCount ++;
-
-			}
-
-			geometry.setAttribute( 'position', new Float32BufferAttribute( vertices, 3 ) );
-			geometry.setAttribute( 'normal', new Float32BufferAttribute( normals, 3 ) );
-
-			return geometry;
-
-		}
-
-		function ensureString( buffer ) {
-
-			if ( typeof buffer !== 'string' ) {
-
-				return new TextDecoder().decode( buffer );
-
-			}
-
-			return buffer;
-
-		}
-
 		function ensureBinary( buffer ) {
 
 			if ( typeof buffer === 'string' ) {
@@ -414,7 +897,24 @@ class STLLoader extends Loader {
 
 		const binData = ensureBinary( data );
 
-		return isBinary( binData ) ? parseBinary( binData ) : parseASCII( ensureString( data ) );
+		if ( isBinary( binData ) ) return parseBinary( binData );
+
+		let u8, view;
+
+		if ( typeof data === 'string' ) {
+
+			if ( _textEncoder === null ) _textEncoder = new TextEncoder();
+			u8 = _textEncoder.encode( data );
+			view = new DataView( u8.buffer, u8.byteOffset, u8.byteLength );
+
+		} else {
+
+			u8 = new Uint8Array( data );
+			view = new DataView( data );
+
+		}
+
+		return _parseASCII( u8, view );
 
 	}
 
