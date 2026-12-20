@@ -3167,19 +3167,6 @@ class Renderer {
 
 		if ( this._initialized === true ) {
 
-			// the drawing pipeline frees its resources while the managers of the renderer still track them
-
-			this.drawingPipeline.dispose();
-
-			this.lighting.dispose();
-			this._inspector.dispose();
-			this._animation.dispose();
-			this._objects.dispose();
-			this._geometries.dispose();
-			this._attributes.dispose();
-			this._pipelines.dispose();
-			this._nodes.dispose();
-
 			if ( this._pmremGenerator !== null ) {
 
 				this._pmremGenerator.dispose();
@@ -3194,6 +3181,18 @@ class Renderer {
 
 			}
 
+			// the drawing pipeline frees its resources while the managers of the renderer still track them
+
+			this.drawingPipeline.dispose();
+
+			this.lighting.dispose();
+			this._inspector.dispose();
+			this._animation.dispose();
+			this._objects.dispose();
+			this._geometries.dispose();
+			this._attributes.dispose();
+			this._pipelines.dispose();
+			this._nodes.dispose();
 			this._bindings.dispose();
 			this._renderLists.dispose();
 			this._renderContexts.dispose();
