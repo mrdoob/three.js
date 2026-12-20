@@ -1,4 +1,4 @@
-import { RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType, warnOnce } from 'three/webgpu';
+import { FloatType, LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType, warnOnce } from 'three/webgpu';
 import { Fn, float, uv, uniform, convertToTexture, vec2, vec4, passTexture, premultiplyAlpha, unpremultiplyAlpha, context, texture } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -227,7 +227,7 @@ class GaussianBlurNode extends Node {
 		const uvNode = uv();
 		const directionNode = vec2( this.directionNode || 1 );
 
-		const blur = Fn( ( [ textureNode, passDirection ] ) => {
+		const blur = Fn( ( [ textureNode, passDirection ], builder ) => {
 
 			let sampleTexture, output;
 
@@ -253,10 +253,17 @@ class GaussianBlurNode extends Node {
 
 			const diffuseSum = vec4( sampleTexture( uvNode ).mul( gaussianCoefficients[ 0 ] ) ).toVar();
 
-			// adjacent taps are merged into one bilinear fetch at their weighted offset.
-			// not possible with premultiplied alpha since the hardware lerp happens before the multiply.
+			// adjacent taps are merged into one bilinear fetch at their weighted offset when the pass
+			// input is linearly filtered; not possible with premultiplied alpha since the hardware
+			// lerp happens before the multiply.
 
-			const step = this.premultipliedAlpha ? 1 : 2;
+			const map = textureNode.value;
+			const linearFiltering = this.premultipliedAlpha === false &&
+				map.magFilter === LinearFilter &&
+				( map.minFilter === LinearFilter || map.minFilter === LinearMipmapNearestFilter || map.minFilter === LinearMipmapLinearFilter ) &&
+				( map.type !== FloatType || builder.isAvailable( 'float32Filterable' ) );
+
+			const step = linearFiltering ? 2 : 1;
 
 			for ( let i = 1; i < kernelSize; i += step ) {
 
