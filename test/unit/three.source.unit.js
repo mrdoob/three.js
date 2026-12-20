@@ -233,6 +233,7 @@ import './src/renderers/WebGL3DRenderTarget.tests.js';
 import './src/renderers/WebGLArrayRenderTarget.tests.js';
 import './src/renderers/WebGLCubeRenderTarget.tests.js';
 import './src/renderers/WebGLRenderTarget.tests.js';
+import './src/renderers/WebGLRenderer.tests.js';
 
 //src/renderers/common
 import './src/renderers/common/ClippingContext.tests.js';

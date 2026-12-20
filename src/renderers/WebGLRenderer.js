@@ -370,6 +370,18 @@ class WebGLRenderer {
 
 		}
 
+		function getTargetViewport( target, viewport ) {
+
+			if ( _currentRenderTarget === null && viewport.x === 0 && viewport.y === 0 && viewport.z === _width && viewport.w === _height ) {
+
+				return target.set( 0, 0, canvas.width, canvas.height );
+
+			}
+
+			return target.copy( viewport ).multiplyScalar( getTargetPixelRatio() ).round();
+
+		}
+
 		// initialize
 
 		let _gl = context;
@@ -828,7 +840,7 @@ class WebGLRenderer {
 
 			}
 
-			state.viewport( _currentViewport.copy( _viewport ).multiplyScalar( getTargetPixelRatio() ).round() );
+			state.viewport( getTargetViewport( _currentViewport, _viewport ) );
 
 		};
 
@@ -865,7 +877,7 @@ class WebGLRenderer {
 
 			}
 
-			state.scissor( _currentScissor.copy( _scissor ).multiplyScalar( getTargetPixelRatio() ).round() );
+			state.scissor( getTargetViewport( _currentScissor, _scissor ) );
 
 		};
 
@@ -3081,8 +3093,8 @@ class WebGLRenderer {
 
 			} else {
 
-				_currentViewport.copy( _viewport ).multiplyScalar( _pixelRatio ).floor();
-				_currentScissor.copy( _scissor ).multiplyScalar( _pixelRatio ).floor();
+				getTargetViewport( _currentViewport, _viewport );
+				getTargetViewport( _currentScissor, _scissor );
 				_currentScissorTest = _scissorTest;
 
 			}
