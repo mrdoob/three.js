@@ -44,9 +44,6 @@ const _vector4 = /*@__PURE__*/ new Vector4();
 
 const _shadowSide = { [ FrontSide ]: BackSide, [ BackSide ]: FrontSide, [ DoubleSide ]: DoubleSide };
 
-// The time in milliseconds an async compilation works before it yields to the main thread.
-const _compileYieldInterval = 8;
-
 // The maximum number of pipelines an async compilation creates at the same time.
 // Too many pipelines in flight stall the rendering of new frames.
 const _maxCompilingPipelines = 16;
@@ -60,8 +57,14 @@ const _maxCompilingPipelines = 16;
  */
 class CompileScheduler {
 
-	constructor() {
+	/**
+	 * Constructs a new compile scheduler.
+	 *
+	 * @param {number} [yieldInterval=8] - The time budget in milliseconds.
+	 */
+	constructor( yieldInterval = 8 ) {
 
+		this.yieldInterval = yieldInterval;
 		this.lastYieldTime = performance.now();
 
 	}
@@ -73,7 +76,7 @@ class CompileScheduler {
 	 */
 	needsYield() {
 
-		return performance.now() - this.lastYieldTime >= _compileYieldInterval;
+		return performance.now() - this.lastYieldTime >= this.yieldInterval;
 
 	}
 
@@ -1026,6 +1029,15 @@ class Renderer {
 	}
 
 	/**
+	 * Compile options.
+	 *
+	 * @typedef {Object} Renderer~CompileOptions
+	 * @property {onProgressCallback} [onProgress] - Executed while the compilation is in progress.
+	 * @property {number} [yieldInterval=8] - The time in milliseconds the compilation works before it yields
+	 * to the main thread. Higher values shorten the compilation but lower the frame rate in the meantime.
+	 */
+
+	/**
 	 * Compiles all materials in the given scene. This can be useful to avoid a
 	 * phenomenon which is called "shader compilation stutter", which occurs when
 	 * rendering an object with a new shader for the first time.
@@ -1039,10 +1051,20 @@ class Renderer {
 	 * @param {Object3D} scene - The scene or 3D object to precompile.
 	 * @param {Camera} camera - The camera that is used to render the scene.
 	 * @param {?Scene} [targetScene=null] - If the first argument is a 3D object, this parameter must represent the scene the 3D object is going to be added.
-	 * @param {onProgressCallback} [onProgress] - Executed while the compilation is in progress.
+	 * @param {Renderer~CompileOptions} [options] - The compile options.
 	 * @return {Promise} A Promise that resolves when the compile has been finished.
 	 */
-	async compileAsync( scene, camera, targetScene = null, onProgress = null ) {
+	async compileAsync( scene, camera, targetScene = null, options = {} ) {
+
+		if ( typeof options === 'function' ) {
+
+			warnOnce( 'Renderer: The "onProgress" parameter of "compileAsync()" has been moved to the "options" parameter.' ); // @deprecated r188
+
+			options = { onProgress: options };
+
+		}
+
+		const { onProgress = null, yieldInterval } = options;
 
 		if ( this._isDeviceLost === true ) return;
 
@@ -1199,7 +1221,7 @@ class Renderer {
 		const total = compilationPromises.length;
 		let loaded = 0;
 
-		const scheduler = new CompileScheduler();
+		const scheduler = new CompileScheduler( yieldInterval );
 		const compilingPipelines = new Set();
 
 		const onLoaded = () => {
@@ -1220,7 +1242,7 @@ class Renderer {
 
 				// compute work queued by the drawing pipeline, e.g. its culling
 
-				await this.compileComputeAsync( item.computeNodes );
+				await this.compileComputeAsync( item.computeNodes, { yieldInterval } );
 
 				onLoaded();
 
@@ -1385,10 +1407,20 @@ class Renderer {
 	 *
 	 * @async
 	 * @param {Node|Array<Node>} computeNodes - The compute node(s).
-	 * @param {onProgressCallback} [onProgress] - Executed while the compilation is in progress.
+	 * @param {Renderer~CompileOptions} [options] - The compile options.
 	 * @return {Promise} A Promise that resolves when the compile has been finished.
 	 */
-	async compileComputeAsync( computeNodes, onProgress = null ) {
+	async compileComputeAsync( computeNodes, options = {} ) {
+
+		if ( typeof options === 'function' ) {
+
+			warnOnce( 'Renderer: The "onProgress" parameter of "compileComputeAsync()" has been moved to the "options" parameter.' ); // @deprecated r188
+
+			options = { onProgress: options };
+
+		}
+
+		const { onProgress = null, yieldInterval } = options;
 
 		if ( this._isDeviceLost === true ) return;
 
@@ -1425,7 +1457,7 @@ class Renderer {
 		const pending = computeList.filter( isCompiling ).map( ( computeNode ) => compiling.get( computeNode ).promise.then( onLoaded ) );
 		const newNodes = computeList.filter( ( computeNode ) => isCompiling( computeNode ) === false );
 
-		const promise = newNodes.length > 0 ? this._compileComputeAsync( newNodes, onLoaded ) : Promise.resolve();
+		const promise = newNodes.length > 0 ? this._compileComputeAsync( newNodes, onLoaded, yieldInterval ) : Promise.resolve();
 		newNodes.forEach( ( computeNode ) => compiling.set( computeNode, { version: computeNode.version, promise } ) );
 
 		try {
@@ -1453,11 +1485,12 @@ class Renderer {
 	 * @async
 	 * @param {Array<Node>} computeList - The compute nodes.
 	 * @param {Function} onLoaded - Executed each time a compute node has been compiled.
+	 * @param {number} [yieldInterval] - The time in milliseconds the compilation works before it yields to the main thread.
 	 * @return {Promise} A Promise that resolves when the compile has been finished.
 	 */
-	async _compileComputeAsync( computeList, onLoaded ) {
+	async _compileComputeAsync( computeList, onLoaded, yieldInterval ) {
 
-		const scheduler = new CompileScheduler();
+		const scheduler = new CompileScheduler( yieldInterval );
 		const compilingPipelines = new Set();
 
 		const pipelines = this._pipelines;
@@ -4335,8 +4368,8 @@ class Renderer {
 	 * @param {Object3D} scene - The scene or 3D object to precompile.
 	 * @param {Camera} camera - The camera that is used to render the scene.
 	 * @param {?Scene} [targetScene=null] - If the first argument is a 3D object, this parameter must represent the scene the 3D object is going to be added.
-	 * @param {onProgressCallback} [onProgress] - Executed while the compilation is in progress.
-	 * @return {function(Object3D, Camera, ?Scene, ?onProgressCallback): Promise|undefined} A Promise that resolves when the compile has been finished.
+	 * @param {Renderer~CompileOptions} [options] - The compile options.
+	 * @return {function(Object3D, Camera, ?Scene, Renderer~CompileOptions): Promise|undefined} A Promise that resolves when the compile has been finished.
 	 */
 	get compile() {
 
