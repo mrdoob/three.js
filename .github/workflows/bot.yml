@@ -39,7 +39,7 @@ jobs:
 
       - name: AgentScan
         id: agentscan
-        uses: MatteoGabriele/agentscan-action@7ad606f1e21df2119da8be99b763f282a670a1c5 # v2.8.0
+        uses: MatteoGabriele/agentscan-action@cf04c35d68aaf0f556a82d91f02d455a6e6d8823 # v2.8.1
         with:
           mode: labels
           cache-path: .agentscan-cache
