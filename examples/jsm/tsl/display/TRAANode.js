@@ -90,8 +90,8 @@ class TRAANode extends Node {
 		this.camera = camera;
 
 		/**
-		 * When the difference between the current and previous depth goes above this threshold,
-		 * the history is considered invalid.
+		 * The normalized depth difference above which history is rejected when
+		 * `useMotionDepthTest` is disabled.
 		 *
 		 * @type {number}
 		 * @default 0.0005
@@ -122,6 +122,17 @@ class TRAANode extends Node {
 		 * @default true
 		 */
 		this.useSubpixelCorrection = true;
+
+		/**
+		 * Enables motion-aware disocclusion testing. Use it when objects flicker while they move
+		 * together with the camera, e.g. with a follow camera.
+		 *
+		 * Set before building the node and use `vec3( velocity, velocityViewZ )` as the velocity output.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.useMotionDepthTest = false;
 
 		/**
 		 * The jitter index selects the current camera offset value.
@@ -476,17 +487,30 @@ class TRAANode extends Node {
 			const closestDepth = currentDepth.get( 'closestDepth' );
 			const closestPositionTexel = currentDepth.get( 'closestPositionTexel' );
 			const farthestDepth = currentDepth.get( 'farthestDepth' );
-
-			// sample the previous depth
+			const farthestPositionTexel = currentDepth.get( 'farthestPositionTexel' );
 
 			const historyUV = this._reprojection.getHistoryUV( uvNode, closestPositionTexel ).toConst();
-			const previousDepth = this._reprojection.getPreviousDepth( historyUV, this._cameraNearFar );
 
-			// history is considered valid when the UV is in range and there's no disocclusion except on edges
+			let isValidUV = historyUV.greaterThanEqual( 0 ).all().and( historyUV.lessThanEqual( 1 ).all() );
+			let isDisocclusion;
 
-			const isValidUV = historyUV.greaterThanEqual( 0 ).all().and( historyUV.lessThanEqual( 1 ).all() );
+			if ( this.useMotionDepthTest ) {
+
+				const depthTest = this._reprojection.getMotionDepthTest( historyUV, closestPositionTexel, farthestPositionTexel, this._cameraNearFar );
+
+				isDisocclusion = depthTest.isDisocclusion;
+
+				// A surface outside the previous camera's clip range has no history, even on edges.
+				isValidUV = isValidUV.and( depthTest.isInRange );
+
+			} else {
+
+				const previousDepth = this._reprojection.getPreviousDepth( historyUV, this._cameraNearFar );
+				isDisocclusion = closestDepth.sub( previousDepth ).greaterThan( this.depthThreshold );
+
+			}
+
 			const isEdge = farthestDepth.sub( closestDepth ).greaterThan( this.edgeDepthDiff );
-			const isDisocclusion = closestDepth.sub( previousDepth ).greaterThan( this.depthThreshold );
 			const hasValidHistory = isValidUV.and( isEdge.or( isDisocclusion.not() ) );
 
 			// sample the current and previous colors, sanitized since a NaN or infinite value would never leave the history
@@ -525,6 +549,7 @@ class TRAANode extends Node {
 
 		this._resolveMaterial.contextNode = context( builder.getSharedContext() );
 		this._resolveMaterial.fragmentNode = resolve();
+		this._resolveMaterial.needsUpdate = true;
 
 		return this._textureNode;
 
