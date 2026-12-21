@@ -2,8 +2,9 @@ import { Color, DataTexture, Matrix4, NearestFilter, Vector2 } from 'three/webgp
 import { clamp, float, Fn, If, int, ivec2, mix, screenCoordinate, screenSize, smoothstep, texture, textureLoad, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LEVEL_PAGES, LEVEL_SLOTS } from '../tsl/shadows/VirtualShadowPool.js';
 
-const MODES = [ 'none', 'state', 'level', 'density', 'borders', 'lights' ];
+const MODES = [ 'none', 'state', 'level', 'density', 'borders', 'lights', 'updates' ];
 
+const FADE_STEP = Math.ceil( 255 / 6 );
 const FRESH = vec3( 1, 0.12, 0.08 );
 const CACHED = vec3( 0.1, 0.8, 0.25 );
 const FALLBACK = vec3( 0.15, 0.4, 1 );
@@ -79,9 +80,10 @@ class VirtualShadowMapHelper {
 	}
 
 	/**
-	 * The overlay mode.
+	 * The overlay mode. The 'updates' view outlines pages, shades fine to coarse
+	 * levels from blue to purple and briefly highlights redrawn pages in gold.
 	 *
-	 * @type {'none'|'state'|'level'|'density'|'borders'|'lights'}
+	 * @type {'none'|'state'|'level'|'density'|'borders'|'lights'|'updates'}
 	 * @default 'none'
 	 */
 	get mode() {
@@ -112,9 +114,9 @@ class VirtualShadowMapHelper {
 		this._showPool.value = this.showPool ? 1 : 0;
 		this._showTable.value = this.showTable ? 1 : 0;
 
-		if ( this.showPool === false && this.showTable === false && this.mode !== 'state' ) return;
+		if ( this.showPool === false && this.showTable === false && this.mode !== 'state' && this.mode !== 'updates' ) return;
 
-		// the color of each tile, alpha is set if it was rendered in the last update
+		// Alpha fades over six frames. Only the most recent redraw has full alpha.
 
 		const data = this._tiles.image.data;
 
@@ -127,7 +129,7 @@ class VirtualShadowMapHelper {
 			data[ index * 4 ] = _color.r * 255;
 			data[ index * 4 + 1 ] = _color.g * 255;
 			data[ index * 4 + 2 ] = _color.b * 255;
-			data[ index * 4 + 3 ] = shadowNode !== null && renderFrame === pool.frame ? 255 : 0;
+			data[ index * 4 + 3 ] = shadowNode !== null && renderFrame >= 0 ? Math.max( 0, 255 - ( pool.frame - renderFrame ) * FADE_STEP ) : 0;
 
 		}
 
@@ -148,7 +150,7 @@ class VirtualShadowMapHelper {
 
 		this._clipToWorld.onRenderUpdate( ( frame, self ) => self.value.multiplyMatrices( camera.matrixWorld, camera.projectionMatrixInverse ) );
 
-		const isFresh = ( entry ) => textureLoad( this._tiles, ivec2( int( entry.bitAnd( 0xff ) ), int( entry.shiftRight( 8 ).bitAnd( 0xff ) ) ) ).a.equal( 1 );
+		const freshness = ( entry ) => textureLoad( this._tiles, ivec2( int( entry.bitAnd( 0xff ) ), int( entry.shiftRight( 8 ).bitAnd( 0xff ) ) ) ).a;
 
 		return Fn( ( { renderer } ) => {
 
@@ -178,7 +180,8 @@ class VirtualShadowMapHelper {
 
 							const page = shadowNode.lookup( shadowCoord.xy, level );
 
-							const state = page.level.greaterThan( level ).select( FALLBACK, isFresh( page.entry ).select( FRESH, CACHED ) );
+							const recent = freshness( page.entry ).toConst();
+							const state = page.level.greaterThan( level ).select( FALLBACK, recent.equal( 1 ).select( FRESH, CACHED ) );
 							const ramp = hue( float( page.level ).mul( 0.11 ) );
 
 							const density = pixelSize.div( getTexelSize( page.level ) ).log2().toConst();
@@ -187,7 +190,9 @@ class VirtualShadowMapHelper {
 							const edge = page.position.fract().sub( 0.5 ).abs().toConst();
 							const line = smoothstep( 0.47, 0.485, edge.x.max( edge.y ) );
 
-							const overlay = this._mode.equal( 1 ).select( state, this._mode.equal( 2 ).select( ramp, heat ) );
+							const detail = mix( vec3( 0.01, 0.53, 1 ), vec3( 0.52, 0.04, 0.94 ), clamp( float( page.level ).div( Math.max( 1, shadowNode.levels - 1 ) ) ) );
+							const updates = mix( mix( detail, vec3( 1, 0.58, 0.02 ), recent ), vec3( 0.03 ), line.mul( 0.65 ) );
+							const overlay = this._mode.equal( 6 ).select( updates, this._mode.equal( 1 ).select( state, this._mode.equal( 2 ).select( ramp, heat ) ) );
 
 							color.rgb.assign( this._mode.equal( 4 ).select( mix( color.rgb, ramp, line.mul( 0.85 ) ), overlay.mul( shade ) ) );
 
@@ -241,7 +246,7 @@ class VirtualShadowMapHelper {
 				const page = ivec2( tableCoord.mul( LEVEL_PAGES ) ).add( ivec2( this._origin ) ).bitAnd( ivec2( LEVEL_PAGES - 1 ) ).toConst();
 				const entry = pool.tableNode.element( this._baseLevel.mul( LEVEL_SLOTS ).add( page.y.mul( LEVEL_PAGES ) ).add( page.x ) ).toConst();
 
-				color.rgb.assign( entry.equal( uint( 0 ) ).select( vec3( 0.02 ), isFresh( entry ).select( FRESH, CACHED ) ) );
+				color.rgb.assign( entry.equal( uint( 0 ) ).select( vec3( 0.02 ), freshness( entry ).equal( 1 ).select( FRESH, CACHED ) ) );
 
 			} );
 

@@ -193,7 +193,7 @@
 				if ( isWebGPU ) {
 
 					const debug = gui.addFolder( 'Debug' );
-					debug.add( params, 'overlay', { 'None': 'none', 'Page State': 'state', 'Level': 'level', 'Texels per Pixel': 'density', 'Page Borders': 'borders', 'Lights': 'lights' } ).name( 'Overlay' ).onChange( updateDebug );
+					debug.add( params, 'overlay', { 'None': 'none', 'Page State': 'state', 'Page Updates': 'updates', 'Level': 'level', 'Texels per Pixel': 'density', 'Page Borders': 'borders', 'Lights': 'lights' } ).name( 'Overlay' ).onChange( updateDebug );
 					debug.add( params, 'light', [ 'Sun', 'Lamp 1', 'Lamp 2', 'Lamp 3', 'Lamp 4', 'Lamp 5' ] ).name( 'Light' ).onChange( updateDebug );
 					debug.add( params, 'showPool' ).name( 'Show Pool' ).onChange( updateDebug );
 					debug.add( params, 'showTable' ).name( 'Show Page Table' ).onChange( updateDebug );
