@@ -489,7 +489,7 @@ class TRAANode extends Node {
 			const isDisocclusion = closestDepth.sub( previousDepth ).greaterThan( this.depthThreshold );
 			const hasValidHistory = isValidUV.and( isEdge.or( isDisocclusion.not() ) );
 
-			// sample the current and previous colors, clamped since a NaN or infinite value would never leave the history
+			// sample the current and previous colors, sanitized since a NaN or infinite value would never leave the history
 
 			const currentColor = safeHalfFloat( this.beautyNode.sample( uvNode ) );
 			const historyColor = safeHalfFloat( historyNode.sample( historyUV ) );

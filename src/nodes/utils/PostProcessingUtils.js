@@ -195,7 +195,8 @@ export const interleavedGradientNoise = /*@__PURE__*/ Fn( ( [ position ] ) => {
  */
 export const safeHalfFloat = /*@__PURE__*/ Fn( ( [ color ] ) => {
 
-	// The comparison is false for NaN, while the result of clamp() is undefined for it.
+	// Use a comparison instead of clamp(), which is not guaranteed to filter out NaN.
+	// WGSL allows assuming finite-only math, so NaN handling is not strictly spec-guaranteed.
 
 	return color.greaterThan( 0 ).select( color.min( 65504 ), 0 );
 
