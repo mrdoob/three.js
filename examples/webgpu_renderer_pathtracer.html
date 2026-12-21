@@ -61,6 +61,17 @@
 			import { WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu';
 			import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
 
+			// three-gpu-pathtracer 0.0.30 builds its material graphs with a builder of its own, which forwards
+			// getCodeFromNode() to the kernel's builder but predates addCode()
+
+			const addCode = THREE.WGSLNodeBuilder.prototype.addCode;
+
+			THREE.WGSLNodeBuilder.prototype.addCode = function ( codeNode ) {
+
+				addCode.call( this.constructor === THREE.WGSLNodeBuilder ? this : this.kernelBuilder, codeNode );
+
+			};
+
 			// "rotation" turns the model about Y, "lift" raises it off the floor by a fraction of its
 			// height, "distance" scales how far back the camera starts, and "setup" builds the scene from the
 			// loaded model
