@@ -1,5 +1,8 @@
 function WebGLObjects( gl, geometries, attributes, bindingStates, info ) {
 
+	const instancedMeshes = {};
+	const registry = new FinalizationRegistry( ( id ) => delete instancedMeshes[ id ] );
+
 	let updateMap = new WeakMap();
 
 	function update( object ) {
@@ -21,9 +24,12 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info ) {
 
 		if ( object.isInstancedMesh ) {
 
-			if ( object.hasEventListener( 'dispose', onInstancedMeshDispose ) === false ) {
+			if ( instancedMeshes[ object.id ] === undefined ) {
 
 				object.addEventListener( 'dispose', onInstancedMeshDispose );
+
+				instancedMeshes[ object.id ] = new WeakRef( object );
+				registry.register( object, object.id, object );
 
 			}
 
@@ -61,7 +67,15 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info ) {
 
 	}
 
-	function dispose() {
+	function dispose( contextLost = false ) {
+
+		for ( const id in instancedMeshes ) {
+
+			const object = instancedMeshes[ id ].deref();
+
+			if ( object !== undefined ) destroyInstancedMesh( object, contextLost );
+
+		}
 
 		updateMap = new WeakMap();
 
@@ -69,9 +83,18 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info ) {
 
 	function onInstancedMeshDispose( event ) {
 
-		const instancedMesh = event.target;
+		destroyInstancedMesh( event.target );
+
+	}
+
+	function destroyInstancedMesh( instancedMesh, contextLost = false ) {
 
 		instancedMesh.removeEventListener( 'dispose', onInstancedMeshDispose );
+
+		delete instancedMeshes[ instancedMesh.id ];
+		registry.unregister( instancedMesh );
+
+		if ( contextLost ) return;
 
 		bindingStates.releaseStatesOfObject( instancedMesh );
 

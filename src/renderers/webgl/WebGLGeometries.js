@@ -13,7 +13,14 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {
 
 	}
 
-	function destroyGeometry( geometry ) {
+	function destroyGeometry( geometry, contextLost = false ) {
+
+		geometry.removeEventListener( 'dispose', onGeometryDispose );
+
+		delete geometries[ geometry.id ];
+		registry.unregister( geometry );
+
+		if ( contextLost ) return;
 
 		if ( geometry.index !== null ) {
 
@@ -26,11 +33,6 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {
 			attributes.remove( geometry.attributes[ name ] );
 
 		}
-
-		geometry.removeEventListener( 'dispose', onGeometryDispose );
-
-		delete geometries[ geometry.id ];
-		registry.unregister( geometry );
 
 		const attribute = wireframeAttributes.get( geometry );
 
@@ -185,13 +187,13 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {
 
 	}
 
-	function dispose() {
+	function dispose( contextLost = false ) {
 
 		for ( const id in geometries ) {
 
 			const geometry = geometries[ id ].deref();
 
-			if ( geometry !== undefined ) destroyGeometry( geometry );
+			if ( geometry !== undefined ) destroyGeometry( geometry, contextLost );
 
 		}
 

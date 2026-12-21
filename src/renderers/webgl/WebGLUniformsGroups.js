@@ -3,6 +3,7 @@ import { warn } from '../../utils.js';
 function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 	let buffers = {};
+	let groups = {};
 	let updateList = {};
 
 	function bind( uniformsGroup, program ) {
@@ -22,6 +23,7 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 			buffer = createBuffer( uniformsGroup );
 			buffers[ uniformsGroup.id ] = buffer;
+			groups[ uniformsGroup.id ] = new WeakRef( uniformsGroup );
 
 			uniformsGroup.addEventListener( 'dispose', onUniformsGroupsDispose );
 
@@ -415,19 +417,25 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 		gl.deleteBuffer( buffers[ uniformsGroup.id ] );
 
 		delete buffers[ uniformsGroup.id ];
+		delete groups[ uniformsGroup.id ];
 		delete updateList[ uniformsGroup.id ];
 
 	}
 
-	function dispose() {
+	function dispose( contextLost = false ) {
 
 		for ( const id in buffers ) {
 
-			gl.deleteBuffer( buffers[ id ] );
+			const group = groups[ id ].deref();
+
+			if ( group !== undefined ) group.removeEventListener( 'dispose', onUniformsGroupsDispose );
+
+			if ( contextLost === false ) gl.deleteBuffer( buffers[ id ] );
 
 		}
 
 		buffers = {};
+		groups = {};
 		updateList = {};
 
 	}

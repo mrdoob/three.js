@@ -364,12 +364,13 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	}
 
-	function destroyTexture( texture ) {
+	function destroyTexture( texture, contextLost = false ) {
 
 		texture.removeEventListener( 'dispose', onTextureDispose );
 
 		untrack( texture );
-		deallocateTexture( texture );
+
+		if ( contextLost === false ) deallocateTexture( texture );
 
 		if ( texture.isVideoTexture ) {
 
@@ -385,16 +386,16 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	}
 
-	function destroyRenderTarget( renderTarget ) {
+	function destroyRenderTarget( renderTarget, contextLost = false ) {
 
 		renderTarget.removeEventListener( 'dispose', onRenderTargetDispose );
 
 		untrack( renderTarget );
-		deallocateRenderTarget( renderTarget );
+		deallocateRenderTarget( renderTarget, contextLost );
 
 	}
 
-	function dispose() {
+	function dispose( contextLost = false ) {
 
 		for ( const ref of _tracked ) {
 
@@ -404,11 +405,11 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			if ( object.isRenderTarget === true ) {
 
-				destroyRenderTarget( object );
+				destroyRenderTarget( object, contextLost );
 
 			} else {
 
-				destroyTexture( object );
+				destroyTexture( object, contextLost );
 
 			}
 
@@ -472,11 +473,13 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	}
 
-	function deallocateRenderTarget( renderTarget ) {
+	function deallocateRenderTarget( renderTarget, contextLost ) {
 
 		const renderTargetProperties = properties.get( renderTarget );
 
 		if ( renderTargetProperties.__depthDisposeCallback ) renderTargetProperties.__depthDisposeCallback();
+
+		if ( contextLost ) return;
 
 		const depthTexture = renderTarget.depthTexture;
 

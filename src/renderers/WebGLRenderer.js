@@ -1108,8 +1108,8 @@ class WebGLRenderer {
 			textures.dispose();
 			properties.dispose();
 			environments.dispose();
-			objects.dispose();
 			geometries.dispose();
+			objects.dispose();
 			bindingStates.dispose();
 			uniformsGroups.dispose();
 			programCache.dispose();
@@ -1138,6 +1138,13 @@ class WebGLRenderer {
 		function onContextRestore( /* event */ ) {
 
 			log( 'WebGLRenderer: Context Restored.' );
+
+			// Detach dispose listeners without deleting GL objects from the lost context.
+
+			textures.dispose( true );
+			geometries.dispose( true );
+			objects.dispose( true );
+			uniformsGroups.dispose( true );
 
 			_isContextLost = false;
 
