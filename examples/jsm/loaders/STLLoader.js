@@ -117,16 +117,14 @@ class STLLoader extends Loader {
 	 */
 	parse( data ) {
 
-		function isBinary( data, byteLength = data.byteLength ) {
-
-			if ( byteLength < 84 ) return false;
+		function isBinary( data ) {
 
 			const reader = new DataView( data );
 			const face_size = ( 32 / 8 * 3 ) + ( ( 32 / 8 * 3 ) * 3 ) + ( 16 / 8 );
 			const n_faces = reader.getUint32( 80, true );
 			const expect = 80 + ( 32 / 8 ) + ( n_faces * face_size );
 
-			if ( expect === byteLength ) {
+			if ( expect === reader.byteLength ) {
 
 				return true;
 
@@ -510,18 +508,9 @@ class STLLoader extends Loader {
 
 		// start
 
-		const isString = typeof data === 'string';
-		const header = isString ? ensureBinary( data.slice( 0, 84 ) ) : data;
+		const binData = ensureBinary( data );
 
-		if ( isBinary( header, isString ? data.length : data.byteLength ) ) {
-
-			return parseBinary( isString ? ensureBinary( data ) : data );
-
-		} else {
-
-			return parseASCII( ensureString( data ) );
-
-		}
+		return isBinary( binData ) ? parseBinary( binData ) : parseASCII( ensureString( data ) );
 
 	}
 
