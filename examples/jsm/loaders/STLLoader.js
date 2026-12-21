@@ -11,38 +11,6 @@ import {
 	SRGBColorSpace
 } from 'three';
 
-let _srgb5Lut = null;
-let _srgb5LutEnabled = null;
-let _srgb5LutWorkingSpace = null;
-
-function _getSRGB5Lut() {
-
-	const enabled = ColorManagement.enabled;
-	const workingSpace = ColorManagement.workingColorSpace;
-
-	if ( enabled && workingSpace !== LinearSRGBColorSpace ) return null;
-
-	if ( _srgb5Lut === null || _srgb5LutEnabled !== enabled || _srgb5LutWorkingSpace !== workingSpace ) {
-
-		_srgb5Lut = new Float32Array( 32 );
-		const color = new Color();
-
-		for ( let i = 0; i < 32; i ++ ) {
-
-			color.setRGB( i / 31, 0, 0, SRGBColorSpace );
-			_srgb5Lut[ i ] = color.r;
-
-		}
-
-		_srgb5LutEnabled = enabled;
-		_srgb5LutWorkingSpace = workingSpace;
-
-	}
-
-	return _srgb5Lut;
-
-}
-
 /**
  * A loader for the STL format, as created by Solidworks and other CAD programs.
  *
@@ -244,16 +212,27 @@ class STLLoader extends Loader {
 			const normals = new Float32Array( faces * 3 * 3 );
 
 			const color = new Color();
-			let defLinearR = 0, defLinearG = 0, defLinearB = 0;
 			let colorLut = null;
 
 			if ( hasColors ) {
 
 				color.setRGB( defaultR, defaultG, defaultB, SRGBColorSpace );
-				defLinearR = color.r;
-				defLinearG = color.g;
-				defLinearB = color.b;
-				colorLut = _getSRGB5Lut();
+				defaultR = color.r;
+				defaultG = color.g;
+				defaultB = color.b;
+
+				if ( ! ColorManagement.enabled || ColorManagement.workingColorSpace === LinearSRGBColorSpace ) {
+
+					colorLut = new Float32Array( 32 );
+
+					for ( let i = 0; i < 32; i ++ ) {
+
+						color.setRGB( i / 31, 0, 0, SRGBColorSpace );
+						colorLut[ i ] = color.r;
+
+					}
+
+				}
 
 			}
 
@@ -294,9 +273,9 @@ class STLLoader extends Loader {
 
 					} else {
 
-						r = defLinearR;
-						g = defLinearG;
-						b = defLinearB;
+						r = defaultR;
+						g = defaultG;
+						b = defaultB;
 
 					}
 
