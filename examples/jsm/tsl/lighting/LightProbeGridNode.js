@@ -1,5 +1,5 @@
 import { AnalyticLightNode, NodeUpdateType, Vector3 } from 'three/webgpu';
-import { INFINITY, If, array, getShIrradianceAt, normalWorld, positionWorld, renderGroup, texture3D, uniform, vec3 } from 'three/tsl';
+import { INFINITY, If, array, getShIrradianceAt, normalWorld, positionWorld, renderGroup, step, texture3D, uniform, vec3 } from 'three/tsl';
 
 // Padding texels at each boundary of every atlas sub-volume.
 export const ATLAS_PADDING = 1;
@@ -12,21 +12,22 @@ export const ATLAS_PADDING = 1;
  * each end to prevent color bleeding when the hardware trilinear filter reads
  * across a sub-volume boundary.
  *
- * @private
+ * @tsl
+ * @function
  * @param {Texture3DNode} atlas - The atlas texture node.
  * @param {Node<vec3>} uvw - The probe-grid sample coordinate (texel centers).
  * @param {Node<vec3>} res - The probe resolution.
  * @param {Node<vec3>} normal - The world-space normal.
  * @return {Node<vec3>} The non-negative irradiance.
  */
-function evaluateGridIrradiance( atlas, uvw, res, normal ) {
+export function evaluateGridIrradiance( atlas, uvw, res, normal ) {
 
 	const nz = res.z;
 	const paddedSlices = nz.add( 2.0 * ATLAS_PADDING );
 	const atlasDepth = paddedSlices.mul( 7.0 );
 	const uvZBase = uvw.z.mul( nz ).add( ATLAS_PADDING );
 
-	const slice = ( t ) => atlas.sample( vec3( uvw.xy, uvZBase.add( paddedSlices.mul( t ) ).div( atlasDepth ) ) );
+	const slice = ( t ) => atlas.sample( vec3( uvw.xy, uvZBase.add( paddedSlices.mul( t ) ).div( atlasDepth ) ) ).level( 0 );
 
 	const s0 = slice( 0 ), s1 = slice( 1 ), s2 = slice( 2 ), s3 = slice( 3 );
 	const s4 = slice( 4 ), s5 = slice( 5 ), s6 = slice( 6 );
@@ -75,24 +76,6 @@ function getGridIrradiance( light, min, max, res, intensity, position, normal ) 
 	const uvw = samplePos.sub( min ).div( range ).clamp( halfTexel, halfTexel.oneMinus() );
 
 	return evaluateGridIrradiance( texture3D( light.texture ), uvw, res, normal ).mul( intensity );
-
-}
-
-/**
- * Returns the irradiance of a baked {@link LightProbeGrid} at the given world-space
- * position and normal. Use this to evaluate the grid outside of the lighting context,
- * e.g. when baking light maps with {@link LightMapper}.
- *
- * @param {LightProbeGrid} light - The baked light probe grid.
- * @param {Node<vec3>} position - The world-space position.
- * @param {Node<vec3>} normal - The world-space normal.
- * @return {Node<vec3>} The irradiance.
- */
-export function lightProbeGridIrradiance( light, position, normal ) {
-
-	const box = light.boundingBox;
-
-	return getGridIrradiance( light, uniform( box.min ), uniform( box.max ), uniform( light.resolution ), uniform( light.intensity ), position, normal );
 
 }
 
@@ -151,7 +134,10 @@ class LightProbeGridNode extends AnalyticLightNode {
 		const res = this._resolution;
 
 		const spacing = max.sub( min ).div( res );
-		const samplePos = positionWorld.add( normalWorld.mul( spacing ).mul( 0.5 ) );
+
+		// An axis with a single probe isn't offset along the normal, since that offset would span the whole grid.
+
+		const samplePos = positionWorld.add( normalWorld.mul( spacing ).mul( 0.5 ).mul( step( 1.5, res ) ) );
 
 		// Grow the bounds by 1% of a cell, so fragments on the bounds aren't left out by
 		// precision errors or samples outside of the triangle.

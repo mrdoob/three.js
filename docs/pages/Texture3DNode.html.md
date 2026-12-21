@@ -6,7 +6,7 @@ This type of uniform node represents a 3D texture.
 
 ## Constructor
 
-### new Texture3DNode( value : Data3DTexture, uvNode : Node.<(vec2|vec3)>, levelNode : Node.<int> )
+### new Texture3DNode( value : Data3DTexture, uvNode : Node.<vec3>, levelNode : Node.<int> )
 
 Constructs a new 3D texture node.
 
@@ -33,6 +33,12 @@ Default is `null`.
 This flag can be used for type testing.
 
 Default is `true`.
+
+### .updateMatrix : boolean (readonly)
+
+Returns `false` because 3D texture coordinates do not use the 2D UV matrix.
+
+**Overrides:** [TextureNode#updateMatrix](TextureNode.html#updateMatrix)
 
 ## Methods
 
@@ -97,16 +103,6 @@ Computes the normal for the given uv. These texture coordiantes represent a posi
 The uv node that defines a position in the 3D texture.
 
 **Returns:** The normal representing the slope/gradient in the data.
-
-### .setUpdateMatrix( value : boolean )
-
-Overwritten with an empty implementation since the `updateMatrix` flag is ignored for 3D textures. The uv transformation matrix is not applied to 3D textures.
-
-**value**
-
-The update toggle.
-
-**Overrides:** [TextureNode#setUpdateMatrix](TextureNode.html#setUpdateMatrix)
 
 ## Source
 

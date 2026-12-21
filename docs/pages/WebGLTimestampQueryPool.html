@@ -13,13 +13,14 @@
 	<h1 translate="no">WebGLTimestampQueryPool</h1>
 		<section>
 			<header>
-				<div class="class-description"><p>Manages a pool of WebGL timestamp queries for performance measurement.
-Handles creation, execution, and resolution of timer queries using WebGL extensions.</p></div>
+				<div class="class-description"><p>Manages the WebGL timer queries of GPU timers. While timers are active, a <code>TIME_ELAPSED</code> query
+measures the render and compute calls. The query restarts when a timer begins or ends, so each
+query adds its elapsed time to the timers that were active during it.</p></div>
 			</header>
 			<article>
 				<div class="container-overview">
 					<h2>Constructor</h2>
-					<h3 class="name name-method" id="WebGLTimestampQueryPool" translate="no">new <a href="#WebGLTimestampQueryPool">WebGLTimestampQueryPool</a><span class="signature">( gl : <span class="param-type">WebGLRenderingContext | WebGL2RenderingContext</span>, type : <span class="param-type">string</span>, maxQueries : <span class="param-type">number</span> )</span> </h3>
+					<h3 class="name name-method" id="WebGLTimestampQueryPool" translate="no">new <a href="#WebGLTimestampQueryPool">WebGLTimestampQueryPool</a><span class="signature">( gl : <span class="param-type">WebGL2RenderingContext</span>, ext : <span class="param-type">EXTDisjointTimerQueryWebGL2</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Creates a new WebGL timestamp query pool.</p>
@@ -36,127 +37,107 @@ Handles creation, execution, and resolution of timer queries using WebGL extensi
 								</tr>
 								<tr>
 									<td class="name">
-										<strong translate="no">type</strong>
+										<strong translate="no">ext</strong>
 									</td>
 									<td class="description last">
-										<p>The type identifier for this query pool.</p>
-									</td>
-								</tr>
-								<tr>
-									<td class="name">
-										<strong translate="no">maxQueries</strong>
-									</td>
-									<td class="description last">
-										<p>Maximum number of queries this pool can hold.</p>
-										<p>Default is <code>2048</code>.</p>
+										<p>The <code>EXT_disjoint_timer_query_webgl2</code> extension.</p>
 									</td>
 								</tr>
 							</tbody>
 						</table>
 					</div>
 				</div>
-				<h2 class="subsection-title">Methods</h2>
-					<h3 class="name name-method" id="allocateQueriesForContext" translate="no">.<a href="#allocateQueriesForContext">allocateQueriesForContext</a><span class="signature">( uid : <span class="param-type">string</span> )</span><span class="type-signature"> : number</span> </h3>
-					<div class="method">
-						<div class="description">
-							<p>Allocates a pair of queries for a given render context.</p>
-						</div>
-						<table class="params">
-							<tbody>
-								<tr>
-									<td class="name">
-										<strong translate="no">uid</strong>
-									</td>
-									<td class="description last">
-										<p>A unique identifier for the render context.</p>
-									</td>
-								</tr>
-							</tbody>
-						</table>
-						<dl class="details">
-							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="TimestampQueryPool.html#allocateQueriesForContext">TimestampQueryPool#allocateQueriesForContext</a></dt>
-						</dl>
-						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The base offset for the allocated queries, or null if allocation failed.</dt>
-						</dl>
+				<h2 class="subsection-title">Properties</h2>
+				<div class="member">
+					<h3 class="name" id="activeQuery" translate="no">.<a href="#activeQuery">activeQuery</a><span class="type-signature"> : Object</span> </h3>
+					<div class="description">
+						<p>The active query, <code>null</code> if there is none.</p>
+						<p>Default is <code>null</code>.</p>
 					</div>
-					<h3 class="name name-method" id="beginQuery" translate="no">.<a href="#beginQuery">beginQuery</a><span class="signature">( uid : <span class="param-type">string</span> )</span> </h3>
+				</div>
+				<div class="member">
+					<h3 class="name" id="queries" translate="no">.<a href="#queries">queries</a><span class="type-signature"> : Array.&lt;Object></span> </h3>
+					<div class="description">
+						<p>The ended queries waiting for their results.</p>
+					</div>
+				</div>
+				<h2 class="subsection-title">Methods</h2>
+					<h3 class="name name-method" id="beginTimer" translate="no">.<a href="#beginTimer">beginTimer</a><span class="signature">()</span><span class="type-signature"> : Object</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Begins a timestamp query for the specified render context.</p>
+							<p>Starts a GPU timer.</p>
 						</div>
-						<table class="params">
-							<tbody>
-								<tr>
-									<td class="name">
-										<strong translate="no">uid</strong>
-									</td>
-									<td class="description last">
-										<p>A unique identifier for the render context.</p>
-									</td>
-								</tr>
-							</tbody>
-						</table>
+						<dl class="details">
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="TimestampQueryPool.html#beginTimer">TimestampQueryPool#beginTimer</a></dt>
+						</dl>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The timer.</dt>
+						</dl>
 					</div>
 					<h3 class="name name-method" id="dispose" translate="no">.<a href="#dispose">dispose</a><span class="signature">()</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Releases all resources held by this query pool.
-This includes deleting all query objects and clearing internal state.</p>
+							<p>Dispose of the query pool.</p>
 						</div>
 						<dl class="details">
 							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="TimestampQueryPool.html#dispose">TimestampQueryPool#dispose</a></dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="endQuery" translate="no">.<a href="#endQuery">endQuery</a><span class="signature">( uid : <span class="param-type">string</span> )</span> </h3>
+					<h3 class="name name-method" id="endTimer" translate="no">.<a href="#endTimer">endTimer</a><span class="signature">( timer : <span class="param-type">Object</span> )</span><span class="type-signature"> : Promise.&lt;Object></span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Ends the active timestamp query for the specified render context.</p>
+							<p>Ends the given GPU timer.</p>
 						</div>
 						<table class="params">
 							<tbody>
 								<tr>
 									<td class="name">
-										<strong translate="no">uid</strong>
+										<strong translate="no">timer</strong>
 									</td>
 									<td class="description last">
-										<p>A unique identifier for the render context.</p>
+										<p>The timer returned by <a href="WebGLTimestampQueryPool.html#beginTimer">WebGLTimestampQueryPool#beginTimer</a>.</p>
 									</td>
 								</tr>
 							</tbody>
 						</table>
-					</div>
-					<h3 class="name name-method" id="resolveQueriesAsync" translate="no">.<a href="#resolveQueriesAsync">resolveQueriesAsync</a><span class="signature">()</span><span class="type-signature"> : Promise.&lt;number></span> <span class="type-signature">(async) </span></h3>
-					<div class="method">
-						<div class="description">
-							<p>Asynchronously resolves all completed queries and returns the total duration.</p>
-						</div>
 						<dl class="details">
-							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="TimestampQueryPool.html#resolveQueriesAsync">TimestampQueryPool#resolveQueriesAsync</a></dt>
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="TimestampQueryPool.html#endTimer">TimestampQueryPool#endTimer</a></dt>
 						</dl>
 						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The total duration in milliseconds, or the last valid value if resolution fails.</dt>
+							<dt class="tag-returns"><strong>Returns:</strong> A Promise that resolves with the timer once all its queries are read back.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="resolveQuery" translate="no">.<a href="#resolveQuery">resolveQuery</a><span class="signature">( query : <span class="param-type">WebGLQuery</span> )</span><span class="type-signature"> : Promise.&lt;number></span> <span class="type-signature">(async) </span></h3>
+					<h3 class="name name-method" id="getDuration" translate="no">.<a href="#getDuration">getDuration</a><span class="signature">( timer : <span class="param-type">Object</span> )</span><span class="type-signature"> : number</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Resolves a single query, checking for completion and disjoint operation.</p>
+							<p>Returns the GPU time of the given timer, the sum of its elapsed times.</p>
 						</div>
 						<table class="params">
 							<tbody>
 								<tr>
 									<td class="name">
-										<strong translate="no">query</strong>
+										<strong translate="no">timer</strong>
 									</td>
 									<td class="description last">
-										<p>The query object to resolve.</p>
+										<p>The timer, ended and resolved.</p>
 									</td>
 								</tr>
 							</tbody>
 						</table>
 						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The elapsed time in milliseconds.</dt>
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="TimestampQueryPool.html#getDuration">TimestampQueryPool#getDuration</a></dt>
+						</dl>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The GPU time in milliseconds, or <code>null</code> if a query was disjoint.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="resolveQueries" translate="no">.<a href="#resolveQueries">resolveQueries</a><span class="signature">()</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Reads back the ended queries whose results are available.</p>
+						</div>
+						<dl class="details">
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="TimestampQueryPool.html#resolveQueries">TimestampQueryPool#resolveQueries</a></dt>
 						</dl>
 					</div>
 				<h2 class="subsection-title">Source</h2>

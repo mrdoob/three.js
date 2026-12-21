@@ -28,7 +28,7 @@ This flag can be used for type testing.
 
 Default is `true`.
 
-### .texture : DataArrayTexture
+### .texture : CubeTexture
 
 Overwritten with a different texture type.
 

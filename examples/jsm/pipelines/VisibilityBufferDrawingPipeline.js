@@ -1,41 +1,34 @@
 import {
 	StorageBufferAttribute,
 	IndirectStorageBufferAttribute,
+	IndexNode,
+	FrontSide,
 	Mesh,
-	BoxGeometry,
-	BufferGeometry,
-	Float32BufferAttribute
+	BoxGeometry
 } from 'three/webgpu';
 
 import {
-	Fn, If, Loop, vec2, vec3, vec4, mat3, uint, float, int, min, max, floor, sqrt, select, struct, transformNormal,
+	Fn, If, Loop, vec2, ivec2, vec3, vec4, mat3, uint, float, int, min, max, floor, ceil, select, struct, transformNormal, floatBitsToUint, uintBitsToFloat,
 	storage, uniform, instanceIndex, vertexIndex, screenCoordinate, varyingProperty,
-	positionGeometry, cameraViewMatrix, cameraProjectionMatrix, normalize, context, overrideNodes,
+	positionGeometry, cameraViewMatrix, cameraProjectionMatrix, normalize, context, overrideNodes, instanceIndex as materialInstanceIndex,
 	positionLocal, positionWorld, positionWorldDirection, positionView, positionViewDirection,
-	normalLocal, normalViewGeometry, normalWorldGeometry, tangentViewFrame, bitangentViewFrame, modelWorldMatrix, modelViewMatrix, modelPosition, atomicMax, atomicAdd, atomicStore, atomicLoad
+	normalLocal, normalViewGeometry, normalWorldGeometry, tangentViewFrame, bitangentViewFrame, modelWorldMatrix, modelViewMatrix, modelPosition, atomicMax, atomicAdd, atomicStore, atomicLoad, atomicExchange,
+	workgroupArray, workgroupBarrier
 } from 'three/tsl';
 
-import { MeshletDrawingPipeline, MeshletBatch, cacheAttributes, createDebugMaterial, createDrawMaterial, createOcclusion } from './MeshletDrawingPipeline.js';
+import { MeshletDrawingPipeline, MeshletBatch, cacheAttributes, createDebugMaterial, createDrawMaterial, createOcclusion, getQueueCapacity, CULLED, LOD_MASK } from './MeshletDrawingPipeline.js';
 import { MESHLET_SIZE } from '../utils/MeshletGeometryUtils.js';
 
-// visibility buffer packing — the depth occupies the bits above each payload
+// the subpixel precision of the software rasterizer, the precision of the hardware rasterizers
 
-const TRIANGLE_INDEX_BITS = 16;
-const INSTANCE_INDEX_BITS = 17;
-const TRIANGLE_INDEX_MASK = 2 ** TRIANGLE_INDEX_BITS - 1;
-const INSTANCE_INDEX_MASK = 2 ** INSTANCE_INDEX_BITS - 1;
-const DEPTH_TRI_MAX = 2 ** ( 32 - TRIANGLE_INDEX_BITS ) - 1;
-const DEPTH_INST_MAX = 2 ** ( 32 - INSTANCE_INDEX_BITS ) - 1;
-
-const MAX_TRIANGLES = TRIANGLE_INDEX_MASK + 1;
-const MAX_INSTANCES = INSTANCE_INDEX_MASK + 1;
-
-// the large triangles of one batch drawn by the hardware rasterizer per frame, limited by the vertices of the pulled geometry
-
-const MAX_HW_TRIANGLES = 65536;
+const SUBPIXEL_SCALE = 256;
 
 let _resolveGeometry = null;
-let _fullscreenGeometry = null;
+
+// the instance index of the resolve boxes and the hardware clusters, a distinct node from the instance index of materials,
+// which is replaced by the index of the instance in its instanced mesh
+
+const drawInstanceIndex = /*@__PURE__*/ new IndexNode( IndexNode.INSTANCE );
 
 // the corners of a triangle deformed by the position node of the material, see deformTriangle()
 
@@ -125,8 +118,8 @@ function deformTriangle( positionNode, { position, normal, vertexUv, hasAttribut
 
 /**
  * Returns a context which feeds the surface of the merged object covering the current fragment into
- * the material graph: position and normal in local, world and view space, the model matrices and the
- * first uv channel. The nodes of the material evaluate the merged object instead of the drawing mesh.
+ * the material graph: position and normal in local, world and view space, the model matrices, the
+ * instance index and the first uv channel. The nodes of the material evaluate the merged object instead of the drawing mesh.
  * If a uv gradient is given, textures sampled with the first uv channel use it instead of the hardware
  * derivatives, which are invalid if neighbor fragments belong to other triangles. The same applies to
  * the tangent frame of normal maps without precomputed tangents. Other attributes of the geometry are
@@ -137,11 +130,12 @@ function deformTriangle( positionNode, { position, normal, vertexUv, hasAttribut
  * @param {Object} surface - The reconstructed surface.
  * @return {ContextNode} The context node.
  */
-function createSurfaceContext( { localPosition, localNormal, worldPosition, worldNormal, uv, uvGradient = null, tangentFrame = null, matrixWorld, attribute } ) {
+function createSurfaceContext( { localPosition, localNormal, worldPosition, worldNormal, uv, uvGradient = null, tangentFrame = null, matrixWorld, instance, attribute } ) {
 
 	const viewPosition = cameraViewMatrix.mul( vec4( worldPosition, 1.0 ) ).xyz;
 
 	const overrides = [
+		[ materialInstanceIndex, instance ],
 		[ positionLocal, localPosition ],
 		[ positionWorld, worldPosition ],
 		[ positionWorldDirection, normalize( matrixWorld.mul( vec4( localPosition, 0.0 ) ).xyz ) ],
@@ -157,8 +151,20 @@ function createSurfaceContext( { localPosition, localNormal, worldPosition, worl
 
 	if ( tangentFrame !== null ) overrides.push( [ tangentViewFrame, tangentFrame[ 0 ] ], [ bitangentViewFrame, tangentFrame[ 1 ] ] );
 
+	const surfaceAttribute = cacheAttributes( ( name ) => name === 'uv' ? uv : attribute( name ) );
+
+	const getAttribute = ( name, builder ) => {
+
+		// the position and the normal of the geometry are reconstructed per fragment, the vertex stage of the resolve draws its box
+
+		if ( builder.shaderStage !== 'fragment' && ( name === 'position' || name === 'normal' ) ) return null;
+
+		return surfaceAttribute( name, builder );
+
+	};
+
 	return overrideNodes( overrides, context( {
-		getAttribute: cacheAttributes( ( name ) => name === 'uv' ? uv : attribute( name ) ),
+		getAttribute,
 		getTextureGradient: uvGradient !== null ? () => uvGradient : null
 	} ), 'fragment' );
 
@@ -177,34 +183,33 @@ function createView( width, height ) {
 
 	const pixels = width * height;
 
-	// depth(16) | triangle(16) and depth(15) | instance(17)
+	// the depth of the pixels, zero if not covered, and the payload of the triangles: the triangle in its cluster and the
+	// work item of the cluster in the queues of the culling. only the payloads of the covered pixels are read
 
-	const screenTriAttribute = new StorageBufferAttribute( new Uint32Array( pixels ), 1 );
-	const screenInstAttribute = new StorageBufferAttribute( new Uint32Array( pixels ), 1 );
+	const screenDepthAttribute = new StorageBufferAttribute( new Uint32Array( pixels ), 1 );
+	const screenPayloadAttribute = new StorageBufferAttribute( new Uint32Array( pixels ), 1 );
 
-	const screenTriAtomic = storage( screenTriAttribute, 'uint', pixels ).toAtomic();
-	const screenInstAtomic = storage( screenInstAttribute, 'uint', pixels ).toAtomic();
+	const screenDepth = storage( screenDepthAttribute, 'uint' );
 
 	const computeClear = Fn( () => {
 
-		atomicStore( screenTriAtomic.element( instanceIndex ), uint( 0 ) );
-		atomicStore( screenInstAtomic.element( instanceIndex ), uint( 0 ) );
+		screenDepth.element( instanceIndex ).assign( uint( 0 ) );
 
 	} )().compute( pixels, [ 256 ] ).setName( 'VisibilityBufferDrawingPipeline Clear' );
 
 	return {
 		width,
 		height,
-		screenTriAtomic,
-		screenTriRead: storage( screenTriAttribute, 'uint', pixels ).toReadOnly(),
-		screenInstAtomic,
-		screenInstRead: storage( screenInstAttribute, 'uint', pixels ).toReadOnly(),
+		screenDepthAtomic: storage( screenDepthAttribute, 'uint' ).toAtomic(),
+		screenDepthRead: storage( screenDepthAttribute, 'uint' ).toReadOnly(),
+		screenPayload: storage( screenPayloadAttribute, 'uint' ),
+		screenPayloadRead: storage( screenPayloadAttribute, 'uint' ).toReadOnly(),
 		computeClear,
 		dispose() {
 
 			computeClear.dispose();
-			screenTriAttribute.dispose();
-			screenInstAttribute.dispose();
+			screenDepthAttribute.dispose();
+			screenPayloadAttribute.dispose();
 
 		}
 	};
@@ -232,7 +237,7 @@ class VisibilityBufferBatch extends MeshletBatch {
 		const {
 			createAttribute, clusters, material, renderer, receiveShadow, debug,
 			position, normal, vertexUv, hasAttribute, attribute, indexBuffer, instanceWorld, instanceMvp, objectWorld, instanceLocal, instanceData,
-			workQueue, workQueueCountRead, maxWorkItems, projScreenMatrix, viewSize
+			workQueue, workQueueCountRead, maxWorkItems, projScreenMatrix, viewSize, farDepth
 		} = shared;
 
 		// the position node of the material is evaluated per corner of the triangles by the software rasterizer and by the
@@ -245,40 +250,35 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 		const deformCorners = ( corners, instId ) => deformTriangle( material.positionNode, vertex, corners, instanceLocal.element( instId ), uint( instanceData.element( instId.mul( stride ) ).x ) );
 
-		// the batches of the visibility buffer draw one geometry, the triangles of the visibility buffer are indexed
-		// from the first triangle of the geometry in the geometry pool
-
-		const triangleBase = this.triangleBase = uniform( this.pool.add( clusters ), 'uint' );
-
 		this.maxRasterSize = uniform( 8, 'int' );
 
-		// the slice of the instance index range of the view owned by this batch
+		const maxRasterSize = this.maxRasterSize;
 
-		this.instanceOffset = uniform( 0, 'uint' );
+		// the work items of the batch start at its offset in the queues of the culling
 
-		const { maxRasterSize, instanceOffset } = this;
+		const queueOffset = this.rangeNodes.queueOffset;
 
 		// visibility buffers shared by all batches of the view
 
-		const { screenTriAtomic, screenTriRead, screenInstAtomic, screenInstRead } = this.view;
+		const { screenDepthAtomic, screenDepthRead, screenPayload, screenPayloadRead } = this.view;
 
 		const dispatchAttribute = createAttribute( new Uint32Array( 3 ), 3, IndirectStorageBufferAttribute );
-		const dispatchBuffer = storage( dispatchAttribute, 'uint', 3 );
+		const dispatchBuffer = storage( dispatchAttribute, 'uint' );
 
-		// the software rasterizer sends large triangles to the hardware queue, the counter followed by [ instance, triangle ] pairs
+		// the clusters with a triangle larger than the maximum raster size or crossing the near plane are drawn by the hardware
+		// rasterizer: the counter followed by the work items of the clusters. they are work items of the batch, so the list has
+		// the capacity of its queue, see relocate()
 
-		const hwQueueAttribute = createAttribute( new Uint32Array( 1 + MAX_HW_TRIANGLES * 2 ), 1 );
-		const hwQueueAtomic = storage( hwQueueAttribute, 'uint', 1 + MAX_HW_TRIANGLES * 2 ).toAtomic();
-		const hwQueueRead = storage( hwQueueAttribute, 'uint', 1 + MAX_HW_TRIANGLES * 2 ).toReadOnly();
+		this.hardwareCapacity = this.queueCapacity;
+
+		const hardwareCapacity = this.hardwareCapacity;
+
+		const hwClustersAttribute = createAttribute( new Uint32Array( 1 + hardwareCapacity ), 1 );
+		const hwClustersAtomic = storage( hwClustersAttribute, 'uint' ).toAtomic();
+		const hwClustersRead = storage( hwClustersAttribute, 'uint' ).toReadOnly();
 
 		const hwDrawAttribute = createAttribute( new Uint32Array( 4 ), 4, IndirectStorageBufferAttribute );
-		const hwDrawBuffer = storage( hwDrawAttribute, 'uint', 4 );
-
-		const computeHWReset = Fn( () => {
-
-			atomicStore( hwQueueAtomic.element( 0 ), uint( 0 ) );
-
-		} )().compute( 1 ).setName( 'VisibilityBufferDrawingPipeline Reset' );
+		const hwDrawBuffer = storage( hwDrawAttribute, 'uint' );
 
 		// indirect dispatch arguments, split into 2D if exceeding 65535 workgroups
 
@@ -293,207 +293,310 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 		} )().compute( 1 ).setName( 'VisibilityBufferDrawingPipeline Dispatch' );
 
-		// software rasterizer — one thread per triangle of a cluster
+		// software rasterizer — one workgroup per cluster, one thread per triangle
 
 		const computeRasterize = Fn( () => {
 
-			const totalThreads = min( workQueueCountRead.element( 0 ), maxWorkItems ).mul( MESHLET_SIZE );
+			const hardwareCluster = workgroupArray( 'uint', 1 ).toAtomic();
 
-			If( instanceIndex.lessThan( totalThreads ), () => {
+			const item = instanceIndex.div( MESHLET_SIZE );
+			const triangle = instanceIndex.mod( MESHLET_SIZE );
+			const workItem = workQueue.element( item );
+			const instId = workItem.x;
+			const lodTriangle = workItem.w.mul( MESHLET_SIZE ).add( triangle );
+			const megaTriangleIndex = workItem.y.add( lodTriangle );
+			const indexOffset = megaTriangleIndex.mul( 3 );
 
-				const workItem = workQueue.element( instanceIndex.div( MESHLET_SIZE ) );
-				const instId = workItem.x;
-				const lodTriangleStart = workItem.y;
-				const lodNumTriangles = workItem.z;
-				const chunk = workItem.w;
+			// the work item of the cluster in the queues of the culling and the triangle in the cluster
 
-				const lodTriangle = chunk.mul( MESHLET_SIZE ).add( instanceIndex.mod( MESHLET_SIZE ) );
+			const payload = queueOffset.add( item ).mul( MESHLET_SIZE ).add( triangle );
 
-				If( lodTriangle.lessThan( lodNumTriangles ), () => {
+			const corners = [ indexBuffer.element( indexOffset ), indexBuffer.element( indexOffset.add( 1 ) ), indexBuffer.element( indexOffset.add( 2 ) ) ];
 
-					const megaTriangleIndex = lodTriangleStart.add( lodTriangle );
-					const indexOffset = megaTriangleIndex.mul( 3 );
+			let p0, p1, p2;
 
-					const corners = [ indexBuffer.element( indexOffset ), indexBuffer.element( indexOffset.add( 1 ) ), indexBuffer.element( indexOffset.add( 2 ) ) ];
+			if ( deformed === true ) {
 
-					let p0, p1, p2;
+				const deformedPositions = deformCorners( corners, instId ).get( 'positions' );
+				const mvp = projScreenMatrix.mul( objectWorld.element( instId ) ).toVar();
 
-					if ( deformed === true ) {
+				p0 = mvp.mul( vec4( deformedPositions.element( 0 ), 1.0 ) );
+				p1 = mvp.mul( vec4( deformedPositions.element( 1 ), 1.0 ) );
+				p2 = mvp.mul( vec4( deformedPositions.element( 2 ), 1.0 ) );
 
-						const deformedPositions = deformCorners( corners, instId ).get( 'positions' );
-						const mvp = projScreenMatrix.mul( objectWorld.element( instId ) ).toVar();
+			} else {
 
-						p0 = mvp.mul( vec4( deformedPositions.element( 0 ), 1.0 ) );
-						p1 = mvp.mul( vec4( deformedPositions.element( 1 ), 1.0 ) );
-						p2 = mvp.mul( vec4( deformedPositions.element( 2 ), 1.0 ) );
+				const mvp = instanceMvp.element( instId );
 
-					} else {
+				p0 = mvp.mul( vec4( position( corners[ 0 ] ), 1.0 ) );
+				p1 = mvp.mul( vec4( position( corners[ 1 ] ), 1.0 ) );
+				p2 = mvp.mul( vec4( position( corners[ 2 ] ), 1.0 ) );
 
-						const mvp = instanceMvp.element( instId );
+			}
 
-						p0 = mvp.mul( vec4( position( corners[ 0 ] ), 1.0 ) );
-						p1 = mvp.mul( vec4( position( corners[ 1 ] ), 1.0 ) );
-						p2 = mvp.mul( vec4( position( corners[ 2 ] ), 1.0 ) );
+			// the triangle is rasterized in software ( 1 ), its cluster by the hardware rasterizer ( 2 ), or it isn't visible ( 0 )
 
-					}
+			const mode = uint( 0 ).toVar();
 
-					const enqueueHardware = () => {
+			const ndc0 = vec3( 0 ).toVar();
+			const ndc1 = vec3( 0 ).toVar();
+			const ndc2 = vec3( 0 ).toVar();
+			const v0 = ivec2( 0 ).toVar();
+			const v1 = ivec2( 0 ).toVar();
+			const v2 = ivec2( 0 ).toVar();
+			const area = int( 0 ).toVar();
+			const startX = int( 0 ).toVar();
+			const endX = int( 0 ).toVar();
+			const startY = int( 0 ).toVar();
+			const endY = int( 0 ).toVar();
 
-						const hwCount = atomicAdd( hwQueueAtomic.element( 0 ), 1 );
+			const w = viewSize.x;
+			const h = viewSize.y;
 
-						If( hwCount.lessThan( MAX_HW_TRIANGLES ), () => {
+			If( item.lessThan( min( workQueueCountRead.element( 0 ), maxWorkItems ) ).and( lodTriangle.lessThan( workItem.z ) ), () => {
 
-							const slot = hwCount.mul( 2 ).add( 1 );
+				// triangles crossing the near plane need clipping, so they go to the hardware rasterizer
 
-							atomicStore( hwQueueAtomic.element( slot ), instId );
-							atomicStore( hwQueueAtomic.element( slot.add( 1 ) ), megaTriangleIndex );
+				If( p0.w.greaterThan( 0.0 ).and( p1.w.greaterThan( 0.0 ) ).and( p2.w.greaterThan( 0.0 ) ), () => {
 
-						} );
+					// the depth is the distance to the far plane by the w of the clip position: the z of the clip position doesn't
+					// separate distant surfaces, and neither do depths close to one
 
-					};
+					ndc0.assign( vec3( p0.xy.div( p0.w ), farDepth.x.add( farDepth.y.div( p0.w ) ) ) );
+					ndc1.assign( vec3( p1.xy.div( p1.w ), farDepth.x.add( farDepth.y.div( p1.w ) ) ) );
+					ndc2.assign( vec3( p2.xy.div( p2.w ), farDepth.x.add( farDepth.y.div( p2.w ) ) ) );
 
-					// triangles crossing the near plane need clipping, so they go to the hardware rasterizer
+					// back-face culling
 
-					If( p0.w.greaterThan( 0.0 ).and( p1.w.greaterThan( 0.0 ) ).and( p2.w.greaterThan( 0.0 ) ), () => {
+					If( edgeFunction( ndc0, ndc1, ndc2 ).greaterThan( 0.0 ), () => {
 
-						const ndc0 = p0.xyz.div( p0.w );
-						const ndc1 = p1.xyz.div( p1.w );
-						const ndc2 = p2.xyz.div( p2.w );
+						const ndcMinX = min( ndc0.x, min( ndc1.x, ndc2.x ) );
+						const ndcMaxX = max( ndc0.x, max( ndc1.x, ndc2.x ) );
+						const ndcMinY = min( ndc0.y, min( ndc1.y, ndc2.y ) );
+						const ndcMaxY = max( ndc0.y, max( ndc1.y, ndc2.y ) );
 
-						// back-face culling
+						If( ndcMaxX.greaterThan( - 1.0 ).and( ndcMinX.lessThan( 1.0 ) ).and( ndcMaxY.greaterThan( - 1.0 ) ).and( ndcMinY.lessThan( 1.0 ) ), () => {
 
-						If( edgeFunction( ndc0, ndc1, ndc2 ).greaterThan( 0.0 ), () => {
+							const viewport = vec2( w, h );
+							const s0 = ndc0.xy.add( 1.0 ).mul( 0.5 ).mul( viewport ).toVar();
+							const s1 = ndc1.xy.add( 1.0 ).mul( 0.5 ).mul( viewport ).toVar();
+							const s2 = ndc2.xy.add( 1.0 ).mul( 0.5 ).mul( viewport ).toVar();
+							const sMin = min( s0, min( s1, s2 ) ).toVar();
+							const sMax = max( s0, max( s1, s2 ) ).toVar();
 
-							const ndcMinX = min( ndc0.x, min( ndc1.x, ndc2.x ) );
-							const ndcMaxX = max( ndc0.x, max( ndc1.x, ndc2.x ) );
-							const ndcMinY = min( ndc0.y, min( ndc1.y, ndc2.y ) );
-							const ndcMaxY = max( ndc0.y, max( ndc1.y, ndc2.y ) );
+							If( floor( max( vec2( 0.0 ), sMin ) ).lessThanEqual( floor( min( viewport.sub( 1.0 ), sMax ) ) ).all(), () => {
 
-							If( ndcMaxX.greaterThan( - 1.0 ).and( ndcMinX.lessThan( 1.0 ) ).and( ndcMaxY.greaterThan( - 1.0 ) ).and( ndcMinY.lessThan( 1.0 ) ), () => {
+								// the size of the whole triangle, also off the screen: its edges are evaluated with integers
 
-								const w = viewSize.x;
-								const h = viewSize.y;
+								const size = sMax.sub( sMin );
 
-								const s0 = ndc0.xy.add( 1.0 ).mul( 0.5 ).mul( vec2( w, h ) );
-								const s1 = ndc1.xy.add( 1.0 ).mul( 0.5 ).mul( vec2( w, h ) );
-								const s2 = ndc2.xy.add( 1.0 ).mul( 0.5 ).mul( vec2( w, h ) );
+								If( max( size.x, size.y ).lessThanEqual( float( maxRasterSize ) ), () => {
 
-								const startX = int( floor( max( 0.0, min( s0.x, min( s1.x, s2.x ) ) ) ) );
-								const endX = int( floor( min( w.sub( 1.0 ), max( s0.x, max( s1.x, s2.x ) ) ) ) );
-								const startY = int( floor( max( 0.0, min( s0.y, min( s1.y, s2.y ) ) ) ) );
-								const endY = int( floor( min( h.sub( 1.0 ), max( s0.y, max( s1.y, s2.y ) ) ) ) );
+									// the corners snap to the subpixels and the edges are evaluated with integers, like the hardware rasterizer:
+									// the triangles sharing an edge cover each pixel once, also if one of them is drawn by the hardware
 
-								// only small triangles are rasterized in software, the others go to the hardware queue
+									const f0 = floor( s0.mul( SUBPIXEL_SCALE ).add( 0.5 ) ).toVar();
+									const f1 = floor( s1.mul( SUBPIXEL_SCALE ).add( 0.5 ) ).toVar();
+									const f2 = floor( s2.mul( SUBPIXEL_SCALE ).add( 0.5 ) ).toVar();
 
-								If( startX.lessThanEqual( endX ).and( startY.lessThanEqual( endY ) ).and( endX.sub( startX ).lessThanEqual( maxRasterSize ) ).and( endY.sub( startY ).lessThanEqual( maxRasterSize ) ), () => {
+									v0.assign( ivec2( f0 ) );
+									v1.assign( ivec2( f1 ) );
+									v2.assign( ivec2( f2 ) );
+									area.assign( edgeFunction( v0, v1, v2 ) );
 
-									const area = edgeFunction( s0, s1, s2 );
+									// the pixels whose centers are within the bounds of the triangle, none for most triangles smaller than a pixel
 
-									const stepX_w0 = s1.y.sub( s2.y );
-									const stepY_w0 = s2.x.sub( s1.x );
-									const stepX_w1 = s2.y.sub( s0.y );
-									const stepY_w1 = s0.x.sub( s2.x );
-									const stepX_w2 = s0.y.sub( s1.y );
-									const stepY_w2 = s1.x.sub( s0.x );
+									const first = max( vec2( 0.0 ), ceil( min( f0, min( f1, f2 ) ).sub( SUBPIXEL_SCALE / 2 ).div( SUBPIXEL_SCALE ) ) );
+									const last = min( viewport.sub( 1.0 ), floor( max( f0, max( f1, f2 ) ).sub( SUBPIXEL_SCALE / 2 ).div( SUBPIXEL_SCALE ) ) );
 
-									// top-left rule for watertight edges
+									startX.assign( int( first.x ) );
+									startY.assign( int( first.y ) );
+									endX.assign( int( last.x ) );
+									endY.assign( int( last.y ) );
 
-									const bias0 = stepX_w0.lessThan( 0.0 ).or( stepX_w0.equal( 0.0 ).and( stepY_w0.greaterThan( 0.0 ) ) ).select( 0.0, - 1e-5 );
-									const bias1 = stepX_w1.lessThan( 0.0 ).or( stepX_w1.equal( 0.0 ).and( stepY_w1.greaterThan( 0.0 ) ) ).select( 0.0, - 1e-5 );
-									const bias2 = stepX_w2.lessThan( 0.0 ).or( stepX_w2.equal( 0.0 ).and( stepY_w2.greaterThan( 0.0 ) ) ).select( 0.0, - 1e-5 );
+									If( area.greaterThan( 0 ).and( startX.lessThanEqual( endX ) ).and( startY.lessThanEqual( endY ) ), () => {
 
-									const pStart = vec2( float( startX ).add( 0.5 ), float( startY ).add( 0.5 ) );
-
-									const row_w0 = edgeFunction( s1, s2, pStart ).add( bias0 ).toVar();
-									const row_w1 = edgeFunction( s2, s0, pStart ).add( bias1 ).toVar();
-									const row_w2 = edgeFunction( s0, s1, pStart ).add( bias2 ).toVar();
-
-									// incremental depth
-
-									const row_z = row_w0.div( area ).mul( ndc0.z ).add( row_w1.div( area ).mul( ndc1.z ) ).add( row_w2.div( area ).mul( ndc2.z ) ).toVar();
-
-									const stepX_z = stepX_w0.div( area ).mul( ndc0.z ).add( stepX_w1.div( area ).mul( ndc1.z ) ).add( stepX_w2.div( area ).mul( ndc2.z ) );
-									const stepY_z = stepY_w0.div( area ).mul( ndc0.z ).add( stepY_w1.div( area ).mul( ndc1.z ) ).add( stepY_w2.div( area ).mul( ndc2.z ) );
-
-									Loop( { name: 'y', type: 'int', start: startY, end: endY, condition: '<=' }, ( { y } ) => {
-
-										const w0 = row_w0.toVar();
-										const w1 = row_w1.toVar();
-										const w2 = row_w2.toVar();
-										const z = row_z.toVar();
-
-										Loop( { name: 'x', type: 'int', start: startX, end: endX, condition: '<=' }, ( { x } ) => {
-
-											If( w0.greaterThanEqual( 0.0 ).and( w1.greaterThanEqual( 0.0 ) ).and( w2.greaterThanEqual( 0.0 ) ).and( z.greaterThanEqual( 0.0 ) ).and( z.lessThanEqual( 1.0 ) ), () => {
-
-												// depth with a fourth-root distribution, packed above each payload
-
-												const zEncoded = sqrt( sqrt( float( 1.0 ).sub( z ) ) );
-												const depthTri = uint( zEncoded.mul( DEPTH_TRI_MAX ) );
-												const depthInst = uint( zEncoded.mul( DEPTH_INST_MAX ) );
-
-												const pixelIndex = uint( y ).mul( uint( w ) ).add( uint( x ) );
-
-												// the depth occupies the high bits, so atomicMax resolves the depth test and the payload together
-
-												If( depthTri.greaterThanEqual( atomicLoad( screenTriAtomic.element( pixelIndex ) ).shiftRight( TRIANGLE_INDEX_BITS ) ), () => {
-
-													atomicMax( screenTriAtomic.element( pixelIndex ), depthTri.shiftLeft( TRIANGLE_INDEX_BITS ).bitOr( megaTriangleIndex.sub( triangleBase ).bitAnd( TRIANGLE_INDEX_MASK ) ) );
-													atomicMax( screenInstAtomic.element( pixelIndex ), depthInst.shiftLeft( INSTANCE_INDEX_BITS ).bitOr( instanceOffset.add( instId ) ) );
-
-												} );
-
-											} );
-
-											w0.addAssign( stepX_w0 );
-											w1.addAssign( stepX_w1 );
-											w2.addAssign( stepX_w2 );
-											z.addAssign( stepX_z );
-
-										} );
-
-										row_w0.addAssign( stepY_w0 );
-										row_w1.addAssign( stepY_w1 );
-										row_w2.addAssign( stepY_w2 );
-										row_z.addAssign( stepY_z );
+										mode.assign( 1 );
 
 									} );
 
-								} ).ElseIf( startX.lessThanEqual( endX ).and( startY.lessThanEqual( endY ) ), enqueueHardware );
+								} ).Else( () => {
+
+									mode.assign( 2 );
+
+								} );
 
 							} );
 
 						} );
 
-					} ).ElseIf( p0.w.greaterThan( 0.0 ).or( p1.w.greaterThan( 0.0 ) ).or( p2.w.greaterThan( 0.0 ) ), enqueueHardware );
+					} );
+
+				} ).ElseIf( p0.w.greaterThan( 0.0 ).or( p1.w.greaterThan( 0.0 ) ).or( p2.w.greaterThan( 0.0 ) ), () => {
+
+					mode.assign( 2 );
 
 				} );
 
 			} );
 
+			// a cluster with a large triangle is drawn by the hardware rasterizer entirely, its first thread adds it to the list
+
+			If( mode.equal( 2 ), () => {
+
+				atomicStore( hardwareCluster.element( 0 ), uint( 1 ) );
+
+			} );
+
+			workgroupBarrier();
+
+			const hardware = atomicLoad( hardwareCluster.element( 0 ) ).notEqual( 0 );
+
+			If( hardware.and( triangle.equal( 0 ) ), () => {
+
+				const index = atomicAdd( hwClustersAtomic.element( 0 ), 1 );
+
+				If( index.lessThan( hardwareCapacity ), () => {
+
+					atomicStore( hwClustersAtomic.element( index.add( 1 ) ), item );
+
+				} );
+
+			} );
+
+			// the depth test and the payload don't fit into one atomic word. a triangle which writes the depth of an empty pixel
+			// writes its payload at once: a farther triangle can only write its payload after it if it wrote its depth before.
+			// the other pixels whose depth the triangle has written are visited again when all triangles of the cluster have
+			// written their depths, and the triangles which are still the closest write their payload. a closer triangle of
+			// another cluster overwrites the payload after its own depth. the payload is only stored and not atomic: the
+			// atomic functions lock the memory, also to load, and loads which aren't atomic can miss the stores of other threads
+
+			const software = hardware.not().and( mode.equal( 1 ) ).toVar();
+			const writtenMin = ivec2( 65536 ).toVar();
+			const writtenMax = ivec2( - 1 ).toVar();
+
+			Loop( { name: 'phase', type: 'int', start: 0, end: 2 }, ( { phase } ) => {
+
+				If( software, () => {
+
+					const stepX_w0 = v1.y.sub( v2.y ).mul( SUBPIXEL_SCALE ).toVar();
+					const stepY_w0 = v2.x.sub( v1.x ).mul( SUBPIXEL_SCALE ).toVar();
+					const stepX_w1 = v2.y.sub( v0.y ).mul( SUBPIXEL_SCALE ).toVar();
+					const stepY_w1 = v0.x.sub( v2.x ).mul( SUBPIXEL_SCALE ).toVar();
+					const stepX_w2 = v0.y.sub( v1.y ).mul( SUBPIXEL_SCALE ).toVar();
+					const stepY_w2 = v1.x.sub( v0.x ).mul( SUBPIXEL_SCALE ).toVar();
+
+					// top-left rule: a pixel center on an edge belongs to the triangle on the right of the edge or below it on
+					// the screen, whose rows are flipped here
+
+					const min0 = stepX_w0.greaterThan( 0 ).or( stepX_w0.equal( 0 ).and( stepY_w0.lessThan( 0 ) ) ).select( int( 0 ), int( 1 ) ).toVar();
+					const min1 = stepX_w1.greaterThan( 0 ).or( stepX_w1.equal( 0 ).and( stepY_w1.lessThan( 0 ) ) ).select( int( 0 ), int( 1 ) ).toVar();
+					const min2 = stepX_w2.greaterThan( 0 ).or( stepX_w2.equal( 0 ).and( stepY_w2.lessThan( 0 ) ) ).select( int( 0 ), int( 1 ) ).toVar();
+
+					const pStart = ivec2( startX, startY ).mul( SUBPIXEL_SCALE ).add( SUBPIXEL_SCALE / 2 );
+
+					const row_w0 = edgeFunction( v1, v2, pStart ).toVar();
+					const row_w1 = edgeFunction( v2, v0, pStart ).toVar();
+					const row_w2 = edgeFunction( v0, v1, pStart ).toVar();
+
+					const invArea = float( 1.0 ).div( float( area ) ).toVar();
+					const z0 = ndc0.z.mul( invArea ).toVar();
+					const z1 = ndc1.z.mul( invArea ).toVar();
+					const z2 = ndc2.z.mul( invArea ).toVar();
+
+					Loop( { name: 'y', type: 'int', start: startY, end: endY, condition: '<=' }, ( { y } ) => {
+
+						const w0 = row_w0.toVar();
+						const w1 = row_w1.toVar();
+						const w2 = row_w2.toVar();
+
+						Loop( { name: 'x', type: 'int', start: startX, end: endX, condition: '<=' }, ( { x } ) => {
+
+							If( w0.greaterThanEqual( min0 ).and( w1.greaterThanEqual( min1 ) ).and( w2.greaterThanEqual( min2 ) ), () => {
+
+								// the bits of positive floats are ordered like their values, closer triangles have a larger depth
+
+								const z = float( w0 ).mul( z0 ).add( float( w1 ).mul( z1 ) ).add( float( w2 ).mul( z2 ) ).toVar();
+								const depth = floatBitsToUint( z );
+								const pixelIndex = uint( y ).mul( uint( w ) ).add( uint( x ) );
+
+								If( z.greaterThan( 0.0 ).and( z.lessThanEqual( 1.0 ) ), () => {
+
+									// in the second visit, the maximum doesn't change the depth written in the first visit or by a closer
+									// triangle, a faster atomic load
+
+									const closest = atomicMax( screenDepthAtomic.element( pixelIndex ), depth ).toVar();
+
+									If( phase.equal( 0 ), () => {
+
+										If( closest.equal( 0 ), () => {
+
+											screenPayload.element( pixelIndex ).assign( payload );
+
+										} ).ElseIf( closest.lessThan( depth ), () => {
+
+											writtenMin.assign( min( writtenMin, ivec2( x, y ) ) );
+											writtenMax.assign( max( writtenMax, ivec2( x, y ) ) );
+
+										} );
+
+									} ).ElseIf( closest.equal( depth ), () => {
+
+										screenPayload.element( pixelIndex ).assign( payload );
+
+									} );
+
+								} );
+
+							} );
+
+							w0.addAssign( stepX_w0 );
+							w1.addAssign( stepX_w1 );
+							w2.addAssign( stepX_w2 );
+
+						} );
+
+						row_w0.addAssign( stepY_w0 );
+						row_w1.addAssign( stepY_w1 );
+						row_w2.addAssign( stepY_w2 );
+
+					} );
+
+				} );
+
+				workgroupBarrier();
+
+				software.assign( software.and( writtenMax.x.greaterThanEqual( 0 ) ) );
+				startX.assign( writtenMin.x );
+				startY.assign( writtenMin.y );
+				endX.assign( writtenMax.x );
+				endY.assign( writtenMax.y );
+
+			} );
+
 		} )().compute( dispatchAttribute ).setName( 'VisibilityBufferDrawingPipeline Rasterize' );
 
-		// indirect draw arguments of the hardware path
+		// indirect draw arguments of the hardware clusters
 
 		const computeHWArgs = Fn( () => {
 
-			hwDrawBuffer.element( 0 ).assign( min( atomicLoad( hwQueueAtomic.element( 0 ) ), uint( MAX_HW_TRIANGLES ) ).mul( 3 ) );
-			hwDrawBuffer.element( 1 ).assign( uint( 1 ) );
+			hwDrawBuffer.element( 0 ).assign( uint( MESHLET_SIZE * 3 ) );
+			hwDrawBuffer.element( 1 ).assign( min( atomicExchange( hwClustersAtomic.element( 0 ), uint( 0 ) ), uint( hardwareCapacity ) ) );
 			hwDrawBuffer.element( 2 ).assign( uint( 0 ) );
 			hwDrawBuffer.element( 3 ).assign( uint( 0 ) );
 
 		} )().compute( 1 ).setName( 'VisibilityBufferDrawingPipeline HW Args' );
 
 
-		this.computeNodes.push( computeHWReset, computeDispatch, computeRasterize, computeHWArgs );
+		this.computeNodes.push( computeDispatch, computeRasterize, computeHWArgs );
 
-		// hardware path — the large triangles queued by the software rasterizer
+		// hardware path — the clusters with large triangles, one draw instance per cluster like the draws of the base pipeline
 
-		const slot = vertexIndex.div( 3 ).mul( 2 ).add( 1 );
+		const hwWorkItem = workQueue.element( hwClustersRead.element( drawInstanceIndex.add( 1 ) ) );
 
 		this.hwMesh = this.createPulledMesh( hwDrawAttribute, {
-			instance: hwQueueRead.element( slot ),
-			triangle: hwQueueRead.element( slot.add( 1 ) ),
+			instance: hwWorkItem.x,
+			triangle: hwWorkItem.y.add( hwWorkItem.w.mul( MESHLET_SIZE ) ).add( vertexIndex.div( 3 ) ),
 			corner: vertexIndex.mod( 3 )
 		}, shared );
 
@@ -523,30 +626,43 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 		const vResolveInstance = varyingProperty( 'uint', 'vVisibilityBufferInstance' );
 
+		// the boxes of many objects cost more vertices than the pixels of the screen, and deformations which can't be bounded
+		// have no box: one fullscreen quad resolves the batch instead, see update(). the faces of the box at -z and +z cover
+		// the screen, the winding culls one of them, the other faces have no area
+
+		this.fullscreen = uniform( 0 );
+
+		const fullscreen = this.fullscreen.greaterThan( 0 );
+		const fullscreenPosition = vec4( positionGeometry.xy.mul( 4.0 ), 0.0, 1.0 );
+
 		const boxMin = uniform( clusters.boundingBox.min.clone() );
 		const boxSize = uniform( clusters.boundingBox.max.clone().sub( clusters.boundingBox.min ) );
 
+		// the boxes of the objects not drawn in this projection, culled or replaced by their impostor, collapse
+
+		const culled = this.culling.instanceRecordRead.element( this.rangeNodes.objectOffset.add( drawInstanceIndex ) ).y.bitAnd( LOD_MASK ).equal( CULLED );
+
 		const resolveVertex = Fn( () => {
 
-			vResolveInstance.assign( instanceIndex );
+			vResolveInstance.assign( drawInstanceIndex );
 
 			if ( deformed === true ) {
 
 				// the box of the deformed positions: the world matrix of the culling approximates the deformation, the box
 				// grows by the margin of the deformation. deformations which can't be bounded are resolved fullscreen
 
-				const bounds = this.culling.instanceBounds.element( this.rangeNodes.dataOffset.add( instanceIndex ) );
+				const bounds = this.culling.instanceBounds.element( this.rangeNodes.dataOffset.add( drawInstanceIndex ) );
 				const margin = bounds.x.div( bounds.w.abs() );
 				const boxPosition = positionGeometry.add( 0.5 ).mul( boxSize.add( margin.mul( 2 ) ) ).add( boxMin.sub( margin ) );
-				const clipPosition = cameraProjectionMatrix.mul( cameraViewMatrix ).mul( instanceWorld.element( instanceIndex ) ).mul( vec4( boxPosition, 1.0 ) );
+				const clipPosition = cameraProjectionMatrix.mul( cameraViewMatrix ).mul( instanceWorld.element( drawInstanceIndex ) ).mul( vec4( boxPosition, 1.0 ) );
 
-				return select( this.unbounded.greaterThan( 0 ), vec4( 0 ), clipPosition );
+				return select( fullscreen, fullscreenPosition, select( culled, vec4( 0 ), clipPosition ) );
 
 			}
 
 			const boxPosition = positionGeometry.add( 0.5 ).mul( boxSize ).add( boxMin );
 
-			return cameraProjectionMatrix.mul( cameraViewMatrix ).mul( instanceWorld.element( instanceIndex ) ).mul( vec4( boxPosition, 1.0 ) );
+			return select( fullscreen, fullscreenPosition, select( culled, vec4( 0 ), cameraProjectionMatrix.mul( cameraViewMatrix ).mul( instanceWorld.element( drawInstanceIndex ) ).mul( vec4( boxPosition, 1.0 ) ) ) );
 
 		} )();
 
@@ -555,19 +671,21 @@ class VisibilityBufferBatch extends MeshletBatch {
 		const flippedY = viewSize.y.sub( screenCoordinate.y );
 		const pixelIndex = uint( flippedY ).mul( uint( viewSize.x ) ).add( uint( screenCoordinate.x ) );
 
-		const packedTri = screenTriRead.element( pixelIndex );
-		const megaTriangleIndex = packedTri.bitAnd( TRIANGLE_INDEX_MASK ).add( triangleBase );
-		// the fragment is shaded if the object visible in it is the object of the box
+		const payload = screenPayloadRead.element( pixelIndex );
 
-		const globalInstance = screenInstRead.element( pixelIndex ).bitAnd( INSTANCE_INDEX_MASK );
-		const ownedByBox = globalInstance.equal( instanceOffset.add( vResolveInstance ) );
-		const instId = globalInstance.sub( instanceOffset );
+		// the work item of the cluster visible in the fragment, in the range of the batch if it belongs to the batch. the fullscreen
+		// resolve shades the fragments of all objects of the batch, the box the fragments of its object
 
-		// the fullscreen resolve shades the fragments of all objects of the batch
+		const item = payload.div( MESHLET_SIZE ).sub( queueOffset );
+		const workItem = workQueue.element( item );
+		const ownedByBatch = item.lessThan( min( workQueueCountRead.element( 0 ), maxWorkItems ) );
+		const instId = workItem.x;
+		const ownedByBox = ownedByBatch.and( fullscreen.or( instId.equal( vResolveInstance ) ) );
+		const megaTriangleIndex = workItem.y.add( workItem.w.mul( MESHLET_SIZE ) ).add( payload.mod( MESHLET_SIZE ) );
 
-		this.resolveCount = uniform( 0, 'uint' );
+		// the index of the instance in its instanced mesh, like the instance index of the material in the regular draws
 
-		const ownedByBatch = instId.lessThan( this.resolveCount );
+		const instanceIndexNode = shared.instanced === true ? uint( instanceData.element( instId.mul( stride ) ).x ) : uint( 0 );
 
 		const i0 = indexBuffer.element( megaTriangleIndex.mul( 3 ) );
 		const i1 = indexBuffer.element( megaTriangleIndex.mul( 3 ).add( 1 ) );
@@ -673,11 +791,9 @@ class VisibilityBufferBatch extends MeshletBatch {
 		const det = tangent.dot( tangent ).max( bitangent.dot( bitangent ) );
 		const frameScale = det.equal( 0.0 ).select( 0.0, det.inverseSqrt() );
 
-		// depth from the high bits with the fourth-root distribution reversed, zero means not covered
+		// the distance to the far plane, zero means not covered
 
-		const depthTri = packedTri.shiftRight( TRIANGLE_INDEX_BITS );
-		const depthEncoded = float( depthTri ).div( DEPTH_TRI_MAX );
-		const depthSquared = depthEncoded.mul( depthEncoded );
+		const depth = screenDepthRead.element( pixelIndex );
 
 		const createResolveMaterial = ( vertexNode, owned ) => {
 
@@ -701,7 +817,13 @@ class VisibilityBufferBatch extends MeshletBatch {
 					uvGradient: [ uvDx, uvDy ],
 					tangentFrame: [ tangent.mul( frameScale ), bitangent.mul( frameScale ) ],
 					matrixWorld,
+					instance: instanceIndexNode,
 					attribute: ( name ) => {
+
+						// the position and the normal of the geometry, before the position node
+
+						if ( name === 'position' ) return interpolate( position( i0 ), position( i1 ), position( i2 ) );
+						if ( name === 'normal' ) return interpolate( normal( i0 ), normal( i1 ), normal( i2 ) );
 
 						return hasAttribute( name ) ? interpolate( attribute( name, i0 ), attribute( name, i1 ), attribute( name, i2 ) ) : null;
 
@@ -711,8 +833,8 @@ class VisibilityBufferBatch extends MeshletBatch {
 			}
 
 			resolveMaterial.vertexNode = vertexNode;
-			resolveMaterial.depthNode = float( 1.0 ).sub( depthSquared.mul( depthSquared ) );
-			resolveMaterial.maskNode = depthTri.notEqual( uint( 0 ) ).and( owned );
+			resolveMaterial.depthNode = float( 1.0 ).sub( uintBitsToFloat( depth ) );
+			resolveMaterial.maskNode = depth.notEqual( uint( 0 ) ).and( owned );
 
 			return resolveMaterial;
 
@@ -724,26 +846,18 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 		this.meshes.push( this.resolveMesh, this.hwMesh );
 
-		// deformations which can't be bounded are resolved by one fullscreen triangle instead of the boxes
+	}
 
-		if ( deformed === true ) {
+	relocate() {
 
-			if ( _fullscreenGeometry === null ) {
+		// the list of the hardware clusters has the capacity of the queue when the batch was created, the batch is created
+		// again for a larger queue or a much smaller one
 
-				_fullscreenGeometry = new BufferGeometry();
-				_fullscreenGeometry.setAttribute( 'position', new Float32BufferAttribute( [ - 1, - 1, 0, 3, - 1, 0, - 1, 3, 0 ], 3 ) );
+		const queueCapacity = getQueueCapacity( this.capacity, this.maxPairChunks, this.queueBudget );
 
-			}
+		if ( queueCapacity > this.hardwareCapacity || queueCapacity * 4 < this.hardwareCapacity ) return false;
 
-			const fullscreenVertex = select( this.unbounded.greaterThan( 0 ), vec4( positionGeometry.xy, 0.0, 1.0 ), vec4( 0 ) );
-
-			this.fullscreenMesh = new Mesh( _fullscreenGeometry, createResolveMaterial( fullscreenVertex, ownedByBatch ) );
-			this.fullscreenMesh.frustumCulled = false;
-			this.fullscreenMesh.receiveShadow = receiveShadow;
-
-			this.meshes.push( this.fullscreenMesh );
-
-		}
+		return super.relocate();
 
 	}
 
@@ -751,14 +865,16 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 		super.update( ...parameters );
 
-		// Compaction can move this geometry without rebuilding its batch.
-
-		this.triangleBase.value = this.pool.add( this.clusters );
-
 		const pipeline = parameters[ 1 ];
 
 		this.maxRasterSize.value = pipeline.maxRasterSize;
-		this.resolveCount.value = this.count;
+
+		// one box per object, or one fullscreen quad if the vertices of the boxes outnumber the pixels
+
+		const fullscreen = ( this.unbounded !== null && this.unbounded.value > 0 ) || this.count * _resolveGeometry.index.count > this.view.width * this.view.height;
+
+		this.fullscreen.value = fullscreen ? 1 : 0;
+		this.resolveMesh.count = fullscreen ? 1 : this.count;
 
 	}
 
@@ -773,11 +889,12 @@ class VisibilityBufferBatch extends MeshletBatch {
  * analytic derivatives, so custom nodes, lights, shadows and the environment work as usual and the meshes
  * depth test against other objects.
  *
- * The visibility buffer stores the triangle in 16 bits, so only the levels of detail whose triangles fit
- * into this range are used. Geometries whose most detailed level doesn't fit are drawn by the hardware
- * pipeline of {@link MeshletDrawingPipeline}. The resolve only writes the color, so render calls with MRT, like the
+ * The visibility buffer stores the visible cluster and the triangle in the cluster, so the geometries and the objects
+ * of any size are drawn. Alpha-tested materials ( the software rasterizer doesn't evaluate the material ), double sided
+ * materials and impostors are drawn by the hardware pipeline of {@link MeshletDrawingPipeline}. Objects drawn as impostors don't resolve their box. The resolve only writes the color, so render calls with MRT, like the
  * velocity of TRAA, draw all clusters with the hardware pipeline. The position node of the material is evaluated
  * per corner of the triangles by the software rasterizer and by the resolve.
+ * With `renderer.reversedDepthBuffer` enabled, all clusters are drawn with the hardware pipeline.
  *
  * ```js
  * renderer.drawingPipeline = new VisibilityBufferDrawingPipeline();
@@ -794,14 +911,18 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 	 *
 	 * @param {Object} [parameters] - The configuration parameter.
 	 * @param {number} [parameters.lodThreshold=1] - The projected error in pixels below which a simpler level of detail is selected.
+	 * @param {number} [parameters.lodTransition=0] - The fraction of `lodThreshold` over which adjacent levels of detail crossfade with a screen-door dither mask.
+	 * Only the clusters drawn by the hardware rasterizer crossfade, the levels of the software rasterizer switch at once.
+	 * @param {number} [parameters.transitionScreenRadius=0] - The radius in pixels below which the levels of detail of objects switch without a transition, `0` crossfades all objects.
 	 * @param {number} [parameters.shadowLodThreshold=1] - The projected error in shadow map texels below which a simpler level of detail is selected for shadow casters.
 	 * @param {number} [parameters.maxRasterSize=8] - The maximum screen-space size in pixels of triangles rasterized in software.
 	 * @param {boolean} [parameters.debug=false] - Whether the clusters should be shown with a flat color each instead of the material.
 	 * @param {boolean} [parameters.occlusionCulling=true] - Whether the clusters hidden by other clusters should be culled.
+	 * @param {boolean} [parameters.dag=false] - Whether the levels of detail of the geometries are a DAG of meshlet groups, so each region selects its own level.
 	 */
-	constructor( { lodThreshold, shadowLodThreshold, maxRasterSize = 8, debug, occlusionCulling } = {} ) {
+	constructor( { lodThreshold, lodTransition, transitionScreenRadius, shadowLodThreshold, maxRasterSize = 8, debug, occlusionCulling, dag } = {} ) {
 
-		super( { lodThreshold, shadowLodThreshold, debug, occlusionCulling } );
+		super( { lodThreshold, lodTransition, transitionScreenRadius, shadowLodThreshold, debug, occlusionCulling, dag } );
 
 		this._hardware = false;
 
@@ -818,18 +939,6 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 
 	}
 
-	/**
-	 * The maximum number of objects per render list, limited by the instance index of the visibility buffer.
-	 *
-	 * @type {number}
-	 * @readonly
-	 */
-	get maxInstances() {
-
-		return MAX_INSTANCES;
-
-	}
-
 	updateView( record, width, height ) {
 
 		// shadow passes are drawn by the hardware rasterizer of the base pipeline
@@ -838,8 +947,9 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 
 		// the resolve only writes the color and the software rasterizer doesn't apply the deformation of the render call:
 		// render calls with MRT or deformed positions draw all clusters with the hardware rasterizer
+		// the software rasterizer's depth packing also assumes standard depth
 
-		const hardware = this.renderer.getMRT() !== null || this._boundsNode !== null;
+		const hardware = this.renderer.reversedDepthBuffer === true || this.renderer.getMRT() !== null || this._boundsNode !== null;
 
 		if ( record.view !== null && record.view.hardware !== hardware ) {
 
@@ -923,29 +1033,30 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 
 	}
 
-	createBatch( entry, capacity, view, culling ) {
+	_usesMvp( view ) {
 
-		// the levels of detail whose triangles fit into the triangle index of the visibility buffer,
-		// the levels are ordered from the most detailed one
+		// the software rasterizer of the main view reads the view projections of the world matrices, shadow passes and
+		// hardware views are drawn by the base pipeline
+
+		return this._shadowPass === false && view !== null && view.hardware === false;
+
+	}
+
+	createBatch( entry, capacity, view, culling ) {
 
 		// the instances of instanced meshes are drawn as objects, their world matrices are computed on the GPU. the resolve
 		// doesn't read the instanced attributes of the geometry and the instance colors, these instanced meshes are drawn by the hardware rasterizer
 
 		// the software rasterizer doesn't evaluate the alpha of alpha-tested materials
 
-		if ( this._shadowPass === true || ( entry.instanced === true && ( entry.clusters.instancedAttributes.length > 0 || entry.instanceColor === true ) ) || entry.material.alphaTest > 0 || view === null || view.hardware === true ) return super.createBatch( entry, capacity, view, culling );
+		// double sided materials have no back faces to cull, the resolve doesn't flip their normals
 
-		const lodTriangleEnds = entry.clusters.lodTriangleEnds;
-
-		let lodCount = 0;
-
-		while ( lodCount < lodTriangleEnds.length && lodTriangleEnds[ lodCount ] <= MAX_TRIANGLES ) lodCount ++;
-
-		if ( lodCount === 0 ) return super.createBatch( entry, capacity, view, culling );
+		if ( this._shadowPass === true || entry.clusters.isImpostor === true || ( entry.instanced === true && ( entry.clusters.instancedAttributes.length > 0 || entry.instanceColor === true ) ) ||
+			entry.material.alphaTest > 0 || entry.material.side !== FrontSide || view === null || view.hardware === true ) return super.createBatch( entry, capacity, view, culling );
 
 		const source = entry.source !== null ? entry.source.batch : null;
 
-		return new VisibilityBufferBatch( entry.clusters, entry.material, entry.receiveShadow, capacity, this.renderer, culling, { debug: this.debug, lodCount, view, instanced: entry.instanced, source, queueBudget: entry.queueBudget, maxChunks: entry.maxChunks, pool: this._geometryPool } );
+		return new VisibilityBufferBatch( entry.clusters, entry.material, entry.receiveShadow, capacity, this.renderer, culling, { debug: this.debug, view, instanced: entry.instanced, source, queueBudget: entry.queueBudget, maxChunks: entry.maxChunks, maxPairChunks: entry.maxPairChunks, pool: this._geometryPool, impostor: entry.impostor } );
 
 	}
 

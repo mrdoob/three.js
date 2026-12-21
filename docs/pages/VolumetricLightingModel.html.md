@@ -2,11 +2,25 @@
 
 # VolumetricLightingModel
 
-VolumetricLightingModel class extends the LightingModel to implement volumetric lighting effects. This model calculates the scattering and transmittance of light through a volumetric medium. It dynamically adjusts the direction of the ray based on the camera and object positions. The model supports custom scattering and depth nodes to enhance the lighting effects.
+VolumetricLightingModel class extends the LightingModel to implement volumetric lighting effects. This model calculates the scattering and transmittance of light through a volumetric medium. The rays are marched from the camera to the back of the volume. The model supports custom scattering and depth nodes to enhance the lighting effects.
 
 ## Constructor
 
 ### new VolumetricLightingModel()
+
+## Methods
+
+### .isRequired( lightsNode : LightsNode ) : boolean
+
+Volumes also emit and absorb light when there are no lights.
+
+**lightsNode**
+
+The lights node.
+
+**Overrides:** [LightingModel#isRequired](LightingModel.html#isRequired)
+
+**Returns:** Whether the lighting model is required or not.
 
 ## Source
 

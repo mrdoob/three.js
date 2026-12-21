@@ -1,5 +1,5 @@
-import { RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType, warnOnce } from 'three/webgpu';
-import { Fn, float, uv, uniform, convertToTexture, vec2, vec4, passTexture, premultiplyAlpha, unpremultiplyAlpha, context, texture } from 'three/tsl';
+import { FloatType, LinearFilter, RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType, warnOnce } from 'three/webgpu';
+import { Fn, uv, uniform, convertToTexture, vec2, vec4, passTexture, premultiplyAlpha, unpremultiplyAlpha, context, texture } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 
@@ -69,7 +69,7 @@ class GaussianBlurNode extends Node {
 		 * @type {RenderTarget}
 		 */
 		this._horizontalRT = new RenderTarget( 1, 1, { depthBuffer: false } );
-		this._horizontalRT.texture.name = 'GaussianBlurNode.horizontal';
+		this._horizontalRT.texture.name = 'Gaussian Blur / Horizontal';
 
 		/**
 		 * The render target used for the vertical pass.
@@ -78,7 +78,7 @@ class GaussianBlurNode extends Node {
 		 * @type {RenderTarget}
 		 */
 		this._verticalRT = new RenderTarget( 1, 1, { depthBuffer: false } );
-		this._verticalRT.texture.name = 'GaussianBlurNode.vertical';
+		this._verticalRT.texture.name = 'Gaussian Blur / Vertical';
 
 		/**
 		 * The result of the effect is represented as a separate texture node.
@@ -187,7 +187,7 @@ class GaussianBlurNode extends Node {
 
 		renderer.setRenderTarget( this._horizontalRT );
 
-		_quadMesh.name = 'Gaussian Blur [ Horizontal Pass ]';
+		_quadMesh.name = 'Gaussian Blur / Horizontal';
 		_quadMesh.render( renderer );
 
 		// vertical
@@ -196,7 +196,7 @@ class GaussianBlurNode extends Node {
 
 		renderer.setRenderTarget( this._verticalRT );
 
-		_quadMesh.name = 'Gaussian Blur [ Vertical Pass ]';
+		_quadMesh.name = 'Gaussian Blur / Vertical';
 		_quadMesh.render( renderer );
 
 		// restore
@@ -248,22 +248,21 @@ class GaussianBlurNode extends Node {
 			const kernelSize = 3 + ( 2 * this.sigma );
 			const gaussianCoefficients = this._getCoefficients( kernelSize );
 
-			const invSize = this._invSize;
-			const direction = directionNode.mul( passDirection );
+			const uvStep = directionNode.mul( passDirection ).mul( this._invSize );
 
 			const diffuseSum = vec4( sampleTexture( uvNode ).mul( gaussianCoefficients[ 0 ] ) ).toVar();
 
-			for ( let i = 1; i < kernelSize; i ++ ) {
+			const merge = this._canMergeTaps( textureNode.value );
+			const taps = this._getTaps( gaussianCoefficients, merge );
 
-				const x = float( i );
-				const w = float( gaussianCoefficients[ i ] );
+			for ( const { offset, weight } of taps ) {
 
-				const uvOffset = vec2( direction.mul( invSize.mul( x ) ) ).toVar();
+				const uvOffset = uvStep.mul( offset ).toVar();
 
 				const sample1 = sampleTexture( uvNode.add( uvOffset ) );
 				const sample2 = sampleTexture( uvNode.sub( uvOffset ) );
 
-				diffuseSum.addAssign( sample1.add( sample2 ).mul( w ) );
+				diffuseSum.addAssign( sample1.add( sample2 ).mul( weight ) );
 
 			}
 
@@ -347,6 +346,57 @@ class GaussianBlurNode extends Node {
 		}
 
 		return coefficients.map( c => c / sum );
+
+	}
+
+	/**
+	 * Returns whether adjacent taps can be merged into one bilinear fetch when sampling
+	 * the given texture. Only possible for taps one texel apart and not with premultiplied
+	 * alpha since lerp runs before multiply.
+	 *
+	 * @private
+	 * @param {Texture} texture - The texture to sample.
+	 * @return {boolean}
+	 */
+	_canMergeTaps( texture ) {
+
+		const isTexelStep = ( this.directionNode === null || this.directionNode === 1 ) && this.resolutionScale === 1;
+
+		return isTexelStep && this.premultipliedAlpha === false && texture.magFilter === LinearFilter && texture.type !== FloatType;
+
+	}
+
+	/**
+	 * Computes the offsets and weights of the taps on one side of the kernel.
+	 *
+	 * @private
+	 * @param {Array<number>} coefficients - The gaussian coefficients.
+	 * @param {boolean} merge - Whether to merge adjacent taps or not.
+	 * @return {Array<Object>}
+	 */
+	_getTaps( coefficients, merge ) {
+
+		const taps = [];
+
+		for ( let i = 1; i < coefficients.length; i ++ ) {
+
+			let offset = i;
+			let weight = coefficients[ i ];
+
+			if ( merge === true && i + 1 < coefficients.length ) {
+
+				const next = coefficients[ ++ i ];
+
+				weight += next;
+				offset += next / weight;
+
+			}
+
+			taps.push( { offset, weight } );
+
+		}
+
+		return taps;
 
 	}
 

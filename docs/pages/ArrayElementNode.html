@@ -13,8 +13,8 @@
 	<h1 translate="no">ArrayElementNode</h1>
 		<section>
 			<header>
-				<div class="class-description"><p>Base class for representing element access on an array-like
-node data structures.</p></div>
+				<div class="class-description"><p>Represents the element access on array-like nodes, e.g. vectors, matrices,
+arrays, uniform arrays, storage buffers and workgroup arrays.</p></div>
 			</header>
 			<article>
 				<div class="container-overview">
@@ -67,6 +67,27 @@ node data structures.</p></div>
 					</div>
 				</div>
 				<h2 class="subsection-title">Methods</h2>
+					<h3 class="name name-method" id="generateAccess" translate="no">.<a href="#generateAccess">generateAccess</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : string</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Generates the element access with an index, e.g. <code>array[ index ]</code>.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The generated code snippet.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="generateNodeType" translate="no">.<a href="#generateNodeType">generateNodeType</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : string</span> </h3>
 					<div class="method">
 						<div class="description">
@@ -89,6 +110,49 @@ node data structures.</p></div>
 						</dl>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The node type.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="generateStorageAccess" translate="no">.<a href="#generateStorageAccess">generateStorageAccess</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : string</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Generates the element access of a storage buffer without storage buffer support (WebGL).
+The element is read from a PBO, otherwise the attribute of the buffer is used.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The generated code snippet.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="generateUniformArrayAccess" translate="no">.<a href="#generateUniformArrayAccess">generateUniformArrayAccess</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : string</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Generates the element access of a uniform array, whose elements are stored with a padded type.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The generated code snippet.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getMemberType" translate="no">.<a href="#getMemberType">getMemberType</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span>, name : <span class="param-type">string</span> )</span><span class="type-signature"> : string</span> </h3>
@@ -123,17 +187,26 @@ node data structures.</p></div>
 							<dt class="tag-returns"><strong>Returns:</strong> The member type.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="getScope" translate="no">.<a href="#getScope">getScope</a><span class="signature">()</span><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
+					<h3 class="name name-method" id="getOutputNode" translate="no">.<a href="#getOutputNode">getOutputNode</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Returns the scope of the array-like node so assignments to elements
-mark the underlying value as mutable.</p>
+							<p>A buffer-like array can be known only in the build, e.g. a storage buffer returned by a function
+or the buffer of a reference node. The access is then redirected to an element of that array.</p>
 						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
 						<dl class="details">
-							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="Node.html#getScope">Node#getScope</a></dt>
-						</dl>
-						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The scope of the node.</dt>
+							<dt class="tag-returns"><strong>Returns:</strong> The redirected element, or <code>null</code> if the access is not redirected.</dt>
 						</dl>
 					</div>
 				<h2 class="subsection-title">Source</h2>
