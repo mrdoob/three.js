@@ -382,13 +382,17 @@ class SkyscraperGenerator {
 
 		// the ground floor: NYC retail storefronts, or a grand gothic arcade. either is
 		// capped by the base string course
-		const storefront = { glass: shopGlass, glassRooms: shopRooms, mullions, storeBands, backWalls, awnings, addPier };
+
+		// On a single-story base the cornice overlaps the storefront. Raise it
+		// above the fascia and pier tops and inset the fascia ends to avoid z-fighting.
+		const clearance = baseTop === groundHeight ? 0.02 : 0;
+		const storefront = { glass: shopGlass, glassRooms: shopRooms, mullions, storeBands, backWalls, awnings, addPier, clearance };
 		for ( const frame of faces ) {
 
 			if ( useArcade ) addArcade( extras, frame, baseHeight, p );
 			else addStorefront( frame, groundHeight, p, storefront );
 
-			addCornice( trim, frame, baseTop - p.stringCourseHeight, p.stringCourseHeight, 0.5 );
+			addCornice( trim, frame, baseTop + clearance - p.stringCourseHeight, p.stringCourseHeight, 0.5 );
 
 		}
 
@@ -862,7 +866,7 @@ function addStorefront( frame, height, p, parts ) {
 
 	// a stone bulkhead and a projecting signboard band run the full face
 	parts.storeBands.push( boxMatrix( frame, len / 2, bulkhead / 2, 0, len, bulkhead, 0.55 ) );
-	parts.storeBands.push( boxMatrix( frame, len / 2, height - fascia / 2, 0.08, len, fascia, 0.72 ) );
+	parts.storeBands.push( boxMatrix( frame, len / 2, height - fascia / 2, 0.08, len - 2 * parts.clearance, fascia, 0.72 ) );
 
 	// the shop interior wall behind the glazing
 	addWall( parts.backWalls, frame, 0, height, 0.8, - 0.6 );
