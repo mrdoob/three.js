@@ -37,7 +37,7 @@ plane.add( groundReflector.target );
 									</td>
 									<td class="description last">
 										<p>An object holding configuration parameters.</p>
-										<p>Default is <code>{}</code>.</p>
+										<p>Default is <code>null</code>.</p>
 						<table class="params">
 							<tbody>
 								<tr>
@@ -98,7 +98,7 @@ plane.add( groundReflector.target );
 										<strong translate="no">defaultTexture</strong>
 									</td>
 									<td class="description last">
-										<p>The default texture node.</p>
+										<p>The default texture.</p>
 									</td>
 								</tr>
 								<tr>
@@ -129,6 +129,15 @@ plane.add( groundReflector.target );
 					<div class="description">
 						<p>A reference to 3D object the reflector is linked to.</p>
 					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="updateMatrix" translate="no">.<a href="#updateMatrix">updateMatrix</a><span class="type-signature"> : boolean</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>Returns <code>false</code> because the reflection is sampled using screen-space UVs.</p>
+					</div>
+						<dl class="details">
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="TextureNode.html#updateMatrix">TextureNode#updateMatrix</a></dt>
+						</dl>
 				</div>
 				<h2 class="subsection-title">Methods</h2>
 					<h3 class="name name-method" id="dispose" translate="no">.<a href="#dispose">dispose</a><span class="signature">()</span> </h3>

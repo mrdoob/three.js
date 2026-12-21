@@ -12,6 +12,7 @@ Reference: [Practical Real-Time Strategies for Accurate Indirect Occlusion](http
 const renderPipeline = new THREE.RenderPipeline( renderer );
 // pre-pass for normals and depth
 const prePass = pass( scene, camera );
+prePass.transparent = false;
 prePass.setMRT( mrt( {
 	output: normalView
 } ) );
@@ -93,7 +94,7 @@ The scale of the ambient occlusion.
 
 ### .thickness : UniformNode.<float>
 
-The thickness of the ambient occlusion.
+The maximum view-space depth difference between the shaded point and a sample for the sample to count as an occluder. Lower values keep thin foreground objects from darkening the background behind them. Samples farther away than `radius` are always ignored, so this only has an effect when it is smaller than `radius`.
 
 ### .updateBeforeType : string
 

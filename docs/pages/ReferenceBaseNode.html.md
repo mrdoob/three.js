@@ -84,16 +84,6 @@ Default is `'object'`.
 
 ## Methods
 
-### .element( indexNode : IndexNode ) : ReferenceElementNode
-
-When the referred property is array-like, this method can be used to access elements via an index node.
-
-**indexNode**
-
-indexNode.
-
-**Returns:** A reference to an element.
-
 ### .generateNodeType( builder : NodeBuilder ) : string
 
 This method is overwritten since the node type is inferred from the type of the reference node.

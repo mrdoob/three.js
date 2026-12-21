@@ -42,7 +42,7 @@ The cubemap texture to be converted.
 
 **renderTarget**
 
-The render target to use.
+A PMREM previously returned by this generator to reuse. Its size must match the PMREM being generated.
 
 Default is `null`.
 
@@ -58,7 +58,7 @@ The equirectangular texture to be converted.
 
 **renderTarget**
 
-The render target to use.
+A PMREM previously returned by this generator to reuse. Its size must match the PMREM being generated.
 
 Default is `null`.
 
