@@ -100,8 +100,8 @@ class TAAUNode extends Node {
 		this.camera = camera;
 
 		/**
-		 * When the difference between the current and previous depth goes above this threshold,
-		 * the history is considered invalid.
+		 * The normalized depth difference above which thin features are no longer locked and, when
+		 * `useMotionDepthTest` is disabled, history is rejected.
 		 *
 		 * @type {number}
 		 * @default 0.0005
@@ -134,6 +134,17 @@ class TAAUNode extends Node {
 		 * @default 0.025
 		 */
 		this.currentFrameWeight = 0.025;
+
+		/**
+		 * Enables motion-aware disocclusion testing. Use it when objects flicker while they move
+		 * together with the camera, e.g. with a follow camera.
+		 *
+		 * Set before building the node and use `vec3( velocity, velocityViewZ )` as the velocity output.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.useMotionDepthTest = false;
 
 		/**
 		 * The jitter index selects the current camera offset value.
@@ -476,17 +487,36 @@ class TAAUNode extends Node {
 			const closestDepth = currentDepth.get( 'closestDepth' );
 			const closestPositionTexel = currentDepth.get( 'closestPositionTexel' );
 			const farthestDepth = currentDepth.get( 'farthestDepth' );
+			const farthestPositionTexel = currentDepth.get( 'farthestPositionTexel' );
 
 			// reproject using the velocity sampled at the dilated depth tap
 
 			const historyUV = this._reprojection.getHistoryUV( uvNode, closestPositionTexel ).toConst();
-			const previousDepth = this._reprojection.getPreviousDepth( historyUV, this._cameraNearFar );
 
 			// history validity
 
-			const isValidUV = historyUV.greaterThanEqual( 0 ).all().and( historyUV.lessThanEqual( 1 ).all() );
+			let isValidUV = historyUV.greaterThanEqual( 0 ).all().and( historyUV.lessThanEqual( 1 ).all() );
+			let isDisocclusion, depthDelta;
+
+			if ( this.useMotionDepthTest ) {
+
+				const depthTest = this._reprojection.getMotionDepthTest( historyUV, closestPositionTexel, farthestPositionTexel, this._cameraNearFar );
+
+				isDisocclusion = depthTest.isDisocclusion;
+				depthDelta = depthTest.depthDelta;
+
+				// A surface outside the previous camera's clip range has no history, even on edges.
+				isValidUV = isValidUV.and( depthTest.isInRange );
+
+			} else {
+
+				const previousDepth = this._reprojection.getPreviousDepth( historyUV, this._cameraNearFar );
+				depthDelta = closestDepth.sub( previousDepth );
+				isDisocclusion = depthDelta.greaterThan( this.depthThreshold );
+
+			}
+
 			const isEdge = farthestDepth.sub( closestDepth ).greaterThan( this.edgeDepthDiff );
-			const isDisocclusion = closestDepth.sub( previousDepth ).greaterThan( this.depthThreshold );
 			const hasValidHistory = isValidUV.and( isEdge.or( isDisocclusion.not() ) );
 
 			// 9-tap Lanczos2 reconstruction and moment accumulation.
@@ -578,7 +608,7 @@ class TAAUNode extends Node {
 			// existing `isDisocclusion` is one-sided (only fires when
 			// the scene moves farther), but new geometry appearing
 			// closer also makes the history stale.
-			const isDepthChanged = closestDepth.sub( previousDepth ).abs().greaterThan( this.depthThreshold );
+			const isDepthChanged = depthDelta.abs().greaterThan( this.depthThreshold );
 			const canLock = isValidUV.and( isDepthChanged.not() );
 			const lock = canLock.select( thinFeature, float( 0 ) );
 			const lockedHistoryColor = mix( clippedHistoryColor, historyColor, lock );
@@ -600,9 +630,11 @@ class TAAUNode extends Node {
 
 		this._resolveMaterial.contextNode = sharedContext;
 		this._resolveMaterial.fragmentNode = resolve();
+		this._resolveMaterial.needsUpdate = true;
 
 		this._seedMaterial.contextNode = sharedContext;
 		this._seedMaterial.fragmentNode = this.beautyNode.sample( uv() );
+		this._seedMaterial.needsUpdate = true;
 
 		return this._textureNode;
 
