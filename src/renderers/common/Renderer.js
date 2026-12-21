@@ -1058,7 +1058,7 @@ class Renderer {
 
 		if ( typeof options === 'function' ) {
 
-			warnOnce( 'Renderer: The "onProgress" parameter of "compileAsync()" has been moved to the "options" parameter.' ); // @deprecated r188
+			warnOnce( 'Renderer: The "onProgress" parameter of "compileAsync()" has been moved to the "options" parameter.' ); // @deprecated r189
 
 			options = { onProgress: options };
 
