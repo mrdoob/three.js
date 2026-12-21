@@ -11,33 +11,6 @@ import {
 
 const _isLittleEndian = new Uint16Array( new Uint8Array( [ 1, 0 ] ).buffer )[ 0 ] === 1;
 
-function _copyBinaryChunkF64( srcView, dstV, dstN, faceStart, faceEnd ) {
-
-	let s = 84 + faceStart * 50;
-	let d = faceStart * 36;
-
-	for ( let f = faceStart; f < faceEnd; f ++, s += 50, d += 36 ) {
-
-		const n01 = srcView.getFloat64( s, true );
-		const n2 = srcView.getUint32( s + 8, true );
-
-		dstN.setFloat64( d, n01, true );
-		dstN.setUint32( d + 8, n2, true );
-		dstN.setFloat64( d + 12, n01, true );
-		dstN.setUint32( d + 20, n2, true );
-		dstN.setFloat64( d + 24, n01, true );
-		dstN.setUint32( d + 32, n2, true );
-
-		dstV.setFloat64( d, srcView.getFloat64( s + 12, true ), true );
-		dstV.setFloat64( d + 8, srcView.getFloat64( s + 20, true ), true );
-		dstV.setFloat64( d + 16, srcView.getFloat64( s + 28, true ), true );
-		dstV.setFloat64( d + 24, srcView.getFloat64( s + 36, true ), true );
-		dstV.setUint32( d + 32, srcView.getUint32( s + 44, true ), true );
-
-	}
-
-}
-
 /**
  * A loader for the STL format, as created by Solidworks and other CAD programs.
  *
@@ -204,7 +177,7 @@ class STLLoader extends Loader {
 		function parseBinary( data ) {
 
 			const reader = new DataView( data );
-			const faces = reader.byteLength >= 84 ? reader.getUint32( 80, true ) : 0;
+			const faces = reader.getUint32( 80, true );
 
 			let r, g, b, hasColors = false, colors;
 			let defaultR, defaultG, defaultB, alpha;
@@ -242,19 +215,26 @@ class STLLoader extends Loader {
 
 			if ( _isLittleEndian && ! hasColors ) {
 
-				// Ramped chunks let V8 tier up via function-entry TurboFan instead of discarding OSR code.
-
 				const dstV = new DataView( vertices.buffer );
 				const dstN = new DataView( normals.buffer );
-				let f = 0;
-				let step = 64;
 
-				while ( f < faces ) {
+				for ( let face = 0, s = dataOffset, d = 0; face < faces; face ++, s += faceLength, d += 36 ) {
 
-					const end = Math.min( f + step, faces );
-					_copyBinaryChunkF64( reader, dstV, dstN, f, end );
-					f = end;
-					if ( step < 4096 ) step <<= 2;
+					const n01 = reader.getFloat64( s, true );
+					const n2 = reader.getUint32( s + 8, true );
+
+					dstN.setFloat64( d, n01, true );
+					dstN.setUint32( d + 8, n2, true );
+					dstN.setFloat64( d + 12, n01, true );
+					dstN.setUint32( d + 20, n2, true );
+					dstN.setFloat64( d + 24, n01, true );
+					dstN.setUint32( d + 32, n2, true );
+
+					dstV.setFloat64( d, reader.getFloat64( s + 12, true ), true );
+					dstV.setFloat64( d + 8, reader.getFloat64( s + 20, true ), true );
+					dstV.setFloat64( d + 16, reader.getFloat64( s + 28, true ), true );
+					dstV.setFloat64( d + 24, reader.getFloat64( s + 36, true ), true );
+					dstV.setUint32( d + 32, reader.getUint32( s + 44, true ), true );
 
 				}
 
