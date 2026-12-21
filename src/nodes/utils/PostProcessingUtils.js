@@ -184,17 +184,20 @@ export const interleavedGradientNoise = /*@__PURE__*/ Fn( ( [ position ] ) => {
 }, { position: 'vec2', return: 'float' } );
 
 /**
- * Clamps the given color to the finite range of half float render targets
- * so NaN, negative and infinite values can't enter them.
+ * Sanitizes the given color so it is safe for half float render targets.
+ * NaN and negative values become `0`, values above the half float range,
+ * including infinity, become `65504`.
  *
  * @tsl
  * @function
- * @param {Node<vec4>} color - The color to clamp.
- * @return {Node<vec4>} The clamped color.
+ * @param {Node<vec4>} color - The color to sanitize.
+ * @return {Node<vec4>} The sanitized color.
  */
-export const clampHalfFloat = /*@__PURE__*/ Fn( ( [ color ] ) => {
+export const safeHalfFloat = /*@__PURE__*/ Fn( ( [ color ] ) => {
 
-	return color.clamp( 0, 65504 );
+	// The comparison is false for NaN, while the result of clamp() is undefined for it.
+
+	return color.greaterThan( 0 ).select( color.min( 65504 ), 0 );
 
 }, { color: 'vec4', return: 'vec4' } );
 
