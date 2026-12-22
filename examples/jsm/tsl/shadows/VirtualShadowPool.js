@@ -1,4 +1,4 @@
-import { AlwaysDepth, ArrayCamera, BufferGeometry, Camera, DepthTexture, Float32BufferAttribute, FloatType, Matrix4, Mesh, NodeMaterial, DataArrayTexture, NearestFilter, LinearFilter, LessEqualCompare, QuadMesh, RedIntegerFormat, RGBAIntegerFormat, UnsignedIntType, RendererUtils, RenderTarget, Sphere, Vector2, Vector4 } from 'three/webgpu';
+import { AlwaysDepth, ArrayCamera, BufferGeometry, Camera, DepthTexture, Float32BufferAttribute, FloatType, Matrix4, Mesh, NodeMaterial, DataArrayTexture, NearestFilter, LinearFilter, QuadMesh, RedIntegerFormat, RGBAIntegerFormat, UnsignedIntType, RendererUtils, RenderTarget, Sphere, Vector2, Vector4 } from 'three/webgpu';
 import { cameraIndex, cameraProjectionMatrix, dot, float, Fn, If, ivec2, positionGeometry, positionView, projectionDepth, renderGroup, screenCoordinate, uvec4, textureLoad, textureSize, uint, uniform, uniformArray, unpackRGBToNormal, vec2, vec4 } from 'three/tsl';
 
 const { resetRendererAndSceneState, restoreRendererAndSceneState } = RendererUtils;
@@ -158,7 +158,6 @@ class VirtualShadowPool {
 		this.renderTarget = new RenderTarget( size, size, { count: 0 } );
 		this.renderTarget.depthTexture = new DepthTexture( size, size, FloatType );
 		this.renderTarget.depthTexture.name = 'Virtual Shadow / Pages';
-		this.renderTarget.depthTexture.compareFunction = LessEqualCompare;
 		this.renderTarget.depthTexture.minFilter = this.renderTarget.depthTexture.magFilter = LinearFilter;
 
 		const staticSize = STATIC_PAGES_PER_AXIS * PAGE_SIZE;

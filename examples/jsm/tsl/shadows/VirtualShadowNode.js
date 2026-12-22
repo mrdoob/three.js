@@ -1,4 +1,4 @@
-import { BasicShadowMap, Matrix4, NearestFilter, Node, PCFShadowMap, ShadowBaseNode, TextureNode, Vector3, Vector4 } from 'three/webgpu';
+import { BasicShadowMap, GreaterEqualCompare, LessEqualCompare, Matrix4, NearestFilter, Node, PCFShadowMap, ShadowBaseNode, TextureNode, Vector3, Vector4 } from 'three/webgpu';
 import { BasicShadowFilter, Break, dot, float, Fn, If, int, ivec2, lightTargetDirection, lightViewPosition, Loop, mix, negateOnBackSide, normalWorldGeometry, PCFShadowFilter, positionView, property, reference, renderGroup, shadowPositionWorld, texture, textureLoad, uint, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { LEVEL_PAGES, LEVEL_SLOTS, PAGE_BORDER, PAGE_CONTENT, PAGE_SIZE } from './VirtualShadowPool.js';
 
@@ -50,11 +50,14 @@ class VirtualDepthTextureNode extends TextureNode {
 
 		const { shadowNode, uvNode, compareNode } = this;
 
+		const { depthTexture } = shadowNode.pool.renderTarget;
+
+		depthTexture.compareFunction = renderer.reversedDepthBuffer ? GreaterEqualCompare : LessEqualCompare;
+
 		if ( renderer.backend.isWebGLBackend ) {
 
 			// a depth texture is either compared or read with WebGL, the filters need both
 
-			const { depthTexture } = shadowNode.pool.renderTarget;
 			depthTexture.compareFunction = null;
 			depthTexture.minFilter = depthTexture.magFilter = NearestFilter;
 
@@ -674,7 +677,13 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 				if ( renderer.backend.isWebGLBackend ) {
 
-					const compare = ( position ) => float( reference.lessThanEqual( textureLoad( depthTexture, ivec2( position ) ).r ) );
+					const compare = ( position ) => {
+
+						const depth = textureLoad( depthTexture, ivec2( position ) ).r;
+
+						return float( renderer.reversedDepthBuffer ? reference.greaterThanEqual( depth ) : reference.lessThanEqual( depth ) );
+
+					};
 
 					if ( isBilinear ) {
 
