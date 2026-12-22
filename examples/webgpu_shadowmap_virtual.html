@@ -41,7 +41,7 @@
 
 			import * as THREE from 'three/webgpu';
 			import { mrt, negateOnBackSide, normalViewGeometry, normalWorldGeometry, output, packNormalToRGB, pass, velocity } from 'three/tsl';
-			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
+			import { traa } from 'three/addons/tsl/display/TRAANode.js';
 			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 			import { VirtualShadowNode } from 'three/addons/tsl/shadows/VirtualShadowNode.js';
 			import { VirtualShadowPool } from 'three/addons/tsl/shadows/VirtualShadowPool.js';
@@ -71,7 +71,6 @@
 				animate: false,
 				timeOfDay: 17,
 				lamps: 5,
-				resolutionScale: 0.75,
 				freezeRequests: false,
 				cache: true,
 				capacity: 1024
@@ -118,7 +117,6 @@
 				// postprocessing
 
 				const scenePass = pass( scene, camera );
-				scenePass.setResolutionScale( params.resolutionScale );
 				scenePass.setMRT( mrt( { output, velocity } ) );
 
 				const scenePassColor = scenePass.getTextureNode( 'output' );
@@ -127,14 +125,13 @@
 
 				renderPipeline = new THREE.RenderPipeline( renderer );
 
-				const taauNode = taau( scenePassColor, scenePassDepth, scenePassVelocity, camera );
+				const traaNode = traa( scenePassColor, scenePassDepth, scenePassVelocity, camera );
 
 				// lights
 
 				const prePass = pass( scene, camera, { type: THREE.UnsignedByteType } );
 				prePass.name = 'Pre-Pass';
 				prePass.transparent = false;
-				prePass.setResolutionScale( params.resolutionScale );
 				prePass.setMRT( mrt( { output: packNormalToRGB( negateOnBackSide( normalViewGeometry ) ) } ) );
 				prePass.lighting = new THREE.Lighting();
 				prePass.lighting.enabled = false;
@@ -145,7 +142,7 @@
 
 				for ( const light of rig.lights ) light.shadow.shadowNode = new VirtualShadowNode( light, pool );
 
-				renderPipeline.outputNode = taauNode;
+				renderPipeline.outputNode = traaNode;
 
 				const cascaded = createRig( 'Cascaded' );
 				csm = new CSMShadowNode( cascaded.sun, { cascades: 4, maxFar: 250, mode: 'practical', lightMargin: 100 } );
@@ -162,12 +159,6 @@
 				gui.add( params, 'method', Object.keys( rigs ) ).name( 'Shadow Map' ).onChange( updateLights );
 				gui.add( params, 'filter', { 'PCF': THREE.PCFShadowMap, 'Basic': THREE.BasicShadowMap } ).name( 'Filter' ).onChange( ( value ) => renderer.shadowMap.type = value );
 				gui.add( params, 'lamps', 0, 5, 1 ).name( 'Lamps' ).onChange( updateLights ).listen();
-				gui.add( params, 'resolutionScale', 0.5, 1, 0.25 ).name( 'Resolution Scale' ).onChange( ( value ) => {
-
-					scenePass.setResolutionScale( value );
-					prePass.setResolutionScale( value );
-
-				} );
 				gui.add( params, 'animate' ).name( 'Animate Objects' );
 				gui.add( params, 'timeOfDay', 6, 18, 0.1 ).name( 'Time of Day' ).onChange( updateSun );
 
