@@ -41,7 +41,6 @@
 
 			import * as THREE from 'three/webgpu';
 			import { mrt, negateOnBackSide, normalViewGeometry, normalWorldGeometry, output, packNormalToRGB, pass, velocity } from 'three/tsl';
-			import { VirtualShadowMapHelper } from 'three/addons/helpers/VirtualShadowMapHelper.js';
 			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 			import { VirtualShadowNode } from 'three/addons/tsl/shadows/VirtualShadowNode.js';
@@ -56,7 +55,7 @@
 			const CHUNK_LENGTH = 12;
 
 			let camera, scene, renderer, renderPipeline, controls;
-			let pool, overlay, csm, drone, sign;
+			let pool, csm, drone, sign;
 
 			const rigs = {};
 			const middayFog = new THREE.Color( 0xcadff2 );
@@ -73,11 +72,6 @@
 				timeOfDay: 17,
 				lamps: 5,
 				resolutionScale: 0.75,
-				overlay: 'none',
-				light: 'Sun',
-				level: 3,
-				showPool: false,
-				showTable: false,
 				freezeRequests: false,
 				cache: true,
 				capacity: 1024
@@ -157,8 +151,7 @@
 
 				for ( const light of rig.lights ) light.shadow.shadowNode = new VirtualShadowNode( light, pool );
 
-				overlay = new VirtualShadowMapHelper( pool, rig.lights.map( ( light ) => light.shadow.shadowNode ), camera );
-				renderPipeline.outputNode = overlay.getNode( taauNode, scenePassDepth );
+				renderPipeline.outputNode = taauNode;
 
 				const cascaded = createRig( 'Cascaded' );
 				csm = new CSMShadowNode( cascaded.sun, { cascades: 4, maxFar: 250, mode: 'practical', lightMargin: 100 } );
@@ -185,11 +178,6 @@
 				gui.add( params, 'timeOfDay', 6, 18, 0.1 ).name( 'Time of Day' ).onChange( updateSun );
 
 				const debug = gui.addFolder( 'Debug' );
-				debug.add( params, 'overlay', { 'None': 'none', 'Page State': 'state', 'Page Updates': 'updates', 'Level': 'level', 'Texels per Pixel': 'density', 'Page Borders': 'borders', 'Lights': 'lights' } ).name( 'Overlay' ).onChange( updateDebug );
-				debug.add( params, 'light', [ 'Sun', 'Lamp 1', 'Lamp 2', 'Lamp 3', 'Lamp 4', 'Lamp 5' ] ).name( 'Light' ).onChange( updateDebug );
-				debug.add( params, 'showPool' ).name( 'Show Pool' ).onChange( updateDebug );
-				debug.add( params, 'showTable' ).name( 'Show Page Table' ).onChange( updateDebug );
-				debug.add( params, 'level', 0, 8, 1 ).name( 'Page Table Level' ).onChange( updateDebug );
 				debug.add( params, 'freezeRequests' ).name( 'Freeze Requests' ).onChange( updateDebug );
 				debug.add( params, 'cache' ).name( 'Cache Pages' ).onChange( updateDebug );
 				debug.add( params, 'capacity', 64, pool.capacity, 64 ).name( 'Pool Size' ).onChange( updateDebug );
@@ -246,12 +234,6 @@
 			}
 
 			function updateDebug() {
-
-				overlay.mode = params.overlay;
-				overlay.light = params.light === 'Sun' ? 0 : Number( params.light.slice( - 1 ) );
-				overlay.level = params.level;
-				overlay.showPool = params.showPool;
-				overlay.showTable = params.showTable;
 
 				pool.autoMark = ! params.freezeRequests;
 				pool.cache = params.cache;
@@ -548,8 +530,6 @@
 					sign.rotation.z = Math.sin( time * 1.7 ) * 0.18;
 
 				}
-
-				overlay.update();
 
 				renderPipeline.render();
 

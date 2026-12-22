@@ -598,23 +598,6 @@ class VirtualShadowNode extends ShadowBaseNode {
 	}
 
 	/**
-	 * Returns the shadow coordinates and the requested level of a world position.
-	 *
-	 * @param {Node<vec3>} position - The world position.
-	 * @return {{shadowCoord: Node<vec4>, level: Node<int>, pixelSize: Node<float>, texelSize: Node<float>}} The coordinates, the level, and the size of a pixel and a texel in world units.
-	 */
-	locate( position ) {
-
-		const uniforms = this._uniforms;
-		const pixelSize = dot( this.pool.pixelPlane, vec4( position, 1 ) ).toConst();
-		const shadowCoord = this._project( position, uniforms );
-		const level = this._getLevel( shadowCoord, pixelSize, uniforms ).toConst();
-
-		return { shadowCoord, level, pixelSize, getTexelSize: ( level ) => this._getTexelSize( shadowCoord, level, uniforms ) };
-
-	}
-
-	/**
 	 * Reads the depth of a single texel.
 	 *
 	 * @param {Node<vec2>} uv - The shadow coordinates.
@@ -842,10 +825,12 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		If( sampleShadow, () => {
 
-			const receiver = this.locate( shadowPositionWorld );
-			this._level.assign( this.lookup( receiver.shadowCoord.xy, receiver.level ).level );
+			const pixelSize = dot( this.pool.pixelPlane, vec4( shadowPositionWorld, 1 ) ).toConst();
+			const receiver = this._project( shadowPositionWorld, this._uniforms );
+			const receiverLevel = this._getLevel( receiver, pixelSize, this._uniforms ).toConst();
+			this._level.assign( this.lookup( receiver.xy, receiverLevel ).level );
 
-			const offset = normal.mul( receiver.getTexelSize( this._level ).add( normalBias ) );
+			const offset = normal.mul( this._getTexelSize( receiver, this._level, this._uniforms ).add( normalBias ) );
 			const coord = this._project( shadowPositionWorld.add( offset ), this._uniforms );
 
 			If( this.isCovered( coord ), () => {

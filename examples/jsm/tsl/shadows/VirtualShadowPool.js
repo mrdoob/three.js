@@ -137,7 +137,7 @@ class VirtualShadowPool {
 
 		for ( let i = 0; i < this.capacity; i ++ ) {
 
-			this.pages.push( { index: i, shadowNode: null, level: 0, x: 0, y: 0, slot: 0, lastUsed: - 1, lastRequested: - 1, valid: false, dirty: false, dirtyFrame: 0, renderFrame: - 1, movingFrame: - 1, staticIndex: - 1, isStaticValid: false } );
+			this.pages.push( { index: i, shadowNode: null, level: 0, x: 0, y: 0, slot: 0, lastUsed: - 1, lastRequested: - 1, valid: false, dirty: false, dirtyFrame: 0, movingFrame: - 1, staticIndex: - 1, isStaticValid: false } );
 
 		}
 
@@ -1011,7 +1011,6 @@ class VirtualShadowPool {
 
 				page.valid = true;
 				page.dirty = false;
-				page.renderFrame = this.frame;
 				this._updateEntry( page );
 
 			}
@@ -1189,7 +1188,6 @@ class VirtualShadowPool {
  * @property {boolean} valid - Whether the page can be sampled.
  * @property {boolean} dirty - Whether the page must be rendered.
  * @property {number} dirtyFrame - The frame in which the page became outdated.
- * @property {number} renderFrame - The frame in which the page was last rendered.
  * @property {number} movingFrame - The frame in which a moving caster last changed the page.
  * @property {number} staticIndex - The index of the stored depth of the static casters, or `-1`.
  * @property {boolean} isStaticValid - Whether the stored depth of the static casters is up to date.
