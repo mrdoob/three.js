@@ -1,4 +1,4 @@
-import { Fn, If, Loop, abs, dFdx, dFdy, float, frameId, int, interleavedGradientNoise, normalWorldGeometry, screenCoordinate, texture, vec2, vec3, vogelDiskSample } from 'three/tsl';
+import { Fn, If, Loop, abs, dFdx, dFdy, float, frameId, int, interleavedGradientNoise, normalWorldGeometry, screenCoordinate, vec2, vec3, vogelDiskSample } from 'three/tsl';
 import { getPenumbraScale, getPointShadowData, getShadowMap } from './SoftShadowUtils.js';
 
 /**
@@ -6,7 +6,7 @@ import { getPenumbraScale, getPointShadowData, getShadowMap } from './SoftShadow
  * which sizes a PCF disk. Assign it to `light.shadow.filterNode` of a directional, spot or point light.
  *
  * The sample pattern changes every frame. Use a few samples with TRAA, or more samples for a smoother frame.
- * Only supports the WebGPU backend and a single (non-array) shadow map with `PCFShadowMap` or `BasicShadowMap`.
+ * Only supports a single (non-array) shadow map with `PCFShadowMap` or `BasicShadowMap`.
  * Perspective shadow maps require standard or reversed depth, not logarithmic depth.
  *
  * ```js
@@ -34,7 +34,7 @@ export function pcssShadowFilter( { angle = 0.02, radius = 0.1, blockerSamples =
 
 	return Fn( ( inputs, builder ) => {
 
-		const { depthTexture, shadow } = inputs;
+		const { shadow } = inputs;
 		const camera = shadow.camera;
 
 		const { mapSize, toDepth, toPixel, loadDepth } = getShadowMap( inputs, builder );
@@ -43,7 +43,7 @@ export function pcssShadowFilter( { angle = 0.02, radius = 0.1, blockerSamples =
 		const phiSearch = interleavedGradientNoise( noise ).mul( Math.PI * 2 );
 		const phiFilter = interleavedGradientNoise( noise.add( 37 ) ).mul( Math.PI * 2 );
 
-		let texel, searchRadius, penumbraScale, sampleBlocker, compare;
+		let texel, searchRadius, penumbraScale, sampleBlocker;
 
 		if ( shadow.isPointLightShadow ) {
 
@@ -71,8 +71,6 @@ export function pcssShadowFilter( { angle = 0.02, radius = 0.1, blockerSamples =
 
 			};
 
-			compare = ( disk ) => float( sampleBlocker( disk ).blocked.not() );
-
 		} else {
 
 			const { shadowCoord } = inputs;
@@ -99,8 +97,6 @@ export function pcssShadowFilter( { angle = 0.02, radius = 0.1, blockerSamples =
 				return { blocked: depth.lessThan( receiver ), separation: coord.z.sub( depth ) };
 
 			};
-
-			compare = ( offset ) => texture( depthTexture, coord.xy.add( offset ) ).compare( toDepth( coord.z.add( gradient.dot( offset ) ) ) );
 
 		}
 
@@ -142,7 +138,7 @@ export function pcssShadowFilter( { angle = 0.02, radius = 0.1, blockerSamples =
 
 			Loop( { start: 0, end: filterSamples, type: 'int', condition: '<' }, ( { i } ) => {
 
-				visibility.addAssign( compare( vogelDiskSample( i, filterSamples, phiFilter ).mul( filterRadius ) ) );
+				visibility.addAssign( float( sampleBlocker( vogelDiskSample( i, filterSamples, phiFilter ).mul( filterRadius ) ).blocked.not() ) );
 
 			} );
 
