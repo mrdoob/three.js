@@ -414,7 +414,8 @@ class VirtualShadowPool {
 
 		if ( this._frameId === frame.frameId ) return;
 
-		const { renderer, scene, camera } = frame;
+		const { renderer, scene } = frame;
+		const { camera } = this.prePass;
 
 		this._frameId = frame.frameId;
 		this.frame ++;
