@@ -1,4 +1,4 @@
-import { RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType } from 'three/webgpu';
+import { RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType, RGBAFormat } from 'three/webgpu';
 import { Fn, float, uv, uniform, convertToTexture, vec2, vec4, passTexture, luminance, abs, exp, max, context } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -178,10 +178,7 @@ class BilateralBlurNode extends Node {
 
 		this.setSize( map.image.width, map.image.height );
 
-		const textureType = map.type;
-
-		this._horizontalRT.texture.type = textureType;
-		this._verticalRT.texture.type = textureType;
+		this._updateTextureFormat( map );
 
 		// horizontal
 
@@ -230,6 +227,10 @@ class BilateralBlurNode extends Node {
 	setup( builder ) {
 
 		const textureNode = this.textureNode;
+
+		// the format must be known before the material that samples the blur is built
+
+		this._updateTextureFormat( textureNode.value );
 
 		//
 
@@ -330,6 +331,25 @@ class BilateralBlurNode extends Node {
 		this._verticalRT.dispose();
 
 		if ( this._material !== null ) this._material.dispose();
+
+	}
+
+	/**
+	 * Configures the internal render targets so they match the type and format of the input.
+	 *
+	 * @private
+	 * @param {Texture} map - The input texture.
+	 */
+	_updateTextureFormat( map ) {
+
+		// Regular textures might use a format that isn't renderable (e.g. a compressed one).
+
+		const format = map.isRenderTargetTexture ? map.format : RGBAFormat;
+
+		this._horizontalRT.texture.type = map.type;
+		this._horizontalRT.texture.format = format;
+		this._verticalRT.texture.type = map.type;
+		this._verticalRT.texture.format = format;
 
 	}
 
