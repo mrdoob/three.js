@@ -186,7 +186,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 		 * @type {number}
 		 * @readonly
 		 */
-		this.baseLevel = pool.add( this );
+		this.baseLevel = - 1;
 
 		// xy: the first page relative to the shadow coordinates, zw: the slot of the first page
 
@@ -227,42 +227,22 @@ class VirtualShadowNode extends ShadowBaseNode {
 		this._projection = new Float64Array( 20 );
 		this._stillFrames = 0;
 
-		const createUniforms = () => ( {
-			baseLevel: uniform( this.baseLevel, 'int' ),
-			matrix: uniform( this.shadow.matrix ),
-			windows: uniformArray( windows, 'ivec4' ),
-			bias: uniform( 0 ),
-			texelScale: uniform( texelSize ), // texel size of the finest level, for spot lights at a distance of one
-			visible: uniform( 1, 'uint' ),
-			light: uniform( new Vector4() ) // position, or direction if w is 0
-		} );
-
-		// the marks are created between two renders, so they do not share the uniforms
-
-		this._markUniforms = createUniforms();
-		this._uniforms = createUniforms();
-
-		for ( const name in this._uniforms ) this._uniforms[ name ].setGroup( renderGroup );
-
-		// the level of the fragment, the filter starts its lookups with it
-
-		this._level = property( 'int' );
-
-
-		// the page that was read last, neighboring samples reuse it
-
-		this._pageEntry = property( 'uint' );
-		this._pageLevel = property( 'int' );
-		this._pagePosition = property( 'vec2' );
-
-		this._depthTexture = new VirtualDepthTextureNode( this );
-
 		/**
 		 * The size of the shadow map at the level of the fragment.
 		 *
-		 * @type {Node<vec2>}
+		 * @type {?Node<vec2>}
 		 */
-		this.mapSizeNode = vec2( float( this._getCount( this._level ) ).mul( PAGE_CONTENT ) );
+		this.mapSizeNode = null;
+
+		// created in setup()
+
+		this._markUniforms = null;
+		this._uniforms = null;
+		this._level = null;
+		this._pageEntry = null;
+		this._pageLevel = null;
+		this._pagePosition = null;
+		this._depthTexture = null;
 
 	}
 
@@ -501,6 +481,41 @@ class VirtualShadowNode extends ShadowBaseNode {
 	}
 
 	// TSL
+
+	_init() {
+
+		const createUniforms = () => ( {
+			baseLevel: uniform( this.baseLevel, 'int' ),
+			matrix: uniform( this.shadow.matrix ),
+			windows: uniformArray( this._windows, 'ivec4' ),
+			bias: uniform( 0 ),
+			texelScale: uniform( this.texelSize ), // texel size of the finest level, for spot lights at a distance of one
+			visible: uniform( 1, 'uint' ),
+			light: uniform( new Vector4() ) // position, or direction if w is 0
+		} );
+
+		// the marks are created between two renders, so they do not share the uniforms
+
+		this._markUniforms = createUniforms();
+		this._uniforms = createUniforms();
+
+		for ( const name in this._uniforms ) this._uniforms[ name ].setGroup( renderGroup );
+
+		// the level of the fragment, the filter starts its lookups with it
+
+		this._level = property( 'int' );
+
+		// the page that was read last, neighboring samples reuse it
+
+		this._pageEntry = property( 'uint' );
+		this._pageLevel = property( 'int' );
+		this._pagePosition = property( 'vec2' );
+
+		this._depthTexture = new VirtualDepthTextureNode( this );
+
+		this.mapSizeNode = vec2( float( this._getCount( this._level ) ).mul( PAGE_CONTENT ) );
+
+	}
 
 	_project( position, { matrix } ) {
 
@@ -771,7 +786,9 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		this.pool.setup( builder.renderer );
 
-		// the node is used again after it was disposed, e.g. if the light casts shadows again
+		if ( this._uniforms === null ) this._init();
+
+		// also adds a light that was disposed, e.g. if it casts shadows again
 
 		if ( this.baseLevel === - 1 ) this.baseLevel = this.pool.add( this );
 		if ( this.baseLevel === - 1 ) return float( 1 );
