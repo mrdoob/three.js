@@ -55,7 +55,7 @@ let _rendererState, _markState;
  * prePass.transparent = false;
  * prePass.lighting = new THREE.Lighting();
  * prePass.lighting.enabled = false; // the shadows are updated after the pre-pass
- * prePass.setMRT( mrt( { output: packNormalToRGB( normalView ) } ) );
+ * prePass.setMRT( mrt( { output: packNormalToRGB( negateOnBackSide( normalViewGeometry ) ) } ) );
  *
  * const pool = new VirtualShadowPool( prePass );
  * ```
@@ -67,7 +67,7 @@ class VirtualShadowPool {
 	/**
 	 * Constructs a new pool.
 	 *
-	 * @param {PassNode} prePass - A pre-pass without multisampling and lighting that stores the packed view space normals in its output.
+	 * @param {PassNode} prePass - A pre-pass without multisampling and lighting that stores the packed view space normals of the geometry in its output.
 	 * @param {Object} [options] - The configuration.
 	 * @param {number} [options.pagesPerAxis=32] - The number of pages along one axis of the atlas. The atlas has 128 texels per page and must not exceed the maximum texture size of the device.
 	 * @param {number} [options.maxLevels=64] - The maximum number of levels of all lights. Directional lights use 9 levels by default, spot lights 8.

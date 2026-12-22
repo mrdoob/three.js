@@ -40,7 +40,7 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { mrt, normalView, normalWorldGeometry, output, packNormalToRGB, pass, velocity } from 'three/tsl';
+			import { mrt, negateOnBackSide, normalViewGeometry, normalWorldGeometry, output, packNormalToRGB, pass, velocity } from 'three/tsl';
 			import { VirtualShadowMapHelper } from 'three/addons/helpers/VirtualShadowMapHelper.js';
 			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
@@ -141,7 +141,7 @@
 				prePass.name = 'Pre-Pass';
 				prePass.transparent = false;
 				prePass.setResolutionScale( params.resolutionScale );
-				prePass.setMRT( mrt( { output: packNormalToRGB( normalView ) } ) );
+				prePass.setMRT( mrt( { output: packNormalToRGB( negateOnBackSide( normalViewGeometry ) ) } ) );
 				prePass.lighting = new THREE.Lighting();
 				prePass.lighting.enabled = false;
 
