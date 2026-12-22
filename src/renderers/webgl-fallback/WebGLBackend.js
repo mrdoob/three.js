@@ -1203,9 +1203,9 @@ class WebGLBackend extends Backend {
 
 			const cameraData = this.get( renderObject.camera );
 			const cameras = renderObject.camera.cameras;
-			const cameraIndex = renderObject.getBindingGroup( 'cameraIndex' ).bindings[ 0 ];
+			const cameraIndex = renderObject.getBindingGroup( 'cameraIndex' );
 
-			if ( cameraData.indexesGPU === undefined || cameraData.indexesGPU.length !== cameras.length ) {
+			if ( cameraIndex && ( cameraData.indexesGPU === undefined || cameraData.indexesGPU.length !== cameras.length ) ) {
 
 				const data = new Uint32Array( [ 0, 0, 0, 0 ] );
 				const indexesGPU = [];
@@ -1229,13 +1229,17 @@ class WebGLBackend extends Backend {
 
 			let cameraIndexBufferIndex = 0;
 
-			bindingsSearch: for ( const bindGroup of renderObject.getBindings() ) {
+			if ( cameraIndex ) {
 
-				for ( const binding of bindGroup.bindings ) {
+				for ( const bindGroup of renderObject.getBindings() ) {
 
-					if ( binding === cameraIndex ) break bindingsSearch;
+					if ( bindGroup === cameraIndex ) break;
 
-					if ( binding.isUniformsGroup || binding.isUniformBuffer ) cameraIndexBufferIndex ++;
+					for ( const binding of bindGroup.bindings ) {
+
+						if ( binding.isUniformsGroup || binding.isUniformBuffer ) cameraIndexBufferIndex ++;
+
+					}
 
 				}
 
@@ -1311,7 +1315,7 @@ class WebGLBackend extends Backend {
 
 					}
 
-					state.bindBufferBase( gl.UNIFORM_BUFFER, cameraIndexBufferIndex, cameraData.indexesGPU[ i ] );
+					if ( cameraIndex ) state.bindBufferBase( gl.UNIFORM_BUFFER, cameraIndexBufferIndex, cameraData.indexesGPU[ i ] );
 
 					this._draw( object, renderer, firstVertex, vertexCount, instanceCount, programGPU );
 

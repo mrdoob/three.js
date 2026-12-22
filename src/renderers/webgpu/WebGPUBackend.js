@@ -2308,7 +2308,7 @@ class WebGPUBackend extends Backend {
 			const cameras = renderObject.camera.cameras;
 			const cameraIndex = renderObject.getBindingGroup( 'cameraIndex' );
 
-			if ( cameraData.indexesGPU === undefined || cameraData.indexesGPU.length !== cameras.length ) {
+			if ( cameraIndex && ( cameraData.indexesGPU === undefined || cameraData.indexesGPU.length !== cameras.length ) ) {
 
 				const bindingsData = this.get( cameraIndex );
 				const indexesGPU = [];
