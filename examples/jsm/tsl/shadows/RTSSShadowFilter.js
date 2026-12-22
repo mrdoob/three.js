@@ -34,6 +34,8 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 		const { mapSize, toDepth, toPixel, loadDepth } = getShadowMap( inputs, builder );
 
+		const stepScale = float( 1 ).div( float( steps ) ).toConst();
+
 		// depth of the receiver, of the surface stored for it, and the rays towards a point of the unit disk
 		let receiverDepth, receiverSurface, setupRay;
 
@@ -50,15 +52,15 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 			// rays end at the near distance
 			const reach = receiverDepth.sub( near ).max( 0 ).div( receiverDepth ).toConst();
 
-			setupRay = ( disk ) => {
+			setupRay = ( disk, jitter ) => {
 
 				const target = diskOffset( disk ).mul( radius );
 				const offset = target.sub( position ).mul( reach ).toConst();
 
 				// squaring the remaining distance concentrates samples near the receiver
-				const spacing = ( t ) => t.oneMinus().pow2();
+				const nextFraction = ( index ) => float( index ).add( jitter ).mul( stepScale ).oneMinus().pow2();
 
-				return { spacing, sample: ( fraction ) => {
+				return { nextFraction, sample: ( fraction ) => {
 
 					const point = position.add( offset.mul( fraction ) ).toConst();
 
@@ -81,7 +83,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 			const depthToNear = receiverDepth.max( 0 ).toConst();
 
-			setupRay = ( disk ) => {
+			setupRay = ( disk, jitter ) => {
 
 				// uv change per unit of depth towards the light
 				const direction = disk.mul( diskToUV ).toConst();
@@ -94,9 +96,19 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 				// Space the samples evenly on a logarithmic scale, from the light to one texel beside the receiver.
 				const texels = direction.mul( depthSpan ).mul( mapSize ).length().max( 1 ).toConst();
-				const spacing = ( t ) => texels.pow( t.negate() );
+				const ratio = texels.pow( stepScale.negate() ).toConst();
+				const fraction = ratio.pow( jitter ).toVar();
 
-				return { spacing, sample: ( fraction ) => {
+				const nextFraction = () => {
+
+					const current = fraction.toConst();
+					fraction.mulAssign( ratio );
+
+					return current;
+
+				};
+
+				return { nextFraction, sample: ( fraction ) => {
 
 					const offset = fraction.mul( depthSpan ).toConst();
 
@@ -114,8 +126,6 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 		const radialJitter = hash( seed.add( 1 ) ).toConst();
 		const stepNoise = interleavedGradientNoise( noiseCoord.add( 61 ) ).toConst();
 
-		const stepScale = float( 1 ).div( float( steps ) ).toConst();
-
 		// All rays end at the same receiver, so read its depth once per fragment.
 		receiverSurface = receiverSurface.toConst();
 		const lit = float( 0 ).toVar();
@@ -125,7 +135,8 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 			// Stratify in disk area and cover the full area of each annulus over time.
 			const diskRadius = float( ray ).add( radialJitter ).div( float( rays ) ).sqrt();
 			const theta = float( ray ).mul( 2.399963229728653 ).add( phi );
-			const { spacing, sample } = setupRay( vec2( theta.cos(), theta.sin() ).mul( diskRadius ) );
+			const jitter = stepNoise.add( float( ray ).mul( 0.618034 ) ).fract().toConst();
+			const { nextFraction, sample } = setupRay( vec2( theta.cos(), theta.sin() ).mul( diskRadius ), jitter );
 
 			const origin = sample( float( 1 ) );
 
@@ -165,8 +176,6 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 			};
 
-			const jitter = stepNoise.add( float( ray ).mul( 0.618034 ) ).fract().toConst();
-
 			Loop( { start: int( 0 ), end: steps, name: 'index' }, ( { index } ) => {
 
 				If( blocked, () => {
@@ -175,7 +184,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 				} );
 
-				const current = sample( spacing( float( index ).add( jitter ).mul( stepScale ) ) );
+				const current = sample( nextFraction( index ) );
 				advanceRay( current.depth.toConst(), current.surface.toConst() );
 
 			} );
