@@ -769,7 +769,8 @@ class XRManager extends EventDispatcher {
 
 		const webgpuBinding = this.getWebGPUBinding();
 		const projectionLayerInit = {
-			colorFormat: webgpuBinding.getPreferredColorFormat()
+			colorFormat: webgpuBinding.getPreferredColorFormat(),
+			scaleFactor: this.getFramebufferScaleFactor()
 		};
 
 		// Request depth unless the runtime reports that it does not use it.
