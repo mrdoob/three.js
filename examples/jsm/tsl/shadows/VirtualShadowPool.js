@@ -69,7 +69,7 @@ class VirtualShadowPool {
 	 *
 	 * @param {PassNode} prePass - A pre-pass without multisampling and lighting that stores the packed view space normals of the geometry in its output.
 	 * @param {Object} [options] - The configuration.
-	 * @param {number} [options.pagesPerAxis=32] - The number of pages along one axis of the atlas. The atlas has 128 texels per page and must not exceed the maximum texture size of the device.
+	 * @param {number} [options.pagesPerAxis=32] - The number of pages along one axis of the atlas. The atlas has 128 texels per page and is reduced to the maximum texture size of the device.
 	 * @param {number} [options.maxLevels=64] - The maximum number of levels of all lights. Directional lights use 9 levels by default, spot lights 8.
 	 * @param {number} [options.maxPagesPerFrame=128] - The maximum number of pages that are rendered per frame.
 	 */
@@ -306,6 +306,26 @@ class VirtualShadowPool {
 			return depth;
 
 		} )() );
+
+	}
+
+	/**
+	 * Reduces the atlas to the maximum texture size of the device. Called by the shadow nodes before the pool is used.
+	 *
+	 * @param {WebGPURenderer} renderer - The renderer.
+	 */
+	setup( renderer ) {
+
+		const { device, gl } = renderer.backend;
+		const maxSize = device ? device.limits.maxTextureDimension2D : gl.getParameter( gl.MAX_TEXTURE_SIZE );
+		const pagesPerAxis = Math.floor( maxSize / PAGE_SIZE );
+
+		if ( this.pagesPerAxis <= pagesPerAxis ) return;
+
+		this.pagesPerAxis = pagesPerAxis;
+		this.pages.length = pagesPerAxis * pagesPerAxis;
+		this.capacity = Math.min( this.capacity, this.pages.length );
+		this.renderTarget.setSize( pagesPerAxis * PAGE_SIZE, pagesPerAxis * PAGE_SIZE );
 
 	}
 

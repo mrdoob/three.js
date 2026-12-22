@@ -44,7 +44,7 @@
 			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 			import { VirtualShadowNode } from 'three/addons/tsl/shadows/VirtualShadowNode.js';
-			import { VirtualShadowPool, PAGE_SIZE } from 'three/addons/tsl/shadows/VirtualShadowPool.js';
+			import { VirtualShadowPool } from 'three/addons/tsl/shadows/VirtualShadowPool.js';
 
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 			import { SkyscraperGenerator, createSkyscraperMaterial } from 'three/addons/generators/city/SkyscraperGenerator.js';
@@ -139,13 +139,7 @@
 				prePass.lighting = new THREE.Lighting();
 				prePass.lighting.enabled = false;
 
-				// a pool of up to 4096 x 4096 texels, depending on the device
-
-				const { device, gl } = renderer.backend;
-				const maxTextureSize = device ? device.limits.maxTextureDimension2D : gl.getParameter( gl.MAX_TEXTURE_SIZE );
-
-				pool = new VirtualShadowPool( prePass, { pagesPerAxis: Math.min( 32, Math.floor( maxTextureSize / PAGE_SIZE ) ) } );
-				params.capacity = pool.capacity;
+				pool = new VirtualShadowPool( prePass );
 
 				const rig = createRig( 'Virtual' );
 
