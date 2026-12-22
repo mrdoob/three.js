@@ -91,7 +91,7 @@ class VirtualDepthTextureNode extends TextureNode {
 }
 
 /**
- * A shadow node that gives a directional or spot light a virtual shadow map with 16K x 16K texels per level.
+ * A shadow node that gives a directional or spot light a virtual shadow map with 15K x 15K texels per level.
  * The resolution follows the screen, so there is about one shadow texel per pixel.
  *
  * Directional lights use a clipmap centered on the camera, spot lights a mip chain. The shadow is filtered by
@@ -664,10 +664,11 @@ class VirtualShadowNode extends ShadowBaseNode {
 	}
 
 	/**
-	 * Compares a depth with a 2 x 2 bilinear filter, like a comparison sampler.
+	 * Compares a depth, like a comparison sampler.
 	 *
 	 * @param {Node<vec2>} uv - The shadow coordinates.
 	 * @param {Node<float>} reference - The depth to compare.
+	 * @param {boolean} isBilinear - Whether to filter 2 x 2 comparisons or to compare the nearest texel.
 	 * @return {Node<float>} The visibility.
 	 */
 	compareDepth( uv, reference, isBilinear ) {
@@ -747,7 +748,7 @@ class VirtualShadowNode extends ShadowBaseNode {
 	}
 
 	/**
-	 * Marks the page of a world position. Called when building the compute shader of the pool.
+	 * Marks the page of a world position. Called when building the marking material of the pool.
 	 *
 	 * @param {Node<vec3>} position - The world position.
 	 * @param {Node<vec3>} normal - The world normal.

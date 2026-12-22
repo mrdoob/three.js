@@ -168,10 +168,10 @@ class VirtualShadowPool {
 		this._staticPages = new Array( STATIC_PAGES_PER_AXIS * STATIC_PAGES_PER_AXIS ).fill( null );
 
 		/**
-		 * The page table. An entry holds the tile coordinates (2 x 8 bits) and, in the sign bit, whether the page
+		 * The page table. An entry holds the tile coordinates (2 x 8 bits) and, in the highest bit, whether the page
 		 * can be sampled.
 		 *
-		 * @type {StorageBufferAttribute}
+		 * @type {DataArrayTexture}
 		 */
 		this.table = new DataArrayTexture( new Uint32Array( maxLevels * LEVEL_SLOTS ), LEVEL_PAGES, LEVEL_PAGES, maxLevels );
 		this.table.format = RedIntegerFormat;
@@ -209,7 +209,6 @@ class VirtualShadowPool {
 		this._lastBiasChange = 0;
 		this._freePages = [];
 		this._hasFreePages = false;
-		this._dispatchSize = [ 1, 1, 1 ];
 
 		this._onReadback = ( slots ) => {
 
