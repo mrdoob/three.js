@@ -264,21 +264,21 @@ class DRACOLoader extends Loader {
 			} )
 			.then( ( message ) => this._createGeometry( message.geometry ) );
 
-		// Remove task from the task list.
-		// Note: replaced '.finally()' with '.catch().then()' block - iOS 11 support (#19416)
-		geometryPending
-			.catch( () => true )
-			.then( () => {
+		// Remove task from the task list. This runs before the callbacks of the caller, so that they
+		// already see the worker as idle.
+		const releaseTask = () => {
 
-				if ( worker && taskID ) {
+			if ( worker && taskID ) {
 
-					this._releaseTask( worker, taskID );
+				this._releaseTask( worker, taskID );
 
-					// this.debug();
+				// this.debug();
 
-				}
+			}
 
-			} );
+		};
+
+		geometryPending.then( releaseTask, releaseTask );
 
 		// Cache the task result.
 		_taskCache.set( buffer, {
@@ -502,6 +502,31 @@ class DRACOLoader extends Loader {
 	debug() {
 
 		console.log( 'Task load: ', this.workerPool.map( ( worker ) => worker._taskLoad ) );
+
+	}
+
+	/**
+	 * Terminates the workers that have no pending tasks. The memory of a WASM decoder grows with the
+	 * largest geometry it has decoded and never shrinks, so this is how an idle loader can free it.
+	 *
+	 * Unlike `dispose()`, the loader is meant to be used again: The next task creates a new worker from
+	 * the decoder that is already loaded.
+	 *
+	 * @return {DRACOLoader} A reference to this loader.
+	 */
+	releaseWorkers() {
+
+		this.workerPool = this.workerPool.filter( ( worker ) => {
+
+			const busy = Object.keys( worker._taskCosts ).length > 0;
+
+			if ( ! busy ) worker.terminate();
+
+			return busy;
+
+		} );
+
+		return this;
 
 	}
 
