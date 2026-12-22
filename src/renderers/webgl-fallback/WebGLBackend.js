@@ -358,7 +358,7 @@ class WebGLBackend extends Backend {
 	/**
 	 * Sets the XR rendering destination.
 	 *
-	 * @param {WebGLFramebuffer} xrFramebuffer - The XR framebuffer.
+	 * @param {?WebGLFramebuffer} xrFramebuffer - The XR framebuffer, or `null` for the default framebuffer.
 	 */
 	setXRTarget( xrFramebuffer ) {
 
@@ -2567,7 +2567,9 @@ class WebGLBackend extends Backend {
 
 			}
 
-			state.drawBuffers( descriptor, fb );
+			// An XRWebGLLayer can use the default framebuffer, which has no color attachments to configure.
+
+			if ( fb !== null ) state.drawBuffers( descriptor, fb );
 
 		}
 
