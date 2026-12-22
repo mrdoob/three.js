@@ -37,7 +37,7 @@ let _rendererState;
  *
  * ```js
  * const radiosity = new RayTracedRadiosity();
- * radiosity.update( renderer, scene );
+ * await radiosity.update( renderer, scene );
  *
  * const lightMapper = new LightMapper( renderer, size, rayTracedRadiosityIrradiance( radiosity ) );
  * lightMapper.addObjects( meshes );

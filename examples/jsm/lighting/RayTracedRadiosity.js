@@ -40,7 +40,7 @@ const LIGHT_STRIDE = 4;
  *
  * ```js
  * const radiosity = new RayTracedRadiosity();
- * radiosity.update( renderer, scene );
+ * await radiosity.update( renderer, scene );
  *
  * const lightMapper = new LightMapper( renderer, size, rayTracedRadiosityIrradiance( radiosity ) );
  * ```
@@ -55,7 +55,7 @@ const LIGHT_STRIDE = 4;
  * instanced and batched meshes are ignored.
  *
  * This class can only be used with {@link WebGPURenderer} and a WebGPU backend.
- * Requires `three-mesh-bvh` 0.9.18 or later.
+ * Requires `three-mesh-bvh` (tested with 0.10.1).
  *
  * @three_import import { RayTracedRadiosity, rayTracedRadiosityIrradiance } from 'three/addons/lighting/RayTracedRadiosity.js';
  */
@@ -156,11 +156,20 @@ class RayTracedRadiosity {
 	 *
 	 * @param {WebGPURenderer} renderer - The renderer.
 	 * @param {Scene} scene - The scene.
+	 * @return {Promise<void>} A promise that resolves when the update is complete.
 	 */
-	update( renderer, scene ) {
+	async update( renderer, scene ) {
 
 		this._clear();
 		this._collect( scene );
+
+		const bvh = this._bvh;
+		await bvh.update();
+
+		// The solver may have been disposed or updated again while building the BVH.
+
+		if ( this._bvh !== bvh ) return;
+
 		this._createSky( renderer );
 		this._createTrace();
 
@@ -215,7 +224,7 @@ class RayTracedRadiosity {
 	}
 
 	/**
-	 * Merges the visible meshes into one world space geometry, builds its BVH and stores the
+	 * Merges the visible meshes into one world space geometry and stores the
 	 * materials, emissive triangles and lights.
 	 *
 	 * @private
@@ -400,9 +409,6 @@ class RayTracedRadiosity {
 		geometry.setAttribute( 'uv1', new BufferAttribute( new Float32Array( uvs ), 2 ) );
 		geometry.setIndex( new BufferAttribute( new Uint32Array( positions.length / 3 ).map( ( value, i ) => i ), 1 ) );
 
-		const bvh = new BVHComputeData( geometry, { attributes: { position: 'vec4f', uv1: 'vec2f' } } );
-		bvh.update();
-
 		// the material of each triangle. The BVH sorts the triangles of its index but the vertices keep
 		// their order, so the first vertex of a hit gives its triangle
 
@@ -410,7 +416,7 @@ class RayTracedRadiosity {
 		triangleMaterials.set( triangles );
 
 		this._geometry = geometry;
-		this._bvh = bvh;
+		this._bvh = new BVHComputeData( geometry, { attributes: { position: 'vec4f', uv1: 'vec2f' } } );
 		this._lightMapMeshes = lightMapMeshes;
 		this._triangles = storage( new StorageBufferAttribute( triangleMaterials, 1 ), 'uint' ).toReadOnly();
 		this._materials = vec4Storage( materials );
@@ -574,15 +580,16 @@ class RayTracedRadiosity {
 			}
 		`;
 
-		// the light map UV of a hit
+		// all meshes share the single merged geometry, so every hit uses the same attribute offset
 
 		this._surface = wgslTagFn/* wgsl */`
 			// fn
 			fn rayTracedRadiositySurface( hit: vec3f ) -> vec2f {
 
 				let vertex = ( u32( abs( hit.z ) ) - 1u ) * 3u;
+				let attributesOffset = ${ this._bvh.storage.objects }[ 0u ].attributesOffset;
 
-				return ${ sampleTrianglePoint }( vec3f( 1.0 - hit.x - hit.y, hit.xy ), vec3u( vertex, vertex + 1u, vertex + 2u ) ).uv1;
+				return ${ sampleTrianglePoint }( vec3f( 1.0 - hit.x - hit.y, hit.xy ), vec3u( vertex, vertex + 1u, vertex + 2u ), attributesOffset ).uv1;
 
 			}
 		`;
@@ -932,7 +939,7 @@ class RayTracedRadiosity {
 
 /**
  * Creates a world-space diffuse irradiance sampler for a prepared {@link RayTracedRadiosity}, for
- * {@link LightMapper}. Call `radiosity.update( renderer, scene )` before creating it. Every render
+ * {@link LightMapper}. Await `radiosity.update( renderer, scene )` before creating it. Every render
  * call that uses the sampler continues the ray sequences, so the samples of a light mapper converge.
  *
  * @param {RayTracedRadiosity} radiosity - The prepared radiosity solver.
