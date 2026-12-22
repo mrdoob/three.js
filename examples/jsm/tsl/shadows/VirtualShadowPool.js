@@ -578,7 +578,7 @@ class VirtualShadowPool {
 			caster.instanceCount = instanceCount;
 
 			const target = object.boundingSphere !== undefined ? object : geometry;
-			if ( target.boundingSphere === null || object.isSkinnedMesh || haveInstancesChanged ) target.computeBoundingSphere();
+			if ( target.boundingSphere === null || haveInstancesChanged ) target.computeBoundingSphere();
 
 			caster.sphere.copy( target.boundingSphere ).applyMatrix4( object.matrixWorld );
 
