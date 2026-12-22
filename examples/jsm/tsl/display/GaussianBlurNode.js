@@ -55,12 +55,20 @@ class GaussianBlurNode extends Node {
 		this.sigma = sigma;
 
 		/**
-		 * A uniform node holding the inverse resolution value.
+		 * The horizontal texel step.
 		 *
 		 * @private
 		 * @type {UniformNode<vec2>}
 		 */
-		this._invSize = uniform( new Vector2() );
+		this._horizontalStep = uniform( new Vector2() );
+
+		/**
+		 * The vertical texel step.
+		 *
+		 * @private
+		 * @type {UniformNode<vec2>}
+		 */
+		this._verticalStep = uniform( new Vector2() );
 
 		/**
 		 * The render target used for the horizontal pass.
@@ -153,7 +161,8 @@ class GaussianBlurNode extends Node {
 		width = Math.max( Math.round( width * this.resolutionScale ), 1 );
 		height = Math.max( Math.round( height * this.resolutionScale ), 1 );
 
-		this._invSize.value.set( 1 / width, 1 / height );
+		this._horizontalStep.value.set( 1 / width, 0 );
+		this._verticalStep.value.set( 0, 1 / height );
 		this._horizontalRT.setSize( width, height );
 		this._verticalRT.setSize( width, height );
 
@@ -248,7 +257,7 @@ class GaussianBlurNode extends Node {
 			const kernelSize = 3 + ( 2 * this.sigma );
 			const gaussianCoefficients = this._getCoefficients( kernelSize );
 
-			const uvStep = directionNode.mul( passDirection ).mul( this._invSize );
+			const uvStep = directionNode.mul( passDirection );
 
 			const diffuseSum = vec4( sampleTexture( uvNode ).mul( gaussianCoefficients[ 0 ] ) ).toVar();
 
@@ -276,14 +285,14 @@ class GaussianBlurNode extends Node {
 
 		this._hMaterial = this._hMaterial || ( new NodeMaterial() );
 		this._hMaterial.contextNode = context( builder.getSharedContext() );
-		this._hMaterial.fragmentNode = blur( hTextureNode, vec2( 1, 0 ) );
+		this._hMaterial.fragmentNode = blur( hTextureNode, this._horizontalStep );
 		this._hMaterial.name = 'Gaussian_blur_horizontal';
 		this._hMaterial.needsUpdate = true;
 
 		const vTextureNode = texture( this._horizontalRT.texture, uv() );
 
 		this._vMaterial = this._vMaterial || new NodeMaterial();
-		this._vMaterial.fragmentNode = blur( vTextureNode, vec2( 0, 1 ) );
+		this._vMaterial.fragmentNode = blur( vTextureNode, this._verticalStep );
 		this._vMaterial.name = 'Gaussian_blur_vertical';
 		this._vMaterial.needsUpdate = true;
 
