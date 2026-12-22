@@ -473,7 +473,7 @@ class XRManager extends EventDispatcher {
 	/**
 	 * Returns the foveation value.
 	 *
-	 * @return {number|undefined} The foveation value.
+	 * @return {number} The foveation value.
 	 */
 	getFoveation() {
 
