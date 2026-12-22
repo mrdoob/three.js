@@ -45,7 +45,7 @@
 			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 			import { VirtualShadowNode } from 'three/addons/tsl/shadows/VirtualShadowNode.js';
-			import { VirtualShadowPool } from 'three/addons/tsl/shadows/VirtualShadowPool.js';
+			import { VirtualShadowPool, PAGE_SIZE } from 'three/addons/tsl/shadows/VirtualShadowPool.js';
 
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 			import { SkyscraperGenerator, createSkyscraperMaterial } from 'three/addons/generators/city/SkyscraperGenerator.js';
@@ -80,7 +80,7 @@
 				showTable: false,
 				freezeRequests: false,
 				cache: true,
-				capacity: 4096
+				capacity: 1024
 			};
 
 			init();
@@ -137,34 +137,28 @@
 
 				// lights
 
-				const isWebGPU = renderer.backend.isWebGPUBackend === true;
-				let prePass;
+				const prePass = pass( scene, camera, { type: THREE.UnsignedByteType } );
+				prePass.name = 'Pre-Pass';
+				prePass.transparent = false;
+				prePass.setResolutionScale( params.resolutionScale );
+				prePass.setMRT( mrt( { output: packNormalToRGB( normalView ) } ) );
+				prePass.lighting = new THREE.Lighting();
+				prePass.lighting.enabled = false;
 
-				if ( isWebGPU ) {
+				// a pool of up to 4096 x 4096 texels, depending on the device
 
-					prePass = pass( scene, camera, { type: THREE.UnsignedByteType } );
-					prePass.name = 'Pre-Pass';
-					prePass.transparent = false;
-					prePass.setResolutionScale( params.resolutionScale );
-					prePass.setMRT( mrt( { output: packNormalToRGB( normalView ) } ) );
-					prePass.lighting = new THREE.Lighting();
-					prePass.lighting.enabled = false;
+				const { device, gl } = renderer.backend;
+				const maxTextureSize = device ? device.limits.maxTextureDimension2D : gl.getParameter( gl.MAX_TEXTURE_SIZE );
 
-					pool = new VirtualShadowPool( prePass );
+				pool = new VirtualShadowPool( prePass, { pagesPerAxis: Math.min( 32, Math.floor( maxTextureSize / PAGE_SIZE ) ) } );
+				params.capacity = pool.capacity;
 
-					const rig = createRig( 'Virtual' );
+				const rig = createRig( 'Virtual' );
 
-					for ( const light of rig.lights ) light.shadow.shadowNode = new VirtualShadowNode( light, pool );
+				for ( const light of rig.lights ) light.shadow.shadowNode = new VirtualShadowNode( light, pool );
 
-					overlay = new VirtualShadowMapHelper( pool, rig.lights.map( ( light ) => light.shadow.shadowNode ), camera );
-					renderPipeline.outputNode = overlay.getNode( taauNode, scenePassDepth );
-
-				} else {
-
-					params.method = 'Cascaded';
-					renderPipeline.outputNode = taauNode;
-
-				}
+				overlay = new VirtualShadowMapHelper( pool, rig.lights.map( ( light ) => light.shadow.shadowNode ), camera );
+				renderPipeline.outputNode = overlay.getNode( taauNode, scenePassDepth );
 
 				const cascaded = createRig( 'Cascaded' );
 				csm = new CSMShadowNode( cascaded.sun, { cascades: 4, maxFar: 250, mode: 'practical', lightMargin: 100 } );
@@ -184,32 +178,28 @@
 				gui.add( params, 'resolutionScale', 0.5, 1, 0.25 ).name( 'Resolution Scale' ).onChange( ( value ) => {
 
 					scenePass.setResolutionScale( value );
-					if ( isWebGPU ) prePass.setResolutionScale( value );
+					prePass.setResolutionScale( value );
 
 				} );
 				gui.add( params, 'animate' ).name( 'Animate Objects' );
 				gui.add( params, 'timeOfDay', 6, 18, 0.1 ).name( 'Time of Day' ).onChange( updateSun );
 
-				if ( isWebGPU ) {
+				const debug = gui.addFolder( 'Debug' );
+				debug.add( params, 'overlay', { 'None': 'none', 'Page State': 'state', 'Page Updates': 'updates', 'Level': 'level', 'Texels per Pixel': 'density', 'Page Borders': 'borders', 'Lights': 'lights' } ).name( 'Overlay' ).onChange( updateDebug );
+				debug.add( params, 'light', [ 'Sun', 'Lamp 1', 'Lamp 2', 'Lamp 3', 'Lamp 4', 'Lamp 5' ] ).name( 'Light' ).onChange( updateDebug );
+				debug.add( params, 'showPool' ).name( 'Show Pool' ).onChange( updateDebug );
+				debug.add( params, 'showTable' ).name( 'Show Page Table' ).onChange( updateDebug );
+				debug.add( params, 'level', 0, 8, 1 ).name( 'Page Table Level' ).onChange( updateDebug );
+				debug.add( params, 'freezeRequests' ).name( 'Freeze Requests' ).onChange( updateDebug );
+				debug.add( params, 'cache' ).name( 'Cache Pages' ).onChange( updateDebug );
+				debug.add( params, 'capacity', 64, pool.capacity, 64 ).name( 'Pool Size' ).onChange( updateDebug );
 
-					const debug = gui.addFolder( 'Debug' );
-					debug.add( params, 'overlay', { 'None': 'none', 'Page State': 'state', 'Page Updates': 'updates', 'Level': 'level', 'Texels per Pixel': 'density', 'Page Borders': 'borders', 'Lights': 'lights' } ).name( 'Overlay' ).onChange( updateDebug );
-					debug.add( params, 'light', [ 'Sun', 'Lamp 1', 'Lamp 2', 'Lamp 3', 'Lamp 4', 'Lamp 5' ] ).name( 'Light' ).onChange( updateDebug );
-					debug.add( params, 'showPool' ).name( 'Show Pool' ).onChange( updateDebug );
-					debug.add( params, 'showTable' ).name( 'Show Page Table' ).onChange( updateDebug );
-					debug.add( params, 'level', 0, 8, 1 ).name( 'Page Table Level' ).onChange( updateDebug );
-					debug.add( params, 'freezeRequests' ).name( 'Freeze Requests' ).onChange( updateDebug );
-					debug.add( params, 'cache' ).name( 'Cache Pages' ).onChange( updateDebug );
-					debug.add( params, 'capacity', 256, 4096, 128 ).name( 'Pool Size' ).onChange( updateDebug );
-
-					const stats = gui.addFolder( 'Pages' );
-					stats.add( pool.stats, 'requested' ).name( 'Requested' ).listen();
-					stats.add( pool.stats, 'rendered' ).name( 'Rendered' ).listen();
-					stats.add( pool.stats, 'cached' ).name( 'Cached' ).listen();
-					stats.add( pool.stats, 'allocated' ).name( 'Allocated' ).listen();
-					stats.add( pool.stats, 'bias' ).name( 'Resolution Bias' ).listen();
-
-				}
+				const stats = gui.addFolder( 'Pages' );
+				stats.add( pool.stats, 'requested' ).name( 'Requested' ).listen();
+				stats.add( pool.stats, 'rendered' ).name( 'Rendered' ).listen();
+				stats.add( pool.stats, 'cached' ).name( 'Cached' ).listen();
+				stats.add( pool.stats, 'allocated' ).name( 'Allocated' ).listen();
+				stats.add( pool.stats, 'bias' ).name( 'Resolution Bias' ).listen();
 
 				updateSun();
 				updateLights();
@@ -559,7 +549,7 @@
 
 				}
 
-				if ( overlay !== undefined ) overlay.update();
+				overlay.update();
 
 				renderPipeline.render();
 

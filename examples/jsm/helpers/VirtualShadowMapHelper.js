@@ -1,6 +1,6 @@
 import { Color, DataTexture, Matrix4, NearestFilter, Vector2 } from 'three/webgpu';
 import { clamp, float, Fn, If, int, ivec2, mix, screenCoordinate, screenSize, smoothstep, texture, textureLoad, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { LEVEL_PAGES, LEVEL_SLOTS } from '../tsl/shadows/VirtualShadowPool.js';
+import { LEVEL_PAGES } from '../tsl/shadows/VirtualShadowPool.js';
 
 const MODES = [ 'none', 'state', 'level', 'density', 'borders', 'lights', 'updates' ];
 
@@ -244,7 +244,7 @@ class VirtualShadowMapHelper {
 			If( this._showTable.equal( 1 ).and( isInside( tableCoord ) ), () => {
 
 				const page = ivec2( tableCoord.mul( LEVEL_PAGES ) ).add( ivec2( this._origin ) ).bitAnd( ivec2( LEVEL_PAGES - 1 ) ).toConst();
-				const entry = pool.tableNode.element( this._baseLevel.mul( LEVEL_SLOTS ).add( page.y.mul( LEVEL_PAGES ) ).add( page.x ) ).toConst();
+				const entry = textureLoad( pool.table, page ).depth( this._baseLevel ).r.toConst();
 
 				color.rgb.assign( entry.equal( uint( 0 ) ).select( vec3( 0.02 ), freshness( entry ).equal( 1 ).select( FRESH, CACHED ) ) );
 

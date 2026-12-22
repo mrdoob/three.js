@@ -1,15 +1,17 @@
-import { AlwaysDepth, ArrayCamera, BufferGeometry, Camera, DepthTexture, Float32BufferAttribute, FloatType, Matrix4, Mesh, NodeMaterial, ReadbackBuffer, RendererUtils, RenderTarget, Sphere, StorageBufferAttribute, Vector2, Vector4 } from 'three/webgpu';
-import { atomicOr, atomicStore, cameraIndex, cameraProjectionMatrix, dot, float, Fn, globalId, If, instanceIndex, interleavedGradientNoise, ivec2, positionGeometry, positionView, projectionDepth, renderGroup, screenCoordinate, storage, textureLoad, textureSize, uint, uniform, uniformArray, unpackRGBToNormal, vec2, vec4 } from 'three/tsl';
+import { AlwaysDepth, ArrayCamera, BufferGeometry, Camera, DepthTexture, Float32BufferAttribute, FloatType, Matrix4, Mesh, NodeMaterial, DataArrayTexture, NearestFilter, LinearFilter, LessEqualCompare, QuadMesh, RedIntegerFormat, RGBAIntegerFormat, UnsignedIntType, RendererUtils, RenderTarget, Sphere, Vector2, Vector4 } from 'three/webgpu';
+import { cameraIndex, cameraProjectionMatrix, dot, float, Fn, If, ivec2, positionGeometry, positionView, projectionDepth, renderGroup, screenCoordinate, uvec4, textureLoad, textureSize, uint, uniform, uniformArray, unpackRGBToNormal, vec2, vec4 } from 'three/tsl';
 
 const { resetRendererAndSceneState, restoreRendererAndSceneState } = RendererUtils;
 
-const PAGE_SIZE = 128;
+const PAGE_SIZE = 128; // texels of an atlas tile, including the border
+const PAGE_BORDER = 4; // lets the filters read across the edge of a page
+const PAGE_CONTENT = PAGE_SIZE - 2 * PAGE_BORDER;
 const LEVEL_PAGES = 128; // pages along one axis of a level
 const LEVEL_SLOTS = LEVEL_PAGES * LEVEL_PAGES;
 const LEVEL_WORDS = LEVEL_SLOTS / 32;
 
-// The marked pixels cycle through the cells of a 4 x 4 grid, so a page stays in use for longer than one cycle.
-const MARK_STRIDE = 4;
+// The marked pixels cycle through the cells of an 8 x 8 grid.
+const MARK_STRIDE = 8;
 const MARK_LIFETIME = 32; // cover a full TAAU jitter cycle when marking every frame
 
 // Pages with moving casters keep the depth of the static casters, so only the moving ones are redrawn.
@@ -35,18 +37,18 @@ const _pageDepth = /*@__PURE__*/ Fn( () => {
 
 const compareLastUsed = ( a, b ) => b.lastUsed - a.lastUsed || b.index - a.index;
 
-let _rendererState;
+let _rendererState, _markState;
 
 /**
  * The memory of virtual shadow maps: one depth atlas with pages of 128 x 128 texels that is shared by all lights,
  * and the page table that maps the virtual pages of the lights to it.
  *
- * A compute pass marks the pages that are visible in a pre-pass and face the light. New pages and pages whose shadow casters
+ * A fragment pass marks the pages that are visible in a pre-pass and face the light. New pages and pages whose shadow casters
  * have moved are rendered, all other pages are reused. Casters are treated as static until they move, pages with
  * moving casters only redraw those. The marks are read back, so new pages arrive a few frames
  * later and coarser pages are sampled until then.
  *
- * Only supports the WebGPU backend. See {@link VirtualShadowNode} for the usage.
+ * See {@link VirtualShadowNode} for the usage.
  *
  * ```js
  * const prePass = pass( scene, camera );
@@ -67,11 +69,11 @@ class VirtualShadowPool {
 	 *
 	 * @param {PassNode} prePass - A pre-pass without multisampling and lighting that stores the packed view space normals in its output.
 	 * @param {Object} [options] - The configuration.
-	 * @param {number} [options.pagesPerAxis=64] - The number of pages along one axis of the atlas, at most 64.
+	 * @param {number} [options.pagesPerAxis=32] - The number of pages along one axis of the atlas. The atlas has 128 texels per page and must not exceed the maximum texture size of the device.
 	 * @param {number} [options.maxLevels=64] - The maximum number of levels of all lights. Directional lights use 9 levels by default, spot lights 8.
 	 * @param {number} [options.maxPagesPerFrame=128] - The maximum number of pages that are rendered per frame.
 	 */
-	constructor( prePass, { pagesPerAxis = 64, maxLevels = 64, maxPagesPerFrame = 128 } = {} ) {
+	constructor( prePass, { pagesPerAxis = 32, maxLevels = 64, maxPagesPerFrame = 128 } = {} ) {
 
 		/**
 		 * The pre-pass with the depth and the normals of the visible surfaces.
@@ -156,6 +158,8 @@ class VirtualShadowPool {
 		this.renderTarget = new RenderTarget( size, size, { count: 0 } );
 		this.renderTarget.depthTexture = new DepthTexture( size, size, FloatType );
 		this.renderTarget.depthTexture.name = 'Virtual Shadow / Pages';
+		this.renderTarget.depthTexture.compareFunction = LessEqualCompare;
+		this.renderTarget.depthTexture.minFilter = this.renderTarget.depthTexture.magFilter = LinearFilter;
 
 		const staticSize = STATIC_PAGES_PER_AXIS * PAGE_SIZE;
 
@@ -170,14 +174,10 @@ class VirtualShadowPool {
 		 *
 		 * @type {StorageBufferAttribute}
 		 */
-		this.table = new StorageBufferAttribute( new Uint32Array( maxLevels * LEVEL_SLOTS ), 1 );
-
-		/**
-		 * The page table as a node.
-		 *
-		 * @type {StorageBufferNode}
-		 */
-		this.tableNode = storage( this.table, 'uint', this.table.count ).toReadOnly().setGroup( renderGroup );
+		this.table = new DataArrayTexture( new Uint32Array( maxLevels * LEVEL_SLOTS ), LEVEL_PAGES, LEVEL_PAGES, maxLevels );
+		this.table.format = RedIntegerFormat;
+		this.table.type = UnsignedIntType;
+		this.table.needsUpdate = true;
 
 		/**
 		 * The dot product with a world position is the size of a pixel at the position in world units.
@@ -199,9 +199,10 @@ class VirtualShadowPool {
 
 		// marking
 
-		this._marks = new StorageBufferAttribute( new Uint32Array( maxLevels * LEVEL_WORDS ), 1 );
-		this._readback = new ReadbackBuffer( this._marks.array.byteLength );
-		this._readback.name = 'Virtual Shadow / Marks';
+		this._marks = new Uint32Array( maxLevels * LEVEL_WORDS );
+		this._feedback = new RenderTarget( 1, 1, { format: RGBAIntegerFormat, type: UnsignedIntType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false } );
+		this._feedbackMesh = null;
+		this._markTime = uniform( 0, 'uint' );
 		this._readbackPending = false;
 		this._readbackReady = false;
 		this._markNodes = null;
@@ -211,7 +212,17 @@ class VirtualShadowPool {
 		this._hasFreePages = false;
 		this._dispatchSize = [ 1, 1, 1 ];
 
-		this._onReadback = () => {
+		this._onReadback = ( slots ) => {
+
+			this._marks.fill( 0 );
+
+			for ( let i = 0; i < slots.length; i ++ ) {
+
+				const slot = slots[ i ] - 1;
+
+				if ( slot >= 0 ) this._marks[ slot >>> 5 ] |= 1 << ( slot & 31 );
+
+			}
 
 			this._readbackPending = false;
 			this._readbackReady = true;
@@ -434,17 +445,16 @@ class VirtualShadowPool {
 		this._clearMesh.material.dispose();
 		this._copyMesh.material.dispose();
 		this.table.dispose();
-		this._marks.dispose();
-		this._readback.dispose();
+		this._feedback.dispose();
 		this._disposeMarkNodes();
 
 	}
 
 	_disposeMarkNodes() {
 
-		if ( this._markNodes !== null ) for ( const node of this._markNodes ) node.dispose();
+		if ( this._feedbackMesh !== null ) this._feedbackMesh.material.dispose();
 
-		this._markNodes = null;
+		this._feedbackMesh = null;
 
 	}
 
@@ -592,13 +602,13 @@ class VirtualShadowPool {
 
 	}
 
-	// Marks the visible pages of every 16th pixel and requests the result.
+	// Marks the visible pages of every 64th pixel and requests the result.
 
 	_mark( frame ) {
 
 		if ( this._readbackPending || this.autoMark === false ) return;
 
-		if ( this._markNodes === null ) this._markNodes = this._createMarkNodes();
+		if ( this._feedbackMesh === null ) this._feedbackMesh = new QuadMesh( this._createMarkMaterial() );
 
 		// the pre-pass is only required in frames that mark pages
 
@@ -606,22 +616,25 @@ class VirtualShadowPool {
 
 		frame.updateBeforeNode( this.prePass );
 
-		const [ clearNode, markNode ] = this._markNodes;
 		const { width, height } = this.prePass.renderTarget;
-		const groupSize = 8 * MARK_STRIDE;
 
 		const cell = ( this._markCount * 7 ) % ( MARK_STRIDE * MARK_STRIDE );
 		this._markOffset.value.set( cell % MARK_STRIDE, Math.floor( cell / MARK_STRIDE ) );
 
-		renderer.compute( clearNode );
-		this._dispatchSize[ 0 ] = Math.ceil( width / groupSize );
-		this._dispatchSize[ 1 ] = Math.ceil( height / groupSize );
-		renderer.compute( markNode, this._dispatchSize );
+		this._markTime.value = this._markCount;
+
+		const feedback = this._feedback;
+		feedback.setSize( Math.ceil( width / MARK_STRIDE ), Math.ceil( height / MARK_STRIDE ) );
+
+		_markState = RendererUtils.resetRendererState( renderer, _markState );
+		renderer.setRenderTarget( feedback );
+		renderer.autoClear = false;
+		this._feedbackMesh.render( renderer );
+		RendererUtils.restoreRendererState( renderer, _markState );
 
 		// the levels can scroll until the result arrives
 
 		const levels = this._levels;
-		let levelCount = 0;
 
 		for ( let i = 0; i < levels.length; i ++ ) {
 
@@ -636,38 +649,37 @@ class VirtualShadowPool {
 
 			entry.x = x;
 			entry.y = y;
-			levelCount = i + 1;
 
 		}
 
 		this._readbackPending = true;
 
-		renderer.getArrayBufferAsync( this._marks, this._readback, 0, levelCount * LEVEL_WORDS * 4 ).then( this._onReadback );
+		renderer.readRenderTargetPixelsAsync( feedback, 0, 0, feedback.width, feedback.height ).then( this._onReadback );
 
 	}
 
-	_createMarkNodes() {
+	_createMarkMaterial() {
 
-		const marks = storage( this._marks, 'uint', this._marks.count ).toAtomic();
+		const material = new NodeMaterial();
+		material.name = 'Virtual Shadow / Mark Pages';
 
-		const clearNode = Fn( () => {
+		// each pixel requests the pages of up to four lights
 
-			atomicStore( marks.element( instanceIndex ), uint( 0 ) );
+		material.fragmentNode = Fn( ( { renderer } ) => {
 
-		} )().compute( this._marks.count ).setName( 'Virtual Shadow / Clear Marks' );
-
-		const markNode = Fn( ( { renderer } ) => {
-
+			const result = uvec4( 0 ).toVar();
+			const cell = screenCoordinate.xy.floor().toConst();
 			const depthNode = this.prePass.getTextureNode( 'depth' );
 			const size = vec2( textureSize( depthNode ) ).toConst();
-			const pixel = vec2( globalId.xy ).mul( MARK_STRIDE ).add( this._markOffset ).toConst();
+			const pixel = cell.mul( MARK_STRIDE ).add( this._markOffset ).toConst();
 			const depth = depthNode.load( ivec2( pixel ) ).r.toConst();
 
 			const isBackground = renderer.reversedDepthBuffer ? depth.lessThanEqual( 0 ) : depth.greaterThanEqual( 1 );
 
 			If( pixel.x.lessThan( size.x ).and( pixel.y.lessThan( size.y ) ).and( isBackground.not() ), () => {
 
-				const clipDepth = this.prePass.camera.isPerspectiveCamera ? projectionDepth( depth, this._cameraNear, this._cameraFar ) : depth;
+				let clipDepth = this.prePass.camera.isPerspectiveCamera ? projectionDepth( depth, this._cameraNear, this._cameraFar ) : depth;
+				if ( renderer.backend.isWebGLBackend && ! renderer.reversedDepthBuffer ) clipDepth = clipDepth.mul( 2 ).sub( 1 );
 				const uv = pixel.add( 0.5 ).div( size );
 				const position = this._clipToWorld.mul( vec4( uv.x.mul( 2 ).sub( 1 ), uv.y.mul( - 2 ).add( 1 ), clipDepth, 1 ) ).toConst();
 				const worldPosition = position.xyz.div( position.w ).toConst();
@@ -676,25 +688,32 @@ class VirtualShadowPool {
 				const viewNormal = unpackRGBToNormal( this.prePass.getTextureNode().load( ivec2( pixel ) ).xyz );
 				const normal = this._viewToWorld.mul( vec4( viewNormal, 0 ) ).xyz.toConst();
 
-				// the filter also reads the neighbors of a page, so they are marked close to the border
+				const count = this._shadowNodes.length;
+				const first = uint( cell.x ).add( uint( cell.y ).mul( 2 ) ).add( this._markTime ).mod( uint( count ) ).toConst();
 
-				const dilation = vec2( interleavedGradientNoise( pixel ), interleavedGradientNoise( pixel.add( 47 ) ) ).sub( 0.5 ).mul( 0.25 ).toConst();
+				this._shadowNodes.forEach( ( shadowNode, i ) => {
 
-				for ( const shadowNode of this._shadowNodes ) {
+					const channel = first.add( uint( i ) ).mod( uint( count ) ).toConst();
 
-					shadowNode.setupMark( worldPosition, normal, pixelSize, dilation, ( slot ) => {
+					If( channel.lessThan( uint( 4 ) ), () => {
 
-						atomicOr( marks.element( slot.shiftRight( 5 ) ), uint( 1 ).shiftLeft( slot.bitAnd( 31 ) ) );
+						shadowNode.setupMark( worldPosition, normal, pixelSize, ( slot ) => {
+
+							result.element( channel ).assign( uint( slot ).add( 1 ) );
+
+						} );
 
 					} );
 
-				}
+				} );
 
 			} );
 
-		} )().computeKernel( [ 8, 8, 1 ] ).setName( 'Virtual Shadow / Mark Pages' );
+			return result;
 
-		return [ clearNode, markNode ];
+		} )();
+
+		return material;
 
 	}
 
@@ -702,7 +721,7 @@ class VirtualShadowPool {
 
 	_allocate() {
 
-		const words = new Uint32Array( this._readback.buffer );
+		const words = this._marks;
 		const time = ++ this._markCount;
 
 		let isFull = false;
@@ -738,7 +757,6 @@ class VirtualShadowPool {
 
 		}
 
-		this._readback.release();
 		this._readbackReady = false;
 		this._hasFreePages = false;
 
@@ -913,10 +931,10 @@ class VirtualShadowPool {
 		const y = Math.floor( page.index / pagesPerAxis );
 		const entry = page.valid ? ( x | ( y << 8 ) | ( 1 << 31 ) ) >>> 0 : 0;
 
-		if ( table.array[ page.slot ] === entry ) return;
+		if ( table.image.data[ page.slot ] === entry ) return;
 
-		table.array[ page.slot ] = entry;
-		table.addUpdateRange( page.slot, 1 );
+		table.image.data[ page.slot ] = entry;
+		table.addLayerUpdate( Math.floor( page.slot / LEVEL_SLOTS ) );
 		table.needsUpdate = true;
 
 	}
@@ -1174,4 +1192,4 @@ class VirtualShadowPool {
  * @property {boolean} isStaticValid - Whether the stored depth of the static casters is up to date.
  **/
 
-export { VirtualShadowPool, PAGE_SIZE, LEVEL_PAGES, LEVEL_SLOTS };
+export { VirtualShadowPool, PAGE_SIZE, PAGE_BORDER, PAGE_CONTENT, LEVEL_PAGES, LEVEL_SLOTS };
