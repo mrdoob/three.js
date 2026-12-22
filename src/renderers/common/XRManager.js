@@ -1307,7 +1307,7 @@ class XRManager extends EventDispatcher {
 				const projectionlayerInit = {
 					colorFormat: gl.RGBA8,
 					depthFormat: glDepthFormat,
-					scaleFactor: this._framebufferScaleFactor,
+					scaleFactor: this.getFramebufferScaleFactor(),
 					clearOnAccess: false
 				};
 
