@@ -1,4 +1,4 @@
-import { AlwaysDepth, ArrayCamera, BufferGeometry, Camera, DepthTexture, Float32BufferAttribute, FloatType, Matrix4, Mesh, NodeMaterial, DataArrayTexture, NearestFilter, LinearFilter, QuadMesh, RedIntegerFormat, RGBAIntegerFormat, UnsignedIntType, RendererUtils, RenderTarget, Sphere, Vector2, Vector4 } from 'three/webgpu';
+import { AlwaysDepth, ArrayCamera, BufferGeometry, Camera, DepthTexture, Float32BufferAttribute, FloatType, Matrix4, Mesh, NodeMaterial, DataArrayTexture, NearestFilter, LinearFilter, QuadMesh, RedIntegerFormat, RGBAIntegerFormat, UnsignedIntType, RendererUtils, RenderTarget, Sphere, Vector2, Vector4, warnOnce } from 'three/webgpu';
 import { cameraIndex, cameraProjectionMatrix, dot, float, Fn, If, ivec2, positionGeometry, positionView, projectionDepth, renderGroup, screenCoordinate, uvec4, textureLoad, textureSize, uint, uniform, uniformArray, unpackRGBToNormal, vec2, vec4 } from 'three/tsl';
 
 const { resetRendererAndSceneState, restoreRendererAndSceneState } = RendererUtils;
@@ -313,7 +313,7 @@ class VirtualShadowPool {
 	 * Adds a light to the pool.
 	 *
 	 * @param {VirtualShadowNode} shadowNode - The shadow node of the light.
-	 * @return {number} The index of the first level of the light.
+	 * @return {number} The index of the first level of the light, or `-1` if there are not enough levels left.
 	 */
 	add( shadowNode ) {
 
@@ -326,6 +326,14 @@ class VirtualShadowPool {
 		for ( let i = 0; i < levels.length && i - base < shadowNode.levels; i ++ ) {
 
 			if ( levels[ i ].shadowNode !== null ) base = i + 1;
+
+		}
+
+		if ( base + shadowNode.levels > levels.length ) {
+
+			warnOnce( 'VirtualShadowPool: Too many lights, increase `maxLevels`.' );
+
+			return - 1;
 
 		}
 

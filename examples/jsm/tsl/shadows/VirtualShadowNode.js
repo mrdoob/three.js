@@ -779,6 +779,11 @@ class VirtualShadowNode extends ShadowBaseNode {
 
 		if ( builder.renderer.shadowMap.enabled === false ) return;
 
+		// the node is used again after it was disposed, e.g. if the light casts shadows again
+
+		if ( this.baseLevel === - 1 ) this.baseLevel = this.pool.add( this );
+		if ( this.baseLevel === - 1 ) return float( 1 );
+
 		return Fn( () => {
 
 			this.setupShadowPosition( builder );
@@ -858,8 +863,6 @@ class VirtualShadowNode extends ShadowBaseNode {
 	}
 
 	updateShadow( frame ) {
-
-		// the node is used again after it was disposed, e.g. if the light casts shadows again
 
 		if ( this.baseLevel === - 1 ) this.baseLevel = this.pool.add( this );
 
