@@ -174,6 +174,13 @@ class VirtualShadowNode extends ShadowBaseNode {
 		this.origins = [];
 
 		/**
+		 * The pages of the atlas that are used by the light.
+		 *
+		 * @type {Set<VirtualShadowPool~Page>}
+		 */
+		this.pages = new Set();
+
+		/**
 		 * The index of the first level in the page table, or `-1` if the light is not part of the pool.
 		 *
 		 * @type {number}

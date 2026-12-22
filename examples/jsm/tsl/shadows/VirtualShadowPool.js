@@ -353,11 +353,7 @@ class VirtualShadowPool {
 	 */
 	remove( shadowNode ) {
 
-		for ( const page of this.pages ) {
-
-			if ( page.shadowNode === shadowNode ) this._free( page );
-
-		}
+		for ( const page of shadowNode.pages ) this._free( page );
 
 		for ( const entry of this._levels ) {
 
@@ -389,9 +385,7 @@ class VirtualShadowPool {
 
 			const { minX, maxX, minY, maxY } = shadowNode.getPageBounds( sphere );
 
-			for ( const page of this.pages ) {
-
-				if ( page.shadowNode !== shadowNode ) continue;
+			for ( const page of shadowNode.pages ) {
 
 				const size = 2 ** page.level;
 
@@ -497,9 +491,7 @@ class VirtualShadowPool {
 
 		if ( hasMoved === false && hasScrolled === false ) return;
 
-		for ( const page of this.pages ) {
-
-			if ( page.shadowNode !== shadowNode ) continue;
+		for ( const page of shadowNode.pages ) {
 
 			if ( shadowNode.hasPage( page.level, page.x, page.y ) === false ) {
 
@@ -868,6 +860,7 @@ class VirtualShadowPool {
 		page.dirty = true;
 
 		this._slotToPage[ slot ] = page.index;
+		shadowNode.pages.add( page );
 
 		return page;
 
@@ -924,6 +917,7 @@ class VirtualShadowPool {
 		this._updateEntry( page );
 		this._slotToPage[ page.slot ] = - 1;
 
+		page.shadowNode.pages.delete( page );
 		page.shadowNode = null;
 		page.dirty = false;
 		page.lastUsed = - 1;
