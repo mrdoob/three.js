@@ -30,8 +30,6 @@ class BackgroundBlurGenerator {
 		this._cubeMapGenerator = new CubeMapGenerator( renderer, 'BackgroundBlur' );
 
 		this._sourceTarget = null;
-		this._sourceTexture = null;
-		this._sourceVersion = 0;
 
 		this._blurMaterial = null;
 
@@ -99,18 +97,6 @@ class BackgroundBlurGenerator {
 	}
 
 	/**
-	 * Forgets the capture of a texture, so that it is captured again the next
-	 * time it is blurred. Must be called when the texture is disposed.
-	 *
-	 * @param {Texture} texture - The disposed texture.
-	 */
-	release( texture ) {
-
-		if ( this._sourceTexture === texture ) this._sourceTexture = null;
-
-	}
-
-	/**
 	 * Frees the GPU-related resources allocated by this instance. The blurred
 	 * environments it returned belong to the caller and are not disposed.
 	 */
@@ -121,13 +107,10 @@ class BackgroundBlurGenerator {
 
 		this._cubeMapGenerator.dispose();
 
-		this._sourceTexture = null;
-
 	}
 
 	/**
-	 * Returns the mipmapped cube map the blur reads from, capturing the texture
-	 * into it when it is not the one captured last.
+	 * Captures the texture into the mipmapped cube map the blur reads from.
 	 *
 	 * @private
 	 * @param {Texture} texture - The equirectangular or cube texture.
@@ -135,36 +118,29 @@ class BackgroundBlurGenerator {
 	 */
 	_getSourceTarget( texture ) {
 
-		if ( this._sourceTexture !== texture || this._sourceVersion !== texture.pmremVersion ) {
+		// Capture at the size where the copy reads every texel, and let the mipmaps average them:
+		// the four samples it takes per texel resolve an equirectangular map of twice the size.
+		// Equirectangular maps wider than 4096 pixels and cube faces above 1024 are read in part.
 
-			// Capture at the size where the copy reads every texel, and let the mipmaps average them:
-			// the four samples it takes per texel resolve an equirectangular map of twice the size.
-			// Equirectangular maps wider than 4096 pixels and cube faces above 1024 are read in part.
+		const image = texture.image;
+		const isCubeMap = texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping;
+		const detail = isCubeMap ? ( image[ 0 ].width || image[ 0 ].image.width ) : image.width / 8;
+		const size = Math.min( Math.max( floorPowerOfTwo( detail ), MIN_SOURCE_SIZE ), MAX_SOURCE_SIZE );
 
-			const image = texture.image;
-			const isCubeMap = texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping;
-			const detail = isCubeMap ? ( image[ 0 ].width || image[ 0 ].image.width ) : image.width / 8;
-			const size = Math.min( Math.max( floorPowerOfTwo( detail ), MIN_SOURCE_SIZE ), MAX_SOURCE_SIZE );
+		if ( this._sourceTarget !== null && this._sourceTarget.width !== size ) {
 
-			if ( this._sourceTarget !== null && this._sourceTarget.width !== size ) {
-
-				this._sourceTarget.dispose();
-				this._sourceTarget = null;
-
-			}
-
-			if ( this._sourceTarget === null ) {
-
-				this._sourceTarget = createCubeRenderTarget( size, true, false );
-
-			}
-
-			this._cubeMapGenerator.fromTexture( texture, this._sourceTarget );
-
-			this._sourceTexture = texture;
-			this._sourceVersion = texture.pmremVersion;
+			this._sourceTarget.dispose();
+			this._sourceTarget = null;
 
 		}
+
+		if ( this._sourceTarget === null ) {
+
+			this._sourceTarget = createCubeRenderTarget( size, true, false );
+
+		}
+
+		this._cubeMapGenerator.fromTexture( texture, this._sourceTarget );
 
 		return this._sourceTarget;
 

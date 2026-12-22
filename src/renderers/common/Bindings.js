@@ -240,7 +240,7 @@ class Bindings extends DataMap {
 	}
 
 	/**
-	 * Updates only the shared uniform buffers of the given render object.
+	 * Updates only the shared uniform and storage buffers of the given render object.
 	 *
 	 * @param {RenderObject} renderObject - The render object.
 	 */
@@ -250,9 +250,27 @@ class Bindings extends DataMap {
 
 		for ( const bindGroup of bindings ) {
 
-			if ( bindGroup.bindings[ 0 ].groupNode.shared === true ) {
+			for ( const binding of bindGroup.bindings ) {
 
-				this._update( bindGroup, bindings );
+				const isSharedBinding = ( binding.isNodeUniformsGroup === true || binding.isNodeUniformBuffer === true || binding.isNodeStorageBuffer === true ) && binding.groupNode.shared === true;
+
+				if ( isSharedBinding ) {
+
+					if ( binding.isNodeStorageBuffer === true ) {
+
+						this._updateStorageBuffer( binding );
+
+					} else {
+
+						if ( this.nodes.updateGroup( binding ) === true ) {
+
+							this._updateUniformBuffer( binding );
+
+						}
+
+					}
+
+				}
 
 			}
 
@@ -325,10 +343,7 @@ class Bindings extends DataMap {
 
 					} else if ( binding.isStorageBuffer ) {
 
-						const attribute = binding.attribute;
-						const attributeType = attribute.isIndirectStorageBufferAttribute ? AttributeType.INDIRECT : AttributeType.STORAGE;
-
-						this.attributes.update( attribute, attributeType );
+						this._updateStorageBuffer( binding );
 
 					}
 
@@ -421,6 +436,41 @@ class Bindings extends DataMap {
 	}
 
 	/**
+	 * Updates the attribute of the given storage buffer binding.
+	 *
+	 * @private
+	 * @param {NodeStorageBuffer} binding - The storage buffer binding.
+	 */
+	_updateStorageBuffer( binding ) {
+
+		const attribute = binding.attribute;
+		const attributeType = attribute.isIndirectStorageBufferAttribute ? AttributeType.INDIRECT : AttributeType.STORAGE;
+
+		this.attributes.update( attribute, attributeType );
+
+	}
+
+	/**
+	 * Updates the given uniform buffer binding.
+	 *
+	 * @private
+	 * @param {UniformBuffer} binding - The uniform buffer binding.
+	 */
+	_updateUniformBuffer( binding ) {
+
+		const updated = binding.update();
+
+		if ( updated ) {
+
+			this.backend.updateBinding( binding );
+
+		}
+
+		if ( binding.updateRanges.length > 0 ) binding.clearUpdateRanges();
+
+	}
+
+	/**
 	 * Updates the given array of bindings.
 	 *
 	 * @param {Array<BindGroup>} bindings - The bind groups.
@@ -466,11 +516,9 @@ class Bindings extends DataMap {
 			if ( binding.isStorageBuffer ) {
 
 				const attribute = binding.attribute;
-				const attributeType = attribute.isIndirectStorageBufferAttribute ? AttributeType.INDIRECT : AttributeType.STORAGE;
-
 				const bindingData = backend.get( binding );
 
-				this.attributes.update( attribute, attributeType );
+				this._updateStorageBuffer( binding );
 
 				// generation: a new buffer is created if the attribute has been disposed while in use
 
@@ -494,13 +542,7 @@ class Bindings extends DataMap {
 
 			if ( binding.isUniformBuffer ) {
 
-				const updated = binding.update();
-
-				if ( updated ) {
-
-					backend.updateBinding( binding );
-
-				}
+				this._updateUniformBuffer( binding );
 
 			} else if ( binding.isSampledTexture ) {
 
@@ -582,12 +624,6 @@ class Bindings extends DataMap {
 					}
 
 				}
-
-			}
-
-			if ( binding.isBuffer && binding.updateRanges.length > 0 ) {
-
-				binding.clearUpdateRanges();
 
 			}
 

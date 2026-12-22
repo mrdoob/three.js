@@ -48,7 +48,7 @@ Default is `0`.
 
 ### .dashScale : number
 
-The scale of the dashes and gaps.
+Scales the line distances before dashing. Values greater than `1` make dashes and gaps shorter.
 
 Default is `1`.
 

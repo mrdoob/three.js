@@ -36,13 +36,17 @@ Defines the outline's thickness.
 
 **alphaNode**
 
-Defines the outline's alpha.
+Defines the outline's alpha. Enables alpha blending when set.
+
+Default is `null`.
 
 ## Properties
 
 ### .alphaNode : Node
 
-Defines the outline's alpha.
+Defines the outline's alpha. Enables alpha blending when set.
+
+Default is `null`.
 
 ### .colorNode : Node
 

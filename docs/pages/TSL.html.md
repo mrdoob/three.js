@@ -12,7 +12,7 @@ Represents PI / 2.
 
 ### .INFINITY : Node.<float> (constant)
 
-Represents infinity.
+A large finite value (`1e6`) used as a stand-in for infinity.
 
 ### .PI : Node.<float> (constant)
 
@@ -31,10 +31,6 @@ TSL object that represents the TBN matrix in view space.
 ### .TWO_PI : Node.<float> (constant)
 
 Represents PI \* 2.
-
-### .alphaLine : Node.<float> (constant)
-
-TSL fragment node that computes the shape/coverage (alpha) of the fat line segment. Handles dash/gap generation, alpha-to-coverage rendering, and round endcaps.
 
 ### .alphaT : PropertyNode.<float> (constant)
 
@@ -58,7 +54,7 @@ TSL object that represents the shader variable `AnisotropyT`.
 
 ### .applyVarianceClipping (constant)
 
-Variance clipping in YCoCg space (Salvi, GDC 2016). Uses the colour moments gathered by [collectNeighborhood](TSL.html#collectNeighborhood); `gamma` widens the AABB and is kept out of the gather so the neighbourhood pass stays independent of the per-pixel motion factor.
+Variance clipping in YCoCg and coverage space (Salvi, GDC 2016), so the premultiplied colour and its coverage are clipped together. Uses the moments gathered by [collectNeighborhood](TSL.html#collectNeighborhood); `gamma` widens the AABB and is kept out of the gather so the neighbourhood pass stays independent of the per-pixel motion factor.
 
 ### .attenuationColor : PropertyNode.<color> (constant)
 
@@ -84,6 +80,10 @@ TSL object that represents the scene's background rotation.
 
 Maps a resolve (screen) texel to the corresponding beauty-input texel when resolutions differ.
 
+### .bentNormalView : Node.<vec3> (constant)
+
+TSL object that represents the bent normal in view space, used for anisotropic image-based lighting.
+
 ### .bitangentGeometry : Node.<vec3> (constant)
 
 TSL object that represents the bitangent attribute of the current rendered object.
@@ -94,7 +94,7 @@ TSL object that represents the vertex bitangent in local space of the current re
 
 ### .bitangentView : Node.<vec3> (constant)
 
-TSL object that represents the vertex bitangent in view space of the current rendered object.
+TSL object that represents the bitangent in view space of the current rendered object. In the fragment stage, it is derived from the shading normal [normalView](TSL.html#normalView), so it follows normal or bump mapping.
 
 ### .bitangentViewFrame : Node.<vec3> (constant)
 
@@ -104,7 +104,7 @@ Reference: http://www.thetenthplanet.de/archives/1180
 
 ### .bitangentWorld : Node.<vec3> (constant)
 
-TSL object that represents the vertex bitangent in world space of the current rendered object.
+TSL object that represents the bitangent in world space of the current rendered object. In the fragment stage, it is derived from the shading normal [normalWorld](TSL.html#normalWorld), so it follows normal or bump mapping.
 
 ### .cameraFar : UniformNode.<float> (constant)
 
@@ -152,7 +152,7 @@ TSL object that represents the shader variable `Clearcoat`.
 
 ### .clearcoatNormalView : Node.<vec3> (constant)
 
-TSL object that represents the clearcoat vertex normal of the current rendered object in view space.
+TSL object that represents the clearcoat normal of the current rendered object in view space. In the fragment stage, the value includes the material's `clearcoatNormalMap` (or `clearcoatNormalNode`).
 
 ### .clearcoatRoughness : PropertyNode.<float> (constant)
 
@@ -168,7 +168,7 @@ Clips the history sample to the neighbourhood AABB by projecting it toward the b
 
 ### .collectNeighborhood (constant)
 
-Single 3×3 neighbourhood pass over the beauty buffer. One textureLoad per tap feeds both the YCoCg variance-clipping box (colour) and the SSR ray-length statistics (alpha), which previously required two separate 3×3 fetches of the same texture.
+Single 3×3 neighbourhood pass: the beauty buffer feeds the YCoCg and coverage variance-clipping box, the hit distance texture the SSR ray-length statistics.
 
 Sampling is done on the beauty-texel grid (`beautyTexel + offset`), so the taps are distinct source texels even when the beauty buffer is lower resolution than the resolve pass (upscaling).
 
@@ -250,7 +250,7 @@ Temporal accumulation variance factor in `[0, 1]`. Higher values mean more histo
 
 ### .ggxReflectionSample (constant)
 
-Importance-samples the GGX/VNDF specular lobe for one pixel and returns the reflected ray direction plus the Monte-Carlo weight to apply to the gathered radiance, along with the GGX terms the SSR env-miss MIS fallback needs.
+Importance-samples the GGX/VNDF specular lobe for one pixel and returns the reflected view-space ray direction.
 
 ### .globalId : ComputeBuiltinNode.<uvec3> (constant)
 
@@ -271,8 +271,8 @@ TSL object that contextually represents specific index data depending on the sha
 Within the vertex and fragment stages, `instanceIndex` will represent the index of the current mesh instance being evaluated by the shader. In these stages, use `instanceIndex` to modify a mesh based on its instance or to select per-instance data.
 
 ```js
-// instanceIndex will equal the current mesh's instance index between 0-500
-const material = new THREE.BasicNodeMaterial();
+// instanceIndex will equal the current mesh's instance index between 0-499
+const material = new THREE.MeshBasicNodeMaterial();
 material.positionNode = vec3( instanceIndex.mod( 10 ), instanceIndex.div( 10 ), 0 );
 const mesh = new THREE.InstancedMesh( geometry, material, 500 );
 ```
@@ -281,9 +281,9 @@ Within the compute stage, `instanceIndex` will represent the global index of a c
 
 ```js
 // instanceIndex will equal value between 0 - 255
-const computeFn = Fn() => {
+const computeFn = Fn( () => {
 	storageBuffer.element( instanceIndex ).assign( instanceIndex );
-} )().compute( 255 )
+} )().compute( 256 )
 ```
 
 ### .invocationLocalIndex : IndexNode (constant)
@@ -334,7 +334,7 @@ TSL object that represents the shader variable `IridescenceThickness`.
 
 ### .karisTemporalBlend (constant)
 
-Inverse-luminance temporal blend with optional adaptive trust (Karis-style).
+Inverse-luminance temporal blend with optional adaptive trust (Karis-style). Returns the weight of the raw input, so the coverage blends like the color.
 
 ### .lobeNormalFalloff (constant)
 
@@ -350,13 +350,31 @@ Evaluated entirely in cosine space: with `angle² ≈ 2(1 − cosθ)`, the origi
 
 A non-linearized 3-dimensional representation of the current invocation's position within a 3D workgroup grid.
 
+### .lodTransition : Node.<float> (constant)
+
+TSL object that represents the opacity of the level of detail drawn by the current object, from `0` to `1`: the levels of a [LOD](LOD.html) with [LOD#transition](LOD.html#transition) crossfade over their hysteresis band. `1` for objects outside of LODs and levels drawn alone. The opacities of the two levels in a transition add up to `1`.
+
+```js
+material.opacityNode = lodTransition;
+```
+
+### .lodTransitionState : UniformNode.<float> (constant)
+
+TSL object that represents the crossfade state of the level of the nearest [LOD](LOD.html) above the object: the progress of the transition when the level fades in, the progress minus one when it fades out ( the current level ) and `1` when it is drawn alone. Drawing pipelines which select the levels on the GPU override it per instance.
+
 ### .mapAo (constant)
 
 Maps an AO factor for edge-stopping comparisons.
 
+### .matcapUV : Node.<vec2> (constant)
+
+TSL object that represents the matcap uv coordinates.
+
+Can be used to compute texture coordinates for projecting a matcap onto a mesh. Used by [MeshMatcapNodeMaterial](MeshMatcapNodeMaterial.html).
+
 ### .materialAO : Node.<float> (constant)
 
-TSL object that represents the ambient occlusion map of the current material. The value is composed via `aoMap.r` - 1 \* `aoMapIntensity` + 1.
+TSL object that represents the ambient occlusion map of the current material. The value is composed via ( `aoMap.r` - 1 ) \* `aoMapIntensity` + 1.
 
 ### .materialAlphaTest : Node.<float> (constant)
 
@@ -384,11 +402,11 @@ TSL object that represents the clearcoat of the current material. The value is c
 
 ### .materialClearcoatNormal : Node.<vec3> (constant)
 
-TSL object that represents the clearcoat normal of the current material. The value will be either `clearcoatNormalMap` or `normalView`.
+TSL object that represents the clearcoat normal of the current material. The value will be either the normal perturbed by `clearcoatNormalMap` (scaled by `clearcoatNormalScale`) or `normalView`.
 
 ### .materialClearcoatRoughness : Node.<float> (constant)
 
-TSL object that represents the clearcoat roughness of the current material. The value is composed via `clearcoatRoughness` \* `clearcoatRoughnessMap.r`.
+TSL object that represents the clearcoat roughness of the current material. The value is composed via `clearcoatRoughness` \* `clearcoatRoughnessMap.g`.
 
 ### .materialColor : Node.<vec3> (constant)
 
@@ -460,7 +478,7 @@ TSL object that represents the metalness of the current material. The value is c
 
 ### .materialNormal : Node.<vec3> (constant)
 
-TSL object that represents the normal of the current material. The value will be either `normalMap` \* `normalScale`, `bumpMap` \* `bumpScale` or `normalView`.
+TSL object that represents the normal of the current material in view space. The value will be either the normal perturbed by `normalMap` (scaled by `normalScale`), the normal perturbed by `bumpMap` (scaled by `bumpScale`) or `normalView`.
 
 ### .materialOpacity : Node.<float> (constant)
 
@@ -508,11 +526,11 @@ TSL object that represents the specular of the current material.
 
 ### .materialSpecularColor : Node.<vec3> (constant)
 
-TSL object that represents the specular color of the current material. The value is composed via `specularColor` \* `specularMap.rgb`.
+TSL object that represents the specular color of the current material. The value is composed via `specularColor` \* `specularColorMap.rgb`.
 
 ### .materialSpecularIntensity : Node.<float> (constant)
 
-TSL object that represents the specular intensity of the current material. The value is composed via `specularIntensity` \* `specularMap.a`.
+TSL object that represents the specular intensity of the current material. The value is composed via `specularIntensity` \* `specularIntensityMap.a`.
 
 ### .materialSpecularStrength : Node.<float> (constant)
 
@@ -534,21 +552,13 @@ TSL object that represents the object's model view in `mediump` precision.
 
 TSL object that represents the shader variable `Metalness`.
 
-### .misPowerHeuristic (constant)
-
-MIS power heuristic with β = 2: `pdfA² / (pdfA² + pdfB²)`. Weights the contribution of the strategy that produced `pdfA` against the other strategy.
-
-See:
-
-*   Eric Veach, \*Optimally Combining Sampling Techniques for Monte Carlo Rendering\*
-
 ### .modelDirection : ModelNode.<vec3> (constant)
 
 TSL object that represents the object's direction in world space.
 
 ### .modelNormalMatrix : UniformNode.<mat3> (constant)
 
-TSL object that represents the object's normal matrix.
+TSL object that represents the normal matrix of the object's world matrix. It transforms normals from local to world space. Unlike [Object3D#normalMatrix](Object3D.html#normalMatrix), it does not include the camera's view matrix.
 
 ### .modelPosition : ModelNode.<vec3> (constant)
 
@@ -582,10 +592,6 @@ TSL object that represents the object's world matrix.
 
 TSL object that represents the object's inverse world matrix.
 
-### .mvpLine : Node.<vec4> (constant)
-
-TSL node acting as a custom Model-View-Projection (MVP) for fat lines, expanding 3D segments into screen/world-facing ribbons of a specified width.
-
 ### .normalFlat : Node.<vec3> (constant)
 
 TSL object that represents the flat vertex normal of the current rendered object in view space.
@@ -600,7 +606,7 @@ TSL object that represents the vertex normal of the current rendered object in l
 
 ### .normalView : Node.<vec3> (constant)
 
-TSL object that represents the vertex normal of the current rendered object in view space.
+TSL object that represents the shading normal of the current rendered object in view space. In the fragment stage, the value is the material's `normalNode` if set, otherwise the normal with the material's normal or bump mapping applied, flipped on back faces (`MeshBasicNodeMaterial` always uses the vertex normal). Use [normalViewGeometry](TSL.html#normalViewGeometry) for the unperturbed vertex normal.
 
 ### .normalViewGeometry : Node.<vec3> (constant)
 
@@ -608,7 +614,7 @@ TSL object that represents the vertex normal of the current rendered object in v
 
 ### .normalWorld : Node.<vec3> (constant)
 
-TSL object that represents the vertex normal of the current rendered object in world space.
+TSL object that represents the shading normal of the current rendered object in world space. It is derived from [normalView](TSL.html#normalView), so it includes normal or bump mapping. Use [normalWorldGeometry](TSL.html#normalWorldGeometry) for the unperturbed vertex normal.
 
 ### .normalWorldGeometry : Node.<vec3> (constant)
 
@@ -639,9 +645,9 @@ TSL object that represents a uniform group node which is updated once per object
 
 TSL object that represents the shader variable `Output`.
 
-### .parallaxDirection : Node.<mat3> (constant)
+### .parallaxDirection : Node.<vec3> (constant)
 
-TSL object that represents the parallax direction.
+TSL object that represents the parallax direction, which is the surface-to-camera direction in tangent space.
 
 ### .planeDistance (constant)
 
@@ -675,7 +681,7 @@ TSL object that represents the vertex position in view space of the current rend
 
 ### .positionViewDirection : VaryingNode.<vec3> (constant)
 
-TSL object that represents the position view direction of the current rendered object.
+TSL object that represents the normalized direction from the fragment toward the camera in view space. For orthographic cameras, the value is `( 0, 0, 1 )`.
 
 ### .positionWorld : VaryingNode.<vec3> (constant)
 
@@ -683,7 +689,7 @@ TSL object that represents the vertex position in world space of the current ren
 
 ### .positionWorldDirection : Node.<vec3> (constant)
 
-TSL object that represents the position world direction of the current rendered object.
+TSL object that represents the normalized direction from the origin of the current rendered object to the vertex in world space. The rotation and scale of the world matrix are applied, the translation is ignored.
 
 ### .projectWorldToUV (constant)
 
@@ -733,33 +739,25 @@ TSL object that represents the shader variable `Retroreflectivity`.
 
 TSL object that represents the shader variable `Roughness`.
 
-### .sampleBilinearTap (constant)
+### .screenCoordinate : Node.<vec2> (constant)
 
-Single bilinear history tap with plane-distance and normal confidence.
-
-### .sampleHistory4Tap (constant)
-
-Geometrically-weighted 4-tap bilinear history sample.
-
-### .screenCoordinate : ScreenNode.<vec2> (constant)
-
-TSL object that represents the current `x`/`y` pixel position on the screen in physical pixel units.
+TSL object that represents the current `x`/`y` pixel position on the screen in physical pixel units. The coordinates are window-relative according to WebGPU standards.
 
 ### .screenDPR : UniformNode.<float> (constant)
 
 TSL object that represents the current DPR.
 
-### .screenSize : ScreenNode.<vec2> (constant)
+### .screenSize : UniformNode.<vec2> (constant)
 
 TSL object that represents the screen resolution in physical pixel units.
 
-### .screenUV : ScreenNode.<vec2> (constant)
+### .screenUV : Node.<vec2> (constant)
 
 TSL object that represents normalized screen coordinates, unitless in `[0, 1]`.
 
 ### .shadowPositionWorld : Node.<vec3> (constant)
 
-TSL object that represents the vertex position in world space during the shadow pass.
+TSL object that represents the world space position used to look up the shadow map when receiving shadows. Defaults to `positionWorld`. It is replaced by `material.receivedShadowPositionNode` if set, or by the ray sample position when rendering volumetric lighting.
 
 ### .sheen : PropertyNode.<vec3> (constant)
 
@@ -838,7 +836,7 @@ TSL object that represents the shader variable `Thickness`.
 
 Represents the elapsed time in seconds.
 
-### .toneMappingExposure : RendererReferenceNode.<vec3> (constant)
+### .toneMappingExposure : RendererReferenceNode.<float> (constant)
 
 TSL object that represents the global tone mapping exposure of the renderer.
 
@@ -848,33 +846,33 @@ TSL object that represents the shader variable `Transmission`.
 
 ### .velocity : VelocityNode (constant)
 
-TSL object that represents the velocity of a render pass.
+TSL object that represents the velocity of a render pass. The value is the difference between the current and previous position in NDC space (`xy`, Y up), not a uv offset.
 
-### .velocityToUVOffset (constant)
+### .velocityViewZ : Node.<float> (constant)
 
-Converts screen-space velocity (NDC derivative) to a UV reprojection offset.
+TSL object that represents the change of the view-space depth since the previous frame. It depends on the uniforms of [velocity](TSL.html#velocity), so it must be used together with it in the same material.
 
 ### .vertexIndex : IndexNode (constant)
 
 TSL object that represents the index of a vertex within a mesh.
 
-### .viewport : ScreenNode.<vec4> (constant)
+### .viewport : UniformNode.<vec4> (constant)
 
 TSL object that represents the viewport rectangle as `x`, `y`, `width` and `height` in physical pixel units.
 
-### .viewportCoordinate : ScreenNode.<vec2> (constant)
+### .viewportCoordinate : Node.<vec2> (constant)
 
 TSL object that represents the current `x`/`y` pixel position on the viewport in physical pixel units.
 
 ### .viewportLinearDepth : ViewportDepthNode (constant)
 
-TSL object that represents the linear (orthographic) depth value of the current fragment
+TSL object that represents the linear (orthographic) depth stored in the viewport depth texture at the current fragment's screen position, i.e. the depth of the geometry behind the fragment. Use `linearDepth()` for the depth of the current fragment itself.
 
-### .viewportSize : ScreenNode.<vec2> (constant)
+### .viewportSize : Node.<vec2> (constant)
 
 TSL object that represents the viewport resolution in physical pixel units.
 
-### .viewportUV : ScreenNode.<vec2> (constant)
+### .viewportUV : Node.<vec2> (constant)
 
 TSL object that represents normalized viewport coordinates, unitless in `[0, 1]`.
 
@@ -920,6 +918,8 @@ The node for which a constant should be created.
 **name**
 
 The name of the constant in the shader.
+
+Default is `null`.
 
 ### .Continue() : ExpressionNode
 
@@ -982,7 +982,7 @@ The parameters for the conditional node.
 
 **Returns:** The conditional node.
 
-### .Var( node : Node, name : string ) : VarNode
+### .Var( node : Node, name : string, addressSpace : 'private' ) : VarNode
 
 TSL function for creating a var node.
 
@@ -993,6 +993,14 @@ The node for which a variable should be created.
 **name**
 
 The name of the variable in the shader.
+
+Default is `null`.
+
+**addressSpace**
+
+The address space of the variable. A `'private'` variable is declared in module scope.
+
+Default is `null`.
 
 ### .abs( x : Node | number ) : Node
 
@@ -1172,7 +1180,7 @@ The source type.
 
 ### .atan( y : Node | number, x : Node | number ) : Node
 
-Returns the arc-tangent of the parameter. If two parameters are provided, the result is `atan2(y/x)`.
+Returns the arc-tangent of the parameter. If two parameters are provided, the result is `atan2( y, x )`.
 
 **y**
 
@@ -1190,21 +1198,9 @@ Returns the inverse hyperbolic tangent of the parameter.
 
 The parameter.
 
-### .atomicAdd( pointerNode : Node, valueNode : Node ) : AtomicFunctionNode
+### .atomicAdd( pointerNode : Node, valueNode : Node.<(uint|int)> ) : AtomicFunctionNode
 
-Increments the value stored in the atomic variable.
-
-**pointerNode**
-
-An atomic variable or element of an atomic buffer.
-
-**valueNode**
-
-The value that mutates the atomic variable.
-
-### .atomicAnd( pointerNode : Node, valueNode : Node ) : AtomicFunctionNode
-
-Stores in an atomic variable the bitwise AND of its value with a parameter.
+Increments the value stored in the atomic variable and returns the value stored in the atomic variable before the operation.
 
 **pointerNode**
 
@@ -1214,7 +1210,31 @@ An atomic variable or element of an atomic buffer.
 
 The value that mutates the atomic variable.
 
-### .atomicFunc( method : string, pointerNode : Node, valueNode : Node ) : AtomicFunctionNode
+### .atomicAnd( pointerNode : Node, valueNode : Node.<(uint|int)> ) : AtomicFunctionNode
+
+Stores, in an atomic variable, the bitwise AND of its value with a parameter and returns the value stored in the atomic variable before the operation.
+
+**pointerNode**
+
+An atomic variable or element of an atomic buffer.
+
+**valueNode**
+
+The value that mutates the atomic variable.
+
+### .atomicExchange( pointerNode : Node, valueNode : Node.<(uint|int)> ) : AtomicFunctionNode
+
+Stores a value in the atomic variable and returns the original value stored in the atomic variable before the operation.
+
+**pointerNode**
+
+An atomic variable or element of an atomic buffer.
+
+**valueNode**
+
+The value that mutates the atomic variable.
+
+### .atomicFunc( method : string, pointerNode : Node, valueNode : Node.<(uint|int)> ) : AtomicFunctionNode
 
 TSL function for appending an atomic function call into the programmatic flow of a compute shader.
 
@@ -1238,21 +1258,9 @@ Loads the value stored in the atomic variable.
 
 An atomic variable or element of an atomic buffer.
 
-### .atomicMax( pointerNode : Node, valueNode : Node ) : AtomicFunctionNode
+### .atomicMax( pointerNode : Node, valueNode : Node.<(uint|int)> ) : AtomicFunctionNode
 
-Stores in an atomic variable the maximum between its current value and a parameter.
-
-**pointerNode**
-
-An atomic variable or element of an atomic buffer.
-
-**valueNode**
-
-The value that mutates the atomic variable.
-
-### .atomicMin( pointerNode : Node, valueNode : Node ) : AtomicFunctionNode
-
-Stores in an atomic variable the minimum between its current value and a parameter.
+Stores, in an atomic variable, the maximum between its current value and a parameter and returns the value stored in the atomic variable before the operation.
 
 **pointerNode**
 
@@ -1262,7 +1270,19 @@ An atomic variable or element of an atomic buffer.
 
 The value that mutates the atomic variable.
 
-### .atomicNode( method : string, pointerNode : Node, valueNode : Node ) : AtomicFunctionNode
+### .atomicMin( pointerNode : Node, valueNode : Node.<(uint|int)> ) : AtomicFunctionNode
+
+Stores, in an atomic variable, the minimum between its current value and a parameter and returns the value stored in the atomic variable before the operation.
+
+**pointerNode**
+
+An atomic variable or element of an atomic buffer.
+
+**valueNode**
+
+The value that mutates the atomic variable.
+
+### .atomicNode( method : string, pointerNode : Node, valueNode : Node.<(uint|int)> ) : AtomicFunctionNode
 
 TSL function for creating an atomic function node.
 
@@ -1278,9 +1298,9 @@ An atomic variable or element of an atomic buffer.
 
 The value that mutates the atomic variable.
 
-### .atomicOr( pointerNode : Node, valueNode : Node ) : AtomicFunctionNode
+### .atomicOr( pointerNode : Node, valueNode : Node.<(uint|int)> ) : AtomicFunctionNode
 
-Stores in an atomic variable the bitwise OR of its value with a parameter.
+Stores, in an atomic variable, the bitwise OR of its value with a parameter and returns the value stored in the atomic variable before the operation.
 
 **pointerNode**
 
@@ -1290,7 +1310,7 @@ An atomic variable or element of an atomic buffer.
 
 The value that mutates the atomic variable.
 
-### .atomicStore( pointerNode : Node, valueNode : Node ) : AtomicFunctionNode
+### .atomicStore( pointerNode : Node, valueNode : Node.<(uint|int)> ) : AtomicFunctionNode
 
 Stores a value in the atomic variable.
 
@@ -1302,9 +1322,9 @@ An atomic variable or element of an atomic buffer.
 
 The value that mutates the atomic variable.
 
-### .atomicSub( pointerNode : Node, valueNode : Node ) : AtomicFunctionNode
+### .atomicSub( pointerNode : Node, valueNode : Node.<(uint|int)> ) : AtomicFunctionNode
 
-Decrements the value stored in the atomic variable.
+Decrements the value stored in the atomic variable and returns the value stored in the atomic variable before the operation.
 
 **pointerNode**
 
@@ -1314,9 +1334,9 @@ An atomic variable or element of an atomic buffer.
 
 The value that mutates the atomic variable.
 
-### .atomicXor( pointerNode : Node, valueNode : Node ) : AtomicFunctionNode
+### .atomicXor( pointerNode : Node, valueNode : Node.<(uint|int)> ) : AtomicFunctionNode
 
-Stores in an atomic variable the bitwise XOR of its value with a parameter.
+Stores, in an atomic variable, the bitwise XOR of its value with a parameter and returns the value stored in the atomic variable before the operation.
 
 **pointerNode**
 
@@ -1398,12 +1418,6 @@ TSL function representing the vertex shader batching setup. Applies the batch tr
 
 The batched mesh.
 
-### .bentNormalView() : Node.<vec3>
-
-TSL function for computing bent normals.
-
-**Returns:** Bent normals.
-
 ### .bilateralBlur( node : Node.<vec4>, directionNode : Node.<(vec2|float)>, sigma : number, sigmaColor : number ) : BilateralBlurNode
 
 TSL function for creating a bilateral blur node for post processing.
@@ -1426,7 +1440,7 @@ Controls the spatial kernel of the blur filter. Higher values mean a wider blur 
 
 Controls the intensity kernel. Higher values allow more color difference to be blurred together.
 
-### .billboarding( config : Object ) : Node.<vec3>
+### .billboarding( config : Object ) : Node.<vec4>
 
 This can be used to achieve a billboarding behavior for flat meshes. That means they are oriented always towards the camera.
 
@@ -1476,17 +1490,13 @@ The first input.
 
 The second input.
 
-### .bitNot( a : Node, b : Node ) : OperatorNode
+### .bitNot( a : Node ) : OperatorNode
 
 Performs bitwise NOT on a node.
 
 **a**
 
-The first input.
-
-**b**
-
-The second input.
+The input value.
 
 ### .bitOr( a : Node, b : Node ) : OperatorNode
 
@@ -1750,17 +1760,27 @@ The node whose context should be modified.
 
 Default is `null`.
 
-### .builtinGIContext( aoNode : Node.<float>, giNode : Node.<vec3>, node : Node ) : ContextNode
+### .builtinIndirectDiffuseContext( diffuseNode : Node.<vec4>, node : Node ) : ContextNode
 
-TSL function for defining a built-in global illumination context for a given node. The AO node modulates the indirect lighting of the materials, the GI node is added to their irradiance without being modulated by the AO since it already accounts for occlusion.
+TSL function for defining a built-in indirect diffuse context for a given node. The node holds irradiance in RGB and coverage in alpha, e.g. global illumination. The materials add the irradiance as is, without applying occlusion, and scale their own occluded irradiance by one minus the coverage. The context skips materials with `transparent` enabled.
 
-**aoNode**
+**diffuseNode**
 
-The ambient occlusion value node to apply.
+The indirect diffuse irradiance and coverage node to apply.
 
-**giNode**
+**node**
 
-The indirect diffuse irradiance node to add.
+The node whose context should be modified.
+
+Default is `null`.
+
+### .builtinIndirectSpecularContext( specularNode : Node.<vec4>, node : Node ) : ContextNode
+
+TSL function for defining a built-in indirect specular context for a given node. The node holds radiance in RGB and coverage in alpha, e.g. screen space reflections. The materials add the radiance as is and scale their own radiance by one minus the coverage, then shade the sum with their BRDF. The context skips materials with `transparent` enabled.
+
+**specularNode**
+
+The indirect specular radiance and coverage node to apply.
 
 **node**
 
@@ -1880,7 +1900,7 @@ References:
 
 *   ASC CDL v1.2
 *   [https://blender.stackexchange.com/a/55239/43930](https://blender.stackexchange.com/a/55239/43930)
-*   [https://docs.acescentral.com/specifications/acescc/](https://docs.acescentral.com/specifications/acescc/)
+*   [https://docs.acescentral.com/encodings/acescc/](https://docs.acescentral.com/encodings/acescc/)
 
 ### .ceil( x : Node | number ) : Node
 
@@ -1897,6 +1917,8 @@ Creates a 2x2 checkerboard pattern that can be used as procedural texture data.
 **coord**
 
 The uv coordinates.
+
+Default is `uv()`.
 
 **Returns:** The result data.
 
@@ -2080,7 +2102,7 @@ The color to unpack.
 
 **Deprecated:** since r185. Use [unpackRGBToNormal](TSL.html#unpackRGBToNormal) instead.
 
-### .compute( node : Node, count : number | Array.<number>, workgroupSize : Array.<number> ) : ComputeNode
+### .compute( node : Node, count : number | Array.<number> | IndirectStorageBufferAttribute, workgroupSize : Array.<number> ) : ComputeNode
 
 TSL function for creating a compute node.
 
@@ -2090,15 +2112,13 @@ The TSL logic for the compute shader.
 
 **count**
 
-The compute count or dispatch size.
+The compute count or dispatch size. A number defines the total number of invocations. An array \[x, y, z\] defines the number of workgroups per dimension, each executing `workgroupSize` invocations. An `IndirectStorageBufferAttribute` defines the workgroup grid via its first three values. Arrays and indirect dispatches require the WebGPU backend.
 
 **workgroupSize**
 
 The workgroup size.
 
 Default is `[64]`.
-
-**Returns:** ,
 
 ### .computeBuiltin( name : string, nodeType : string ) : ComputeBuiltinNode
 
@@ -2238,27 +2258,39 @@ The parameter.
 
 Finds the number of consecutive 0 bits starting from the most significant bit of the input value.
 
-Can only be used with [WebGPURenderer](WebGPURenderer.html) and a WebGPU backend.
+Can only be used with [WebGPURenderer](WebGPURenderer.html). The WebGL 2 backend uses an emulated implementation.
 
 **x**
 
 The input value.
 
-### .countOneBits() : Node
+### .countOneBits( x : Node | number ) : Node
 
 Finds the number of '1' bits set in the input value
 
-Can only be used with [WebGPURenderer](WebGPURenderer.html) and a WebGPU backend.
+Can only be used with [WebGPURenderer](WebGPURenderer.html). The WebGL 2 backend uses an emulated implementation.
+
+**x**
+
+The input value.
 
 ### .countTrailingZeros( x : Node | number ) : Node
 
 Finds the number of consecutive 0 bits from the least significant bit of the input value, which is also the index of the least significant bit of the input value.
 
-Can only be used with [WebGPURenderer](WebGPURenderer.html) and a WebGPU backend.
+Can only be used with [WebGPURenderer](WebGPURenderer.html). The WebGL 2 backend uses an emulated implementation.
 
 **x**
 
 The input value.
+
+### .createSampleBilinearTap()
+
+Single bilinear history tap with plane-distance and normal confidence.
+
+### .createSampleHistory4Tap()
+
+Geometrically-weighted 4-tap bilinear history sample.
 
 ### .createVar( node : Node, name : string ) : VarNode
 
@@ -2272,7 +2304,7 @@ The node for which a variable should be created.
 
 The name of the variable in the shader.
 
-### .cross( x : Node.<(vec2|vec3)>, y : Node.<(vec2|vec3)> ) : Node.<(float|vec3)>
+### .cross( x : Node.<vec3>, y : Node.<vec3> ) : Node.<vec3>
 
 Calculates the cross product of two vectors.
 
@@ -2358,7 +2390,7 @@ Input coordinate vector.
 
 ### .dFdx( x : Node | number ) : Node
 
-Returns the partial derivative of the parameter with respect to x.
+Returns the partial derivative of the parameter with respect to x. Only available in the fragment stage.
 
 **x**
 
@@ -2366,7 +2398,7 @@ The parameter.
 
 ### .dFdy( x : Node | number ) : Node
 
-Returns the partial derivative of the parameter with respect to y.
+Returns the partial derivative of the parameter with respect to y. Only available in the fragment stage.
 
 **x**
 
@@ -2410,25 +2442,19 @@ Convert a quantity in radians to degrees.
 
 The input in radians.
 
-### .denoise( node : Node, depthNode : Node.<float>, normalNode : Node.<vec3>, camera : Camera ) : DenoiseNode
+### .denoise( node : Node, options : Object ) : DenoiseNode
 
-TSL function for creating a denoise effect.
+TSL function for creating a denoise node that filters a single noisy frame or texture, see [DenoiseNode](DenoiseNode.html).
 
 **node**
 
-The node that represents the input of the effect (e.g. AO).
+The noisy input.
 
-**depthNode**
+**options**
 
-A node that represents the scene's depth.
+The guides and options, see [DenoiseNode](DenoiseNode.html).
 
-**normalNode**
-
-A node that represents the scene's normals.
-
-**camera**
-
-The camera the scene is rendered with.
+Default is `{}`.
 
 ### .densityFogFactor( density : Node )
 
@@ -2498,6 +2524,28 @@ A reference to the camera.
 
 Options for the internal render target.
 
+### .depthToViewZ( depth : Node.<float>, near : Node.<float>, far : Node.<float>, camera : Camera ) : Node.<float>
+
+TSL function for converting a depth value to a viewZ value.
+
+It supports perspective and orthographic cameras and any depth buffer type.
+
+**depth**
+
+The depth value.
+
+**near**
+
+The camera's near value.
+
+**far**
+
+The camera's far value.
+
+**camera**
+
+The camera that produced the depth value.
+
 ### .determinant( x : Node.<(mat2|mat3|mat4)> ) : Node.<float>
 
 Returns the determinant of a matrix.
@@ -2554,6 +2602,18 @@ The first point.
 
 The second point.
 
+### .dither( color : Node.<vec4> ) : Node.<vec4>
+
+Adds a small amount of screen-space noise to the given color to remove the appearance of banding. The noise is in the range of ±0.5/255 and should be applied to the final color right before it is written to an 8-bit target.
+
+Based on Iestyn's RGB dither from [https://alex.vlachos.com/graphics/Alex\_Vlachos\_Advanced\_VR\_Rendering\_GDC2015.pdf](https://alex.vlachos.com/graphics/Alex_Vlachos_Advanced_VR_Rendering_GDC2015.pdf).
+
+**color**
+
+The input color.
+
+**Returns:** The dithered color.
+
 ### .div( a : Node, b : Node, …params : Node ) : OperatorNode
 
 Returns the division of two or more value.
@@ -2586,13 +2646,19 @@ Represents the viewZ depth values of the scene.
 
 Defines the effect's focus which is the distance along the camera's look direction in world units.
 
+Default is `1`.
+
 **focalLength**
 
 How far an object can be from the focal plane before it goes completely out-of-focus in world units.
 
+Default is `1`.
+
 **bokehScale**
 
 A unitless value for artistic purposes to adjust the size of the bokeh.
+
+Default is `1`.
 
 ### .dot( x : Node.<(vec2|vec3|vec4)>, y : Node.<(vec2|vec3|vec4)> ) : Node.<float>
 
@@ -2734,6 +2800,30 @@ A direction vector for sampling which is by default `positionWorldDirection`.
 
 Default is `positionWorldDirection`.
 
+### .evaluateGridIrradiance( atlas : Texture3DNode, uvw : Node.<vec3>, res : Node.<vec3>, normal : Node.<vec3> ) : Node.<vec3>
+
+Samples the packed SH atlas and evaluates L2 irradiance for the given normal.
+
+The atlas stores the seven RGBA sub-volumes stacked along Z, each occupying `( nz + 2 )` slices: one padding slice (a copy of the nearest edge slice) at each end to prevent color bleeding when the hardware trilinear filter reads across a sub-volume boundary.
+
+**atlas**
+
+The atlas texture node.
+
+**uvw**
+
+The probe-grid sample coordinate (texel centers).
+
+**res**
+
+The probe resolution.
+
+**normal**
+
+The world-space normal.
+
+**Returns:** The non-negative irradiance.
+
 ### .exp( x : Node | number ) : Node
 
 Returns the natural exponentiation of the parameter.
@@ -2778,7 +2868,7 @@ Default is `'void'`.
 
 ### .faceForward( N : Node.<(vec2|vec3|vec4)>, I : Node.<(vec2|vec3|vec4)>, Nref : Node.<(vec2|vec3|vec4)> ) : Node.<(vec2|vec3|vec4)>
 
-Returns a vector pointing in the same direction as another.
+Returns `N` if `dot( Nref, I ) < 0`, otherwise `-N`. With `Nref = N`, the result faces against the incident vector.
 
 **N**
 
@@ -2878,7 +2968,7 @@ Default is `false`.
 
 ### .fwidth( x : Node | number ) : Node
 
-Returns the sum of the absolute derivatives in x and y.
+Returns the sum of the absolute derivatives in x and y. Only available in the fragment stage.
 
 **x**
 
@@ -2956,7 +3046,7 @@ The depth texture.
 
 The camera's inverse projection matrix.
 
-**Returns:** The computed normal vector.
+**Returns:** The computed normal vector in view space.
 
 ### .getParallaxCorrectNormal( normal : Node.<vec3>, cubeSize : Node.<vec3>, cubePos : Node.<vec3> ) : Node.<vec3>
 
@@ -2997,6 +3087,20 @@ The camera's projection matrix.
 
 **Returns:** The fragment's screen position expressed as uv coordinates.
 
+### .getScreenPositionAndDepth( viewPosition : Node.<vec3>, projectionMatrix : Node.<mat4> ) : Node.<vec3>
+
+Computes a screen position expressed as uv coordinates and the depth value based on a fragment's position in view space and the camera's projection matrix. The inverse of [getViewPosition](TSL.html#getViewPosition).
+
+**viewPosition**
+
+The fragments position in view space.
+
+**projectionMatrix**
+
+The camera's projection matrix.
+
+**Returns:** The screen position expressed as uv coordinates (xy) and the depth value (z).
+
 ### .getScreenPositionFromClip( clipPosition : Node.<vec4> ) : Node.<vec2>
 
 Converts a clip-space position into a screen position expressed as uv coordinates.
@@ -3013,11 +3117,11 @@ Computes a position in view space based on a fragment's screen position expresse
 
 **screenPosition**
 
-The fragment's screen position expressed as uv coordinates.
+The fragment's screen position expressed as uv coordinates (origin at the top-left, like [screenUV](TSL.html#screenUV)).
 
 **depth**
 
-The fragment's depth value.
+The fragment's raw depth buffer value (not linearized).
 
 **projectionMatrixInverse**
 
@@ -3095,9 +3199,9 @@ The second input.
 
 TSL function for setting up hardware-based clipping.
 
-### .hash( seed : Node.<float> ) : Node.<float>
+### .hash( seed : Node.<uint> ) : Node.<float>
 
-Generates a hash value in the range `[0, 1]` from the given seed.
+Generates a hash value in the range `[0, 1]` from the given seed. The seed is converted to `uint`, so the fractional part of a float seed is discarded.
 
 **seed**
 
@@ -3145,7 +3249,7 @@ Default is `false`.
 
 ### .hue( color : Node.<vec3>, adjustment : Node.<float> ) : Node.<vec3>
 
-Updates the hue component of the given RGB color while preserving its luminance and saturation.
+Rotates the hue of the given RGB color around the gray axis. The perceived luminance is not preserved.
 
 **color**
 
@@ -3199,7 +3303,7 @@ Default is `null`.
 
 ### .instance( matrices : InstancedBufferAttribute | StorageInstancedBufferAttribute, colors : InstancedBufferAttribute | StorageInstancedBufferAttribute )
 
-TSL function representing the standard instancing vertex shader setup. Transforms positionLocal and normalLocal, and assigns varying color in-place.
+TSL function representing the standard instancing vertex shader setup. Transforms positionLocal, normalLocal and tangentLocal, and assigns varying color in-place.
 
 **matrices**
 
@@ -3330,7 +3434,7 @@ The parameter.
 
 ### .isBackgroundDepth( depth : Node.<float> ) : Node.<bool>
 
-Returns `true` if the given depth value belongs to the background, i.e. the cleared far plane. Takes the renderer's reversed depth buffer into account.
+Returns `true` if the given depth value belongs to the background, i.e. the cleared far plane.
 
 **depth**
 
@@ -3338,13 +3442,27 @@ The depth value.
 
 **Returns:** Whether the depth value belongs to the background.
 
+### .isDepthInFront( depth : Node.<float>, referenceDepth : Node.<float> ) : Node.<bool>
+
+Returns `true` if the given depth value is in front of the reference depth value, i.e. closer to the camera.
+
+**depth**
+
+The depth value.
+
+**referenceDepth**
+
+The reference depth value.
+
+**Returns:** Whether the depth value is in front of the reference depth value.
+
 ### .isolate( node : Node ) : IsolateNode
 
-TSL function for creating a cache node.
+TSL function for building a node in isolation. Nodes built inside it are not reused by the rest of the shader, while nodes already built outside it are still shared.
 
 **node**
 
-The node that should be cached.
+The node to build in isolation.
 
 ### .js( src : string, includes : Array.<Node> ) : CodeNode
 
@@ -3518,13 +3636,13 @@ The light source.
 
 ### .lightTargetDirection( light : Light ) : Node.<vec3>
 
-TSL function for getting the light target direction for the given light.
+TSL function for getting the normalized direction from the light's target toward the given light, in view space.
 
 **light**
 
 The light source.
 
-**Returns:** The light's target direction.
+**Returns:** The light's target direction in view space.
 
 ### .lightTargetPosition( light : Light ) : UniformNode.<vec3>
 
@@ -3558,11 +3676,11 @@ An array of lights.
 
 ### .linearDepth( value : Node.<float> ) : ViewportDepthNode.<float>
 
-TSL function for converting a perspective depth value to linear depth.
+TSL function for converting a depth buffer value to linear depth in the `[0, 1]` range (near to far). Perspective, orthographic and logarithmic depth are handled according to the camera and renderer.
 
 **value**
 
-The perspective depth. If `null` is provided, the current fragment's depth is used.
+The depth buffer value. If `null` is provided, the current fragment's depth is used.
 
 Default is `null`.
 
@@ -3579,6 +3697,22 @@ The color that should be tone mapped.
 The exposure.
 
 **Returns:** The tone mapped color.
+
+### .lodDither( noise : Node.<float> ) : Node.<bool>
+
+TSL function that returns whether the current fragment of a level of detail is drawn during the transition between two levels, a screen-door mask without blending: the masks of the two levels are complementary, every pixel is drawn by one of them.
+
+```js
+material.maskNode = lodDither();
+```
+
+**noise**
+
+The threshold of the fragment in `[0, 1)`, the same for the two levels.
+
+Default is `interleavedGradientNoise( screenCoordinate )`.
+
+**Returns:** Whether the fragment is drawn.
 
 ### .log( x : Node | number ) : Node
 
@@ -3646,14 +3780,6 @@ The size of the lookup table.
 
 Controls the intensity of the effect.
 
-### .matcapUV() : Node.<vec2>
-
-TSL function for creating a matcap uv node.
-
-Can be used to compute texture coordinates for projecting a matcap onto a mesh. Used by [MeshMatcapNodeMaterial](MeshMatcapNodeMaterial.html).
-
-**Returns:** The matcap UV coordinates.
-
 ### .materialReference( name : string, type : string, material : Material ) : MaterialReferenceNode
 
 TSL function for creating a material reference node.
@@ -3698,7 +3824,7 @@ The values to compare.
 
 ### .mix( a : Node | number, b : Node | number, t : Node | number ) : Node
 
-Linearly interpolates between two values.
+Linearly interpolates between two values: `a * ( 1 - t ) + b * t`. When method chained, the receiver is the interpolation value: `t.mix( a, b )`.
 
 **a**
 
@@ -3730,7 +3856,7 @@ The second parameter.
 
 ### .mod( a : Node, b : Node ) : OperatorNode
 
-Computes the remainder of dividing the first node by the second one.
+Computes the remainder of dividing the first node by the second one. Float operands use floored modulo (`a - b * floor( a / b )`, the result has the sign of `b`), integer operands use the `%` operator (truncated remainder with WebGPU, undefined for negative operands with WebGL).
 
 **a**
 
@@ -3850,7 +3976,7 @@ Represents the normal map data.
 
 **scaleNode**
 
-Controls the intensity of the effect.
+Controls the intensity of the effect. Only affects tangent space normal maps.
 
 Default is `null`.
 
@@ -3980,6 +4106,16 @@ The camera's near value.
 
 The camera's far value.
 
+### .orthonormalBasis( normal : Node.<vec3> ) : Node.<mat3>
+
+Returns a right-handed orthonormal basis around the normal.
+
+**normal**
+
+The unit vector.
+
+**Returns:** The tangent, the bitangent and the normal as columns.
+
 ### .oscSawtooth( t : Node.<float> ) : Node.<float>
 
 Generates a sawtooth wave oscillation based on a timer.
@@ -3987,6 +4123,8 @@ Generates a sawtooth wave oscillation based on a timer.
 **t**
 
 The timer to generate the oscillation with.
+
+Default is `time`.
 
 **Returns:** The oscillation node.
 
@@ -3998,6 +4136,8 @@ Generates a sine wave oscillation based on a timer.
 
 The timer to generate the oscillation with.
 
+Default is `time`.
+
 **Returns:** The oscillation node.
 
 ### .oscSquare( t : Node.<float> ) : Node.<float>
@@ -4008,6 +4148,8 @@ Generates a square wave oscillation based on a timer.
 
 The timer to generate the oscillation with.
 
+Default is `time`.
+
 **Returns:** The oscillation node.
 
 ### .oscTriangle( t : Node.<float> ) : Node.<float>
@@ -4017,6 +4159,8 @@ Generates a triangle wave oscillation based on a timer.
 **t**
 
 The timer to generate the oscillation with.
+
+Default is `time`.
 
 **Returns:** The oscillation node.
 
@@ -4176,6 +4320,16 @@ Converts each component of the vec2 to 16-bit floating-point values. The results
 **value**
 
 The 2-component vector to be packed
+
+### .packNormalToOctahedral( normal : Node.<vec3> ) : Node.<vec2>
+
+Encodes a nonzero direction as signed octahedral coordinates in `[-1, 1]` (Cigolle et al., [A Survey of Efficient Representations for Independent Unit Vectors](https://jcgt.org/published/0003/02/01/), 2014). Store the result in a signed two-channel format such as RG16F or RG16 snorm. The input does not need to be normalized.
+
+**normal**
+
+The nonzero direction to encode.
+
+**Returns:** The signed octahedral coordinates.
 
 ### .packNormalToRGB( node : Node.<vec3> ) : Node.<vec3>
 
@@ -4383,13 +4537,13 @@ The input texture.
 
 **uvNode**
 
-The uv node.
+The world space sampling direction.
 
 Default is `null`.
 
 **levelNode**
 
-The level node.
+The roughness in the `[0, 1]` range, converted to a mip level internally.
 
 Default is `null`.
 
@@ -4525,7 +4679,7 @@ The placeholder node if not assigned.
 
 Default is `null`.
 
-### .quadBroadcast( e : number, id : number ) : number
+### .quadBroadcast( e : Node | number, id : Node.<(uint|int)> | number ) : Node
 
 Broadcasts e from the quad invocation with id equal to id.
 
@@ -4539,7 +4693,7 @@ The quad invocation id to broadcast from.
 
 **Returns:** The broadcast value.
 
-### .quadSwapDiagonal( e : number ) : number
+### .quadSwapDiagonal( e : Node | number ) : Node
 
 Swaps e between invocations in the quad diagonally.
 
@@ -4549,7 +4703,7 @@ The value to swap from the current invocation.
 
 **Returns:** The value received from the swap operation.
 
-### .quadSwapX( e : number ) : number
+### .quadSwapX( e : Node | number ) : Node
 
 Swaps e between invocations in the quad in the X direction.
 
@@ -4559,7 +4713,7 @@ The value to swap from the current invocation.
 
 **Returns:** The value received from the swap operation.
 
-### .quadSwapY( e : number ) : number
+### .quadSwapY( e : Node | number ) : Node
 
 Swaps e between invocations in the quad in the Y direction.
 
@@ -4633,21 +4787,17 @@ Returns a random value for the given uv.
 
 The uv node.
 
-### .range( minNode : Node.<any>, maxNode : Node.<any> ) : RangeNode
+### .range( minNode : number | Color | Vector2 | Vector3 | Vector4, maxNode : number | Color | Vector2 | Vector3 | Vector4 ) : RangeNode
 
-TSL function for creating a range node.
+TSL function for creating a range node. The bounds must be constant values, uniforms or other dynamic nodes are not supported.
 
 **minNode**
 
-A node defining the lower bound of the range.
-
-Default is `float()`.
+The lower bound of the range.
 
 **maxNode**
 
-A node defining the upper bound of the range.
-
-Default is `float()`.
+The upper bound of the range.
 
 ### .rangeFogFactor( near : Node, far : Node )
 
@@ -4789,7 +4939,7 @@ The 3D object the reflector is linked to.
 
 Default is `new Object3D()`.
 
-**resolution**
+**resolutionScale**
 
 The resolution scale.
 
@@ -4819,7 +4969,7 @@ Anti-Aliasing samples of the internal render-target.
 
 **defaultTexture**
 
-The default texture node.
+The default texture.
 
 **reflector**
 
@@ -4913,7 +5063,7 @@ The target upper bound of the range.
 
 Default is `float(1)`.
 
-### .renderOutput( color : Node, toneMapping : number, outputColorSpace : string ) : RenderOutputNode
+### .renderOutput( color : Node, toneMapping : number, outputColorSpace : string, dithering : boolean ) : RenderOutputNode
 
 TSL function for creating a render output node.
 
@@ -4930,6 +5080,12 @@ Default is `null`.
 **outputColorSpace**
 
 The output color space.
+
+Default is `null`.
+
+**dithering**
+
+Whether to apply dithering or not.
 
 Default is `null`.
 
@@ -4973,6 +5129,18 @@ An optional node to which the context will be applied.
 Default is `null`.
 
 **Returns:** A context node that replaces the default UV coordinates.
+
+### .reprojectedBeauty( beautyPass : PassNode, prePass : PassNode ) : ReprojectedBeautyNode
+
+TSL function for creating a reprojected beauty node.
+
+**beautyPass**
+
+The beauty pass. It is rendered after the effect.
+
+**prePass**
+
+The pre-pass providing the depth and a `velocity` output with `vec3( velocity, velocityViewZ )`.
 
 ### .retroPass( scene : Scene, camera : Camera, options : Object ) : RetroPassNode
 
@@ -5063,6 +5231,8 @@ The rotation defined in radians.
 **center**
 
 The center of rotation
+
+Default is `vec2(0.5)`.
 
 **Returns:** The rotated uv coordinates.
 
@@ -5155,6 +5325,16 @@ Converts the given color value from linear-sRGB to sRGB color space.
 The linear-sRGB color.
 
 **Returns:** The sRGB color.
+
+### .safeHalfFloat( color : Node.<vec4> ) : Node.<vec4>
+
+Sanitizes the given color so it is safe for half float render targets. NaN and negative values become `0`, values above the half float range, including infinity, become `65504`.
+
+**color**
+
+The color to sanitize.
+
+**Returns:** The sanitized color.
 
 ### .sampler( value : TextureNode | Texture ) : Node
 
@@ -5296,9 +5476,11 @@ Generates a circle based on the uv coordinates.
 
 The uv to generate the circle.
 
+Default is `uv()`.
+
 **Returns:** The circle shape.
 
-### .sharedUniformGroup( name : string, order : number ) : UniformGroupNode
+### .sharedUniformGroup( name : string, order : number, updateType : string | null ) : UniformGroupNode
 
 TSL function for creating a shared uniform group node with the given name and order.
 
@@ -5311,6 +5493,12 @@ The name of the uniform group node.
 Influences the internal sorting.
 
 Default is `0`.
+
+**updateType**
+
+The update type of the uniform group node.
+
+Default is `null`.
 
 ### .sharpen( node : Node.<vec4>, sharpness : number | Node.<float>, denoise : boolean | Node.<bool> ) : SharpenNode
 
@@ -5402,6 +5590,14 @@ TSL function representing the standard skeletal animation vertex shader setup. T
 
 The skinned mesh.
 
+### .sky( directionNode : Node.<vec3> ) : SkyNode
+
+TSL function that creates a sky node, sampling the sky in the given direction.
+
+**directionNode**
+
+The direction to sample the sky in.
+
 ### .smaa( node : Node.<vec4> ) : SMAANode
 
 TSL function for creating a SMAA node for anti-aliasing via post processing.
@@ -5485,6 +5681,8 @@ The strength of the effect.
 **center**
 
 The center point
+
+Default is `vec2(0.5)`.
 
 **Returns:** The updated uv coordinates.
 
@@ -5583,11 +5781,11 @@ A node that represents the beauty pass's depth.
 
 **normalNode**
 
-A node that represents the beauty pass's normals.
+A node that represents the beauty pass's unit view-space normals.
 
 **options**
 
-Optional inputs for material and environment data.
+Optional inputs for material data.
 
 ### .sss( depthNode : TextureNode, camera : Camera, mainLight : DirectionalLight ) : SSSNode
 
@@ -5615,17 +5813,17 @@ The parent stack node.
 
 Default is `null`.
 
-### .step( x : Node | number, y : Node | number ) : Node
+### .step( edge : Node | number, x : Node | number ) : Node
 
-Generate a step function by comparing two values.
+Generate a step function by comparing two values. Returns `0` if `x < edge`, otherwise `1`. When method chained, the receiver is `x`: `x.step( edge )`.
+
+**edge**
+
+The edge value.
 
 **x**
 
-The y parameter.
-
-**y**
-
-The x parameter.
+The value to compare.
 
 ### .stepElement( x : Node | number, edge : Node | number ) : Node
 
@@ -5651,7 +5849,7 @@ The scene to render.
 
 The camera to render the scene with.
 
-### .storage( value : StorageBufferAttribute | StorageInstancedBufferAttribute | BufferAttribute, type : string | Struct, count : number ) : StorageBufferNode
+### .storage( value : StorageBufferAttribute | StorageInstancedBufferAttribute | BufferAttribute, type : string | Struct ) : StorageBufferNode
 
 TSL function for creating a storage buffer node.
 
@@ -5665,29 +5863,23 @@ The buffer type (e.g. `'vec3'`).
 
 Default is `null`.
 
-**count**
-
-The buffer count.
-
-Default is `0`.
-
 ### .storageBarrier() : BarrierNode
 
 TSL function for creating a storage barrier. All invocations must wait for each access to variables within the 'storage' address space to complete before the barrier can be passed.
 
-### .storageElement( storageBufferNode : StorageBufferNode, indexNode : Node ) : StorageArrayElementNode
+### .storageStruct( value : StorageBufferAttribute, structType : Struct ) : StorageStructNode
 
-TSL function for creating a storage element node.
+TSL function for creating a storage struct node.
 
-**storageBufferNode**
+**value**
 
-The storage buffer node.
+The buffer data.
 
-**indexNode**
+**structType**
 
-The index node that defines the element access.
+The struct type of the buffer.
 
-### .storageTexture( value : StorageTexture, uvNode : Node.<(vec2|vec3)>, storeNode : Node ) : StorageTextureNode
+### .storageTexture( value : StorageTexture, uvNode : Node.<(uvec2|uvec3)>, storeNode : Node ) : StorageTextureNode
 
 TSL function for creating a storage texture node.
 
@@ -5697,7 +5889,9 @@ The storage texture.
 
 **uvNode**
 
-The uv node.
+The integer texel coordinates (not normalized uvs).
+
+Default is `null`.
 
 **storeNode**
 
@@ -5705,7 +5899,7 @@ The value node that should be stored in the texture.
 
 Default is `null`.
 
-### .storageTexture3D( value : Storage3DTexture, uvNode : Node.<vec3>, storeNode : Node ) : StorageTexture3DNode
+### .storageTexture3D( value : Storage3DTexture, uvNode : Node.<uvec3>, storeNode : Node ) : StorageTexture3DNode
 
 TSL function for creating a 3D storage texture node.
 
@@ -5715,7 +5909,7 @@ The 3D storage texture.
 
 **uvNode**
 
-The uv node.
+The integer texel coordinates (not normalized uvs).
 
 Default is `null`.
 
@@ -5777,7 +5971,7 @@ Default is `null`.
 
 **Returns:** A node object wrapping the SubBuildNode instance.
 
-### .subgroupAdd( e : number ) : number
+### .subgroupAdd( e : Node | number ) : Node
 
 A reduction that adds e among all active invocations and returns that result.
 
@@ -5787,7 +5981,7 @@ The value provided to the reduction by the current invocation.
 
 **Returns:** The accumulated result of the reduction operation.
 
-### .subgroupAll( e : boolean ) : bool
+### .subgroupAll( e : Node.<bool> ) : Node.<bool>
 
 Returns true if e is true for all active invocations in the subgroup.
 
@@ -5797,7 +5991,7 @@ The predicate provided by the current invocation.
 
 **Returns:** The result of the computation.
 
-### .subgroupAnd( e : number ) : number
+### .subgroupAnd( e : Node | number ) : Node
 
 A reduction that performs a bitwise and of e among all active invocations and returns that result.
 
@@ -5807,7 +6001,7 @@ The value provided to the reduction by the current invocation.
 
 **Returns:** The result of the reduction operation.
 
-### .subgroupAny( e : boolean ) : bool
+### .subgroupAny( e : Node.<bool> ) : Node.<bool>
 
 Returns true if e is true for any active invocation in the subgroup
 
@@ -5817,7 +6011,7 @@ The predicate provided by the current invocation.
 
 **Returns:** The result of the computation.
 
-### .subgroupBallot( pred : bool ) : vec4..<u32>
+### .subgroupBallot( pred : Node.<bool> ) : Node.<uvec4>
 
 Returns a set of bitfields where the bit corresponding to subgroup\_invocation\_id is 1 if pred is true for that active invocation and 0 otherwise.
 
@@ -5829,7 +6023,7 @@ A boolean that sets the bit corresponding to the invocations subgroup invocation
 
 *   A bitfield corresponding to the pred value of each subgroup invocation.
 
-### .subgroupBroadcast( e : number, id : number ) : number
+### .subgroupBroadcast( e : Node | number, id : Node.<(uint|int)> | number ) : Node
 
 Broadcasts e from the invocation whose subgroup\_invocation\_id matches id, to all active invocations.
 
@@ -5843,7 +6037,7 @@ The subgroup invocation to broadcast from.
 
 **Returns:** The broadcast value.
 
-### .subgroupBroadcastFirst( e : number ) : number
+### .subgroupBroadcastFirst( e : Node | number ) : Node
 
 Broadcasts e from the active invocation with the lowest subgroup\_invocation\_id in the subgroup to all other active invocations.
 
@@ -5853,13 +6047,13 @@ The value to broadcast from the lowest subgroup invocation.
 
 **Returns:** The broadcast value.
 
-### .subgroupElect() : bool
+### .subgroupElect() : Node.<bool>
 
 Returns true if this invocation has the lowest subgroup\_invocation\_id among active invocations in the subgroup.
 
 **Returns:** The result of the computation.
 
-### .subgroupExclusiveAdd( e : number ) : number
+### .subgroupExclusiveAdd( e : Node | number ) : Node
 
 An exclusive scan that returns the sum of e for all active invocations with subgroup\_invocation\_id less than this invocation.
 
@@ -5869,7 +6063,7 @@ The value provided to the exclusive scan by the current invocation.
 
 **Returns:** The accumulated result of the exclusive scan operation.
 
-### .subgroupExclusiveMul( e : number ) : number
+### .subgroupExclusiveMul( e : Node | number ) : Node
 
 An exclusive scan that returns the product of e for all active invocations with subgroup\_invocation\_id less than this invocation.
 
@@ -5879,7 +6073,7 @@ The value provided to the exclusive scan by the current invocation.
 
 **Returns:** The accumulated result of the exclusive scan operation.
 
-### .subgroupInclusiveAdd( e : number ) : number
+### .subgroupInclusiveAdd( e : Node | number ) : Node
 
 An inclusive scan returning the sum of e for all active invocations with subgroup\_invocation\_id less than or equal to this invocation.
 
@@ -5889,7 +6083,7 @@ The value provided to the inclusive scan by the current invocation.
 
 **Returns:** The accumulated result of the inclusive scan operation.
 
-### .subgroupInclusiveMul( e : number ) : number
+### .subgroupInclusiveMul( e : Node | number ) : Node
 
 An inclusive scan returning the product of e for all active invocations with subgroup\_invocation\_id less than or equal to this invocation.
 
@@ -5899,7 +6093,7 @@ The value provided to the inclusive scan by the current invocation.
 
 **Returns:** The accumulated result of the inclusive scan operation.
 
-### .subgroupMax( e : number ) : number
+### .subgroupMax( e : Node | number ) : Node
 
 A reduction that performs a max of e among all active invocations and returns that result.
 
@@ -5909,7 +6103,7 @@ The value provided to the reduction by the current invocation.
 
 **Returns:** The result of the reduction operation.
 
-### .subgroupMin( e : number ) : number
+### .subgroupMin( e : Node | number ) : Node
 
 A reduction that performs a min of e among all active invocations and returns that result.
 
@@ -5919,7 +6113,7 @@ The value provided to the reduction by the current invocation.
 
 **Returns:** The result of the reduction operation.
 
-### .subgroupMul( e : number ) : number
+### .subgroupMul( e : Node | number ) : Node
 
 A reduction that multiplies e among all active invocations and returns that result.
 
@@ -5929,7 +6123,7 @@ The value provided to the reduction by the current invocation.
 
 **Returns:** The accumulated result of the reduction operation.
 
-### .subgroupOr( e : number ) : number
+### .subgroupOr( e : Node | number ) : Node
 
 A reduction that performs a bitwise or of e among all active invocations and returns that result.
 
@@ -5939,13 +6133,13 @@ The value provided to the reduction by the current invocation.
 
 **Returns:** The result of the reduction operation.
 
-### .subgroupShuffle( v : number, id : number ) : number
+### .subgroupShuffle( v : Node | number, id : Node.<(uint|int)> | number ) : Node
 
 Returns v from the active invocation whose subgroup\_invocation\_id matches id
 
 **v**
 
-The value to return from subgroup invocation id^mask.
+The value to return from subgroup invocation id.
 
 **id**
 
@@ -5953,13 +6147,13 @@ The subgroup invocation which returns the value v.
 
 **Returns:** The broadcast value.
 
-### .subgroupShuffleDown( v : number, delta : number ) : number
+### .subgroupShuffleDown( v : Node | number, delta : Node.<uint> | number ) : Node
 
 Returns v from the active invocation whose subgroup\_invocation\_id matches subgroup\_invocation\_id + delta
 
 **v**
 
-The value to return from subgroup invocation id^mask.
+The value to return from subgroup invocation subgroup\_invocation\_id + delta.
 
 **delta**
 
@@ -5967,21 +6161,21 @@ A value that offsets the current subgroup invocation.
 
 **Returns:** The broadcast value.
 
-### .subgroupShuffleUp( v : number, delta : number ) : number
+### .subgroupShuffleUp( v : Node | number, delta : Node.<uint> | number ) : Node
 
 Returns v from the active invocation whose subgroup\_invocation\_id matches subgroup\_invocation\_id - delta
 
 **v**
 
-The value to return from subgroup invocation id^mask.
+The value to return from subgroup invocation subgroup\_invocation\_id - delta.
 
 **delta**
 
-A value that offsets the current in.
+A value that offsets the current subgroup invocation.
 
 **Returns:** The broadcast value.
 
-### .subgroupShuffleXor( v : number, mask : number ) : number
+### .subgroupShuffleXor( v : Node | number, mask : Node.<uint> | number ) : Node
 
 Returns v from the active invocation whose subgroup\_invocation\_id matches subgroup\_invocation\_id ^ mask.
 
@@ -5995,7 +6189,7 @@ A bitmask that determines the target invocation via a XOR operation.
 
 **Returns:** The broadcast value.
 
-### .subgroupXor( e : number ) : number
+### .subgroupXor( e : Node | number ) : Node
 
 A reduction that performs a bitwise xor of e among all active invocations and returns that result.
 
@@ -6057,6 +6251,20 @@ Returns the hyperbolic tangent of the parameter.
 
 The parameter.
 
+### .temporalDenoise( node : Node, options : Object ) : DenoiseNode
+
+TSL function for creating a denoise node that accumulates a noisy screen-space effect in time before filtering it, see [DenoiseNode](DenoiseNode.html). It needs `velocity`.
+
+**node**
+
+The noisy input.
+
+**options**
+
+The guides and options, see [DenoiseNode](DenoiseNode.html).
+
+Default is `{}`.
+
 ### .texture( value : Texture | TextureNode, uvNode : Node.<(vec2|vec3)>, levelNode : Node.<int>, biasNode : Node.<float> ) : TextureNode
 
 TSL function for creating a texture node or sample a texture node already existing.
@@ -6105,53 +6313,39 @@ The level node.
 
 Default is `null`.
 
-### .texture3DLevel( value : Texture | TextureNode, uvNode : Node.<vec3>, levelNode : Node.<int> ) : TextureNode
+### .texture3DLevel( value : Data3DTexture, uvNode : Node.<vec3>, levelNode : Node.<int> ) : Texture3DNode
+
+TSL function for creating a 3D texture node that samples a specific mip level.
+
+**value**
+
+The 3D texture.
+
+**uvNode**
+
+The uv node.
+
+**levelNode**
+
+The level node.
+
+### .texture3DLoad( value : Data3DTexture, uvNode : Node.<(ivec3|uvec3)>, levelNode : Node.<int> ) : Texture3DNode
 
 TSL function for creating a texture node that fetches/loads texels without interpolation.
 
 **value**
 
-The texture.
-
-Default is `EmptyTexture`.
+The 3D texture.
 
 **uvNode**
 
-The uv node.
+The integer texel coordinates (not normalized uvs).
 
 Default is `null`.
 
 **levelNode**
 
 The level node.
-
-Default is `null`.
-
-### .texture3DLoad( value : Texture | TextureNode, uvNode : Node.<vec3>, levelNode : Node.<int>, biasNode : Node.<float> ) : TextureNode
-
-TSL function for creating a texture node that fetches/loads texels without interpolation.
-
-**value**
-
-The texture.
-
-Default is `EmptyTexture`.
-
-**uvNode**
-
-The uv node.
-
-Default is `null`.
-
-**levelNode**
-
-The level node.
-
-Default is `null`.
-
-**biasNode**
-
-The bias node.
 
 Default is `null`.
 
@@ -6191,11 +6385,11 @@ Applies mipped bicubic texture filtering to the given texture node.
 
 **textureNode**
 
-The texture node that should be filtered.
+The texture node that should be filtered. It must define an explicit uv node, e.g. `texture( map, uv() )`.
 
 **strength**
 
-Defines the strength of the bicubic filtering.
+The LOD to sample from, as a fraction in the range `[0, 1]` of the texture's max mip level (`0` samples the base level).
 
 **Returns:** The filtered texture sample.
 
@@ -6205,7 +6399,7 @@ Applies mipped bicubic texture filtering to the given texture node.
 
 **textureNode**
 
-The texture node that should be filtered.
+The texture node that should be filtered. It must define an explicit uv node, e.g. `texture( map, uv() )`.
 
 **lodNode**
 
@@ -6213,7 +6407,7 @@ Defines the LOD to sample from.
 
 **Returns:** The filtered texture sample.
 
-### .textureLoad( value : Texture | TextureNode, uvNode : Node.<(vec2|vec3)>, levelNode : Node.<int>, biasNode : Node.<float> ) : TextureNode
+### .textureLoad( value : Texture | TextureNode, uvNode : Node.<(ivec2|uvec2)>, levelNode : Node.<int> ) : TextureNode
 
 TSL function for creating a texture node that fetches/loads texels without interpolation.
 
@@ -6225,7 +6419,7 @@ Default is `EmptyTexture`.
 
 **uvNode**
 
-The uv node.
+The integer texel coordinates (not normalized uvs).
 
 Default is `null`.
 
@@ -6235,11 +6429,17 @@ The level node.
 
 Default is `null`.
 
-**biasNode**
+### .textureMatrix( value : Texture | TextureNode ) : UniformNode.<mat3>
 
-The bias node.
+Returns a uniform node for the texture's UV transformation matrix.
 
-Default is `null`.
+If a texture node is given, the matrix follows the node's current texture, e.g. when a material reference swaps the map without rebuilding the shader.
+
+**value**
+
+The texture or texture node that provides the matrix.
+
+**Returns:** The texture's UV transformation matrix.
 
 ### .textureSize( textureNode : TextureNode, levelNode : Node.<int> ) : TextureSizeNode
 
@@ -6255,7 +6455,7 @@ A level node which defines the requested mip.
 
 Default is `null`.
 
-### .textureStore( value : StorageTexture | StorageTextureNode, uvNode : Node.<(vec2|vec3)>, storeNode : Node ) : StorageTextureNode
+### .textureStore( value : StorageTexture | StorageTextureNode, uvNode : Node.<(uvec2|uvec3)>, storeNode : Node ) : StorageTextureNode
 
 TSL function for storing a value in a storage texture.
 
@@ -6267,7 +6467,7 @@ The storage texture or storage texture node.
 
 **uvNode**
 
-The uv node.
+The integer texel coordinates (not normalized uvs).
 
 **storeNode**
 
@@ -6287,9 +6487,11 @@ The tone mapping type.
 
 The tone mapping exposure.
 
+Default is `toneMappingExposure`.
+
 **color**
 
-The color node to process.
+The color node to process. Defaults to the current context color.
 
 ### .toonOutlinePass( scene : Scene, camera : Camera, color : Color, thickness : number, alpha : number ) : ToonOutlinePassNode
 
@@ -6307,6 +6509,8 @@ A reference to the camera.
 
 Defines the outline's color.
 
+Default is `new Color( 0, 0, 0 )`.
+
 **thickness**
 
 Defines the outline's thickness.
@@ -6315,9 +6519,9 @@ Default is `0.003`.
 
 **alpha**
 
-Defines the outline's alpha.
+Defines the outline's alpha. Enables alpha blending when set.
 
-Default is `1`.
+Default is `null`.
 
 ### .traa( beautyNode : TextureNode, depthNode : TextureNode, velocityNode : TextureNode, camera : Camera ) : TRAANode
 
@@ -6399,17 +6603,13 @@ The view matrix.
 
 **Returns:** The normal vector in view space.
 
-### .transformNormalToView( normal : Node.<vec3>, builder : NodeBuilder ) : Node.<vec3>
+### .transformNormalToView( normal : Node.<vec3> ) : Node.<vec3>
 
 Transforms the given normal from local to view space.
 
 **normal**
 
 The normal.
-
-**builder**
-
-The current node builder.
 
 **Returns:** The transformed normal.
 
@@ -6607,13 +6807,25 @@ TSL function for defining a uniformFlow context value for a given node.
 
 The node whose dependencies should all execute within a uniform control-flow path.
 
-### .uniformGroup( name : string ) : UniformGroupNode
+### .uniformGroup( name : string, order : number, updateType : string | null ) : UniformGroupNode
 
 TSL function for creating a uniform group node with the given name.
 
 **name**
 
 The name of the uniform group node.
+
+**order**
+
+Influences the internal sorting.
+
+Default is `1`.
+
+**updateType**
+
+The update type of the uniform group node.
+
+Default is `null`.
 
 ### .uniformTexture( value : Texture ) : TextureNode
 
@@ -6622,6 +6834,8 @@ TSL function for creating a non-mergeable uniform texture node.
 **value**
 
 The texture.
+
+Default is `EmptyTexture`.
 
 ### .unpack4xI8( value : Node.<uint> ) : Node.<ivec4>
 
@@ -6660,6 +6874,16 @@ Unpacks a tangent space normal, reconstructing the Z component by projecting the
 The X,Y coordinates of the normal.
 
 **Returns:** The resulting normal.
+
+### .unpackOctahedralToNormal( encoded : Node.<vec2> ) : Node.<vec3>
+
+Decodes signed octahedral coordinates into a unit direction.
+
+**encoded**
+
+The signed octahedral coordinates in `[-1, 1]`.
+
+**Returns:** The normalized direction.
 
 ### .unpackRGBToNormal( node : Node.<vec3> ) : Node.<vec3>
 
@@ -6755,6 +6979,8 @@ The node for which a varying should be created.
 
 The name of the varying in the shader.
 
+Default is `null`.
+
 ### .varyingProperty( type : string, name : string, placeholderNode : Node ) : PropertyNode
 
 TSL function for creating a varying property node.
@@ -6777,7 +7003,7 @@ Default is `null`.
 
 ### .vertexColor( index : number ) : VertexColorNode
 
-TSL function for creating a reference node.
+TSL function for creating a vertex color node. If the geometry has no matching color attribute, the node returns white.
 
 **index**
 
@@ -6795,7 +7021,7 @@ The node which should be executed in the vertex stage.
 
 ### .vibrance( color : Node.<vec3>, adjustment : Node.<float> ) : Node.<vec3>
 
-Selectively enhance the intensity of less saturated RGB colors. Can result in a more natural and visually appealing image with enhanced color depth compared to ColorAdjustment#saturation.
+Selectively enhance the intensity of less saturated RGB colors. Can result in a more natural and visually appealing image with enhanced color depth compared to [saturation](TSL.html#saturation).
 
 **color**
 
@@ -7183,12 +7409,12 @@ Flat interpolation.
 
 This type represents mouse buttons and interaction types in context of controls.
 
-**MIDDLE**  
+**LEFT**  
 number
 
 The left mouse button.
 
-**LEFT**  
+**MIDDLE**  
 number
 
 The middle mouse button.
@@ -7322,7 +7548,7 @@ Default is `null`.
 **normal**  
 [Node](Node.html).<vec3>
 
-View-space normals for geometric edge stopping.
+A sampleable node that returns unit view-space normals for geometric edge stopping.
 
 Default is `null`.
 
@@ -7347,6 +7573,13 @@ Unfiltered input (e.g. raw SSR/SSGI) for secondary sampling and temporal blend.
 
 Default is `null`.
 
+**hitDistance**  
+[Node](Node.html).<float>
+
+Hit distance of the raw input for ray-length edge stopping, a node with `sample( uv )`, e.g. [SSRNode#getHitDistanceNode](SSRNode.html#getHitDistanceNode).
+
+Default is `null`.
+
 **mode**  
 [DenoiseMode](global.html#DenoiseMode)
 
@@ -7357,7 +7590,7 @@ Default is `'diffuse'`.
 **accumulate**  
 boolean
 
-When `true`, temporally blend the spatially-denoised result (Karis-style) and write frame weight to alpha for feedback loops. When `false`, only spatial filtering is applied.
+When `true`, temporally blend the spatially-denoised result (Karis-style) and write the frame weight for feedback loops. When `false`, only spatial filtering is applied.
 
 Default is `true`.
 
@@ -7373,21 +7606,7 @@ Default is `false`.
 **metalnessNode**  
 [Node](Node.html).<float>
 
-Per-pixel metalness. Drives GGX reflection sampling and, with `reflectNonMetals=false`, the non-metal early-out.
-
-Default is `null`.
-
-**specularNode**  
-[Node](Node.html).<vec3>
-
-Stochastic mode only: material normal-incidence reflectance (F0), typically an MRT `specularColorBlended` attachment (it already includes IOR, specular intensity and metalness; raw `material.specularColor` reflects too brightly). Defaults to the metalness/base-color approximation.
-
-Default is `null`.
-
-**specularF90Node**  
-[Node](Node.html).<float>
-
-Stochastic mode only: material grazing reflectance, typically an MRT `specularF90` attachment. Defaults to one.
+Per-pixel metalness. Only used when `stochastic=false` with `reflectNonMetals=false` for the non-metal early-out.
 
 Default is `null`.
 
@@ -7404,27 +7623,6 @@ boolean
 Only used when `stochastic=false`. When `false`, non-metallic surfaces are discarded for a noticeable performance gain; set `true` to also reflect dielectrics (e.g. marble, polished wood, plastic).
 
 Default is `false`.
-
-**environmentNode**  
-[Texture](Texture.html)
-
-Equirectangular HDR environment map with CPU-side `image.data` (e.g. from RGBELoader). Not compatible with PMREM / `scene.environment` cubemaps.
-
-Default is `null`.
-
-**envImportanceSampling**  
-boolean
-
-When `true`, precomputes env-luminance CDF tables and uses MIS for environment misses. Build-time only.
-
-Default is `false`.
-
-**diffuseNode**  
-[Node](Node.html)
-
-Scene diffuse / base color. Defaults to `vec3(1)` in the shader when omitted.
-
-Default is `null`.
 
 **binaryRefine**  
 boolean
@@ -7481,6 +7679,18 @@ boolean
 When `true`, history is stored in this pass (classic temporal resolve). When `false`, use [TemporalReprojectNode#setHistoryTexture](TemporalReprojectNode.html#setHistoryTexture) to read history from another pass (e.g. denoise output).
 
 Default is `false`.
+
+**normalDecode**  
+function
+
+Decodes a sample of the normal texture into a unit view-space normal. Defaults to [unpackRGBToNormal](TSL.html#unpackRGBToNormal).
+
+**hitDistance**  
+[TextureNode](TextureNode.html)
+
+Hit distance of the input at its resolution for the hit-point reprojection (specular mode only), e.g. [SSRNode#getHitDistanceNode](SSRNode.html#getHitDistanceNode).
+
+Default is `null`.
 
 ### .XRConfig
 

@@ -841,6 +841,18 @@ class WebGLTextureUtils {
 
 			}
 
+			if ( renderContextData.cubeFramebuffers ) {
+
+				for ( const cacheKey in renderContextData.cubeFramebuffers ) {
+
+					gl.deleteFramebuffer( renderContextData.cubeFramebuffers[ cacheKey ] );
+
+				}
+
+				delete renderContextData.cubeFramebuffers;
+
+			}
+
 			if ( renderContextData.depthRenderbuffer ) {
 
 				gl.deleteRenderbuffer( renderContextData.depthRenderbuffer );
@@ -887,9 +899,9 @@ class WebGLTextureUtils {
 	destroyTexture( texture, isDefaultTexture = false ) {
 
 		const { gl, backend } = this;
-		const { textureGPU, renderTarget } = backend.get( texture );
+		const { textureGPU } = backend.get( texture );
 
-		this.deallocateRenderBuffers( renderTarget );
+		this.deallocateRenderBuffers( texture.renderTarget );
 
 		if ( isDefaultTexture === false && texture.isExternalTexture !== true ) {
 

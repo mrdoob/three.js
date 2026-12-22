@@ -136,6 +136,55 @@ to the outgoing light.</p>
 							</tbody>
 						</table>
 					</div>
+					<h3 class="name name-method" id="indirectRadiance" translate="no">.<a href="#indirectRadiance">indirectRadiance</a><span class="signature">( radianceAt : <span class="param-type">function</span>, builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span> <span class="type-signature">(abstract) </span></h3>
+					<div class="method">
+						<div class="description">
+							<p>This method is intended for reflecting ambient and hemisphere lights as a distant
+environment. It is called by the light nodes while they are set up.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">radianceAt</strong>
+									</td>
+									<td class="description last">
+										<p>Returns the light's prefiltered radiance for a world space direction and roughness.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<h3 class="name name-method" id="isRequired" translate="no">.<a href="#isRequired">isRequired</a><span class="signature">( lightsNode : <span class="param-type"><a href="LightsNode.html">LightsNode</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Whether the lighting model is required for the given lights. By default,
+it is skipped if there are no lights.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">lightsNode</strong>
+									</td>
+									<td class="description last">
+										<p>The lights node.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether the lighting model is required or not.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="start" translate="no">.<a href="#start">start</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span> <span class="type-signature">(abstract) </span></h3>
 					<div class="method">
 						<div class="description">
