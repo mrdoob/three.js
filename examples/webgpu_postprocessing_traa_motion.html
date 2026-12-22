@@ -50,8 +50,6 @@
 
 			const LENGTH = 2000; // of the road, in meters
 
-			const params = { useMotionDepthTest: true };
-
 			let camera, scene, renderer, renderPipeline, timer, controls, car, wheels;
 
 			init();
@@ -83,25 +81,32 @@
 				road.position.z = - LENGTH / 2;
 				scene.add( road );
 
-				const markGeometry = new THREE.BoxGeometry( 0.15, 0.02, 4 );
-				const postGeometry = new THREE.BoxGeometry( 0.6, 5, 0.6 );
-				const postMaterials = [ new THREE.MeshBasicMaterial( { color: 0xb5523a } ), new THREE.MeshBasicMaterial( { color: 0xe8e2d0 } ) ];
+				const count = LENGTH / 10 * 2;
+				const postColors = [ new THREE.Color( 0xb5523a ), new THREE.Color( 0xe8e2d0 ) ];
 
-				for ( let i = 0; i < LENGTH / 10; i ++ ) {
+				const posts = new THREE.InstancedMesh( new THREE.BoxGeometry( 0.6, 5, 0.6 ), new THREE.MeshBasicMaterial(), count );
+				const marks = new THREE.InstancedMesh( new THREE.BoxGeometry( 0.15, 0.02, 4 ), new THREE.MeshBasicMaterial( { color: 0xe8e2d0 } ), count );
+
+				const matrix = new THREE.Matrix4();
+
+				for ( let i = 0, index = 0; i < LENGTH / 10; i ++ ) {
 
 					for ( const side of [ - 1, 1 ] ) {
 
-						const post = new THREE.Mesh( postGeometry, postMaterials[ i % 2 ] );
-						post.position.set( side * 7, 2.5, - i * 10 );
-						scene.add( post );
+						matrix.makeTranslation( side * 7, 2.5, - i * 10 );
+						posts.setMatrixAt( index, matrix );
+						posts.setColorAt( index, postColors[ i % 2 ] );
 
-						const mark = new THREE.Mesh( markGeometry, postMaterials[ 1 ] );
-						mark.position.set( side * 2, 0, - i * 10 );
-						scene.add( mark );
+						matrix.makeTranslation( side * 2, 0, - i * 10 );
+						marks.setMatrixAt( index, matrix );
+
+						index ++;
 
 					}
 
 				}
+
+				scene.add( posts, marks );
 
 				// the car that moves
 
@@ -148,23 +153,14 @@
 				const scenePassDepth = scenePass.getTextureNode( 'depth' );
 				const scenePassVelocity = scenePass.getTextureNode( 'velocity' );
 
-				function createTRAANode() {
+				const traaNode = traa( scenePassColor, scenePassDepth, scenePassVelocity, camera );
+				traaNode.useMotionDepthTest = true;
 
-					const traaNode = traa( scenePassColor, scenePassDepth, scenePassVelocity, camera );
-					traaNode.useMotionDepthTest = params.useMotionDepthTest;
-					return traaNode;
-
-				}
-
-				renderPipeline = new THREE.RenderPipeline( renderer, createTRAANode() );
+				renderPipeline = new THREE.RenderPipeline( renderer, traaNode );
 
 				const gui = renderer.inspector.createParameters( 'Settings' );
-				gui.add( params, 'useMotionDepthTest' ).name( 'Motion depth test' ).onChange( () => {
+				gui.add( traaNode, 'useMotionDepthTest' ).name( 'Motion depth test' ).onChange( () => {
 
-					// The depth test is selected when the shader is built.
-
-					renderPipeline.outputNode.dispose();
-					renderPipeline.outputNode = createTRAANode();
 					renderPipeline.needsUpdate = true;
 
 				} );
