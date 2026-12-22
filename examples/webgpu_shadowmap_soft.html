@@ -20,7 +20,7 @@
 			</div>
 
 			<small>
-				Soft shadows via Percent Closer (PCSS) and Depth Map Ray Tracing (RTSS) by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a>
+				Soft shadows via Percent Closer (PCSS) and Shadow Map Ray Tracing (SMRT) by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a>
 			</small>
 		</div>
 
@@ -40,7 +40,7 @@
 			import * as THREE from 'three/webgpu';
 			import { mrt, output, pass, renderGroup, uniform, velocity } from 'three/tsl';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
-			import { rtssShadowFilter } from 'three/addons/tsl/shadows/RTSSShadowFilter.js';
+			import { smrtShadowFilter } from 'three/addons/tsl/shadows/SMRTShadowFilter.js';
 			import { pcssShadowFilter } from 'three/addons/tsl/shadows/PCSSShadowFilter.js';
 
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
@@ -186,7 +186,7 @@
 				const maxRadius = uniform( 64 ).setGroup( renderGroup );
 
 				const filters = {
-					RTSS: rtssShadowFilter( { angle, radius, rays, steps } ),
+					SMRT: smrtShadowFilter( { angle, radius, rays, steps } ),
 					PCSS: pcssShadowFilter( { angle, radius, blockerSamples, filterSamples, maxRadius } ),
 					PCF: null
 				};
@@ -216,7 +216,7 @@
 
 				// only the controls of the active filter are shown
 				const filterControls = {
-					RTSS: [
+					SMRT: [
 						folder.add( rays, 'value', [ 1, 2, 4, 8, 16, 32, 64 ] ).name( 'Rays / Pixel' ),
 						folder.add( steps, 'value', 2, 32, 1 ).name( 'Ray Steps' )
 					],

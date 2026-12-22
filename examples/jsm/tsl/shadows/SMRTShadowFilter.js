@@ -3,15 +3,15 @@ import { getPenumbraScale, getPointShadowData, getShadowMap } from './SoftShadow
 
 /**
  * Returns a shadow filter that traces rays towards a disk light through the shadow map, read as a heightfield
- * (Ray Traced Soft Shadows). Assign it to `light.shadow.filterNode` of a directional, spot or point light.
+ * (Shadow Map Ray Tracing). Assign it to `light.shadow.filterNode` of a directional, spot or point light.
  *
  * The sample pattern changes every frame. Use one ray with TRAA, or more rays for a smoother frame.
  * Supports `PCFShadowMap` and `BasicShadowMap`, but not `VSMShadowMap` or `SunLight`.
  * Perspective shadow maps require standard or reversed depth, not logarithmic depth.
  *
  * ```js
- * directionalLight.shadow.filterNode = rtssShadowFilter( { angle: 0.03 } );
- * spotLight.shadow.filterNode = rtssShadowFilter( { radius: 0.2 } );
+ * directionalLight.shadow.filterNode = smrtShadowFilter( { angle: 0.03 } );
+ * spotLight.shadow.filterNode = smrtShadowFilter( { radius: 0.2 } );
  * ```
  *
  * @param {Object} [options] - The filter configuration.
@@ -21,7 +21,7 @@ import { getPenumbraScale, getPointShadowData, getShadowMap } from './SoftShadow
  * @param {Node<int>|number} [options.steps=8] - The number of shadow map samples per ray between its endpoints.
  * @return {Function} The shadow filter.
  */
-export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps = 8 } = {} ) {
+export function smrtShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps = 8 } = {} ) {
 
 	angle = float( angle );
 	radius = float( radius );
