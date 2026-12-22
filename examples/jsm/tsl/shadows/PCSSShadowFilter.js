@@ -8,6 +8,7 @@ import { getPenumbraScale, getPointShadowData, getShadowMap } from './SoftShadow
  * The sample pattern changes every frame. Use a few samples with TRAA, or more samples for a smoother frame.
  * Supports `PCFShadowMap` and `BasicShadowMap`, but not `VSMShadowMap` or `SunLight`.
  * Perspective shadow maps require standard or reversed depth, not logarithmic depth.
+ * Use `setGroup( renderGroup )` for uniforms passed as options, so changes to them always reach the shader.
  *
  * ```js
  * directionalLight.shadow.filterNode = pcssShadowFilter( { angle: 0.03 } );
