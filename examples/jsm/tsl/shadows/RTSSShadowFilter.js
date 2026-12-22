@@ -31,7 +31,6 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 	return Fn( ( inputs, builder ) => {
 
 		const { shadow } = inputs;
-		const camera = shadow.camera;
 
 		const { mapSize, toDepth, toPixel, loadDepth } = getShadowMap( inputs, builder );
 
@@ -75,7 +74,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 			const load = ( uv ) => loadDepth( toPixel( uv ) );
 
-			const diskToUV = getPenumbraScale( camera, angle, radius );
+			const diskToUV = getPenumbraScale( shadow, angle, radius );
 
 			receiverDepth = toDepth( shadowCoord.z ).toConst();
 			receiverSurface = load( shadowCoord.xy );

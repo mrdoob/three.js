@@ -35,7 +35,6 @@ export function pcssShadowFilter( { angle = 0.02, radius = 0.1, blockerSamples =
 	return Fn( ( inputs, builder ) => {
 
 		const { shadow } = inputs;
-		const camera = shadow.camera;
 
 		const { mapSize, toDepth, toPixel, loadDepth } = getShadowMap( inputs, builder );
 
@@ -77,7 +76,7 @@ export function pcssShadowFilter( { angle = 0.02, radius = 0.1, blockerSamples =
 			const coord = vec3( shadowCoord.xy, toDepth( shadowCoord.z ) ).toVar();
 
 			texel = vec2( 1 ).div( mapSize );
-			penumbraScale = getPenumbraScale( camera, angle, radius );
+			penumbraScale = getPenumbraScale( shadow, angle, radius );
 			searchRadius = penumbraScale.mul( coord.z );
 
 			// receiver plane depth bias, avoids self shadowing with wide kernels
