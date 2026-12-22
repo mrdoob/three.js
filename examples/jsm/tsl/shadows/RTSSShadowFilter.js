@@ -1,6 +1,5 @@
-import { NearestFilter } from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradientNoise, ivec2, min, reference, renderGroup, screenCoordinate, textureLoad, vec2 } from 'three/tsl';
-import { getPenumbraScale, getPointShadowData } from './SoftShadowUtils.js';
+import { Break, Fn, If, Loop, abs, float, frameId, hash, int, interleavedGradientNoise, min, screenCoordinate, vec2 } from 'three/tsl';
+import { getPenumbraScale, getPointShadowData, getShadowMap } from './SoftShadowUtils.js';
 
 /**
  * Returns a shadow filter that traces rays towards a disk light through the shadow map, read as a heightfield
@@ -30,12 +29,10 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 	return Fn( ( inputs, builder ) => {
 
-		const { depthTexture, shadow } = inputs;
+		const { shadow } = inputs;
 		const camera = shadow.camera;
 
-		// depths increase away from the light
-		const reversed = builder.renderer.reversedDepthBuffer === true;
-		const toDepth = ( depth ) => reversed ? depth.oneMinus() : depth;
+		const { mapSize, toDepth, toPixel, loadDepth } = getShadowMap( inputs, builder );
 
 		// depth of the receiver, of the surface stored for it, and the rays towards a point of the unit disk
 		let receiverDepth, receiverSurface, setupRay;
@@ -75,17 +72,7 @@ export function rtssShadowFilter( { angle = 0.02, radius = 0.1, rays = 1, steps 
 
 			const { shadowCoord } = inputs;
 
-			// The WebGL backend requires a non-comparison depth texture without filtering for raw texel reads.
-			if ( builder.renderer.backend.isWebGLBackend ) {
-
-				depthTexture.compareFunction = null;
-				depthTexture.minFilter = depthTexture.magFilter = NearestFilter;
-
-			}
-
-			const mapSize = reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
-
-			const load = ( uv ) => toDepth( textureLoad( depthTexture, ivec2( uv.mul( mapSize ).clamp( vec2( 0 ), mapSize.sub( 1 ) ) ) ).r );
+			const load = ( uv ) => loadDepth( toPixel( uv ) );
 
 			const diskToUV = getPenumbraScale( camera, angle, radius );
 

@@ -1,5 +1,27 @@
 import { NearestFilter, Vector2 } from 'three/webgpu';
-import { abs, cubeTexture, max, orthonormalBasis, reference, renderGroup, uniform, vec3 } from 'three/tsl';
+import { abs, cubeTexture, ivec2, max, orthonormalBasis, reference, renderGroup, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
+
+// Reads raw shadow map texels as depths that increase away from the light.
+
+export function getShadowMap( { depthTexture, shadow }, { renderer } ) {
+
+	const mapSize = reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
+
+	// The cube map and the WebGL backend require a non-comparison depth texture without filtering for raw reads.
+	if ( shadow.isPointLightShadow || renderer.backend.isWebGLBackend ) {
+
+		depthTexture.compareFunction = null;
+		depthTexture.minFilter = depthTexture.magFilter = NearestFilter;
+
+	}
+
+	const toDepth = ( depth ) => renderer.reversedDepthBuffer ? depth.oneMinus() : depth;
+	const toPixel = ( uv ) => ivec2( uv.mul( mapSize ).clamp( vec2( 0 ), mapSize.sub( 1 ) ) );
+	const loadDepth = ( pixel ) => toDepth( textureLoad( depthTexture, pixel ).r );
+
+	return { mapSize, toDepth, toPixel, loadDepth };
+
+}
 
 // UV displacement per unit of shadow depth between the receiver and a blocker.
 
@@ -24,9 +46,6 @@ export function getPenumbraScale( camera, angle, radius ) {
 // distance along the supplied vector, which need not be normalized.
 
 export function getPointShadowData( { bd3D, depthTexture, shadow }, toDepth ) {
-
-	depthTexture.compareFunction = null;
-	depthTexture.minFilter = depthTexture.magFilter = NearestFilter;
 
 	const near = reference( 'near', 'float', shadow.camera ).setGroup( renderGroup );
 	const far = reference( 'far', 'float', shadow.camera ).setGroup( renderGroup );
