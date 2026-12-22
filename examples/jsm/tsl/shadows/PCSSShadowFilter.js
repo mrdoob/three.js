@@ -84,7 +84,7 @@ export function pcssShadowFilter( { angle = 0.02, radius = 0.1, blockerSamples =
 			const dx = dFdx( coord ).toVar();
 			const dy = dFdy( coord ).toVar();
 			const determinant = dx.x.mul( dy.y ).sub( dx.y.mul( dy.x ) );
-			const inverseDet = determinant.sign().div( abs( determinant ).max( 1e-10 ) );
+			const inverseDet = determinant.sign().div( abs( determinant ).max( 1e-20 ) );
 			const gradient = vec2( dy.y.mul( dx.z ).sub( dx.y.mul( dy.z ) ), dx.x.mul( dy.z ).sub( dy.x.mul( dx.z ) ) ).mul( inverseDet ).toVar();
 
 			sampleBlocker = ( offset ) => {
