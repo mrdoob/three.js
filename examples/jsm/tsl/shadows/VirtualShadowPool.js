@@ -554,13 +554,14 @@ class VirtualShadowPool {
 
 		}
 
-		const haveInstancesChanged = caster.instanceVersion !== instanceVersion || caster.instanceCount !== instanceCount;
+		const isNew = caster.geometry === null;
+		const haveInstancesChanged = isNew === false && ( caster.instanceVersion !== instanceVersion || caster.instanceCount !== instanceCount );
 
-		if ( isDeforming || haveInstancesChanged || caster.geometry !== geometry || caster.version !== version || caster.material !== material || caster.materialVersion !== material.version || caster.matrix.equals( object.matrixWorld ) === false ) {
+		if ( isNew || isDeforming || haveInstancesChanged || caster.geometry !== geometry || caster.version !== version || caster.material !== material || caster.materialVersion !== material.version || caster.matrix.equals( object.matrixWorld ) === false ) {
 
 			// redraw both the old and the new location
 
-			if ( caster.geometry !== null ) {
+			if ( isNew === false ) {
 
 				this._invalidate( caster.sphere, caster.isMoving === false );
 
