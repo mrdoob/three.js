@@ -3,7 +3,7 @@ import { abs, cubeTexture, ivec2, max, orthonormalBasis, reference, renderGroup,
 
 // Reads raw shadow map texels as depths that increase away from the light.
 
-export function getShadowMap( { depthTexture, shadow }, { renderer } ) {
+export function getShadowMap( { depthTexture, depthLayer, shadow }, { renderer } ) {
 
 	const mapSize = reference( 'mapSize', 'vec2', shadow ).setGroup( renderGroup );
 
@@ -17,7 +17,14 @@ export function getShadowMap( { depthTexture, shadow }, { renderer } ) {
 
 	const toDepth = ( depth ) => renderer.reversedDepthBuffer ? depth.oneMinus() : depth;
 	const toPixel = ( uv ) => ivec2( uv.mul( mapSize ).clamp( vec2( 0 ), mapSize.sub( 1 ) ) );
-	const loadDepth = ( pixel ) => toDepth( textureLoad( depthTexture, pixel ).r );
+
+	const loadDepth = ( pixel ) => {
+
+		const texel = textureLoad( depthTexture, pixel );
+
+		return toDepth( ( depthTexture.isArrayTexture ? texel.depth( depthLayer ) : texel ).r );
+
+	};
 
 	return { mapSize, toDepth, toPixel, loadDepth };
 

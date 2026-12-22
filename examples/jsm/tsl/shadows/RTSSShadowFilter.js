@@ -6,6 +6,7 @@ import { getPenumbraScale, getPointShadowData, getShadowMap } from './SoftShadow
  * (Ray Traced Soft Shadows). Assign it to `light.shadow.filterNode` of a directional, spot or point light.
  *
  * The sample pattern changes every frame. Use one ray with TRAA, or more rays for a smoother frame.
+ * Supports `PCFShadowMap` and `BasicShadowMap`, but not `VSMShadowMap` or `SunLight`.
  * Perspective shadow maps require standard or reversed depth, not logarithmic depth.
  *
  * ```js

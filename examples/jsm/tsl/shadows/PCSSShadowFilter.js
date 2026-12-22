@@ -6,7 +6,7 @@ import { getPenumbraScale, getPointShadowData, getShadowMap } from './SoftShadow
  * which sizes a PCF disk. Assign it to `light.shadow.filterNode` of a directional, spot or point light.
  *
  * The sample pattern changes every frame. Use a few samples with TRAA, or more samples for a smoother frame.
- * Only supports a single (non-array) shadow map with `PCFShadowMap` or `BasicShadowMap`.
+ * Supports `PCFShadowMap` and `BasicShadowMap`, but not `VSMShadowMap` or `SunLight`.
  * Perspective shadow maps require standard or reversed depth, not logarithmic depth.
  *
  * ```js
