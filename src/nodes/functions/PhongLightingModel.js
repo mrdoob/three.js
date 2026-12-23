@@ -60,6 +60,18 @@ class PhongLightingModel extends BasicLightingModel {
 	}
 
 	/**
+	 * Unlike the basic model, this model is affected by lights.
+	 *
+	 * @param {LightsNode} lightsNode - The lights node.
+	 * @return {boolean} Whether the lighting model is required or not.
+	 */
+	isRequired( lightsNode ) {
+
+		return lightsNode.hasLights !== false;
+
+	}
+
+	/**
 	 * Implements the direct lighting. The specular portion is optional and can be controlled
 	 * with the {@link PhongLightingModel#specular} flag.
 	 *
