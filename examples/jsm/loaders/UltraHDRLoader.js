@@ -30,12 +30,12 @@ import {
  */
 
 
-// Pre-calculated sRGB to linear lookup table for values 0-1023
-const SRGB_TO_LINEAR = new Float64Array( 1024 );
-for ( let i = 0; i < 1024; i ++ ) {
+// Linearize the 8-bit SDR samples before applying the gain map.
+const SRGB_TO_LINEAR = new Float64Array( 256 );
+for ( let i = 0; i < 256; i ++ ) {
 
-	// (1/255) * 0.9478672986 = 0.003717127
-	SRGB_TO_LINEAR[ i ] = Math.pow( i * 0.003717127 + 0.0521327014, 2.4 );
+	const c = i / 255;
+	SRGB_TO_LINEAR[ i ] = c <= 0.04045 ? c / 12.92 : Math.pow( ( c + 0.055 ) / 1.055, 2.4 );
 
 }
 
@@ -327,10 +327,10 @@ class UltraHDRLoader extends Loader {
 
 			const offsetSDRN = view.getInt32( offset, false );
 			offset += 4;
-			offsetSDR = ( offsetSDRN / commonDenominator ) * 255.0;
+			offsetSDR = offsetSDRN / commonDenominator;
 
 			const offsetHDRN = view.getInt32( offset, false );
-			offsetHDR = ( offsetHDRN / commonDenominator ) * 255.0;
+			offsetHDR = offsetHDRN / commonDenominator;
 
 		} else {
 
@@ -371,12 +371,12 @@ class UltraHDRLoader extends Loader {
 			offset += 4;
 			const offsetSDRD = view.getUint32( offset, false );
 			offset += 4;
-			offsetSDR = ( offsetSDRN / offsetSDRD ) * 255.0;
+			offsetSDR = offsetSDRN / offsetSDRD;
 
 			const offsetHDRN = view.getInt32( offset, false );
 			offset += 4;
 			const offsetHDRD = view.getUint32( offset, false );
-			offsetHDR = ( offsetHDRN / offsetHDRD ) * 255.0;
+			offsetHDR = offsetHDRN / offsetHDRD;
 
 		}
 
@@ -511,10 +511,10 @@ class UltraHDRLoader extends Loader {
 				gainmapNode.getAttribute( 'hdrgm:Gamma' ) || 1.0
 			);
 			metadata.offsetSDR = parseFloat(
-				gainmapNode.getAttribute( 'hdrgm:OffsetSDR' ) / ( 1 / 64 )
+				gainmapNode.getAttribute( 'hdrgm:OffsetSDR' ) ?? 1 / 64
 			);
 			metadata.offsetHDR = parseFloat(
-				gainmapNode.getAttribute( 'hdrgm:OffsetHDR' ) / ( 1 / 64 )
+				gainmapNode.getAttribute( 'hdrgm:OffsetHDR' ) ?? 1 / 64
 			);
 			metadata.hdrCapacityMin = parseFloat(
 				gainmapNode.getAttribute( 'hdrgm:HDRCapacityMin' ) || 0.0
@@ -524,27 +524,6 @@ class UltraHDRLoader extends Loader {
 			);
 
 		}
-
-	}
-
-	_srgbToLinear( value ) {
-
-		// 0.04045 * 255 = 10.31475
-		if ( value < 10.31475 ) {
-
-			// (1/255) * 0.0773993808
-			return value * 0.000303527;
-
-		}
-
-		if ( value < 1024 ) {
-
-			return SRGB_TO_LINEAR[ value | 0 ];
-
-		}
-
-		// (1/255) * 0.9478672986 = 0.003717127
-		return Math.pow( value * 0.003717127 + 0.0521327014, 2.4 );
 
 	}
 
@@ -610,66 +589,53 @@ class UltraHDRLoader extends Loader {
 					{ colorSpace: 'srgb' }
 				);
 
-				/* HDR Recovery formula - https://developer.android.com/media/platform/hdr-image-format#use_the_gain_map_to_create_adapted_HDR_rendition */
+				// Recover the full HDR texture independently of the display (weight factor 1).
+				// https://developer.android.com/media/platform/hdr-image-format#use_the_gain_map_to_create_adapted_HDR_rendition
+				const gain = new Float64Array( 256 );
+				const { gainMapMin, gainMapMax, gamma, offsetSDR, offsetHDR } = metadata;
 
-				/* 1.8 instead of 2 near-perfectly rectifies approximations introduced by precalculated SRGB_TO_LINEAR values */
-				const maxDisplayBoost = 1.8 ** ( metadata.hdrCapacityMax * 0.5 );
-				const unclampedWeightFactor =
-					( Math.log2( maxDisplayBoost ) - metadata.hdrCapacityMin ) /
-					( metadata.hdrCapacityMax - metadata.hdrCapacityMin );
-				const weightFactor = Math.min(
-					Math.max( unclampedWeightFactor, 0.0 ),
-					1.0
-				);
+				for ( let i = 0; i < 256; i ++ ) {
+
+					const recovery = Math.pow( i / 255, 1 / gamma );
+					gain[ i ] = Math.pow( 2, gainMapMin + ( gainMapMax - gainMapMin ) * recovery );
+
+				}
 
 				const sdrData = sdrImageData.data;
 				const gainmapData = gainmapImageData.data;
 				const dataLength = sdrData.length;
-				const gainMapMin = metadata.gainMapMin;
-				const gainMapMax = metadata.gainMapMax;
-				const offsetSDR = metadata.offsetSDR;
-				const offsetHDR = metadata.offsetHDR;
-				const invGamma = 1.0 / metadata.gamma;
-				const useGammaOne = metadata.gamma === 1.0;
 				const isHalfFloat = this.type === HalfFloatType;
 				const toHalfFloat = DataUtils.toHalfFloat;
-				const srgbToLinear = this._srgbToLinear;
 
-				const hdrBuffer = isHalfFloat
-					? new Uint16Array( dataLength ).fill( 15360 )
-					: new Float32Array( dataLength ).fill( 1.0 );
+				// Each (SDR, gain) byte pair always produces the same output value.
+				const values = isHalfFloat ? new Uint16Array( 65536 ) : new Float32Array( 65536 );
+
+				for ( let i = 0; i < 256; i ++ ) {
+
+					const sdr = SRGB_TO_LINEAR[ i ] + offsetSDR;
+
+					for ( let j = 0; j < 256; j ++ ) {
+
+						const hdr = Math.min( Math.max( sdr * gain[ j ] - offsetHDR, 0 ), 65504 );
+						values[ i * 256 + j ] = isHalfFloat ? toHalfFloat( hdr ) : hdr;
+
+					}
+
+				}
+
+				const hdrBuffer = isHalfFloat ? new Uint16Array( dataLength ) : new Float32Array( dataLength );
+				const alpha = isHalfFloat ? toHalfFloat( 1 ) : 1;
 
 				for ( let i = 0; i < dataLength; i += 4 ) {
 
 					for ( let c = 0; c < 3; c ++ ) {
 
 						const idx = i + c;
-						const sdrValue = sdrData[ idx ];
-						const gainmapValue = gainmapData[ idx ] * 0.00392156862745098; // 1/255
-
-						const logRecovery = useGammaOne
-							? gainmapValue
-							: Math.pow( gainmapValue, invGamma );
-
-						const logBoost = gainMapMin + ( gainMapMax - gainMapMin ) * logRecovery;
-
-						const hdrValue =
-							( sdrValue + offsetSDR ) *
-								( logBoost * weightFactor === 0.0
-									? 1.0
-									: Math.pow( 2, logBoost * weightFactor ) ) -
-							offsetHDR;
-
-						const linearHDRValue = Math.min(
-							Math.max( srgbToLinear( hdrValue ), 0 ),
-							65504
-						);
-
-						hdrBuffer[ idx ] = isHalfFloat
-							? toHalfFloat( linearHDRValue )
-							: linearHDRValue;
+						hdrBuffer[ idx ] = values[ sdrData[ idx ] * 256 + gainmapData[ idx ] ];
 
 					}
+
+					hdrBuffer[ i + 3 ] = alpha;
 
 				}
 

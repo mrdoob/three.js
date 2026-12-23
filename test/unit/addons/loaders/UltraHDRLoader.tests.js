@@ -1,13 +1,13 @@
 import { FloatType } from 'three';
 import { UltraHDRLoader } from '../../../../examples/jsm/loaders/UltraHDRLoader.js';
 
-function jpeg( width, height ) {
+function jpeg( width, height, color = 'white' ) {
 
 	const canvas = document.createElement( 'canvas' );
 	canvas.width = width;
 	canvas.height = height;
 	const ctx = canvas.getContext( '2d' );
-	ctx.fillStyle = 'white';
+	ctx.fillStyle = color;
 	ctx.fillRect( 0, 0, width, height );
 
 	return new Promise( resolve => canvas.toBlob( resolve, 'image/jpeg' ) );
@@ -22,9 +22,9 @@ function segment( marker, ...parts ) {
 
 }
 
-async function makeImage( gainMap ) {
+async function makeImage( gainMap, color, xmp ) {
 
-	const base = await jpeg( 16, 11 );
+	const base = await jpeg( 16, 11, color );
 	const exif = segment( 0xe1, 'Exif\0\0' );
 	const namespace = 'urn:iso:std:iso:ts:21496:-1\0';
 	const version = new Uint8Array( 4 );
@@ -39,8 +39,10 @@ async function makeImage( gainMap ) {
 
 	} );
 
-	const gainISO = segment( 0xe2, namespace, version, new Uint8Array( [ 0x40 ] ), values );
-	const gain = new Blob( [ gainMap.slice( 0, 2 ), gainISO, gainMap.slice( 2 ) ] );
+	const descriptor = xmp
+		? segment( 0xe1, 'http://ns.adobe.com/xap/1.0/\0', xmp )
+		: segment( 0xe2, namespace, version, new Uint8Array( [ 0x40 ] ), values );
+	const gain = new Blob( [ gainMap.slice( 0, 2 ), descriptor, gainMap.slice( 2 ) ] );
 
 	// Big-endian MP Index IFD with two MP entries.
 	const tiff = new Uint8Array( 82 );
@@ -77,7 +79,24 @@ export default QUnit.module( 'Addons', () => {
 				assert.strictEqual( result.width, 16 );
 				assert.strictEqual( result.height, 11 );
 				assert.ok( result.data.every( Number.isFinite ), 'Zero base headroom produces finite pixels.' );
-				assert.ok( result.data[ 0 ] > 1, 'Gain was applied to the white base.' );
+				assert.strictEqual( result.data[ 0 ], 4, 'Two stops of gain on white.' );
+
+			} );
+
+			QUnit.test( 'applies gain and XMP offsets in linear space', async ( assert ) => {
+
+				// OffsetSDR defaults to 1/64. OffsetHDR is explicitly zero.
+				const xmp = `<rdf:Description xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+					xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0"
+					hdrgm:GainMapMax="2" hdrgm:HDRCapacityMax="2" hdrgm:OffsetHDR="0"/>`;
+				const image = await makeImage( await jpeg( 4, 3 ), '#808080', xmp );
+				const buffer = await image.arrayBuffer();
+				const loader = new UltraHDRLoader().setDataType( FloatType );
+				const result = await new Promise( ( resolve, reject ) => loader.parse( buffer, resolve, reject ) );
+
+				// Linear mid-gray is about 0.216. Allow for JPEG rounding.
+				assert.ok( Math.abs( result.data[ 0 ] - ( 0.216 + 1 / 64 ) * 4 ) < 0.02 );
+				assert.strictEqual( result.data[ 3 ], 1 );
 
 			} );
 
