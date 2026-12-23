@@ -1,5 +1,5 @@
 import { BufferGeometry } from '../core/BufferGeometry.js';
-import { Float32BufferAttribute } from '../core/BufferAttribute.js';
+import { BufferAttribute, Float32BufferAttribute } from '../core/BufferAttribute.js';
 import * as Curves from '../extras/curves/Curves.js';
 import { Vector2 } from '../math/Vector2.js';
 import { Vector3 } from '../math/Vector3.js';
@@ -12,8 +12,6 @@ const DISTANCE_EPSILON = 1e-6;
 
 // curves whose tangents differ by less than this, as 1 - cos( angle ), continue smoothly into each other
 const TANGENT_EPSILON = 1e-4;
-
-const _normal = /*@__PURE__*/ new Vector3();
 
 /**
  * Creates extruded geometry from a path shape.
@@ -69,7 +67,7 @@ class ExtrudeGeometry extends BufferGeometry {
 
 		const verticesArray = [];
 		const uvArray = [];
-		const normalArray = [];
+		const normalArrays = [];
 
 		const smoothNormals = options.smoothNormals ?? false;
 
@@ -87,7 +85,19 @@ class ExtrudeGeometry extends BufferGeometry {
 
 		if ( smoothNormals ) {
 
-			this.setAttribute( 'normal', new Float32BufferAttribute( normalArray, 3 ) );
+			// each shape has its own array
+
+			const normalArray = new Float32Array( verticesArray.length );
+			let offset = 0;
+
+			for ( const normals of normalArrays ) {
+
+				normalArray.set( normals, offset );
+				offset += normals.length;
+
+			}
+
+			this.setAttribute( 'normal', new BufferAttribute( normalArray, 3 ) );
 
 		} else {
 
@@ -577,6 +587,46 @@ class ExtrudeGeometry extends BufferGeometry {
 
 			}
 
+			/* Normals */
+
+			let normals, normalIndex, bevelNormals;
+
+			if ( smoothNormals ) {
+
+				// two lids, and two triangles for each side wall face
+
+				const layers = steps + bevelSegments * 2;
+				const triangles = flen * 2 + vlen * layers * 2;
+
+				normals = new Float32Array( triangles * 9 );
+				normalIndex = 0;
+				normalArrays.push( normals );
+
+				// How far the side wall's normal points outward, x, and along the extrusion, y, at each layer. A bevel is
+				// a quarter of an ellipse, from the lid to the side wall.
+
+				bevelNormals = [];
+
+				for ( let layer = 0; layer <= layers; layer ++ ) {
+
+					const bevelNormal = new Vector2( 1, 0 );
+					const layersFromLid = Math.min( layer, layers - layer );
+
+					if ( layersFromLid < bevelSegments && bevelSize !== 0 ) {
+
+						const angle = layersFromLid / bevelSegments * Math.PI / 2;
+						const direction = layer < bevelSegments ? - 1 : 1;
+
+						bevelNormal.set( bevelThickness * Math.sin( angle ), direction * bevelSize * Math.cos( angle ) ).normalize();
+
+					}
+
+					bevelNormals.push( bevelNormal );
+
+				}
+
+			}
+
 			/* Faces */
 
 			// Top and bottom faces
@@ -728,32 +778,18 @@ class ExtrudeGeometry extends BufferGeometry {
 
 				if ( extrudeByPath ) {
 
-					_normal.set( 0, 0, 0 );
-					_normal.addScaledVector( splineTube.normals[ layer ], x );
-					_normal.addScaledVector( splineTube.binormals[ layer ], y );
+					const n = splineTube.normals[ layer ];
+					const b = splineTube.binormals[ layer ];
+
+					addNormal( n.x * x + b.x * y, n.y * x + b.y * y, n.z * x + b.z * y );
 
 				} else {
 
-					_normal.set( x, y, 0 );
+					const bevelNormal = bevelNormals[ layer ];
 
-					// a bevel is a quarter of an ellipse, from the lid to the side wall
-
-					const layersFromLid = Math.min( layer, steps + bevelSegments * 2 - layer );
-
-					if ( layersFromLid < bevelSegments && bevelSize !== 0 ) {
-
-						const angle = layersFromLid / bevelSegments * Math.PI / 2;
-						const direction = layer < bevelSegments ? - 1 : 1;
-
-						_normal.multiplyScalar( bevelThickness * Math.sin( angle ) );
-						_normal.z = direction * bevelSize * Math.cos( angle );
-						_normal.normalize();
-
-					}
+					addNormal( x * bevelNormal.x, y * bevelNormal.x, bevelNormal.y );
 
 				}
-
-				addNormal( _normal );
 
 			}
 
@@ -774,9 +810,9 @@ class ExtrudeGeometry extends BufferGeometry {
 
 				if ( smoothNormals ) {
 
-					addNormal( normal );
-					addNormal( normal );
-					addNormal( normal );
+					addNormal( normal.x, normal.y, normal.z );
+					addNormal( normal.x, normal.y, normal.z );
+					addNormal( normal.x, normal.y, normal.z );
 
 				}
 
@@ -830,11 +866,13 @@ class ExtrudeGeometry extends BufferGeometry {
 			}
 
 
-			function addNormal( vector3 ) {
+			// PERFORMANCE: written straight into a typed array, which is much faster than growing a plain one
 
-				normalArray.push( vector3.x );
-				normalArray.push( vector3.y );
-				normalArray.push( vector3.z );
+			function addNormal( x, y, z ) {
+
+				normals[ normalIndex ++ ] = x;
+				normals[ normalIndex ++ ] = y;
+				normals[ normalIndex ++ ] = z;
 
 			}
 
