@@ -49,10 +49,7 @@ function createColorManagement() {
 
 			}
 
-			const source = this.spaces[ sourceColorSpace ];
-			const target = this.spaces[ targetColorSpace ];
-
-			if ( source.transfer === SRGBTransfer ) {
+			if ( this.spaces[ sourceColorSpace ].transfer === SRGBTransfer ) {
 
 				color.r = SRGBToLinear( color.r );
 				color.g = SRGBToLinear( color.g );
@@ -60,14 +57,14 @@ function createColorManagement() {
 
 			}
 
-			if ( source.primaries !== target.primaries || source.whitePoint !== target.whitePoint ) {
+			if ( ! this.equalsGamut( sourceColorSpace, targetColorSpace ) ) {
 
-				color.applyMatrix3( source.toXYZ );
-				color.applyMatrix3( target.fromXYZ );
+				color.applyMatrix3( this.spaces[ sourceColorSpace ].toXYZ );
+				color.applyMatrix3( this.spaces[ targetColorSpace ].fromXYZ );
 
 			}
 
-			if ( target.transfer === SRGBTransfer ) {
+			if ( this.spaces[ targetColorSpace ].transfer === SRGBTransfer ) {
 
 				color.r = LinearToSRGB( color.r );
 				color.g = LinearToSRGB( color.g );
@@ -114,6 +111,30 @@ function createColorManagement() {
 		getLuminanceCoefficients: function ( target, colorSpace = this.workingColorSpace ) {
 
 			return target.fromArray( this.spaces[ colorSpace ].luminanceCoefficients );
+
+		},
+
+		/**
+		 * Returns true if two color spaces are equivalent, by shallow equality
+		 * of primaries, white point, and transfer functions. Derived config
+		 * properties are not compared, for performance reasons.
+		 */
+		equals: function ( a, b ) {
+
+			return this.spaces[ a ].primaries === this.spaces[ b ].primaries
+				&& this.spaces[ a ].whitePoint === this.spaces[ b ].whitePoint
+				&& this.spaces[ a ].transfer === this.spaces[ b ].transfer;
+
+		},
+
+		/**
+		 * Returns true if two color spaces are equivalent, exclusive of their
+		 * transfer functions. See {@link ColorManagement#equals}.
+		 */
+		equalsGamut: function ( a, b ) {
+
+			return this.spaces[ a ].primaries === this.spaces[ b ].primaries
+				&& this.spaces[ a ].whitePoint === this.spaces[ b ].whitePoint;
 
 		},
 

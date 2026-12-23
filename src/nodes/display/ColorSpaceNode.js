@@ -103,7 +103,7 @@ class ColorSpaceNode extends Node {
 
 		}
 
-		if ( ColorManagement.getPrimaries( source ) !== ColorManagement.getPrimaries( target ) ) {
+		if ( ! ColorManagement.equalsGamut( source, target ) ) {
 
 			outputNode = vec4(
 				mat3( ColorManagement._getMatrix( new Matrix3(), source, target ) ).mul( outputNode.rgb ),
