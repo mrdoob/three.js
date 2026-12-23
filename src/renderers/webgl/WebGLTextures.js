@@ -594,6 +594,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 		array.push( texture.flipY );
 		array.push( texture.unpackAlignment );
 		array.push( texture.colorSpace );
+		array.push( texture.compareFunction || 0 );
 
 		return array.join();
 
