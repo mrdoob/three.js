@@ -2388,7 +2388,13 @@ class NodeBuilder {
 	 */
 	getDataFromNode( node, shaderStage = this.shaderStage, cache = null ) {
 
-		cache = cache === null ? ( node.isGlobal( this ) ? this.globalCache : this.cache ) : cache;
+		if ( cache === null ) {
+
+			cache = this.cache;
+
+			if ( cache !== this.globalCache && node.isGlobal( this ) ) cache = this.globalCache;
+
+		}
 
 		let nodeData = cache.getData( node );
 
@@ -2400,11 +2406,14 @@ class NodeBuilder {
 
 		}
 
-		if ( nodeData[ shaderStage ] === undefined ) nodeData[ shaderStage ] = new NodeData();
-
-		//
-
 		let data = nodeData[ shaderStage ];
+
+		if ( data === undefined ) {
+
+			data = new NodeData();
+			nodeData[ shaderStage ] = data;
+
+		}
 
 		if ( this.subBuildLayers.length === 0 ) return data;
 
