@@ -18,11 +18,11 @@ import { Break, Fn, If, Loop, float, int, mix, parallaxDirection, subBuild, vec3
  * @param {Node<vec2>} uv - Surface texture coordinates.
  * @param {Node<float>|Node<vec2>} scale - Maximum recess in UV units.
  * @param {Object} [options] - The options.
- * @param {Node<int>} [options.layers=int(24)] - Maximum number of layers at grazing angles.
- * @param {boolean} [options.bisection=false] - Whether to refine the hit with a binary search. It is smoother than the default interpolation on steep slopes but takes five more samples.
+ * @param {Node<int>} [options.layers=int(32)] - Maximum number of layers at grazing angles.
+ * @param {boolean} [options.bisection=true] - Whether to refine the hit with a binary search. Interpolating instead saves five samples but is less smooth on steep slopes.
  * @return {Node<vec3>} Displaced UV and normalized depth.
  */
-export const parallaxOcclusionMapping = ( heightMap, uv, scale, { layers = int( 24 ), bisection = false } = {} ) => Fn( () => {
+export const parallaxOcclusionMapping = ( heightMap, uv, scale, { layers = int( 32 ), bisection = true } = {} ) => Fn( () => {
 
 	// Pick the mip level before the loop since neighboring fragments can exit at different layers.
 

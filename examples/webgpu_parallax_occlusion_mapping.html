@@ -19,7 +19,7 @@
 				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Parallax Occlusion Mapping</span>
 			</div>
 
-			<small>Procedural height field. Pause the animation to compare the methods, enable the probe to test depth.</small>
+			<small>Procedural height field. Compare how each method hides the rings that pass through it.</small>
 		</div>
 
 		<script type="importmap">
@@ -104,7 +104,7 @@
 			const size = 4;
 			const height = uniform( 0.2 );
 			const scale = height.div( size );
-			const layers = uniform( 24, 'int' );
+			const layers = uniform( 32, 'int' );
 			const coords = uv();
 			const map = texture( heightMap );
 
@@ -172,16 +172,24 @@
 			const wall = new THREE.Mesh( plane );
 			scene.add( wall );
 
-			const probe = new THREE.Mesh( new THREE.CylinderGeometry( 0.01, 0.01, size, 16 ), new THREE.MeshBasicMaterial( { color: 0x00ffff } ) );
-			probe.rotation.z = 0.4;
-			probe.visible = false;
-			scene.add( probe );
+			// Rings wobble through the relief to show how each technique intersects other objects.
+
+			const rings = new THREE.Group();
+			const ringMaterial = new THREE.MeshStandardNodeMaterial( { color: 0xff7a1a, emissive: 0xc83200, roughness: 0.3 } );
+
+			for ( const radius of [ 0.25, 0.5, 0.75 ] ) {
+
+				rings.add( new THREE.Mesh( new THREE.TorusGeometry( radius, 0.02, 16, 128 ), ringMaterial ) );
+
+			}
+
+			scene.add( rings );
 
 			function updateHeight() {
 
 				displacement.displacementScale = height.value;
 				displacement.displacementBias = - height.value;
-				probe.position.z = - height.value * 0.6;
+				rings.position.z = - height.value * 0.4;
 
 			}
 
@@ -201,7 +209,7 @@
 
 			}
 
-			const settings = { method: 'Parallax occlusion + depth', bisection: false, animate: true };
+			const settings = { method: 'Parallax occlusion + depth', bisection: true, animate: true };
 
 			updateMaterial();
 
@@ -209,7 +217,6 @@
 			gui.add( settings, 'method', [ 'Bump mapping', 'Parallax UV', 'Parallax occlusion', 'Parallax occlusion + depth', 'Displacement map' ] ).name( 'Method' ).onChange( updateMaterial );
 			gui.add( layers, 'value', 8, 64, 1 ).name( 'Max layers' );
 			gui.add( settings, 'bisection' ).name( 'Bisection' ).onChange( updateMaterial );
-			gui.add( probe, 'visible' ).name( 'Depth probe' );
 			gui.add( height, 'value', 0, 0.4, 0.001 ).name( 'Height' ).onChange( updateHeight );
 			gui.add( settings, 'animate' ).name( 'Animate' );
 
@@ -228,6 +235,13 @@
 				timer.update();
 
 				if ( settings.animate ) time.value += timer.getDelta();
+
+				rings.children.forEach( ( ring, i ) => {
+
+					const angle = time.value * 0.8 + i * 2;
+					ring.rotation.set( Math.sin( angle ) * 0.2, Math.cos( angle ) * 0.2, 0 );
+
+				} );
 
 				renderer.setRenderTarget( heightTarget );
 				heightQuad.render( renderer );
