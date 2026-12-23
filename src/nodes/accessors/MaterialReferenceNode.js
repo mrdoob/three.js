@@ -71,7 +71,7 @@ class MaterialReferenceNode extends ReferenceNode {
 
 		const value = super.getValueFromReference( object );
 
-		if ( value === null && object.dynamic === true && this.uniformType === 'texture' ) {
+		if ( value === null && this.uniformType === 'texture' ) {
 
 			return getDynamicMapFallback( object, this.property );
 

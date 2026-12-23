@@ -53,6 +53,11 @@
 			let compiling = false;
 			let lastUpdate = 0;
 
+			// the maps and features that the "Uber" materials branch on at runtime
+
+			const standardDynamic = [ 'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap' ];
+			const physicalDynamic = [ 'map', 'normalMap', 'roughnessMap', 'clearcoat', 'sheen', 'iridescence' ];
+
 			const meshes = [];
 			const variations = [];
 			const random = THREE.MathUtils.seededRandom;
@@ -191,7 +196,9 @@
 				const [ variation ] = variations.splice( Math.floor( random() * variations.length ), 1 ); // each bit is a feature
 
 				const material = physical ? new THREE.MeshPhysicalMaterial() : new THREE.MeshStandardMaterial();
-				material.dynamic = params.material.endsWith( 'Uber' );
+
+				if ( params.material.endsWith( 'Uber' ) ) material.dynamic = physical ? physicalDynamic : standardDynamic;
+
 				material.color.setHSL( random(), Math.cbrt( random() ), 0.5 ); // mostly saturated
 				material.roughness = random();
 				material.metalness = random();

@@ -4,6 +4,7 @@ import { normalView } from './Normal.js';
 import { nodeImmutable, float, vec2, vec3, mat2 } from '../tsl/TSLBase.js';
 import { uniform } from '../core/UniformNode.js';
 import { usesMaterialFeature } from './MaterialProperties.js';
+import { isDynamic } from './DynamicMaterial.js';
 import { normalMap } from '../display/NormalMapNode.js';
 import { bumpMap } from '../display/BumpMapNode.js';
 import { Vector2 } from '../../math/Vector2.js';
@@ -123,7 +124,8 @@ class MaterialNode extends Node {
 		const material = builder.context.material;
 		const scope = this.scope;
 
-		const select = ( name, node, fallbackNode ) => material.dynamic === true ? usesMaterialFeature( name ).select( node, fallbackNode ) : node;
+		const hasMap = ( name ) => isDynamic( material, name ) || material[ name ]?.isTexture === true;
+		const select = ( name, node, fallbackNode ) => isDynamic( material, name ) ? usesMaterialFeature( name ).select( node, fallbackNode ) : node;
 
 		let node = null;
 
@@ -131,7 +133,7 @@ class MaterialNode extends Node {
 
 			const colorNode = material.color !== undefined ? this.getColor( scope ) : vec3();
 
-			if ( material.dynamic === true || material.map?.isTexture === true ) {
+			if ( hasMap( 'map' ) ) {
 
 				node = select( 'map', colorNode.mul( this.getTexture( 'map' ) ), colorNode );
 
@@ -145,9 +147,9 @@ class MaterialNode extends Node {
 
 			const opacityNode = this.getFloat( scope );
 
-			if ( material.alphaMap && material.alphaMap.isTexture === true ) {
+			if ( hasMap( 'alphaMap' ) ) {
 
-				node = opacityNode.mul( this.getTexture( 'alpha' ) );
+				node = select( 'alphaMap', opacityNode.mul( this.getTexture( 'alpha' ) ), opacityNode );
 
 			} else {
 
@@ -171,9 +173,9 @@ class MaterialNode extends Node {
 
 			const specularIntensityNode = this.getFloat( scope );
 
-			if ( material.specularIntensityMap && material.specularIntensityMap.isTexture === true ) {
+			if ( hasMap( 'specularIntensityMap' ) ) {
 
-				node = specularIntensityNode.mul( this.getTexture( scope ).a );
+				node = select( 'specularIntensityMap', specularIntensityNode.mul( this.getTexture( scope ).a ), specularIntensityNode );
 
 			} else {
 
@@ -185,9 +187,9 @@ class MaterialNode extends Node {
 
 			const specularColorNode = this.getColor( scope );
 
-			if ( material.specularColorMap && material.specularColorMap.isTexture === true ) {
+			if ( hasMap( 'specularColorMap' ) ) {
 
-				node = specularColorNode.mul( this.getTexture( scope ).rgb );
+				node = select( 'specularColorMap', specularColorNode.mul( this.getTexture( scope ).rgb ), specularColorNode );
 
 			} else {
 
@@ -199,7 +201,7 @@ class MaterialNode extends Node {
 
 			const roughnessNode = material.roughness !== undefined ? this.getFloat( scope ) : float( 0 );
 
-			if ( material.dynamic === true || material.roughnessMap?.isTexture === true ) {
+			if ( hasMap( 'roughnessMap' ) ) {
 
 				node = select( 'roughnessMap', roughnessNode.mul( this.getTexture( scope ).g ), roughnessNode );
 
@@ -213,9 +215,9 @@ class MaterialNode extends Node {
 
 			const diffuseRoughnessNode = this.getFloat( scope );
 
-			if ( material.diffuseRoughnessMap && material.diffuseRoughnessMap.isTexture === true ) {
+			if ( hasMap( 'diffuseRoughnessMap' ) ) {
 
-				node = diffuseRoughnessNode.mul( this.getTexture( scope ).r );
+				node = select( 'diffuseRoughnessMap', diffuseRoughnessNode.mul( this.getTexture( scope ).r ), diffuseRoughnessNode );
 
 			} else {
 
@@ -227,7 +229,7 @@ class MaterialNode extends Node {
 
 			const metalnessNode = material.metalness !== undefined ? this.getFloat( scope ) : float( 0 );
 
-			if ( material.dynamic === true || material.metalnessMap?.isTexture === true ) {
+			if ( hasMap( 'metalnessMap' ) ) {
 
 				node = select( 'metalnessMap', metalnessNode.mul( this.getTexture( scope ).b ), metalnessNode );
 
@@ -242,7 +244,7 @@ class MaterialNode extends Node {
 			const emissiveIntensityNode = this.getFloat( 'emissiveIntensity' );
 			const emissiveNode = this.getColor( scope ).mul( emissiveIntensityNode );
 
-			if ( material.dynamic === true || material.emissiveMap?.isTexture === true ) {
+			if ( hasMap( 'emissiveMap' ) ) {
 
 				node = select( 'emissiveMap', emissiveNode.mul( this.getTexture( scope ) ), emissiveNode );
 
@@ -254,7 +256,7 @@ class MaterialNode extends Node {
 
 		} else if ( scope === MaterialNode.NORMAL ) {
 
-			if ( material.normalMap || ( material.dynamic === true && ! material.bumpMap ) ) {
+			if ( material.normalMap || ( isDynamic( material, 'normalMap' ) && ! material.bumpMap ) ) {
 
 				node = normalMap( this.getTexture( 'normal' ), this.getCache( 'normalScale', 'vec2' ) );
 				node.normalMapType = material.normalMapType;
@@ -281,9 +283,9 @@ class MaterialNode extends Node {
 
 			const clearcoatNode = this.getFloat( scope );
 
-			if ( material.clearcoatMap && material.clearcoatMap.isTexture === true ) {
+			if ( hasMap( 'clearcoatMap' ) ) {
 
-				node = clearcoatNode.mul( this.getTexture( scope ).r );
+				node = select( 'clearcoatMap', clearcoatNode.mul( this.getTexture( scope ).r ), clearcoatNode );
 
 			} else {
 
@@ -295,9 +297,9 @@ class MaterialNode extends Node {
 
 			const clearcoatRoughnessNode = this.getFloat( scope );
 
-			if ( material.clearcoatRoughnessMap && material.clearcoatRoughnessMap.isTexture === true ) {
+			if ( hasMap( 'clearcoatRoughnessMap' ) ) {
 
-				node = clearcoatRoughnessNode.mul( this.getTexture( scope ).g );
+				node = select( 'clearcoatRoughnessMap', clearcoatRoughnessNode.mul( this.getTexture( scope ).g ), clearcoatRoughnessNode );
 
 			} else {
 
@@ -307,9 +309,9 @@ class MaterialNode extends Node {
 
 		} else if ( scope === MaterialNode.CLEARCOAT_NORMAL ) {
 
-			if ( material.clearcoatNormalMap ) {
+			if ( hasMap( 'clearcoatNormalMap' ) ) {
 
-				node = normalMap( this.getTexture( scope ), this.getCache( scope + 'Scale', 'vec2' ) );
+				node = select( 'clearcoatNormalMap', normalMap( this.getTexture( scope ), this.getCache( scope + 'Scale', 'vec2' ) ), normalView );
 
 			} else {
 
@@ -321,9 +323,9 @@ class MaterialNode extends Node {
 
 			const sheenNode = this.getColor( 'sheenColor' ).mul( this.getFloat( 'sheen' ) ); // Move this mul() to CPU
 
-			if ( material.sheenColorMap && material.sheenColorMap.isTexture === true ) {
+			if ( hasMap( 'sheenColorMap' ) ) {
 
-				node = sheenNode.mul( this.getTexture( 'sheenColor' ).rgb );
+				node = select( 'sheenColorMap', sheenNode.mul( this.getTexture( 'sheenColor' ).rgb ), sheenNode );
 
 			} else {
 
@@ -335,9 +337,9 @@ class MaterialNode extends Node {
 
 			const sheenRoughnessNode = this.getFloat( scope );
 
-			if ( material.sheenRoughnessMap && material.sheenRoughnessMap.isTexture === true ) {
+			if ( hasMap( 'sheenRoughnessMap' ) ) {
 
-				node = sheenRoughnessNode.mul( this.getTexture( scope ).a );
+				node = select( 'sheenRoughnessMap', sheenRoughnessNode.mul( this.getTexture( scope ).a ), sheenRoughnessNode );
 
 			} else {
 
@@ -349,12 +351,12 @@ class MaterialNode extends Node {
 
 		} else if ( scope === MaterialNode.ANISOTROPY ) {
 
-			if ( material.anisotropyMap && material.anisotropyMap.isTexture === true ) {
+			if ( hasMap( 'anisotropyMap' ) ) {
 
 				const anisotropyPolar = this.getTexture( scope );
 				const anisotropyMat = mat2( materialAnisotropyVector.x, materialAnisotropyVector.y, materialAnisotropyVector.y.negate(), materialAnisotropyVector.x );
 
-				node = anisotropyMat.mul( anisotropyPolar.rg.mul( 2.0 ).sub( vec2( 1.0 ) ).normalize().mul( anisotropyPolar.b ) );
+				node = select( 'anisotropyMap', anisotropyMat.mul( anisotropyPolar.rg.mul( 2.0 ).sub( vec2( 1.0 ) ).normalize().mul( anisotropyPolar.b ) ), materialAnisotropyVector );
 
 			} else {
 
@@ -366,11 +368,11 @@ class MaterialNode extends Node {
 
 			const iridescenceThicknessMaximum = this.getFloat( 'iridescenceThicknessMaximum' );
 
-			if ( material.iridescenceThicknessMap ) {
+			if ( hasMap( 'iridescenceThicknessMap' ) ) {
 
 				const iridescenceThicknessMinimum = this.getFloat( 'iridescenceThicknessMinimum' );
 
-				node = iridescenceThicknessMaximum.sub( iridescenceThicknessMinimum ).mul( this.getTexture( scope ).g ).add( iridescenceThicknessMinimum );
+				node = select( 'iridescenceThicknessMap', iridescenceThicknessMaximum.sub( iridescenceThicknessMinimum ).mul( this.getTexture( scope ).g ).add( iridescenceThicknessMinimum ), iridescenceThicknessMaximum );
 
 			} else {
 
@@ -382,9 +384,9 @@ class MaterialNode extends Node {
 
 			const transmissionNode = this.getFloat( scope );
 
-			if ( material.transmissionMap ) {
+			if ( hasMap( 'transmissionMap' ) ) {
 
-				node = transmissionNode.mul( this.getTexture( scope ).r );
+				node = select( 'transmissionMap', transmissionNode.mul( this.getTexture( scope ).r ), transmissionNode );
 
 			} else {
 
@@ -396,9 +398,9 @@ class MaterialNode extends Node {
 
 			const thicknessNode = this.getFloat( scope );
 
-			if ( material.thicknessMap ) {
+			if ( hasMap( 'thicknessMap' ) ) {
 
-				node = thicknessNode.mul( this.getTexture( scope ).g );
+				node = select( 'thicknessMap', thicknessNode.mul( this.getTexture( scope ).g ), thicknessNode );
 
 			} else {
 
@@ -424,7 +426,7 @@ class MaterialNode extends Node {
 
 		} else if ( scope === MaterialNode.AO ) {
 
-			if ( material.dynamic === true || material.aoMap ) {
+			if ( hasMap( 'aoMap' ) ) {
 
 				node = select( 'aoMap', this.getTexture( scope ).r.sub( 1.0 ).mul( this.getFloat( 'aoMapIntensity' ) ).add( 1.0 ), float( 1.0 ) );
 

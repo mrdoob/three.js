@@ -8,6 +8,7 @@ import { normalLocal } from '../../nodes/accessors/Normal.js';
 import { instancedMesh, instanceColor } from '../../nodes/accessors/Instance.js';
 import { batch, batchColor } from '../../nodes/accessors/Batch.js';
 import { materialReference } from '../../nodes/accessors/MaterialReferenceNode.js';
+import { isDynamic } from '../../nodes/accessors/DynamicMaterial.js';
 import { positionLocal, positionView } from '../../nodes/accessors/Position.js';
 import { skinning } from '../../nodes/accessors/Skinning.js';
 import { morphReference, morphColor } from '../../nodes/accessors/Morph.js';
@@ -1063,7 +1064,7 @@ class NodeMaterial extends Material {
 
 		let aoNode = this.aoNode;
 
-		if ( aoNode === null && ( builder.material.dynamic === true || builder.material.aoMap ) ) {
+		if ( aoNode === null && ( builder.material.aoMap || isDynamic( builder.material, 'aoMap' ) ) ) {
 
 			aoNode = materialAO;
 

@@ -348,9 +348,9 @@ class PhysicalLightingModel extends LightingModel {
 	 * @param {boolean} [dispersion=false] - Whether dispersion is supported or not.
 	 * @param {boolean} [retroreflection=false] - Whether retroreflection is supported or not.
 	 * @param {boolean} [diffuseRoughness=false] - Whether EON rough diffuse reflection is supported or not.
-	 * @param {boolean} [dynamic=false] - Whether features that the material does not use are skipped at runtime.
+	 * @param {?Array<string>} [dynamic=null] - The features that are skipped at runtime if the material does not use them.
 	 */
-	constructor( clearcoat = false, sheen = false, iridescence = false, anisotropy = false, transmission = false, dispersion = false, retroreflection = false, diffuseRoughness = false, dynamic = false ) {
+	constructor( clearcoat = false, sheen = false, iridescence = false, anisotropy = false, transmission = false, dispersion = false, retroreflection = false, diffuseRoughness = false, dynamic = null ) {
 
 		super();
 
@@ -419,10 +419,10 @@ class PhysicalLightingModel extends LightingModel {
 		this.diffuseRoughness = diffuseRoughness;
 
 		/**
-		 * Whether features that the material does not use are skipped at runtime.
+		 * The features that are skipped at runtime if the material does not use them.
 		 *
-		 * @type {boolean}
-		 * @default false
+		 * @type {?Array<string>}
+		 * @default null
 		 */
 		this.dynamic = dynamic;
 
@@ -643,7 +643,7 @@ class PhysicalLightingModel extends LightingModel {
 	}
 
 	/**
-	 * Adds the code of a feature. Dynamic materials skip it at runtime if they don't use the feature.
+	 * Adds the code of a feature. If the feature is dynamic, materials that don't use it skip it at runtime.
 	 *
 	 * @param {string} name - The name of the material property.
 	 * @param {Function} callback - Adds the code of the feature.
@@ -655,7 +655,7 @@ class PhysicalLightingModel extends LightingModel {
 	}
 
 	/**
-	 * Returns the value of a feature. Dynamic materials use the fallback at runtime if they don't use the feature.
+	 * Returns the value of a feature. If the feature is dynamic, materials that don't use it use the fallback at runtime.
 	 *
 	 * @param {string} name - The name of the material property.
 	 * @param {Node} node - The value if the feature is used.
@@ -664,13 +664,13 @@ class PhysicalLightingModel extends LightingModel {
 	 */
 	selectFeature( name, node, fallbackNode ) {
 
-		if ( this.dynamic === false ) return node;
+		if ( this.dynamic === null || this.dynamic.includes( name ) === false ) return node;
 
 		// a variable, so the code of the fallback is not repeated in both branches
 
 		const value = fallbackNode.toVar();
 
-		ifMaterialFeature( true, name, () => {
+		ifMaterialFeature( this.dynamic, name, () => {
 
 			value.assign( node );
 

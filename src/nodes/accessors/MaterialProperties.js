@@ -102,16 +102,16 @@ export const usesMaterialFeature = ( name ) => {
 };
 
 /**
- * Adds the code of a feature. Dynamic materials skip it at runtime if they don't use the feature.
+ * Adds the code of a feature. If the feature is dynamic, materials that don't use it skip it at runtime.
  *
  * @private
- * @param {boolean} dynamic - Whether the material is dynamic.
+ * @param {?Array<string>} dynamic - The dynamic maps and features of the material.
  * @param {string} name - The name of the material property.
  * @param {Function} callback - Adds the code of the feature.
  */
 export const ifMaterialFeature = ( dynamic, name, callback ) => {
 
-	if ( dynamic ) If( usesMaterialFeature( name ), callback );
+	if ( dynamic !== null && dynamic.includes( name ) ) If( usesMaterialFeature( name ), callback );
 	else callback();
 
 };

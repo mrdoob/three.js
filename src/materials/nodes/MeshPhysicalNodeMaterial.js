@@ -6,6 +6,7 @@ import { TBNViewMatrix } from '../../nodes/accessors/AccessorsUtils.js';
 import PhysicalLightingModel from '../../nodes/functions/PhysicalLightingModel.js';
 import MeshStandardNodeMaterial from './MeshStandardNodeMaterial.js';
 import { mix, pow2, min } from '../../nodes/math/MathNode.js';
+import { isDynamic } from '../../nodes/accessors/DynamicMaterial.js';
 import { ifMaterialFeature } from '../../nodes/accessors/MaterialProperties.js';
 import { subBuild } from '../../nodes/core/SubBuildNode.js';
 
@@ -309,7 +310,7 @@ class MeshPhysicalNodeMaterial extends MeshStandardNodeMaterial {
 	 */
 	get useClearcoat() {
 
-		return this.dynamic || this.clearcoat > 0 || this.clearcoatNode !== null;
+		return isDynamic( this, 'clearcoat' ) || this.clearcoat > 0 || this.clearcoatNode !== null;
 
 	}
 
@@ -322,7 +323,7 @@ class MeshPhysicalNodeMaterial extends MeshStandardNodeMaterial {
 	 */
 	get useDiffuseRoughness() {
 
-		return this.dynamic || this.diffuseRoughness > 0 || this.diffuseRoughnessNode !== null;
+		return isDynamic( this, 'diffuseRoughness' ) || this.diffuseRoughness > 0 || this.diffuseRoughnessNode !== null;
 
 	}
 
@@ -335,7 +336,7 @@ class MeshPhysicalNodeMaterial extends MeshStandardNodeMaterial {
 	 */
 	get useIridescence() {
 
-		return this.dynamic || this.iridescence > 0 || this.iridescenceNode !== null;
+		return isDynamic( this, 'iridescence' ) || this.iridescence > 0 || this.iridescenceNode !== null;
 
 	}
 
@@ -348,7 +349,7 @@ class MeshPhysicalNodeMaterial extends MeshStandardNodeMaterial {
 	 */
 	get useSheen() {
 
-		return this.dynamic || this.sheen > 0 || this.sheenNode !== null;
+		return isDynamic( this, 'sheen' ) || this.sheen > 0 || this.sheenNode !== null;
 
 	}
 
@@ -361,7 +362,7 @@ class MeshPhysicalNodeMaterial extends MeshStandardNodeMaterial {
 	 */
 	get useAnisotropy() {
 
-		return this.dynamic || this.anisotropy > 0 || this.anisotropyNode !== null;
+		return isDynamic( this, 'anisotropy' ) || this.anisotropy > 0 || this.anisotropyNode !== null;
 
 	}
 
@@ -400,7 +401,7 @@ class MeshPhysicalNodeMaterial extends MeshStandardNodeMaterial {
 	 */
 	get useRetroreflection() {
 
-		return this.dynamic || this.retroreflectivity > 0 || this.retroreflectivityNode !== null;
+		return isDynamic( this, 'retroreflectivity' ) || this.retroreflectivity > 0 || this.retroreflectivityNode !== null;
 
 	}
 

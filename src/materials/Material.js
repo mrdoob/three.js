@@ -697,7 +697,7 @@ class Material extends EventDispatcher {
 
 		if ( this.roughness !== undefined ) data.roughness = this.roughness;
 		if ( this.metalness !== undefined ) data.metalness = this.metalness;
-		if ( this.dynamic === true ) data.dynamic = true;
+		if ( this.dynamic ) data.dynamic = this.dynamic.slice();
 
 		if ( this.sheen !== undefined ) data.sheen = this.sheen;
 		if ( this.sheenColor && this.sheenColor.isColor ) data.sheenColor = this.sheenColor.getHex();

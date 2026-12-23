@@ -43,16 +43,16 @@ export default QUnit.module( 'Materials', () => {
 
 			const material = new MeshStandardMaterial();
 
-			assert.strictEqual( material.dynamic, false );
+			assert.strictEqual( material.dynamic, null );
 			assert.strictEqual( material.toJSON().dynamic, undefined );
 
-			material.dynamic = true;
+			material.dynamic = [ 'map', 'roughnessMap' ];
 
-			assert.strictEqual( material.clone().dynamic, true );
+			assert.deepEqual( material.clone().dynamic, material.dynamic );
 
 			const copy = new MeshStandardMaterial();
 			copy.fromJSON( material.toJSON() );
-			assert.strictEqual( copy.dynamic, true );
+			assert.deepEqual( copy.dynamic, material.dynamic );
 
 		} );
 
@@ -61,14 +61,16 @@ export default QUnit.module( 'Materials', () => {
 			const material = new MeshStandardMaterial();
 			const map = materialReference( 'map', 'texture', material );
 			const normal = materialReference( 'normalMap', 'texture', material );
+			const ao = materialReference( 'aoMap', 'texture', material );
 
 			assert.strictEqual( map.getValueFromReference(), null );
 
-			material.dynamic = true;
+			material.dynamic = [ 'map', 'normalMap' ];
 
 			const fallback = map.getValueFromReference();
 			assert.ok( fallback.isTexture );
 			assert.strictEqual( normal.getValueFromReference(), fallback );
+			assert.strictEqual( ao.getValueFromReference(), null, 'Not listed' );
 			assert.strictEqual( material.map, null );
 			assert.strictEqual( material.normalMap, null );
 
