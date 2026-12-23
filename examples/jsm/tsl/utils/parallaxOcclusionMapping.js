@@ -17,15 +17,17 @@ import { Break, Fn, If, Loop, float, int, mix, parallaxDirection, subBuild, vec3
  * @param {TextureNode} heightMap - Height texture, sampled in the red channel.
  * @param {Node<vec2>} uv - Surface texture coordinates.
  * @param {Node<float>|Node<vec2>} scale - Maximum recess in UV units.
- * @param {Node<int>} [layers=int(32)] - Maximum number of layers at grazing angles.
+ * @param {Object} [options] - The options.
+ * @param {Node<int>} [options.layers=int(24)] - Maximum number of layers at grazing angles.
+ * @param {boolean} [options.bisection=false] - Whether to refine the hit with a binary search. It is smoother than the default interpolation on steep slopes but takes five more samples.
  * @return {Node<vec3>} Displaced UV and normalized depth.
  */
-export const parallaxOcclusionMapping = /*@__PURE__*/ Fn( ( [ heightMap, uv, scale, layers = int( 32 ) ] ) => {
+export const parallaxOcclusionMapping = ( heightMap, uv, scale, { layers = int( 24 ), bisection = false } = {} ) => Fn( () => {
 
-	// Compute gradients before the loop since neighboring fragments can exit at different layers.
+	// Pick the mip level before the loop since neighboring fragments can exit at different layers.
 
-	const dx = uv.dFdx().toConst();
-	const dy = uv.dFdy().toConst();
+	const size = heightMap.size( int( 0 ) ).toVec2().toConst();
+	const lod = uv.dFdx().mul( size ).length().max( uv.dFdy().mul( size ).length() ).log2().max( 0 ).toConst();
 
 	// The result can drive normalNode, so use the unperturbed tangent frame.
 
@@ -36,42 +38,56 @@ export const parallaxOcclusionMapping = /*@__PURE__*/ Fn( ( [ heightMap, uv, sca
 	const maxLayers = float( layers ).toConst();
 	const count = int( mix( maxLayers, maxLayers.min( 8 ), cosine ) ).toConst();
 	const step = float( count ).reciprocal().toConst();
-	const depth = float( 0 ).toVar();
-	const previous = float( 0 ).toVar();
 
-	const sampleDepth = ( t ) => heightMap.sample( uv.sub( offset.mul( t ) ) ).grad( dx, dy ).r.oneMinus();
+	const sampleDepth = ( t ) => heightMap.sample( uv.sub( offset.mul( t ) ) ).level( lod ).r.oneMinus();
+
+	const depth = float( 0 ).toVar();
+	const surface = sampleDepth( depth ).toVar();
+	const above = float( 1 ).toVar(); // distance to the surface at the previous layer
 
 	Loop( count, () => {
 
-		If( depth.greaterThanEqual( sampleDepth( depth ) ), () => {
+		If( depth.greaterThanEqual( surface ), () => {
 
 			Break();
 
 		} );
 
-		previous.assign( depth );
+		above.assign( surface.sub( depth ) );
 		depth.addAssign( step );
+		surface.assign( sampleDepth( depth ) );
 
 	} );
 
-	// Refine the first crossing between the last two layers.
+	if ( bisection ) {
 
-	Loop( 5, () => {
+		const previous = depth.sub( step ).max( 0 ).toVar();
 
-		const mid = previous.add( depth ).mul( 0.5 ).toConst();
+		Loop( 5, () => {
 
-		If( mid.lessThan( sampleDepth( mid ) ), () => {
+			const mid = previous.add( depth ).mul( 0.5 ).toConst();
 
-			previous.assign( mid );
+			If( mid.lessThan( sampleDepth( mid ) ), () => {
 
-		} ).Else( () => {
+				previous.assign( mid );
 
-			depth.assign( mid );
+			} ).Else( () => {
+
+				depth.assign( mid );
+
+			} );
 
 		} );
 
-	} );
+	} else {
+
+		// Intersect the ray with the line between the last two samples.
+
+		const below = depth.sub( surface ).max( 0 ).toConst();
+		depth.subAssign( step.mul( below.div( below.add( above ) ) ) );
+
+	}
 
 	return vec3( uv.sub( offset.mul( depth ) ), depth );
 
-} );
+} )();
