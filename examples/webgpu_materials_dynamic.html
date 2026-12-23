@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 	<head>
-		<title>three.js webgpu - uber materials</title>
+		<title>three.js webgpu - dynamic materials</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
-		<meta property="og:title" content="three.js webgpu - uber materials">
+		<meta property="og:title" content="three.js webgpu - dynamic materials">
 		<meta property="og:type" content="website">
-		<meta property="og:url" content="https://threejs.org/examples/webgpu_materials_uber.html">
-		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_materials_uber.jpg">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_materials_dynamic.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_materials_dynamic.jpg">
 		<link type="text/css" rel="stylesheet" href="example.css">
 	</head>
 	<body>
@@ -16,11 +16,11 @@
 			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
 
 			<div class="title-wrapper">
-				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Uber Materials</span>
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Dynamic Materials</span>
 			</div>
 
 			<small>
-				Dynamic shader variants by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a><br/>
+				Materials that share shaders by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a><br/>
 				<span id="stats"></span>
 			</small>
 		</div>
@@ -49,11 +49,11 @@
 			let camera, scene, renderer, controls, geometry, group;
 			let standardFeatures, physicalFeatures;
 
-			let currentMaterial = null;
+			let needsReload = false;
 			let compiling = false;
 			let lastUpdate = 0;
 
-			// the maps and features that the "Uber" materials branch on at runtime
+			// the maps and features that dynamic materials branch on at runtime
 
 			const standardDynamic = [ 'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap' ];
 			const physicalDynamic = [ 'map', 'normalMap', 'roughnessMap', 'clearcoat', 'sheen', 'iridescence' ];
@@ -63,12 +63,13 @@
 			const random = THREE.MathUtils.seededRandom;
 
 			const params = {
-				material: 'Physical Uber',
+				material: 'Physical',
+				dynamic: true,
+				reload: () => needsReload = true,
 				total: 256,
 				autoUpdate: true,
 				updateInterval: 5, // seconds
-				updateRatio: 0.25,
-				updateNow: () => updateMaterials( params.updateRatio )
+				updateRatio: 0.25
 			};
 
 			init();
@@ -112,14 +113,15 @@
 
 				const gui = renderer.inspector.createParameters( 'Settings' );
 
-				gui.add( params, 'material', [ 'Standard', 'Standard Uber', 'Physical', 'Physical Uber' ] ).name( 'Material' );
+				gui.add( params, 'material', [ 'Physical', 'Standard' ] ).name( 'Material type' ).onChange( params.reload );
+				gui.add( params, 'dynamic' ).name( 'Dynamic' ).onChange( params.reload );
+				gui.add( params, 'reload' ).name( 'Reload all' );
 				gui.add( params, 'total', 16, 2048, 16 ).name( 'Total materials' );
 
 				const updates = gui.addFolder( 'Runtime Updates' );
 				updates.add( params, 'autoUpdate' ).name( 'Auto update' );
 				updates.add( params, 'updateInterval', 1, 10, 1 ).name( 'Update interval' );
 				updates.add( params, 'updateRatio', 0, 1, 0.01 ).name( 'Update ratio' );
-				updates.add( params, 'updateNow' ).name( 'Update now' );
 
 				// render everything but the spheres once, so only their materials are measured
 
@@ -181,7 +183,7 @@
 
 			function createMaterial() {
 
-				const physical = params.material.startsWith( 'Physical' );
+				const physical = params.material === 'Physical';
 
 				const features = physical ? physicalFeatures : standardFeatures;
 
@@ -197,7 +199,7 @@
 
 				const material = physical ? new THREE.MeshPhysicalMaterial() : new THREE.MeshStandardMaterial();
 
-				if ( params.material.endsWith( 'Uber' ) ) material.dynamic = physical ? physicalDynamic : standardDynamic;
+				if ( params.dynamic ) material.dynamic = physical ? physicalDynamic : standardDynamic;
 
 				material.color.setHSL( random(), Math.cbrt( random() ), 0.5 ); // mostly saturated
 				material.roughness = random();
@@ -267,6 +269,7 @@
 
 			async function setMaterials() {
 
+				needsReload = false;
 				compiling = true;
 
 				document.getElementById( 'stats' ).textContent = 'Compiling...';
@@ -275,9 +278,7 @@
 
 				await new Promise( resolve => setTimeout( resolve, 100 ) );
 
-				currentMaterial = params.material;
-
-				random( 42 ); // replay the same materials and updates for each mode
+				random( 42 ); // replay the same materials and updates
 				variations.length = 0;
 				updateMeshes( true );
 
@@ -353,7 +354,7 @@
 
 				if ( compiling || meshes.length === 0 ) return;
 
-				if ( currentMaterial !== params.material ) {
+				if ( needsReload ) {
 
 					setMaterials();
 					return;
