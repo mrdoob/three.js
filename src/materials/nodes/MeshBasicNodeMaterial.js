@@ -7,6 +7,7 @@ import { normalViewGeometry } from '../../nodes/accessors/Normal.js';
 import { diffuseColor } from '../../nodes/core/PropertyNode.js';
 import { negateOnBackSide } from '../../nodes/display/FrontFacingNode.js';
 import { vec3 } from '../../nodes/tsl/TSLBase.js';
+import { warnOnce } from '../../utils.js';
 
 import { MeshBasicMaterial } from '../MeshBasicMaterial.js';
 
@@ -130,8 +131,13 @@ class MeshBasicNodeMaterial extends NodeMaterial {
 	 */
 	setupLightingModel() {
 
-		// Basic materials only need material lighting or explicitly assigned lights.
-		return new BasicLightingModel( this.lightsNode !== null );
+		if ( this.lightsNode !== null ) {
+
+			warnOnce( 'MeshBasicNodeMaterial: "lightsNode" is not supported.' );
+
+		}
+
+		return new BasicLightingModel();
 
 	}
 

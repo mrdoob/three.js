@@ -17,32 +17,23 @@ class BasicLightingModel extends LightingModel {
 
 	/**
 	 * Constructs a new basic lighting model.
-	 *
-	 * @param {boolean} [useLights=true] - Whether to evaluate the lights in the absence of material lighting.
 	 */
-	constructor( useLights = true ) {
+	constructor() {
 
 		super();
-
-		/**
-		 * Whether scene lights alone require lighting evaluation.
-		 *
-		 * @type {boolean}
-		 * @default true
-		 */
-		this.useLights = useLights;
 
 	}
 
 	/**
-	 * Checks whether the lights alone require this model.
+	 * Lights have no effect on basic materials, so the model is only evaluated
+	 * for material lightings like environment maps, light maps or AO.
 	 *
 	 * @param {LightsNode} lightsNode - The lights node.
-	 * @return {boolean} Whether the lighting model is required.
+	 * @return {boolean} Whether the lighting model is required or not.
 	 */
-	isRequired( lightsNode ) {
+	isRequired( /*lightsNode*/ ) {
 
-		return this.useLights && super.isRequired( lightsNode );
+		return false;
 
 	}
 
