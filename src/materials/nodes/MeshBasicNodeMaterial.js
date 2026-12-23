@@ -130,7 +130,8 @@ class MeshBasicNodeMaterial extends NodeMaterial {
 	 */
 	setupLightingModel() {
 
-		return new BasicLightingModel();
+		// Basic materials only need material lighting or explicitly assigned lights.
+		return new BasicLightingModel( this.lightsNode !== null );
 
 	}
 
