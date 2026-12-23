@@ -58,8 +58,9 @@
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
 
-			const DEFAULT_COUNT = 2500;
-			const MAX_COUNT = 20000;
+			const DEFAULT_COUNT = 1800;
+			const REFERENCE_COUNT = 2500; // the points have their original size with this count
+			const MAX_COUNT = 5000;
 
 			const LAYER_SMOKE = 1; // for lights that are only visible in the smoke
 			const LAYER_HAZE = 2;
@@ -129,7 +130,7 @@
 				smokeRate: getSmokeRate( DEFAULT_COUNT ),
 				ambient: 0.2,
 				count: DEFAULT_COUNT,
-				fires: 6,
+				fires: 3,
 				showPoints: false
 			};
 
@@ -140,7 +141,7 @@
 				// renderer
 
 				renderer = new THREE.WebGPURenderer();
-				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setPixelRatio( Math.min( window.devicePixelRatio, 1.5 ) );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				renderer.toneMapping = THREE.ACESFilmicToneMapping;
 				renderer.shadowMap.enabled = true;
@@ -272,7 +273,7 @@
 
 				const vignette = smoothstep( 1.1, 0.3, length( screenUV.sub( 0.5 ) ) );
 
-				const outputPass = renderOutput( composed.add( bloom( composed, 0.3, 0.55, 1.2 ) ).mul( vignette ) );
+				const outputPass = renderOutput( composed.add( bloom( composed, 0.3, 0.55, 1.2 ).setResolutionScale( 0.25 ) ).mul( vignette ) );
 
 				renderPipeline = new THREE.RenderPipeline( renderer );
 				renderPipeline.outputColorTransform = false; // FXAA must be computed in sRGB color space
@@ -1553,7 +1554,7 @@
 				// the size follows the number of living points, which takes a moment to change
 
 				count += ( params.count - count ) * ( 1 - Math.exp( - 1.5 * delta ) );
-				pointScale.value = Math.cbrt( DEFAULT_COUNT / count );
+				pointScale.value = Math.cbrt( REFERENCE_COUNT / count );
 
 				for ( const fire of fires ) {
 
