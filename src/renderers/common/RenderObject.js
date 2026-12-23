@@ -1,9 +1,18 @@
 import { hashArray, hashString } from '../../nodes/core/NodeUtils.js';
+import { dynamicFeatures, getDynamicMapFallback } from '../../nodes/accessors/DynamicMaterial.js';
 
 let _id = 0;
 const _protoKeysCache = new WeakMap();
 const _cacheKeyValues = [ 0, 0, 0, 0, 0 ];
 const _enumProperties = [ 'side', 'blending', 'combine', 'normalMapType' ];
+
+// Only ignore zero for values handled by uniforms in the dynamic shader.
+
+const _dynamicProperties = [
+	...dynamicFeatures,
+	'roughness', 'metalness', 'emissiveIntensity', 'aoMapIntensity', 'envMapIntensity',
+	'clearcoatRoughness', 'sheenRoughness', 'specularIntensity'
+];
 
 function getKeys( obj ) {
 
@@ -815,7 +824,9 @@ class RenderObject {
 
 			if ( /^(is[A-Z]|_)|^(visible|version|uuid|name|opacity|userData|iridescenceThicknessRange)$/.test( property ) ) continue;
 
-			const value = material[ property ];
+			let value = material[ property ];
+
+			if ( value === null && material.dynamic === true ) value = getDynamicMapFallback( material, property );
 
 			let valueKey;
 
@@ -835,9 +846,9 @@ class RenderObject {
 
 					} else {
 
-						// Other numbers are reduced to on/off
+						// Other numbers are reduced to on/off, dynamic materials handle both at runtime
 
-						valueKey = value !== 0 ? '1' : '0';
+						valueKey = value !== 0 || ( material.dynamic === true && _dynamicProperties.includes( property ) ) ? '1' : '0';
 
 					}
 

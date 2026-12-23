@@ -697,6 +697,7 @@ class Material extends EventDispatcher {
 
 		if ( this.roughness !== undefined ) data.roughness = this.roughness;
 		if ( this.metalness !== undefined ) data.metalness = this.metalness;
+		if ( this.dynamic === true ) data.dynamic = true;
 
 		if ( this.sheen !== undefined ) data.sheen = this.sheen;
 		if ( this.sheenColor && this.sheenColor.isColor ) data.sheenColor = this.sheenColor.getHex();
@@ -932,6 +933,7 @@ class Material extends EventDispatcher {
 		if ( json.color !== undefined && this.color !== undefined ) this.color.setHex( json.color );
 		if ( json.roughness !== undefined ) this.roughness = json.roughness;
 		if ( json.metalness !== undefined ) this.metalness = json.metalness;
+		if ( json.dynamic !== undefined ) this.dynamic = json.dynamic;
 		if ( json.sheen !== undefined ) this.sheen = json.sheen;
 		if ( json.sheenColor !== undefined ) this.sheenColor = new Color().setHex( json.sheenColor );
 		if ( json.sheenRoughness !== undefined ) this.sheenRoughness = json.sheenRoughness;

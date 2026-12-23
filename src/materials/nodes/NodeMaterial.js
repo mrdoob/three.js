@@ -1063,7 +1063,7 @@ class NodeMaterial extends Material {
 
 		let aoNode = this.aoNode;
 
-		if ( aoNode === null && builder.material.aoMap ) {
+		if ( aoNode === null && ( builder.material.dynamic === true || builder.material.aoMap ) ) {
 
 			aoNode = materialAO;
 

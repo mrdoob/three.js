@@ -11,6 +11,7 @@ import LightingModel from '../core/LightingModel.js';
 import { applyIndirectCoverage, getIndirectDiffuseNode, getIndirectSpecularNode } from './material/applyIndirectCoverage.js';
 import { diffuseColor, diffuseContribution, diffuseRoughness, specularColor, specularColorBlended, specularF90, roughness, metalness, clearcoat, clearcoatRoughness, sheen, sheenRoughness, iridescence, iridescenceIOR, iridescenceThickness, ior, thickness, transmission, attenuationDistance, attenuationColor, dispersion, retroreflectivity } from '../core/PropertyNode.js';
 import { normalView, clearcoatNormalView, normalWorld } from '../accessors/Normal.js';
+import { ifMaterialFeature } from '../accessors/MaterialProperties.js';
 import { bentNormalView } from '../accessors/AccessorsUtils.js';
 import { positionViewDirection, positionView, positionWorld } from '../accessors/Position.js';
 import { Fn, float, vec2, vec3, vec4, mat3, If, pow4 } from '../tsl/TSLBase.js';
@@ -347,8 +348,9 @@ class PhysicalLightingModel extends LightingModel {
 	 * @param {boolean} [dispersion=false] - Whether dispersion is supported or not.
 	 * @param {boolean} [retroreflection=false] - Whether retroreflection is supported or not.
 	 * @param {boolean} [diffuseRoughness=false] - Whether EON rough diffuse reflection is supported or not.
+	 * @param {boolean} [dynamic=false] - Whether features that the material does not use are skipped at runtime.
 	 */
-	constructor( clearcoat = false, sheen = false, iridescence = false, anisotropy = false, transmission = false, dispersion = false, retroreflection = false, diffuseRoughness = false ) {
+	constructor( clearcoat = false, sheen = false, iridescence = false, anisotropy = false, transmission = false, dispersion = false, retroreflection = false, diffuseRoughness = false, dynamic = false ) {
 
 		super();
 
@@ -415,6 +417,14 @@ class PhysicalLightingModel extends LightingModel {
 		 * @default false
 		 */
 		this.diffuseRoughness = diffuseRoughness;
+
+		/**
+		 * Whether features that the material does not use are skipped at runtime.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.dynamic = dynamic;
 
 		/**
 		 * The clear coat radiance.
@@ -522,6 +532,11 @@ class PhysicalLightingModel extends LightingModel {
 	 */
 	start( builder ) {
 
+		// evaluated before the branches of dynamic features, so they share the normal
+
+		const dotNV = normalView.dot( positionViewDirection ).clamp();
+		this.dfg = DFGLUT( { roughness, dotNV } ).toConst( 'dfg' );
+
 		if ( this.clearcoat === true ) {
 
 			this.clearcoatRadiance = vec3().toVar( 'clearcoatRadiance' );
@@ -541,20 +556,27 @@ class PhysicalLightingModel extends LightingModel {
 
 			const dotNVi = normalView.dot( positionViewDirection ).clamp();
 
-			const iridescenceFresnelDielectric = evalIridescence( {
-				outsideIOR: float( 1.0 ),
-				eta2: iridescenceIOR,
-				cosTheta1: dotNVi,
-				thinFilmThickness: iridescenceThickness,
-				baseF0: specularColor
-			} );
+			const iridescenceFresnelDielectric = vec3().toVar();
+			const iridescenceFresnelMetallic = vec3().toVar();
 
-			const iridescenceFresnelMetallic = evalIridescence( {
-				outsideIOR: float( 1.0 ),
-				eta2: iridescenceIOR,
-				cosTheta1: dotNVi,
-				thinFilmThickness: iridescenceThickness,
-				baseF0: diffuseColor.rgb
+			this.ifFeature( 'iridescence', () => {
+
+				iridescenceFresnelDielectric.assign( evalIridescence( {
+					outsideIOR: float( 1.0 ),
+					eta2: iridescenceIOR,
+					cosTheta1: dotNVi,
+					thinFilmThickness: iridescenceThickness,
+					baseF0: specularColor
+				} ) );
+
+				iridescenceFresnelMetallic.assign( evalIridescence( {
+					outsideIOR: float( 1.0 ),
+					eta2: iridescenceIOR,
+					cosTheta1: dotNVi,
+					thinFilmThickness: iridescenceThickness,
+					baseF0: diffuseColor.rgb
+				} ) );
+
 			} );
 
 			this.iridescenceFresnel = mix( iridescenceFresnelDielectric, iridescenceFresnelMetallic, metalness );
@@ -598,9 +620,6 @@ class PhysicalLightingModel extends LightingModel {
 
 		//
 
-		const dotNV = normalView.dot( positionViewDirection ).clamp();
-		this.dfg = DFGLUT( { roughness, dotNV } ).toConst( 'dfg' );
-
 		// Multi-scattering energy compensation for direct lighting
 		// Based on "Practical Multiple Scattering Compensation for Microfacet Models"
 		// https://blog.selfshadow.com/publications/turquin/ms_comp_final.pdf
@@ -623,6 +642,59 @@ class PhysicalLightingModel extends LightingModel {
 
 	}
 
+	/**
+	 * Adds the code of a feature. Dynamic materials skip it at runtime if they don't use the feature.
+	 *
+	 * @param {string} name - The name of the material property.
+	 * @param {Function} callback - Adds the code of the feature.
+	 */
+	ifFeature( name, callback ) {
+
+		if ( this[ name ] === true ) ifMaterialFeature( this.dynamic, name, callback );
+
+	}
+
+	/**
+	 * Returns the value of a feature. Dynamic materials use the fallback at runtime if they don't use the feature.
+	 *
+	 * @param {string} name - The name of the material property.
+	 * @param {Node} node - The value if the feature is used.
+	 * @param {Node} fallbackNode - The value if the feature is not used.
+	 * @return {Node} The value.
+	 */
+	selectFeature( name, node, fallbackNode ) {
+
+		if ( this.dynamic === false ) return node;
+
+		// a variable, so the code of the fallback is not repeated in both branches
+
+		const value = fallbackNode.toVar();
+
+		ifMaterialFeature( true, name, () => {
+
+			value.assign( node );
+
+		} );
+
+		return value;
+
+	}
+
+	/**
+	 * Returns the specular BRDF of the base layer.
+	 *
+	 * @param {Node<vec3>} lightDirection - The light direction.
+	 * @param {Node<vec3>} viewDirection - The view direction.
+	 * @return {Node<vec3>} The specular BRDF.
+	 */
+	getSpecularBRDF( lightDirection, viewDirection ) {
+
+		const getBRDF = ( USE_ANISOTROPY ) => BRDF_GGX( { lightDirection, viewDirection, f0: specularColorBlended, f90: specularF90, roughness, f: this.iridescenceFresnel, USE_IRIDESCENCE: this.iridescence, USE_ANISOTROPY } );
+
+		return this.anisotropy === true ? this.selectFeature( 'anisotropy', getBRDF( true ), getBRDF( false ) ) : getBRDF( false );
+
+	}
+
 	computeMultiscattering( specularF90, f0, iridescenceF0 = null ) {
 
 		const specularColor = iridescenceF0 ? iridescence.mix( f0, iridescenceF0 ) : f0;
@@ -642,7 +714,7 @@ class PhysicalLightingModel extends LightingModel {
 		const dotNL = normalView.dot( lightDirection ).clamp();
 		const irradiance = dotNL.mul( lightColor ).toVar();
 
-		if ( this.sheen === true ) {
+		this.ifFeature( 'sheen', () => {
 
 			this.sheenSpecularDirect.addAssign( irradiance.mul( BRDF_Sheen( { lightDirection } ) ) );
 
@@ -653,41 +725,48 @@ class PhysicalLightingModel extends LightingModel {
 
 			irradiance.mulAssign( sheenEnergyComp );
 
-		}
+		} );
 
-		if ( this.clearcoat === true ) {
+		this.ifFeature( 'clearcoat', () => {
 
 			const dotNLcc = clearcoatNormalView.dot( lightDirection ).clamp();
 			const ccIrradiance = dotNLcc.mul( lightColor );
 
 			this.clearcoatSpecularDirect.addAssign( ccIrradiance.mul( BRDF_GGX( { lightDirection, f0: clearcoatF0, f90: clearcoatF90, roughness: clearcoatRoughness, normalView: clearcoatNormalView } ) ) );
 
-		}
+		} );
 
 		// Light reflected by the specular interface is not available to the diffuse layer ( glTF fresnel_mix )
 		const halfDir = lightDirection.add( positionViewDirection ).normalize();
 		const dotVH = positionViewDirection.dot( halfDir ).clamp();
 		let F = F_Schlick( { f0: specularColor, f90: specularF90, dotVH } );
 
-		let specularBRDF = BRDF_GGX( { lightDirection, f0: specularColorBlended, f90: specularF90, roughness, f: this.iridescenceFresnel, USE_IRIDESCENCE: this.iridescence, USE_ANISOTROPY: this.anisotropy } );
+		let specularBRDF = this.getSpecularBRDF( lightDirection, positionViewDirection );
 
 		if ( this.retroreflection === true ) {
 
-			// Minimal Retroreflective Microfacet Model:
-			// https://jcgt.org/published/0015/01/04/
-			const retroViewDirection = positionViewDirection.negate().reflect( normalView );
-			const retroHalfDir = lightDirection.add( retroViewDirection ).normalize();
-			const dotRetroVH = retroViewDirection.dot( retroHalfDir ).clamp();
-			const retroF = F_Schlick( { f0: specularColor, f90: specularF90, dotVH: dotRetroVH } );
-			const retroSpecularBRDF = BRDF_GGX( { lightDirection, viewDirection: retroViewDirection, f0: specularColorBlended, f90: specularF90, roughness, f: this.iridescenceFresnel, USE_IRIDESCENCE: this.iridescence, USE_ANISOTROPY: this.anisotropy } );
+			F = F.toVar();
+			specularBRDF = specularBRDF.toVar();
 
-			F = mix( F, retroF, retroreflectivity.clamp() );
-			specularBRDF = mix( specularBRDF, retroSpecularBRDF, retroreflectivity.clamp() );
+			ifMaterialFeature( this.dynamic, 'retroreflectivity', () => {
+
+				// Minimal Retroreflective Microfacet Model:
+				// https://jcgt.org/published/0015/01/04/
+				const retroViewDirection = positionViewDirection.negate().reflect( normalView );
+				const retroHalfDir = lightDirection.add( retroViewDirection ).normalize();
+				const dotRetroVH = retroViewDirection.dot( retroHalfDir ).clamp();
+				const retroF = F_Schlick( { f0: specularColor, f90: specularF90, dotVH: dotRetroVH } );
+				const retroSpecularBRDF = this.getSpecularBRDF( lightDirection, retroViewDirection );
+
+				F.assign( mix( F, retroF, retroreflectivity.clamp() ) );
+				specularBRDF.assign( mix( specularBRDF, retroSpecularBRDF, retroreflectivity.clamp() ) );
+
+			} );
 
 		}
 
 		const diffuseBRDF = this.diffuseRoughness
-			? BRDF_EON( { lightDirection, diffuseColor: diffuseColor.rgb, roughness: diffuseRoughness } ).mul( metalness.oneMinus() )
+			? this.selectFeature( 'diffuseRoughness', BRDF_EON( { lightDirection, diffuseColor: diffuseColor.rgb, roughness: diffuseRoughness } ).mul( metalness.oneMinus() ), BRDF_Lambert( { diffuseColor: diffuseContribution } ) )
 			: BRDF_Lambert( { diffuseColor: diffuseContribution } );
 
 		reflectedLight.directDiffuse.addAssign( irradiance.mul( diffuseBRDF ).mul( F.oneMinus() ) );
@@ -733,7 +812,7 @@ class PhysicalLightingModel extends LightingModel {
 
 		reflectedLight.directDiffuse.addAssign( lightColor.mul( diffuseContribution ).mul( LTC_Evaluate( { N, V, P, mInv: mat3( 1, 0, 0, 0, 1, 0, 0, 0, 1 ), p0, p1, p2, p3 } ) ) );
 
-		if ( this.clearcoat === true ) {
+		this.ifFeature( 'clearcoat', () => {
 
 			const Ncc = clearcoatNormalView;
 
@@ -753,7 +832,7 @@ class PhysicalLightingModel extends LightingModel {
 
 			this.clearcoatSpecularDirect.addAssign( lightColor.mul( fresnelClearcoat ).mul( LTC_Evaluate( { N: Ncc, V, P, mInv: mInvClearcoat, p0, p1, p2, p3 } ) ) );
 
-		}
+		} );
 
 	}
 
@@ -787,23 +866,23 @@ class PhysicalLightingModel extends LightingModel {
 
 		};
 
-		const radianceNormal = this.anisotropy === true ? bentNormalView : normalView;
+		const radianceNormal = this.anisotropy === true ? this.selectFeature( 'anisotropy', bentNormalView, normalView ) : normalView;
 
 		let radiance = radianceAlong( positionViewDirection.negate().reflect( radianceNormal ), radianceNormal, roughness );
 
 		if ( this.retroreflection === true ) {
 
-			radiance = retroreflectivity.clamp().mix( radiance, radianceAlong( positionViewDirection, radianceNormal, roughness ) );
+			radiance = this.selectFeature( 'retroreflectivity', retroreflectivity.clamp().mix( radiance, radianceAlong( positionViewDirection, radianceNormal, roughness ) ), radiance );
 
 		}
 
 		builder.context.radiance.addAssign( radiance );
 
-		if ( this.clearcoat === true ) {
+		this.ifFeature( 'clearcoat', () => {
 
 			this.clearcoatRadiance.addAssign( radianceAlong( positionViewDirection.negate().reflect( clearcoatNormalView ), clearcoatNormalView, clearcoatRoughness ) );
 
-		}
+		} );
 
 	}
 
@@ -822,14 +901,14 @@ class PhysicalLightingModel extends LightingModel {
 		const totalScattering = this.totalScatteringDielectric;
 
 		const diffuseBRDF = this.diffuseRoughness
-			? this.eonDirectionalAlbedo.mul( metalness.oneMinus(), 1 / Math.PI )
+			? this.selectFeature( 'diffuseRoughness', this.eonDirectionalAlbedo.mul( metalness.oneMinus(), 1 / Math.PI ), BRDF_Lambert( { diffuseColor: diffuseContribution } ) )
 			: BRDF_Lambert( { diffuseColor: diffuseContribution } );
 
 		const diffuseIrradiance = applyIndirectCoverage( irradiance.mul( multiBounceOcclusion( ambientOcclusion, diffuseContribution ) ), indirectDiffuse );
 
 		const diffuse = diffuseIrradiance.mul( diffuseBRDF ).mul( totalScattering.oneMinus() ).toVar();
 
-		if ( this.sheen === true ) {
+		this.ifFeature( 'sheen', () => {
 
 			const sheenAlbedo = IBLSheenBRDF( { normal: normalView, viewDir: positionViewDirection, roughness: sheenRoughness } );
 
@@ -841,7 +920,7 @@ class PhysicalLightingModel extends LightingModel {
 
 			diffuse.mulAssign( sheenEnergyComp );
 
-		}
+		} );
 
 		reflectedLight.indirectDiffuse.addAssign( diffuse );
 
@@ -858,7 +937,7 @@ class PhysicalLightingModel extends LightingModel {
 
 		const radiance = applyIndirectCoverage( environmentRadiance, getIndirectSpecularNode( builder ) );
 
-		if ( this.clearcoat === true ) {
+		this.ifFeature( 'clearcoat', () => {
 
 			const dotNVcc = clearcoatNormalView.dot( positionViewDirection ).clamp();
 
@@ -871,7 +950,7 @@ class PhysicalLightingModel extends LightingModel {
 
 			this.clearcoatSpecularIndirect.addAssign( this.clearcoatRadiance.mul( clearcoatEnv ) );
 
-		}
+		} );
 
 		// Compute multiscattering separately for dielectric and metallic, then mix
 
@@ -884,7 +963,7 @@ class PhysicalLightingModel extends LightingModel {
 		// Turquin, "Practical multiple scattering compensation for microfacet models"
 		const indirectSpecular = radiance.mul( totalScattering ).toVar();
 
-		if ( this.sheen === true ) {
+		this.ifFeature( 'sheen', () => {
 
 			const sheenAlbedo = IBLSheenBRDF( { normal: normalView, viewDir: positionViewDirection, roughness: sheenRoughness } );
 
@@ -892,7 +971,7 @@ class PhysicalLightingModel extends LightingModel {
 
 			indirectSpecular.mulAssign( sheenEnergyComp );
 
-		}
+		} );
 
 		reflectedLight.indirectSpecular.addAssign( indirectSpecular );
 
@@ -918,11 +997,11 @@ class PhysicalLightingModel extends LightingModel {
 
 		};
 
-		if ( this.clearcoat === true ) {
+		this.ifFeature( 'clearcoat', () => {
 
 			this.clearcoatSpecularIndirect.mulAssign( computeSpecularOcclusion( clearcoatNormalView, clearcoatRoughness ) );
 
-		}
+		} );
 
 		const soNode = computeSpecularOcclusion( normalView, roughness );
 		reflectedLight.indirectSpecular.mulAssign( multiBounceOcclusion( soNode, specularColorBlended ) );
@@ -938,7 +1017,7 @@ class PhysicalLightingModel extends LightingModel {
 
 		const { outgoingLight } = context;
 
-		if ( this.clearcoat === true ) {
+		this.ifFeature( 'clearcoat', () => {
 
 			const dotNVcc = clearcoatNormalView.dot( positionViewDirection ).clamp();
 
@@ -952,15 +1031,15 @@ class PhysicalLightingModel extends LightingModel {
 
 			outgoingLight.assign( clearcoatLight );
 
-		}
+		} );
 
-		if ( this.sheen === true ) {
+		this.ifFeature( 'sheen', () => {
 
 			const sheenLight = outgoingLight.add( this.sheenSpecularDirect, this.sheenSpecularIndirect );
 
 			outgoingLight.assign( sheenLight );
 
-		}
+		} );
 
 	}
 

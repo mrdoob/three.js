@@ -64,6 +64,17 @@ class MeshStandardMaterial extends Material {
 
 		this.type = 'MeshStandardMaterial';
 
+		/**
+		 * Whether to branch at runtime for the color, normal, roughness, metalness, AO and
+		 * emissive maps and supported physical features. This allows more materials to share
+		 * a shader at the cost of extra texture bindings and a larger shader. Missing maps
+		 * use UV0 and repeat wrapping. Only honored by {@link WebGPURenderer}.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.dynamic = false;
+
 		this.defines = { 'STANDARD': '' };
 
 		/**
@@ -419,6 +430,8 @@ class MeshStandardMaterial extends Material {
 		this.defines = { 'STANDARD': '' };
 
 		this.color.copy( source.color );
+		this.dynamic = source.dynamic;
+
 		this.roughness = source.roughness;
 		this.metalness = source.metalness;
 

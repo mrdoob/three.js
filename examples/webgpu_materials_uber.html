@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - uber materials</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - uber materials">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_materials_uber.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_materials_uber.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Uber Materials</span>
+			</div>
+
+			<small>
+				Dynamic shader variants by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a><br/>
+				<span id="stats"></span>
+			</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { color, float, fog } from 'three/tsl';
+
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+			let camera, scene, renderer, controls, geometry, group;
+			let standardFeatures, physicalFeatures;
+
+			let currentMaterial = null;
+			let compiling = false;
+			let lastUpdate = 0;
+
+			const meshes = [];
+			const variations = [];
+			const random = THREE.MathUtils.seededRandom;
+
+			const params = {
+				material: 'Physical Uber',
+				total: 256,
+				autoUpdate: true,
+				updateInterval: 5, // seconds
+				updateRatio: 0.25,
+				updateNow: () => updateMaterials( params.updateRatio )
+			};
+
+			init();
+
+			async function init() {
+
+				camera = new THREE.PerspectiveCamera( 40, window.innerWidth / window.innerHeight, 0.1, 100 );
+				camera.position.set( 0, 0, 30 );
+
+				scene = new THREE.Scene();
+				scene.background = new THREE.Color( 0x222222 );
+
+				geometry = new THREE.SphereGeometry( 0.45, 32, 16 );
+
+				group = new THREE.Group();
+				scene.add( group );
+
+				//
+
+				renderer = new THREE.WebGPURenderer( { antialias: true } );
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.toneMapping = THREE.ACESFilmicToneMapping;
+				renderer.setAnimationLoop( animate );
+				renderer.inspector = new Inspector();
+				document.body.appendChild( renderer.domElement );
+
+				await renderer.init();
+
+				const pmremGenerator = new THREE.PMREMGenerator( renderer );
+				scene.environment = pmremGenerator.fromScene( new RoomEnvironment(), 0.04 ).texture;
+
+				await loadTextures();
+
+				//
+
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.enableDamping = true;
+
+				//
+
+				const gui = renderer.inspector.createParameters( 'Settings' );
+
+				gui.add( params, 'material', [ 'Standard', 'Standard Uber', 'Physical', 'Physical Uber' ] ).name( 'Material' );
+				gui.add( params, 'total', 16, 2048, 16 ).name( 'Total materials' );
+
+				const updates = gui.addFolder( 'Runtime Updates' );
+				updates.add( params, 'autoUpdate' ).name( 'Auto update' );
+				updates.add( params, 'updateInterval', 1, 10, 1 ).name( 'Update interval' );
+				updates.add( params, 'updateRatio', 0, 1, 0.01 ).name( 'Update ratio' );
+				updates.add( params, 'updateNow' ).name( 'Update now' );
+
+				// render everything but the spheres once, so only their materials are measured
+
+				renderer.render( scene, camera );
+
+				await setMaterials();
+
+				window.addEventListener( 'resize', onWindowResize );
+
+			}
+
+			async function loadTextures() {
+
+				const loader = new THREE.TextureLoader().setPath( 'textures/' );
+
+				const [ map, normalMap, roughnessMap, metalnessMap, aoMap, emissiveMap ] = await Promise.all( [
+					loader.loadAsync( 'hardwood2_diffuse.jpg' ),
+					loader.loadAsync( 'floors/FloorsCheckerboard_S_Normal.jpg' ),
+					loader.loadAsync( 'roughness_map.jpg' ),
+					loader.loadAsync( 'checker.png' ),
+					loader.loadAsync( 'brick_bump.jpg' ),
+					loader.loadAsync( 'grid.png' )
+				] );
+
+				map.colorSpace = THREE.SRGBColorSpace;
+				emissiveMap.colorSpace = THREE.SRGBColorSpace;
+
+				// each feature is a set of material properties, a combination is any subset of the features
+
+				standardFeatures = [
+					{ map },
+					{ normalMap },
+					{ roughnessMap },
+					{ metalnessMap },
+					{ aoMap },
+					{ emissiveMap, emissive: 0x224488 }
+				];
+
+				physicalFeatures = [
+					{ map },
+					{ normalMap },
+					{ roughnessMap },
+					{ clearcoat: 1 },
+					{ sheen: 1, sheenColor: 0x4488ff },
+					{ iridescence: 1 }
+				];
+
+				// upload the textures upfront, so the uploads are not part of the measurement
+
+				for ( const texture of [ map, normalMap, roughnessMap, metalnessMap, aoMap, emissiveMap ] ) {
+
+					texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+
+					renderer.initTexture( texture );
+
+				}
+
+			}
+
+			function createMaterial() {
+
+				const physical = params.material.startsWith( 'Physical' );
+
+				const features = physical ? physicalFeatures : standardFeatures;
+
+				// Draw each combination once per batch, in a reproducible order.
+
+				if ( variations.length === 0 ) {
+
+					for ( let i = 0; i < 2 ** features.length; i ++ ) variations.push( i );
+
+				}
+
+				const [ variation ] = variations.splice( Math.floor( random() * variations.length ), 1 ); // each bit is a feature
+
+				const material = physical ? new THREE.MeshPhysicalMaterial() : new THREE.MeshStandardMaterial();
+				material.dynamic = params.material.endsWith( 'Uber' );
+				material.color.setHSL( random(), Math.cbrt( random() ), 0.5 ); // mostly saturated
+				material.roughness = random();
+				material.metalness = random();
+
+				for ( let i = 0; i < features.length; i ++ ) {
+
+					if ( variation & ( 1 << i ) ) {
+
+						material.setValues( features[ i ] );
+
+					}
+
+				}
+
+				return material;
+
+			}
+
+			function updateMeshes( reset = false ) {
+
+				const difference = Math.abs( params.total - meshes.length );
+
+				while ( meshes.length > params.total ) {
+
+					const mesh = meshes.pop();
+					mesh.material.dispose();
+					group.remove( mesh );
+
+				}
+
+				if ( reset ) {
+
+					for ( let i = 0; i < meshes.length; i ++ ) {
+
+						meshes[ i ].material.dispose();
+						meshes[ i ].material = createMaterial();
+
+					}
+
+				}
+
+				while ( meshes.length < params.total ) {
+
+					const mesh = new THREE.Mesh( geometry, createMaterial() );
+					group.add( mesh );
+					meshes.push( mesh );
+
+				}
+
+				// arrange the spheres in a square grid with a constant size
+
+				const columns = Math.ceil( Math.sqrt( meshes.length ) );
+				const rows = Math.ceil( meshes.length / columns );
+
+				for ( let i = 0; i < meshes.length; i ++ ) {
+
+					meshes[ i ].position.set( i % columns - ( columns - 1 ) / 2, ( rows - 1 ) / 2 - Math.floor( i / columns ), 0 );
+
+				}
+
+				group.scale.setScalar( 17 / columns );
+
+				return difference;
+
+			}
+
+			async function setMaterials() {
+
+				compiling = true;
+
+				document.getElementById( 'stats' ).textContent = 'Compiling...';
+
+				// let the browser display the message
+
+				await new Promise( resolve => setTimeout( resolve, 100 ) );
+
+				currentMaterial = params.material;
+
+				random( 42 ); // replay the same materials and updates for each mode
+				variations.length = 0;
+				updateMeshes( true );
+
+				// browsers cache compiled shaders, an invisible fog with a unique constant makes sure each run compiles them again
+
+				scene.fogNode = fog( color( 0x000000 ), float( Math.random() * 1e-3 ) );
+
+				await renderUpdate( meshes.length );
+
+			}
+
+			async function updateMaterials( ratio ) {
+
+				if ( compiling ) return;
+
+				// simulates objects being streamed in and out with new materials
+
+				const difference = updateMeshes();
+				const replaced = pickRandom( meshes.length, Math.round( meshes.length * ratio ) );
+
+				for ( let i = 0; i < replaced.length; i ++ ) {
+
+					const mesh = meshes[ replaced[ i ] ];
+
+					mesh.material.dispose();
+					mesh.material = createMaterial();
+
+				}
+
+				await renderUpdate( replaced.length + difference );
+
+			}
+
+			async function renderUpdate( updated ) {
+
+				compiling = true;
+
+				const start = performance.now();
+
+				renderer.render( scene, camera );
+
+				if ( renderer.backend.isWebGPUBackend ) await renderer.backend.device.queue.onSubmittedWorkDone();
+
+				const elapsed = performance.now() - start;
+
+				compiling = false;
+				lastUpdate = performance.now();
+
+				document.getElementById( 'stats' ).textContent = `Updated ${ updated } materials in ${ elapsed.toFixed( 0 ) } ms, ${ renderer.info.memory.programs } active shader programs (scene total)`;
+
+			}
+
+			function pickRandom( total, count ) {
+
+				const indices = Array.from( { length: total }, ( _, i ) => i );
+
+				while ( indices.length > count ) indices.splice( Math.floor( random() * indices.length ), 1 );
+
+				return indices;
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate() {
+
+				if ( compiling || meshes.length === 0 ) return;
+
+				if ( currentMaterial !== params.material ) {
+
+					setMaterials();
+					return;
+
+				}
+
+				if ( meshes.length !== params.total ) {
+
+					updateMaterials( 0 );
+					return;
+
+				}
+
+				const time = performance.now();
+
+				if ( params.autoUpdate && time - lastUpdate > params.updateInterval * 1000 ) {
+
+					updateMaterials( params.updateRatio );
+					return;
+
+				}
+
+				for ( const mesh of meshes ) mesh.rotation.y = time / 2000;
+
+				controls.update();
+
+				renderer.render( scene, camera );
+
+			}
+
+		</script>
+	</body>
+</html>

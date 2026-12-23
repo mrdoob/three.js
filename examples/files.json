@@ -405,6 +405,7 @@
 		"webgpu_materials_texture_manualmipmap",
 		"webgpu_materials_transmission",
 		"webgpu_materials_toon",
+		"webgpu_materials_uber",
 		"webgpu_materials_video",
 		"webgpu_materialx_noise",
 		"webgpu_mesh_batch",
