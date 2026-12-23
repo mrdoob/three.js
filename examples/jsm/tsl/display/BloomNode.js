@@ -499,8 +499,7 @@ class BloomNode extends Node {
 	}
 
 	/**
-	 * Create a separable blur material for the given kernel radius. The kernel is stored in uniforms sized for
-	 * the largest radius so all blur materials generate the same shader and share a render pipeline.
+	 * Create a separable blur material for the given kernel radius.
 	 *
 	 * @private
 	 * @param {NodeContext} sharedContext
@@ -519,13 +518,16 @@ class BloomNode extends Node {
 
 		}
 
-		// Merge adjacent taps into single bilinear fetches (linear sampling).
+		// The kernel is stored in uniforms sized for the largest radius so all
+		// blur materials generate the same shader and share a render pipeline.
 
 		const maxTapCount = Math.floor( maxKernelRadius / 2 );
 		const tapCount = Math.floor( kernelRadius / 2 );
 
 		const offsets = new Array( maxTapCount ).fill( 0 );
 		const weights = new Array( maxTapCount ).fill( 0 );
+
+		// Merge adjacent taps into single bilinear fetches (linear sampling).
 
 		for ( let i = 1; i < kernelRadius; i += 2 ) {
 
