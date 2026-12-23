@@ -22,7 +22,7 @@ import { Break, Fn, If, Loop, float, int, mix, parallaxDirection, subBuild, vec3
  * @param {boolean} [options.binaryRefine=true] - Whether to refine the hit with a binary search. Interpolating instead saves five samples but is less smooth on steep slopes.
  * @return {Node<vec3>} Displaced UV and normalized depth.
  */
-export const parallaxOcclusionMapping = ( heightMap, uv, scale, { layers = int( 32 ), binaryRefine = true } = {} ) => Fn( () => {
+export const parallaxOcclusionMapping = /*#__PURE__*/ Fn( ( [ heightMap, uv, scale, { layers = int( 32 ), binaryRefine = true } = {} ] ) => {
 
 	// Pick the mip level before the loop since neighboring fragments can exit at different layers.
 
@@ -90,4 +90,4 @@ export const parallaxOcclusionMapping = ( heightMap, uv, scale, { layers = int( 
 
 	return vec3( uv.sub( offset.mul( depth ) ), depth );
 
-} )();
+} );
