@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - parallax occlusion mapping</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - parallax occlusion mapping">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_parallax_occlusion_mapping.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_parallax_occlusion_mapping.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Parallax Occlusion Mapping</span>
+			</div>
+
+			<small>Orbit to compare the mortar joints at grazing angles. Enable the probe to test depth.</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { cameraFar, cameraNear, normalMap, normalViewGeometry, parallaxUV, positionView, positionViewDirection, subBuild, texture, uniform, uv, vec2, vec3, viewZToPerspectiveDepth } from 'three/tsl';
+
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { parallaxOcclusionMapping } from 'three/addons/tsl/utils/parallaxOcclusionMapping.js';
+
+			const renderer = new THREE.WebGPURenderer( { antialias: true } );
+			renderer.setPixelRatio( window.devicePixelRatio );
+			renderer.setSize( window.innerWidth, window.innerHeight );
+			renderer.inspector = new Inspector();
+			document.body.appendChild( renderer.domElement );
+
+			const scene = new THREE.Scene();
+			scene.background = new THREE.Color( 0x20242b );
+
+			const camera = new THREE.PerspectiveCamera( 40, window.innerWidth / window.innerHeight, 0.01, 50 );
+			camera.position.set( 1.1, 0.25, 0.74 );
+
+			const controls = new OrbitControls( camera, renderer.domElement );
+			controls.minDistance = 0.4;
+			controls.maxDistance = 7;
+			controls.minAzimuthAngle = - Math.PI * 0.48;
+			controls.maxAzimuthAngle = Math.PI * 0.48;
+			controls.enablePan = false;
+			controls.update();
+
+			const light = new THREE.DirectionalLight( 0xffead1, 2.5 );
+			light.position.set( - 2, 3, 2 );
+			scene.add( light, new THREE.HemisphereLight( 0xddeeff, 0xffdabe, 1.1 ) );
+
+			const loader = new THREE.TextureLoader();
+			const [ colorMap, heightMap, roughnessMap ] = await Promise.all( [
+				loader.loadAsync( 'textures/brick_diffuse.jpg' ),
+				loader.loadAsync( 'textures/brick_bump.jpg' ),
+				loader.loadAsync( 'textures/brick_roughness.jpg' )
+			] );
+
+			colorMap.colorSpace = THREE.SRGBColorSpace;
+
+			const size = 4;
+			const height = uniform( 0.06 );
+			const scale = height.div( size );
+			const layers = uniform( 48, 'int' );
+			const coords = uv();
+			const map = texture( heightMap );
+			const hit = parallaxOcclusionMapping( map, coords, scale, layers ).toVar();
+
+			// Use the same material maps and height-derived normals for all techniques.
+
+			function createMaterial( p ) {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+				const sample = ( tex, point ) => texture( tex, point ).grad( coords.dFdx(), coords.dFdy() );
+
+				material.colorNode = sample( colorMap, p );
+				material.roughnessNode = sample( roughnessMap, p ).r.max( 0.5 );
+
+				const width = heightMap.image.width;
+				const dx = vec2( 1 / width, 0 );
+				const dy = dx.yx;
+				const slope = ( d ) => sample( heightMap, p.sub( d ) ).r.sub( sample( heightMap, p.add( d ) ).r );
+				const normal = vec3( vec2( slope( dx ), slope( dy ) ).mul( scale.mul( width / 2 ) ), 1 ).normalize();
+
+				material.normalNode = normalMap( normal.mul( 0.5 ).add( 0.5 ) );
+
+				return material;
+
+			}
+
+			const offset = parallaxUV( coords, vec2( map.r.oneMinus().mul( scale ) ) ).xy;
+			const displacement = createMaterial( coords );
+			displacement.displacementMap = heightMap;
+
+			// Move the depth test along the view ray to the hit inside the wall.
+
+			const occlusion = createMaterial( hit.xy );
+			const distance = hit.z.mul( height ).div( positionViewDirection.dot( normalViewGeometry ).max( 0.05 ) );
+			const viewZ = positionView.z.sub( positionViewDirection.z.mul( distance ) );
+			occlusion.depthNode = viewZToPerspectiveDepth( viewZ, cameraNear, cameraFar );
+
+			const materials = {
+				'Bump mapping': createMaterial( coords ),
+				'Parallax UV': createMaterial( subBuild( offset, 'NORMAL', 'vec2' ) ),
+				'Parallax occlusion': createMaterial( hit.xy ),
+				'Parallax occlusion + depth': occlusion,
+				'Displacement map': displacement
+			};
+
+			let grid;
+
+			const plane = new THREE.PlaneGeometry( size, size );
+			const wall = new THREE.Mesh( plane, occlusion );
+			scene.add( wall );
+
+			const probe = new THREE.Mesh( new THREE.CylinderGeometry( 0.006, 0.006, size, 16 ), new THREE.MeshBasicMaterial( { color: 0x00ffff } ) );
+			probe.rotation.z = 0.4;
+			probe.visible = false;
+			scene.add( probe );
+
+			function updateHeight() {
+
+				displacement.displacementScale = height.value;
+				displacement.displacementBias = - height.value;
+				probe.position.z = - height.value * 0.35;
+
+			}
+
+			updateHeight();
+
+			const settings = { method: 'Parallax occlusion + depth' };
+			const gui = renderer.inspector.createParameters( 'Surface' );
+			gui.add( settings, 'method', Object.keys( materials ) ).name( 'Method' ).onChange( function ( method ) {
+
+				wall.material = materials[ method ];
+				if ( wall.material === displacement && grid === undefined ) {
+
+					grid = new THREE.PlaneGeometry( size, size, 512, 512 );
+
+				}
+
+				wall.geometry = wall.material === displacement ? grid : plane;
+
+			} );
+			gui.add( height, 'value', 0, 0.2, 0.001 ).name( 'Height' ).onChange( updateHeight );
+			gui.add( layers, 'value', 8, 96, 1 ).name( 'Max layers' );
+			gui.add( probe, 'visible' ).name( 'Depth probe' );
+
+			window.addEventListener( 'resize', function () {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			} );
+
+			renderer.setAnimationLoop( function () {
+
+				renderer.render( scene, camera );
+
+			} );
+
+		</script>
+	</body>
+</html>
