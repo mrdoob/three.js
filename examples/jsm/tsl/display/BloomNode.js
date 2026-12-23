@@ -521,8 +521,11 @@ class BloomNode extends Node {
 
 		// Merge adjacent taps into single bilinear fetches (linear sampling).
 
-		const offsets = [];
-		const weights = [];
+		const maxTapCount = Math.floor( maxKernelRadius / 2 );
+		const tapCount = Math.floor( kernelRadius / 2 );
+
+		const offsets = new Array( maxTapCount ).fill( 0 );
+		const weights = new Array( maxTapCount ).fill( 0 );
 
 		for ( let i = 1; i < kernelRadius; i += 2 ) {
 
@@ -530,17 +533,9 @@ class BloomNode extends Node {
 			const wb = ( i + 1 ) < kernelRadius ? coefficients[ i + 1 ] : 0;
 			const w = wa + wb;
 
-			offsets.push( ( i * wa + ( i + 1 ) * wb ) / w );
-			weights.push( w );
-
-		}
-
-		const tapCount = offsets.length;
-
-		while ( offsets.length < Math.floor( maxKernelRadius / 2 ) ) {
-
-			offsets.push( 0 );
-			weights.push( 0 );
+			const index = ( i - 1 ) / 2;
+			offsets[ index ] = ( i * wa + ( i + 1 ) * wb ) / w;
+			weights[ index ] = w;
 
 		}
 
