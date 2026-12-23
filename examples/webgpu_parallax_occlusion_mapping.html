@@ -150,6 +150,7 @@
 			gui.add( settings, 'method', Object.keys( materials ) ).name( 'Method' ).onChange( function ( method ) {
 
 				wall.material = materials[ method ];
+
 				if ( wall.material === displacement && grid === undefined ) {
 
 					grid = new THREE.PlaneGeometry( size, size, 512, 512 );

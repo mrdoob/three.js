@@ -1,6 +1,11 @@
 import { Break, Fn, If, Loop, float, int, mix, parallaxDirection, subBuild, vec3 } from 'three/tsl';
 
 /**
+ * @module parallaxOcclusionMapping
+ * @three_import import { parallaxOcclusionMapping } from 'three/addons/tsl/utils/parallaxOcclusionMapping.js';
+ */
+
+/**
  * Marches the view ray through a height map in tangent space. White is at
  * the mesh surface and black is recessed by the full scale. The result
  * contains the displaced UV in xy and the normalized recess depth in z.
@@ -15,7 +20,7 @@ import { Break, Fn, If, Loop, float, int, mix, parallaxDirection, subBuild, vec3
  * @param {Node<int>} [layers=int(32)] - Maximum number of layers at grazing angles.
  * @return {Node<vec3>} Displaced UV and normalized depth.
  */
-export const parallaxOcclusionMapping = /*#__PURE__*/ Fn( ( [ heightMap, uv, scale, layers = int( 32 ) ] ) => {
+export const parallaxOcclusionMapping = /*@__PURE__*/ Fn( ( [ heightMap, uv, scale, layers = int( 32 ) ] ) => {
 
 	// Compute gradients before the loop since neighboring fragments can exit at different layers.
 
@@ -28,7 +33,7 @@ export const parallaxOcclusionMapping = /*#__PURE__*/ Fn( ( [ heightMap, uv, sca
 	const cosine = direction.z.saturate().toConst();
 	const offset = direction.xy.div( cosine.max( 0.05 ) ).mul( scale ).toConst();
 
-	const maxLayers = float( layers ).max( 1 ).toConst();
+	const maxLayers = float( layers ).toConst();
 	const count = int( mix( maxLayers, maxLayers.min( 8 ), cosine ) ).toConst();
 	const step = float( count ).reciprocal().toConst();
 	const depth = float( 0 ).toVar();
