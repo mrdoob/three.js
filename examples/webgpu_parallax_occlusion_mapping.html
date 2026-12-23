@@ -19,7 +19,7 @@
 				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Parallax Occlusion Mapping</span>
 			</div>
 
-			<small>Orbit to compare the mortar joints at grazing angles. Enable the probe to test depth.</small>
+			<small>Procedural height field. Pause the animation to compare the methods, enable the probe to test depth.</small>
 		</div>
 
 		<script type="importmap">
@@ -36,7 +36,7 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { cameraFar, cameraNear, normalMap, normalViewGeometry, parallaxUV, positionView, positionViewDirection, subBuild, texture, uniform, uv, vec2, vec3, viewZToPerspectiveDepth } from 'three/tsl';
+			import { Fn, cameraFar, cameraNear, cos, mix, normalMap, normalViewGeometry, parallaxUV, positionView, positionViewDirection, select, sin, subBuild, texture, uniform, uv, vec2, vec3, vec4, viewZToPerspectiveDepth } from 'three/tsl';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
@@ -49,10 +49,10 @@
 			document.body.appendChild( renderer.domElement );
 
 			const scene = new THREE.Scene();
-			scene.background = new THREE.Color( 0x20242b );
+			scene.background = new THREE.Color( 0x0b0d1a );
 
 			const camera = new THREE.PerspectiveCamera( 40, window.innerWidth / window.innerHeight, 0.01, 50 );
-			camera.position.set( 1.1, 0.25, 0.74 );
+			camera.position.set( 0.7, - 1.5, 1.0 );
 
 			const controls = new OrbitControls( camera, renderer.domElement );
 			controls.minDistance = 0.4;
@@ -62,21 +62,47 @@
 			controls.enablePan = false;
 			controls.update();
 
-			const light = new THREE.DirectionalLight( 0xffead1, 2.5 );
+			const light = new THREE.DirectionalLight( 0xffffff, 3 );
 			light.position.set( - 2, 3, 2 );
-			scene.add( light, new THREE.HemisphereLight( 0xddeeff, 0xffdabe, 1.1 ) );
+			scene.add( light, new THREE.HemisphereLight( 0xddeeff, 0x8866cc, 1.5 ) );
 
-			const loader = new THREE.TextureLoader();
-			const [ colorMap, heightMap, roughnessMap ] = await Promise.all( [
-				loader.loadAsync( 'textures/brick_diffuse.jpg' ),
-				loader.loadAsync( 'textures/brick_bump.jpg' ),
-				loader.loadAsync( 'textures/brick_roughness.jpg' )
-			] );
+			// Bake a hexagonal grid of domes, raised by moving ripples: height in red, ripple in green.
 
-			colorMap.colorSpace = THREE.SRGBColorSpace;
+			const time = uniform( 0 );
+
+			const heightField = Fn( () => {
+
+				const cell = vec2( 1, Math.sqrt( 3 ) );
+				const p = uv().mul( 14 ).toConst();
+				const a = p.mod( cell ).sub( cell.mul( 0.5 ) ).toConst();
+				const b = p.add( cell.mul( 0.5 ) ).mod( cell ).sub( cell.mul( 0.5 ) ).toConst();
+				const local = select( a.dot( a ).lessThan( b.dot( b ) ), a, b ).toConst();
+				const center = p.sub( local ).sub( 7 ).toConst();
+
+				const ripple = sin( center.length().mul( 1.1 ).sub( time.mul( 1.5 ) ) ).add( sin( center.x.mul( 0.7 ).add( center.y.mul( 0.4 ) ).add( time ) ) ).mul( 0.25 ).add( 0.5 );
+				const dome = local.dot( local ).mul( 4.4 ).oneMinus().saturate().sqrt();
+
+				return vec4( dome.mul( mix( 0.25, 1, ripple ) ), ripple, 0, 1 );
+
+			} );
+
+			const heightTarget = new THREE.RenderTarget( 1024, 1024, {
+				type: THREE.HalfFloatType,
+				format: THREE.RGFormat,
+				wrapS: THREE.MirroredRepeatWrapping,
+				wrapT: THREE.MirroredRepeatWrapping,
+				minFilter: THREE.LinearMipmapLinearFilter,
+				generateMipmaps: true,
+				depthBuffer: false
+			} );
+			const heightMap = heightTarget.texture;
+
+			const heightMaterial = new THREE.NodeMaterial();
+			heightMaterial.fragmentNode = heightField();
+			const heightQuad = new THREE.QuadMesh( heightMaterial );
 
 			const size = 4;
-			const height = uniform( 0.06 );
+			const height = uniform( 0.2 );
 			const scale = height.div( size );
 			const layers = uniform( 48, 'int' );
 			const coords = uv();
@@ -90,10 +116,15 @@
 				const material = new THREE.MeshStandardNodeMaterial();
 				const sample = ( tex, point ) => texture( tex, point ).grad( coords.dFdx(), coords.dFdy() );
 
-				material.colorNode = sample( colorMap, p );
-				material.roughnessNode = sample( roughnessMap, p ).r.max( 0.5 );
+				const surface = sample( heightMap, p );
+				const palette = cos( vec3( 0, 0.33, 0.6 ).add( surface.g.mul( 0.9 ) ).mul( Math.PI * 2 ) ).mul( 0.5 ).add( 0.5 );
 
-				const width = heightMap.image.width;
+				const coverage = surface.r.smoothstep( 0, 0.5 );
+
+				material.colorNode = mix( vec3( 0.01, 0.01, 0.04 ), palette, coverage );
+				material.roughnessNode = mix( 1, 0.35, coverage );
+
+				const width = heightTarget.width;
 				const dx = vec2( 1 / width, 0 );
 				const dy = dx.yx;
 				const slope = ( d ) => sample( heightMap, p.sub( d ) ).r.sub( sample( heightMap, p.add( d ) ).r );
@@ -130,7 +161,7 @@
 			const wall = new THREE.Mesh( plane, occlusion );
 			scene.add( wall );
 
-			const probe = new THREE.Mesh( new THREE.CylinderGeometry( 0.006, 0.006, size, 16 ), new THREE.MeshBasicMaterial( { color: 0x00ffff } ) );
+			const probe = new THREE.Mesh( new THREE.CylinderGeometry( 0.01, 0.01, size, 16 ), new THREE.MeshBasicMaterial( { color: 0x00ffff } ) );
 			probe.rotation.z = 0.4;
 			probe.visible = false;
 			scene.add( probe );
@@ -139,13 +170,13 @@
 
 				displacement.displacementScale = height.value;
 				displacement.displacementBias = - height.value;
-				probe.position.z = - height.value * 0.35;
+				probe.position.z = - height.value * 0.6;
 
 			}
 
 			updateHeight();
 
-			const settings = { method: 'Parallax occlusion + depth' };
+			const settings = { method: 'Parallax occlusion + depth', animate: true };
 			const gui = renderer.inspector.createParameters( 'Surface' );
 			gui.add( settings, 'method', Object.keys( materials ) ).name( 'Method' ).onChange( function ( method ) {
 
@@ -160,7 +191,8 @@
 				wall.geometry = wall.material === displacement ? grid : plane;
 
 			} );
-			gui.add( height, 'value', 0, 0.2, 0.001 ).name( 'Height' ).onChange( updateHeight );
+			gui.add( settings, 'animate' ).name( 'Animate' );
+			gui.add( height, 'value', 0, 0.4, 0.001 ).name( 'Height' ).onChange( updateHeight );
 			gui.add( layers, 'value', 8, 96, 1 ).name( 'Max layers' );
 			gui.add( probe, 'visible' ).name( 'Depth probe' );
 
@@ -172,7 +204,17 @@
 
 			} );
 
+			const timer = new THREE.Timer();
+
 			renderer.setAnimationLoop( function () {
+
+				timer.update();
+
+				if ( settings.animate ) time.value += timer.getDelta();
+
+				renderer.setRenderTarget( heightTarget );
+				heightQuad.render( renderer );
+				renderer.setRenderTarget( null );
 
 				renderer.render( scene, camera );
 
