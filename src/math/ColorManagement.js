@@ -49,7 +49,10 @@ function createColorManagement() {
 
 			}
 
-			if ( this.spaces[ sourceColorSpace ].transfer === SRGBTransfer ) {
+			const source = this.spaces[ sourceColorSpace ];
+			const target = this.spaces[ targetColorSpace ];
+
+			if ( source.transfer === SRGBTransfer ) {
 
 				color.r = SRGBToLinear( color.r );
 				color.g = SRGBToLinear( color.g );
@@ -57,14 +60,14 @@ function createColorManagement() {
 
 			}
 
-			if ( this.spaces[ sourceColorSpace ].primaries !== this.spaces[ targetColorSpace ].primaries ) {
+			if ( source.primaries !== target.primaries || source.whitePoint !== target.whitePoint ) {
 
-				color.applyMatrix3( this.spaces[ sourceColorSpace ].toXYZ );
-				color.applyMatrix3( this.spaces[ targetColorSpace ].fromXYZ );
+				color.applyMatrix3( source.toXYZ );
+				color.applyMatrix3( target.fromXYZ );
 
 			}
 
-			if ( this.spaces[ targetColorSpace ].transfer === SRGBTransfer ) {
+			if ( target.transfer === SRGBTransfer ) {
 
 				color.r = LinearToSRGB( color.r );
 				color.g = LinearToSRGB( color.g );
