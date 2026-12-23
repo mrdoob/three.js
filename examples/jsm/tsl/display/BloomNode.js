@@ -426,9 +426,11 @@ class BloomNode extends Node {
 		// while retaining the same blur-strength. For details see https://github.com/mrdoob/three.js/pull/31528
 		const kernelSizeArray = [ 6, 10, 14, 18, 22 ];
 
+		const maxKernelSize = Math.max( ...kernelSizeArray );
+
 		for ( let i = 0; i < this._nMips; i ++ ) {
 
-			this._separableBlurMaterials.push( this._getSeparableBlurMaterial( sharedContext, kernelSizeArray[ i ] ) );
+			this._separableBlurMaterials.push( this._getSeparableBlurMaterial( sharedContext, kernelSizeArray[ i ], maxKernelSize ) );
 
 		}
 
@@ -497,14 +499,16 @@ class BloomNode extends Node {
 	}
 
 	/**
-	 * Create a separable blur material for the given kernel radius.
+	 * Create a separable blur material for the given kernel radius. The kernel is stored in uniforms sized for
+	 * the largest radius so all blur materials generate the same shader and share a render pipeline.
 	 *
 	 * @private
 	 * @param {NodeContext} sharedContext
 	 * @param {number} kernelRadius - The kernel radius.
+	 * @param {number} maxKernelRadius - The largest kernel radius of all blur materials.
 	 * @return {NodeMaterial}
 	 */
-	_getSeparableBlurMaterial( sharedContext, kernelRadius ) {
+	_getSeparableBlurMaterial( sharedContext, kernelRadius, maxKernelRadius ) {
 
 		const coefficients = [];
 		const sigma = kernelRadius / 3;
@@ -517,7 +521,6 @@ class BloomNode extends Node {
 
 		// Merge adjacent taps into single bilinear fetches (linear sampling).
 
-		const centerWeight = coefficients[ 0 ];
 		const offsets = [];
 		const weights = [];
 
@@ -532,11 +535,22 @@ class BloomNode extends Node {
 
 		}
 
+		const tapCount = offsets.length;
+
+		while ( offsets.length < Math.floor( maxKernelRadius / 2 ) ) {
+
+			offsets.push( 0 );
+			weights.push( 0 );
+
+		}
+
 		//
 
 		const colorTexture = texture( null );
-		const gaussianOffsets = array( offsets );
-		const gaussianWeights = array( weights );
+		const centerWeight = uniform( coefficients[ 0 ] );
+		const gaussianOffsets = uniformArray( offsets );
+		const gaussianWeights = uniformArray( weights );
+		const gaussianTapCount = uniform( tapCount, 'int' );
 		const invSize = uniform( new Vector2() );
 		const direction = uniform( new Vector2( 0.5, 0.5 ) );
 
@@ -547,7 +561,7 @@ class BloomNode extends Node {
 
 			const diffuseSum = sampleTexel( uvNode ).rgb.mul( centerWeight ).toVar();
 
-			Loop( { start: int( 0 ), end: int( offsets.length ), type: 'int', condition: '<' }, ( { i } ) => {
+			Loop( { start: int( 0 ), end: gaussianTapCount, type: 'int', condition: '<' }, ( { i } ) => {
 
 				const w = gaussianWeights.element( i );
 				const uvOffset = direction.mul( invSize ).mul( gaussianOffsets.element( i ) );
