@@ -5,7 +5,6 @@ import {
 	ColorManagement,
 	FileLoader,
 	Float32BufferAttribute,
-	LinearSRGBColorSpace,
 	Loader,
 	Vector3,
 	SRGBColorSpace
@@ -212,27 +211,19 @@ class STLLoader extends Loader {
 			const normals = new Float32Array( faces * 3 * 3 );
 
 			const color = new Color();
-			let colorLut = null;
 
-			if ( hasColors ) {
+			// Cache 15-bit RGB555 conversions to the working color space; skip when conversion is a no-op.
+			const needsColorConversion = ColorManagement.enabled && ColorManagement.workingColorSpace !== SRGBColorSpace;
+			let colorCache = null;
+
+			if ( hasColors && needsColorConversion ) {
 
 				color.setRGB( defaultR, defaultG, defaultB, SRGBColorSpace );
 				defaultR = color.r;
 				defaultG = color.g;
 				defaultB = color.b;
 
-				if ( ! ColorManagement.enabled || ColorManagement.workingColorSpace === LinearSRGBColorSpace ) {
-
-					colorLut = new Float32Array( 32 );
-
-					for ( let i = 0; i < 32; i ++ ) {
-
-						color.setRGB( i / 31, 0, 0, SRGBColorSpace );
-						colorLut[ i ] = color.r;
-
-					}
-
-				}
+				colorCache = new Map();
 
 			}
 
@@ -251,23 +242,33 @@ class STLLoader extends Loader {
 
 						// facet has its own unique color
 
-						if ( colorLut !== null ) {
+						if ( colorCache !== null ) {
 
-							r = colorLut[ packedColor & 0x1F ];
-							g = colorLut[ ( packedColor >> 5 ) & 0x1F ];
-							b = colorLut[ ( packedColor >> 10 ) & 0x1F ];
+							// Key by the full 15-bit RGB555 value so gamut-converting working spaces stay exact.
+							let cached = colorCache.get( packedColor );
+
+							if ( cached === undefined ) {
+
+								color.setRGB(
+									( packedColor & 0x1F ) / 31,
+									( ( packedColor >> 5 ) & 0x1F ) / 31,
+									( ( packedColor >> 10 ) & 0x1F ) / 31,
+									SRGBColorSpace
+								);
+								cached = [ color.r, color.g, color.b ];
+								colorCache.set( packedColor, cached );
+
+							}
+
+							r = cached[ 0 ];
+							g = cached[ 1 ];
+							b = cached[ 2 ];
 
 						} else {
 
-							color.setRGB(
-								( packedColor & 0x1F ) / 31,
-								( ( packedColor >> 5 ) & 0x1F ) / 31,
-								( ( packedColor >> 10 ) & 0x1F ) / 31,
-								SRGBColorSpace
-							);
-							r = color.r;
-							g = color.g;
-							b = color.b;
+							r = ( packedColor & 0x1F ) / 31;
+							g = ( ( packedColor >> 5 ) & 0x1F ) / 31;
+							b = ( ( packedColor >> 10 ) & 0x1F ) / 31;
 
 						}
 
