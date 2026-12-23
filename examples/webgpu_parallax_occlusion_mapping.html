@@ -139,9 +139,9 @@
 			const displacement = createMaterial( coords );
 			displacement.displacementMap = heightMap;
 
-			function createOcclusionMaterials( bisection ) {
+			function createOcclusionMaterials( binaryRefine ) {
 
-				const hit = parallaxOcclusionMapping( map, coords, scale, { layers, bisection } ).toVar();
+				const hit = parallaxOcclusionMapping( map, coords, scale, { layers, binaryRefine } ).toVar();
 
 				// Move the depth test along the view ray to the hit inside the wall.
 
@@ -164,7 +164,7 @@
 			};
 
 			const interpolated = createOcclusionMaterials( false );
-			const bisected = createOcclusionMaterials( true );
+			const refined = createOcclusionMaterials( true );
 
 			let grid;
 
@@ -197,7 +197,7 @@
 
 			function updateMaterial() {
 
-				wall.material = materials[ settings.method ] || ( settings.bisection ? bisected : interpolated )[ settings.method ];
+				wall.material = materials[ settings.method ] || ( settings.binaryRefine ? refined : interpolated )[ settings.method ];
 
 				if ( wall.material === displacement && grid === undefined ) {
 
@@ -209,14 +209,14 @@
 
 			}
 
-			const settings = { method: 'Parallax occlusion + depth', bisection: true, animate: true };
+			const settings = { method: 'Parallax occlusion + depth', binaryRefine: true, animate: true };
 
 			updateMaterial();
 
 			const gui = renderer.inspector.createParameters( 'Surface' );
 			gui.add( settings, 'method', [ 'Bump mapping', 'Parallax UV', 'Parallax occlusion', 'Parallax occlusion + depth', 'Displacement map' ] ).name( 'Method' ).onChange( updateMaterial );
 			gui.add( layers, 'value', 8, 64, 1 ).name( 'Max layers' );
-			gui.add( settings, 'bisection' ).name( 'Bisection' ).onChange( updateMaterial );
+			gui.add( settings, 'binaryRefine' ).name( 'Binary refine' ).onChange( updateMaterial );
 			gui.add( height, 'value', 0, 0.4, 0.001 ).name( 'Height' ).onChange( updateHeight );
 			gui.add( settings, 'animate' ).name( 'Animate' );
 
