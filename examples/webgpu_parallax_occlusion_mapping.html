@@ -36,7 +36,7 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { Fn, cameraFar, cameraNear, cos, mix, normalMap, normalViewGeometry, parallaxUV, positionView, positionViewDirection, select, sin, subBuild, texture, uniform, uv, vec2, vec3, vec4, viewZToPerspectiveDepth } from 'three/tsl';
+			import { Fn, cameraFar, cameraNear, cos, mix, normalMap, normalViewGeometry, parallaxUV, positionView, positionViewDirection, rtt, select, sin, subBuild, uniform, uv, vec2, vec3, vec4, viewZToPerspectiveDepth } from 'three/tsl';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
@@ -86,7 +86,7 @@
 
 			} );
 
-			const heightTarget = new THREE.RenderTarget( 1024, 1024, {
+			const heightMap = rtt( heightField(), 1024, 1024, {
 				type: THREE.HalfFloatType,
 				format: THREE.RGFormat,
 				wrapS: THREE.MirroredRepeatWrapping,
@@ -95,27 +95,21 @@
 				generateMipmaps: true,
 				depthBuffer: false
 			} );
-			const heightMap = heightTarget.texture;
-
-			const heightMaterial = new THREE.NodeMaterial();
-			heightMaterial.fragmentNode = heightField();
-			const heightQuad = new THREE.QuadMesh( heightMaterial );
 
 			const size = 4;
 			const height = uniform( 0.2 );
 			const scale = height.div( size );
 			const layers = uniform( 32, 'int' );
 			const coords = uv();
-			const map = texture( heightMap );
 
 			// Use the same material maps and height-derived normals for all techniques.
 
 			function createMaterial( p ) {
 
 				const material = new THREE.MeshStandardNodeMaterial();
-				const sample = ( tex, point ) => texture( tex, point ).grad( coords.dFdx(), coords.dFdy() );
+				const sample = ( point ) => heightMap.sample( point ).grad( coords.dFdx(), coords.dFdy() );
 
-				const surface = sample( heightMap, p );
+				const surface = sample( p );
 				const palette = cos( vec3( 0, 0.33, 0.6 ).add( surface.g.mul( 0.9 ) ).mul( Math.PI * 2 ) ).mul( 0.5 ).add( 0.5 );
 
 				const coverage = surface.r.smoothstep( 0, 0.5 );
@@ -123,10 +117,10 @@
 				material.colorNode = mix( vec3( 0.01, 0.01, 0.04 ), palette, coverage );
 				material.roughnessNode = mix( 1, 0.35, coverage );
 
-				const width = heightTarget.width;
+				const width = heightMap.width;
 				const dx = vec2( 1 / width, 0 );
 				const dy = dx.yx;
-				const slope = ( d ) => sample( heightMap, p.sub( d ) ).r.sub( sample( heightMap, p.add( d ) ).r );
+				const slope = ( d ) => sample( p.sub( d ) ).r.sub( sample( p.add( d ) ).r );
 				const normal = vec3( vec2( slope( dx ), slope( dy ) ).mul( scale.mul( width / 2 ) ), 1 ).normalize();
 
 				material.normalNode = normalMap( normal.mul( 0.5 ).add( 0.5 ) );
@@ -135,13 +129,13 @@
 
 			}
 
-			const offset = parallaxUV( coords, vec2( map.r.oneMinus().mul( scale ) ) ).xy;
+			const offset = parallaxUV( coords, vec2( heightMap.r.oneMinus().mul( scale ) ) ).xy;
 			const displacement = createMaterial( coords );
-			displacement.displacementMap = heightMap;
+			displacement.displacementMap = heightMap.value;
 
 			function createOcclusionMaterials( binaryRefine ) {
 
-				const hit = parallaxOcclusionMapping( map, coords, scale, { layers, binaryRefine } ).toVar();
+				const hit = parallaxOcclusionMapping( heightMap, coords, scale, { layers, binaryRefine } ).toVar();
 
 				// Move the depth test along the view ray to the hit inside the wall.
 
@@ -242,10 +236,6 @@
 					ring.rotation.set( Math.sin( angle ) * 0.2, Math.cos( angle ) * 0.2, 0 );
 
 				} );
-
-				renderer.setRenderTarget( heightTarget );
-				heightQuad.render( renderer );
-				renderer.setRenderTarget( null );
 
 				renderer.render( scene, camera );
 
