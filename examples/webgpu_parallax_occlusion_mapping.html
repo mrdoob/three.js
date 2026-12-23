@@ -207,11 +207,11 @@
 
 			const gui = renderer.inspector.createParameters( 'Surface' );
 			gui.add( settings, 'method', [ 'Bump mapping', 'Parallax UV', 'Parallax occlusion', 'Parallax occlusion + depth', 'Displacement map' ] ).name( 'Method' ).onChange( updateMaterial );
-			gui.add( settings, 'bisection' ).name( 'Bisection' ).onChange( updateMaterial );
-			gui.add( settings, 'animate' ).name( 'Animate' );
-			gui.add( height, 'value', 0, 0.4, 0.001 ).name( 'Height' ).onChange( updateHeight );
 			gui.add( layers, 'value', 8, 64, 1 ).name( 'Max layers' );
+			gui.add( settings, 'bisection' ).name( 'Bisection' ).onChange( updateMaterial );
 			gui.add( probe, 'visible' ).name( 'Depth probe' );
+			gui.add( height, 'value', 0, 0.4, 0.001 ).name( 'Height' ).onChange( updateHeight );
+			gui.add( settings, 'animate' ).name( 'Animate' );
 
 			window.addEventListener( 'resize', function () {
 
