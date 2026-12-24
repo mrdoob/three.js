@@ -39,6 +39,7 @@
 			import { Fn, cameraFar, cameraNear, cos, mix, normalMap, normalViewGeometry, parallaxUV, positionView, positionViewDirection, rtt, select, sin, subBuild, uniform, uv, vec2, vec3, vec4, viewZToPerspectiveDepth } from 'three/tsl';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 			import { parallaxOcclusionMapping } from 'three/addons/tsl/utils/parallaxOcclusionMapping.js';
 
@@ -176,7 +177,15 @@
 			// Rings wobble through the relief to show how each technique intersects other objects.
 
 			const rings = new THREE.Group();
-			const ringMaterial = new THREE.MeshStandardNodeMaterial( { color: 0xff7a1a, emissive: 0xc83200, roughness: 0.3 } );
+			const ringMaterial = new THREE.MeshStandardNodeMaterial( { color: 0xffce62, metalness: 1, roughness: 0.17 } );
+
+			await renderer.init();
+
+			const room = new RoomEnvironment();
+			const pmremGenerator = new THREE.PMREMGenerator( renderer );
+			ringMaterial.envMap = pmremGenerator.fromScene( room, 0.04 ).texture;
+			room.dispose();
+			pmremGenerator.dispose();
 
 			for ( const radius of [ 0.25, 0.5, 0.75 ] ) {
 
