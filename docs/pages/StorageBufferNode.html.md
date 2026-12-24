@@ -22,7 +22,7 @@ renderer.computeAsync( computeInit );
 
 ## Constructor
 
-### new StorageBufferNode( value : StorageBufferAttribute | StorageInstancedBufferAttribute | BufferAttribute, bufferType : string | Struct, bufferCount : number )
+### new StorageBufferNode( value : StorageBufferAttribute | StorageInstancedBufferAttribute | BufferAttribute, bufferType : string | Struct )
 
 Constructs a new storage buffer node.
 
@@ -35,12 +35,6 @@ The buffer data.
 The buffer type (e.g. `'vec3'`).
 
 Default is `null`.
-
-**bufferCount**
-
-The buffer count.
-
-Default is `0`.
 
 ## Properties
 
@@ -84,16 +78,6 @@ Default is `null`.
 
 ## Methods
 
-### .element( indexNode : IndexNode ) : StorageArrayElementNode
-
-Enables element access with the given index node.
-
-**indexNode**
-
-The index node.
-
-**Returns:** A node representing the element access.
-
 ### .generate( builder : NodeBuilder ) : string
 
 Generates the code snippet of the storage buffer node.
@@ -123,18 +107,6 @@ The current node builder.
 Returns attribute data for this storage buffer node.
 
 **Returns:** The attribute data.
-
-### .getHash( builder : NodeBuilder ) : string
-
-This method is overwritten since the buffer data might be shared and thus the hash should be shared as well.
-
-**builder**
-
-The current node builder.
-
-**Overrides:** [BufferNode#getHash](BufferNode.html#getHash)
-
-**Returns:** The hash.
 
 ### .getInputType( builder : NodeBuilder ) : string
 

@@ -644,7 +644,7 @@ class WebGLRenderer {
 		 */
 		this.setPixelRatio = function ( value ) {
 
-			if ( value === undefined ) return;
+			if ( value === undefined || value === _pixelRatio ) return;
 
 			_pixelRatio = value;
 
@@ -1196,7 +1196,7 @@ class WebGLRenderer {
 
 				} );
 
-				if ( material.isShaderMaterial ) {
+				if ( material.isShaderMaterial || material.isNodeMaterial ) {
 
 					programCache.releaseShaderCache( material );
 
@@ -3081,8 +3081,8 @@ class WebGLRenderer {
 
 			} else {
 
-				_currentViewport.copy( _viewport ).multiplyScalar( _pixelRatio ).floor();
-				_currentScissor.copy( _scissor ).multiplyScalar( _pixelRatio ).floor();
+				_currentViewport.copy( _viewport ).multiplyScalar( _pixelRatio ).round();
+				_currentScissor.copy( _scissor ).multiplyScalar( _pixelRatio ).round();
 				_currentScissorTest = _scissorTest;
 
 			}

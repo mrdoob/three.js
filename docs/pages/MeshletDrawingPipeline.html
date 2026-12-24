@@ -20,8 +20,8 @@ and the visible clusters of all objects sharing geometry and material are drawn 
 through the hardware rasterizer.</p>
 <p>The node graph of the material is evaluated on the pulled vertices (position, normal, model matrices and
 the attributes of the geometry), so custom nodes, lights, shadows and the environment work as usual.
-Supported are opaque and alpha-tested meshes using front side rendering whose material nodes don't change the geometry,
-the coverage or the output of the draw. All other objects, and all objects in render calls using a custom
+Supported are opaque and alpha-tested meshes using front or double side rendering whose material nodes don't change the geometry,
+the coverage or the output of the draw. Double sided materials are not cone culled. All other objects, and all objects in render calls using a custom
 render object function like shadow passes, are drawn by the regular pipeline. Objects are drawn by the
 regular pipeline until their geometry is processed.
 Objects affected by clipping planes use the regular pipeline, including their depth-only passes.
@@ -43,6 +43,10 @@ sphere of the deformed positions. Cone culling is disabled, shadow passes use th
 	getBoundingSphere: ( sphere, cameraPosition ) => curvedSphere( sphere, cameraPosition )
 } ) );
 </code></pre>
+<p>Meshes can have an impostor, the last level of detail after the levels of their clusters, see
+<a href="MeshletDrawingPipeline.html#setImpostor">MeshletDrawingPipeline#setImpostor</a>: the culling selects per object, or per instance of instanced meshes, the
+camera-facing quad of the impostor once its bounding sphere is smaller on the screen than the radius of the impostor.
+Objects and impostors crossfade like the levels of detail, shadow passes draw the impostors facing the light.</p>
 <p>MRT outputs of the render call and of the materials are evaluated like for the regular meshes. The matrices
 of the objects in the previous frame are kept on the GPU, so the velocity of temporal effects like TRAA
 includes the motion of the objects and the instances.</p>
@@ -55,6 +59,8 @@ const city = new BundleGroup();
 city.add( ...buildings );
 scene.add( city );
 </code></pre>
+<p>Meshlet drawing requires the WebGPU backend and falls back to the regular pipeline when <code>renderer.logarithmicDepthBuffer</code>,
+<code>renderer.localClippingEnabled</code>, <code>renderer.clippingPlanes</code>, <code>ArrayCamera</code>, or cube/3D render targets are used.</p>
 <p>This class is experimental and its interface might change.</p></div>
 			</header>
 			<article>
@@ -82,6 +88,24 @@ scene.add( city );
 									<td class="description last">
 										<p>The projected error in pixels below which a simpler level of detail is selected.</p>
 										<p>Default is <code>1</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">lodTransition</strong>
+									</td>
+									<td class="description last">
+										<p>The fraction of <code>lodThreshold</code> over which adjacent levels of detail crossfade with a screen-door dither mask.</p>
+										<p>Default is <code>0</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">transitionScreenRadius</strong>
+									</td>
+									<td class="description last">
+										<p>The radius in pixels below which the levels of detail of objects switch without a transition, <code>0</code> crossfades all objects.</p>
+										<p>Default is <code>0</code>.</p>
 									</td>
 								</tr>
 								<tr>
@@ -138,6 +162,24 @@ scene.add( city );
 										<p>Default is <code>false</code>.</p>
 									</td>
 								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">impostorTransition</strong>
+									</td>
+									<td class="description last">
+										<p>The fraction of the screen radius of impostors above it over which objects crossfade with their impostor.</p>
+										<p>Default is <code>0.25</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">dag</strong>
+									</td>
+									<td class="description last">
+										<p>Whether the levels of detail of the geometries are a DAG of meshlet groups, so each region selects its own level.</p>
+										<p>Default is <code>false</code>.</p>
+									</td>
+								</tr>
 							</tbody>
 						</table>
 									</td>
@@ -154,6 +196,14 @@ scene.add( city );
 casters, below which they are drawn with their simplest level of detail, independent of the projected
 error. <code>0</code> selects the level by the projected error only.</p>
 						<p>Default is <code>0</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="dag" translate="no">.<a href="#dag">dag</a><span class="type-signature"> : boolean</span> </h3>
+					<div class="description">
+						<p>Whether the levels of detail of the geometries are a DAG of meshlet groups, so the regions of a large geometry
+select their own level. Set before the geometries are processed.</p>
+						<p>Default is <code>false</code>.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -175,10 +225,22 @@ of drawing the clusters twice.</p>
 					</div>
 				</div>
 				<div class="member">
+					<h3 class="name" id="impostorTransition" translate="no">.<a href="#impostorTransition">impostorTransition</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The fraction of the screen radius of impostors (see <a href="ImpostorAtlas.html#screenRadius">ImpostorAtlas#screenRadius</a>) above it over which the
+objects crossfade with their impostor, with a screen-door dither mask like the levels of detail. The objects
+switch at once without transitions ( <code>lodTransition</code> of <code>0</code> ) and in shadow passes.</p>
+						<p>Default is <code>0.25</code>.</p>
+					</div>
+				</div>
+				<div class="member">
 					<h3 class="name" id="info" translate="no">.<a href="#info">info</a><span class="type-signature"> : Object</span> <span class="type-signature">(readonly) </span></h3>
 					<div class="description">
 						<p>The clusters and triangles drawn by the GPU-driven pipeline in the main view, read from the counters of the
-culling without waiting for the GPU. The values are updated every interval of frames, the triangles include the degenerate triangles which pad the clusters.</p>
+culling without waiting for the GPU. The values are updated once the last read is done, the triangles include the degenerate triangles which pad the clusters.
+<code>transitionClusters</code> are the clusters of the dithered crossfades between levels of detail, included in <code>clusters</code>.
+<code>impostors</code> are the camera-facing quads of the impostors drawn instead of the clusters of their objects.
+<code>lodBias</code> is the factor of <code>lodThreshold</code> while the visible clusters exceed the largest buffers of the culling.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -193,6 +255,14 @@ culling without waiting for the GPU. The values are updated every interval of fr
 					<div class="description">
 						<p>The projected error in pixels below which a simpler level of detail is selected.</p>
 						<p>Default is <code>1</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="lodTransition" translate="no">.<a href="#lodTransition">lodTransition</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The fraction of <code>lodThreshold</code> over which adjacent levels of detail crossfade with a complementary
+screen-door dither mask (<code>0</code> disables transitions).</p>
+						<p>Default is <code>0</code>.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -228,6 +298,15 @@ against its hierarchical depth. Shadow passes are not occlusion culled.</p>
 shadow casters. The level of detail of shadow passes doesn't depend on the camera, so shadow maps
 which are not updated every frame stay valid when the camera moves.</p>
 						<p>Default is <code>1</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="transitionScreenRadius" translate="no">.<a href="#transitionScreenRadius">transitionScreenRadius</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The radius of the bounding sphere of objects on the screen in pixels below which their levels of detail
+switch without a transition. The popping of small objects is hardly visible, while their transitions
+draw two levels of detail. <code>0</code> crossfades all objects, see <a href="MeshletDrawingPipeline.html#lodTransition">MeshletDrawingPipeline#lodTransition</a>.</p>
+						<p>Default is <code>0</code>.</p>
 					</div>
 				</div>
 				<h2 class="subsection-title">Methods</h2>
@@ -298,7 +377,7 @@ the vertex data share the batches of a material, their vertices are read from th
 							<dt class="tag-returns"><strong>Returns:</strong> The batch.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="createView" translate="no">.<a href="#createView">createView</a><span class="signature">( width : <span class="param-type">number</span>, height : <span class="param-type">number</span>, occlusion : <span class="param-type">boolean</span>, shadow : <span class="param-type">boolean</span>, clusterBudget : <span class="param-type">number</span> )</span><span class="type-signature"> : Object</span> </h3>
+					<h3 class="name name-method" id="createView" translate="no">.<a href="#createView">createView</a><span class="signature">( width : <span class="param-type">number</span>, height : <span class="param-type">number</span>, occlusion : <span class="param-type">boolean</span> )</span><span class="type-signature"> : Object</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Creates the view of a render list.</p>
@@ -329,23 +408,6 @@ the vertex data share the batches of a material, their vertices are read from th
 										<p>Whether the clusters are occlusion culled.</p>
 									</td>
 								</tr>
-								<tr>
-									<td class="name">
-										<strong translate="no">shadow</strong>
-									</td>
-									<td class="description last">
-										<p>Whether the culling draws a shadow map.</p>
-									</td>
-								</tr>
-								<tr>
-									<td class="name">
-										<strong translate="no">clusterBudget</strong>
-									</td>
-									<td class="description last">
-										<p>The measured number of clusters of the visible objects.</p>
-										<p>Default is <code>0</code>.</p>
-									</td>
-								</tr>
 							</tbody>
 						</table>
 						<dl class="details">
@@ -360,6 +422,27 @@ geometry pool. Called by <a href="Renderer.html#dispose">Renderer#dispose</a>. T
 						</div>
 						<dl class="details">
 							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="StandardDrawingPipeline.html#dispose">StandardDrawingPipeline#dispose</a></dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="getImpostor" translate="no">.<a href="#getImpostor">getImpostor</a><span class="signature">( mesh : <span class="param-type"><a href="Mesh.html">Mesh</a></span> )</span><span class="type-signature"> : <a href="ImpostorAtlas.html">ImpostorAtlas</a></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the impostor of the given mesh.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">mesh</strong>
+									</td>
+									<td class="description last">
+										<p>The mesh.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The impostor atlas, <code>null</code> if the mesh has none.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="prepareAsync" translate="no">.<a href="#prepareAsync">prepareAsync</a><span class="signature">( scene : <span class="param-type"><a href="Object3D.html">Object3D</a></span>, camera : <span class="param-type"><a href="Camera.html">Camera</a></span> )</span><span class="type-signature"> : Promise</span> <span class="type-signature">(async) </span></h3>
@@ -395,6 +478,44 @@ Batches and their render and compute pipelines are then prepared by the renderer
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> Resolves when the meshlets are ready.</dt>
 						</dl>
+					</div>
+					<h3 class="name name-method" id="setImpostor" translate="no">.<a href="#setImpostor">setImpostor</a><span class="signature">( mesh : <span class="param-type"><a href="Mesh.html">Mesh</a></span>, atlas : <span class="param-type"><a href="ImpostorAtlas.html">ImpostorAtlas</a></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Sets the impostor of a mesh: the mesh, or each instance of an instanced mesh, drawn by the GPU-driven pipeline is
+replaced by the camera-facing quads of the impostor once its bounding sphere is smaller on the screen than the screen radius of
+the impostor, the last level of detail after the levels of their clusters. Each instance of instanced meshes
+selects its representation, the impostor crossfades with the mesh like the levels of detail. Shadow passes draw
+the impostors facing the light, selected by the radius in shadow map texels.</p>
+<p>The atlas is baked before it is drawn while <a href="ImpostorAtlas.html#needsUpdate">ImpostorAtlas#needsUpdate</a> is set: here if the renderer of the
+pipeline is initialized, otherwise when the scene is compiled or rendered. Atlases flagged later are baked before the
+next render, the previous views are drawn meanwhile.</p>
+<pre><code class="language-js">const atlas = new ImpostorAtlas( tree );
+renderer.drawingPipeline.setImpostor( tree, atlas );
+</code></pre>
+<p>The impostor is set per mesh, as the atlas is baked from a geometry and its materials: meshes sharing a geometry
+with other materials have their own atlas.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">mesh</strong>
+									</td>
+									<td class="description last">
+										<p>The mesh, all groups of its geometry are replaced by the impostor.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">atlas</strong>
+									</td>
+									<td class="description last">
+										<p>The impostor atlas, <code>null</code> removes the impostor of the mesh.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
 					</div>
 					<h3 class="name name-method" id="updateView" translate="no">.<a href="#updateView">updateView</a><span class="signature">( record : <span class="param-type">Object</span>, width : <span class="param-type">number</span>, height : <span class="param-type">number</span> )</span><span class="type-signature"> : Object</span> </h3>
 					<div class="method">

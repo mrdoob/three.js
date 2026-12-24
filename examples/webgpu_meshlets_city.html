@@ -124,8 +124,8 @@
 				// the meshlet drawing pipelines draw the towers, the standard drawing pipeline of the renderer draws every object on its own, for comparison
 
 				pipelines = {
-					'meshlet': new MeshletDrawingPipeline( { debug: parameters.meshlets, occlusionCulling: parameters.occlusion, depthPrepass: parameters.prepass, lodThreshold: parameters.lod, shadowLodThreshold: parameters.shadowLod } ),
-					'visibility-buffer': new VisibilityBufferDrawingPipeline( { debug: parameters.meshlets, occlusionCulling: parameters.occlusion, lodThreshold: parameters.lod, shadowLodThreshold: parameters.shadowLod } ),
+					'meshlet': new MeshletDrawingPipeline( { debug: parameters.meshlets, occlusionCulling: parameters.occlusion, depthPrepass: parameters.prepass, lodThreshold: parameters.lod, shadowLodThreshold: parameters.shadowLod, dag: true } ),
+					'visibility-buffer': new VisibilityBufferDrawingPipeline( { debug: parameters.meshlets, occlusionCulling: parameters.occlusion, lodThreshold: parameters.lod, shadowLodThreshold: parameters.shadowLod, dag: true } ),
 					'default': renderer.drawingPipeline
 				};
 
@@ -361,6 +361,9 @@
 						output: output,
 						velocity: velocity
 					} ) );
+
+					const velocityTexture = scenePass.getTexture( 'velocity' );
+					velocityTexture.format = THREE.RGFormat;
 
 					colorNode = traa( scenePass.getTextureNode( 'output' ), scenePass.getTextureNode( 'depth' ), scenePass.getTextureNode( 'velocity' ), camera );
 

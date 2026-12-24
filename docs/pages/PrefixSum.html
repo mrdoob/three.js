@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>PrefixSum - Three.js Docs</title>
+	<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+	<script src="../scripts/highlight.min.js"></script>
+	<link type="text/css" rel="stylesheet" href="../styles/highlight-three.css">
+	<link type="text/css" rel="stylesheet" href="../styles/page.css">
+</head>
+<body>
+	<h1 translate="no">PrefixSum</h1>
+		<section>
+			<header>
+				<div class="class-description"><p>A reusable GPU Prefix Sum which runs the most optimal prefix sum algorithm for the target device.
+By default, this class will run an inclusive prefix sum on the GPU. Currently, prefix sums are
+limited to one-dimensional data buffers ('float', 'int', 'uint') and will run either a serial or a reduce/scan prefix
+sum depending on the capabilities of the client device.</p></div>
+			</header>
+			<article>
+				<div class="container-overview">
+					<h2>Constructor</h2>
+					<h3 class="name name-method" id="PrefixSum" translate="no">new <a href="#PrefixSum">PrefixSum</a><span class="signature">( inputAttribute : <span class="param-type"><a href="StorageBufferAttribute.html">StorageBufferAttribute</a></span>, options : <span class="param-type">Object</span> )</span> </h3>
+					<div class="method">
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">inputAttribute</strong>
+									</td>
+									<td class="description last">
+										<p>The data buffer to sum.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">options</strong>
+									</td>
+									<td class="description last">
+										<p>Options that modify the behavior of the prefix sum.</p>
+										<p>Default is <code>{}</code>.</p>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">outputAttribute</strong>
+									</td>
+									<td class="description last">
+										<p>The attribute the prefix sum is written into.
+Defaults to a new attribute matching the size and type of the input.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">isInclusive</strong>
+									</td>
+									<td class="description last">
+										<p>A flag determining whether to execute an exclusive prefix sum instead of the default inclusive prefix sum.</p>
+										<p>Default is <code>true</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">workPerInvocation</strong>
+									</td>
+									<td class="description last">
+										<p>The number of vec4 elements read per invocation.</p>
+										<p>Default is <code>4</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">workgroupSize</strong>
+									</td>
+									<td class="description last">
+										<p>The workgroup size of the compute shaders.</p>
+										<p>Default is <code>64</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+				<h2 class="subsection-title">Classes</h2>
+				<dl>
+					<dt><a href="PrefixSum.html">PrefixSum</a></dt>
+					<dd></dd>
+				</dl>
+				<h2 class="subsection-title">Properties</h2>
+				<div class="member">
+					<h3 class="name" id="compute" translate="no">.<a href="#compute">compute</a><span class="type-signature"> : function</span> </h3>
+					<div class="description">
+						<p>A function that takes a renderer and either runs a prefix sum or uses the renderer
+information to determine which prefix sum to run.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="count" translate="no">.<a href="#count">count</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The size of the data.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="dispatchSize" translate="no">.<a href="#dispatchSize">dispatchSize</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The number of invocations dispatched in each step of the prefix sum.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="isInclusive" translate="no">.<a href="#isInclusive">isInclusive</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>A flag designating whether the module will execute an exclusive or inclusive prefix sum.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="numWorkgroups" translate="no">.<a href="#numWorkgroups">numWorkgroups</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The number of workgroups needed to properly execute the reduction and downsweepsteps.
+Calculated as the number of partitions within the count of elements.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="partitionSize" translate="no">.<a href="#partitionSize">partitionSize</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The maximum number of elements that will be read by an individual workgroup in the reduction step.
+Calculated as the number of invocations in the workgroup by the work per invocation by VEC4_SIZE</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="type" translate="no">.<a href="#type">type</a><span class="type-signature"> : string</span> </h3>
+					<div class="description">
+						<p>The type of each individual data element.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="unvectorizedWorkPerInvocation" translate="no">.<a href="#unvectorizedWorkPerInvocation">unvectorizedWorkPerInvocation</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The number of unvectorized values to be read from the reduction buffer in each invocation of the spine/scan step.
+Derived from workPerInvocation and thus defaults to 16.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="vecCount" translate="no">.<a href="#vecCount">vecCount</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The number of 4-dimensional vectors needed to fully represent the data in the data buffer.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="vecType" translate="no">.<a href="#vecType">vecType</a><span class="type-signature"> : string</span> </h3>
+					<div class="description">
+						<p>The corresponding vector type for the prefix sum's scalar type.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="workPerInvocation" translate="no">.<a href="#workPerInvocation">workPerInvocation</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The number of 4-dimensional vectors that will be read from global storage in each invocation of the reduction/downsweep step.
+Defaults to 4.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="workgroupSize" translate="no">.<a href="#workgroupSize">workgroupSize</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The workgroup size of the compute shaders executed during the prefix sum.
+If no workgroupSize is defined, the workgroupSize defaults to the minimumn between the number of elements in the
+data buffer and 64.</p>
+					</div>
+				</div>
+				<h2 class="subsection-title">Methods</h2>
+					<h3 class="name name-method" id="dispose" translate="no">.<a href="#dispose">dispose</a><span class="signature">()</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Frees the GPU-related resources allocated by this instance.</p>
+						</div>
+					</div>
+				<h2 class="subsection-title">Source</h2>
+				<p>
+					<a href="https://github.com/mrdoob/three.js/blob/master/examples/jsm/gpgpu/PrefixSum.js" translate="no" target="_blank" rel="noopener">examples/jsm/gpgpu/PrefixSum.js</a>
+				</p>
+			</article>
+		</section>
+<script src="../scripts/linenumber.js"></script>
+<script src="../scripts/page.js"></script>
+</body>
+</html>

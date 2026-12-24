@@ -176,6 +176,29 @@ material.colorNode = someWGSLFn( { color: texture( map ) } );
 							<dt class="tag-returns"><strong>Returns:</strong> The node function.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="isPure" translate="no">.<a href="#isPure">isPure</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Whether the function only computes its return value, so its calls are dead code if their values are not read.
+The node builder analyzes the code of a TSL function with layout when it generates it, see <a href="NodeBuilder.html#flowShaderNode">NodeBuilder#flowShaderNode</a>,
+the code of a native function is not analyzed, so it can have side effects.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether the function is pure.</dt>
+						</dl>
+					</div>
 				<h2 class="subsection-title">Source</h2>
 				<p>
 					<a href="https://github.com/mrdoob/three.js/blob/master/src/nodes/code/FunctionNode.js" translate="no" target="_blank" rel="noopener">src/nodes/code/FunctionNode.js</a>
