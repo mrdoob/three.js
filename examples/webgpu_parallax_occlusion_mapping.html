@@ -36,7 +36,7 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { Fn, cameraFar, cameraNear, cos, mix, normalMap, normalViewGeometry, parallaxUV, positionView, positionViewDirection, rtt, select, sin, subBuild, uniform, uv, vec2, vec3, vec4, viewZToPerspectiveDepth } from 'three/tsl';
+			import { Fn, cameraFar, cameraNear, color, mix, normalMap, normalViewGeometry, parallaxUV, positionView, positionViewDirection, rtt, select, sin, subBuild, uniform, uv, vec2, vec3, vec4, viewZToPerspectiveDepth } from 'three/tsl';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -107,16 +107,16 @@
 
 			function createMaterial( p ) {
 
-				const material = new THREE.MeshStandardNodeMaterial();
+				const material = new THREE.MeshPhysicalNodeMaterial( { roughness: 0.9, sheenRoughness: 0.55 } );
 				const sample = ( point ) => heightMap.sample( point ).grad( coords.dFdx(), coords.dFdy() );
 
 				const surface = sample( p );
-				const palette = cos( vec3( 0, 0.33, 0.6 ).add( surface.g.mul( 0.9 ) ).mul( Math.PI * 2 ) ).mul( 0.5 ).add( 0.5 );
+				const cool = mix( color( 0x1039cc ), color( 0x7507aa ), surface.g.smoothstep( 0.2, 0.5 ) );
+				const velvet = mix( cool, color( 0xcb0824 ), surface.g.smoothstep( 0.5, 0.8 ) );
+				const coverage = surface.r.smoothstep( 0, 0.4 );
 
-				const coverage = surface.r.smoothstep( 0, 0.5 );
-
-				material.colorNode = mix( vec3( 0.01, 0.01, 0.04 ), palette, coverage );
-				material.roughnessNode = mix( 1, 0.35, coverage );
+				material.colorNode = mix( color( 0x030303 ), velvet, coverage );
+				material.sheenNode = velvet.sqrt().mul( coverage );
 
 				const width = heightMap.width;
 				const dx = vec2( 1 / width, 0 );
