@@ -103,7 +103,7 @@ function createMeshesFromMultiMaterialMesh( mesh ) {
 			const type = attribute.array.constructor;
 
 			const newArray = new type( newLength );
-			const newAttribute = new BufferAttribute( newArray, itemSize );
+			const newAttribute = new BufferAttribute( newArray, itemSize, attribute.normalized );
 
 			for ( let k = start, n = 0; k < end; k ++, n ++ ) {
 
@@ -195,11 +195,7 @@ function reduceVertices( object, func, initialValue ) {
 
 					}
 
-					if ( ! child.isSkinnedMesh ) {
-
-						vertex.applyMatrix4( child.matrixWorld );
-
-					}
+					vertex.applyMatrix4( child.matrixWorld );
 
 					value = func( value, vertex );
 
@@ -216,6 +212,21 @@ function reduceVertices( object, func, initialValue ) {
 }
 
 /**
+ * Returns `true` if the given attribute holds per-instance data. Besides instanced
+ * buffer attributes, this also covers interleaved buffer attributes whose data is
+ * stored in an instanced interleaved buffer.
+ *
+ * @param {BufferAttribute|InterleavedBufferAttribute} attribute - The attribute to test.
+ * @return {boolean} Whether the attribute holds per-instance data.
+ */
+function isInstancedAttribute( attribute ) {
+
+	return attribute.isInstancedBufferAttribute === true ||
+		( attribute.isInterleavedBufferAttribute === true && attribute.data.isInstancedInterleavedBuffer === true );
+
+}
+
+/**
  * Sorts the instances of the given instanced mesh.
  *
  * @param {InstancedMesh} mesh - The instanced mesh to sort.
@@ -227,6 +238,7 @@ function sortInstancedMesh( mesh, compareFn ) {
 
 	const instanceMatrixRef = deepCloneAttribute( mesh.instanceMatrix );
 	const instanceColorRef = mesh.instanceColor ? deepCloneAttribute( mesh.instanceColor ) : null;
+	const morphDataRef = mesh.morphTexture ? mesh.morphTexture.image.data.slice() : null;
 
 	const attributeRefs = new Map();
 
@@ -234,7 +246,7 @@ function sortInstancedMesh( mesh, compareFn ) {
 
 		const attribute = mesh.geometry.attributes[ name ];
 
-		if ( attribute.isInstancedBufferAttribute ) {
+		if ( isInstancedAttribute( attribute ) ) {
 
 			attributeRefs.set( attribute, deepCloneAttribute( attribute ) );
 
@@ -268,11 +280,24 @@ function sortInstancedMesh( mesh, compareFn ) {
 
 		}
 
+		if ( mesh.morphTexture ) {
+
+			const morphData = mesh.morphTexture.image.data;
+			const len = mesh.morphTexture.image.width;
+
+			for ( let j = 0; j < len; j ++ ) {
+
+				morphData[ i * len + j ] = morphDataRef[ refIndex * len + j ];
+
+			}
+
+		}
+
 		for ( const name in mesh.geometry.attributes ) {
 
 			const attribute = mesh.geometry.attributes[ name ];
 
-			if ( attribute.isInstancedBufferAttribute ) {
+			if ( isInstancedAttribute( attribute ) ) {
 
 				const attributeRef = attributeRefs.get( attribute );
 
@@ -282,6 +307,32 @@ function sortInstancedMesh( mesh, compareFn ) {
 				if ( attribute.itemSize > 3 ) attribute.setW( i, attributeRef.getW( refIndex ) );
 
 			}
+
+		}
+
+	}
+
+	mesh.instanceMatrix.needsUpdate = true;
+
+	if ( mesh.instanceColor ) {
+
+		mesh.instanceColor.needsUpdate = true;
+
+	}
+
+	if ( mesh.morphTexture ) {
+
+		mesh.morphTexture.needsUpdate = true;
+
+	}
+
+	for ( const name in mesh.geometry.attributes ) {
+
+		const attribute = mesh.geometry.attributes[ name ];
+
+		if ( isInstancedAttribute( attribute ) ) {
+
+			attribute.needsUpdate = true;
 
 		}
 

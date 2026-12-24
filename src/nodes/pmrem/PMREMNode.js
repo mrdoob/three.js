@@ -6,7 +6,6 @@ import { NodeUpdateType } from '../core/constants.js';
 import { nodeProxy } from '../tsl/TSLBase.js';
 
 import { CubeTexture } from '../../textures/CubeTexture.js';
-import PMREMGenerator from '../../renderers/common/extras/PMREMGenerator.js';
 import { materialEnvRotation } from '../accessors/MaterialProperties.js';
 
 const _cache = new WeakMap();
@@ -17,10 +16,9 @@ const _cache = new WeakMap();
  * @private
  * @param {Texture} texture - The texture to create the PMREM for.
  * @param {Renderer} renderer - The renderer.
- * @param {PMREMGenerator} generator - The PMREM generator.
  * @return {?Texture} The PMREM.
  */
-function _getPMREMFromTexture( texture, renderer, generator ) {
+function _getPMREMFromTexture( texture, renderer ) {
 
 	const cache = _getCache( renderer );
 
@@ -31,6 +29,7 @@ function _getPMREMFromTexture( texture, renderer, generator ) {
 	if ( pmremVersion !== texture.pmremVersion ) {
 
 		const image = texture.image;
+		const generator = renderer.getPMREMGenerator();
 
 		if ( texture.isCubeTexture ) {
 
@@ -142,8 +141,8 @@ class PMREMNode extends Node {
 	 * Constructs a new PMREM node.
 	 *
 	 * @param {Texture} value - The input texture.
-	 * @param {Node<vec3>} [uvNode=null] - The uv node.
-	 * @param {Node<float>} [levelNode=null] - The level node.
+	 * @param {Node<vec3>} [uvNode=null] - The world space sampling direction.
+	 * @param {Node<float>} [levelNode=null] - The roughness in the `[0, 1]` range, converted to a mip level internally.
 	 */
 	constructor( value, uvNode = null, levelNode = null ) {
 
@@ -158,36 +157,18 @@ class PMREMNode extends Node {
 		this._value = value;
 
 		/**
-		 * Reference to the generated PMREM.
-		 *
-		 * @private
-		 * @type {Texture | null}
-		 * @default null
-		 */
-		this._pmrem = null;
-
-		/**
-		 *  The uv node.
+		 * The world space sampling direction.
 		 *
 		 * @type {Node<vec3>}
 		 */
 		this.uvNode = uvNode;
 
 		/**
-		 *  The level node.
+		 * The roughness in the `[0, 1]` range, converted to a mip level internally.
 		 *
 		 * @type {Node<float>}
 		 */
 		this.levelNode = levelNode;
-
-		/**
-		 * Reference to a PMREM generator.
-		 *
-		 * @private
-		 * @type {?PMREMGenerator}
-		 * @default null
-		 */
-		this._generator = null;
 
 		const defaultTexture = new CubeTexture();
 		defaultTexture.isRenderTargetTexture = true;
@@ -229,7 +210,6 @@ class PMREMNode extends Node {
 	set value( value ) {
 
 		this._value = value;
-		this._pmrem = null;
 
 	}
 
@@ -261,38 +241,21 @@ class PMREMNode extends Node {
 
 	updateBefore( frame ) {
 
-		let pmrem = this._pmrem;
-
-		const pmremVersion = pmrem ? pmrem.pmremVersion : - 1;
 		const texture = this._value;
 
-		if ( pmremVersion !== texture.pmremVersion ) {
+		let pmrem;
 
-			if ( texture.isPMREMTexture === true ) {
+		if ( texture.isPMREMTexture === true ) {
 
-				pmrem = texture;
+			pmrem = texture;
 
-			} else {
+		} else {
 
-				if ( this._generator === null ) {
-
-					this._generator = new PMREMGenerator( frame.renderer );
-
-				}
-
-				pmrem = _getPMREMFromTexture( texture, frame.renderer, this._generator );
-
-			}
-
-			if ( pmrem !== null ) {
-
-				this._pmrem = pmrem;
-
-				this.updateFromTexture( pmrem );
-
-			}
+			pmrem = _getPMREMFromTexture( texture, frame.renderer );
 
 		}
+
+		if ( pmrem !== null ) this.updateFromTexture( pmrem );
 
 	}
 
@@ -323,14 +286,6 @@ class PMREMNode extends Node {
 		//
 
 		return this._texture.sample( materialEnvRotation.mul( uvNode ) ).level( roughnessToMip( levelNode, this._maxLod ) ).rgb;
-
-	}
-
-	dispose() {
-
-		super.dispose();
-
-		if ( this._generator !== null ) this._generator.dispose();
 
 	}
 
@@ -384,8 +339,8 @@ function isEquirectangularMapReady( image ) {
  * @tsl
  * @function
  * @param {Texture} value - The input texture.
- * @param {?Node<vec3>} [uvNode=null] - The uv node.
- * @param {?Node<float>} [levelNode=null] - The level node.
+ * @param {?Node<vec3>} [uvNode=null] - The world space sampling direction.
+ * @param {?Node<float>} [levelNode=null] - The roughness in the `[0, 1]` range, converted to a mip level internally.
  * @returns {PMREMNode}
  */
 export const pmremTexture = /*@__PURE__*/ nodeProxy( PMREMNode ).setParameterLength( 1, 3 );

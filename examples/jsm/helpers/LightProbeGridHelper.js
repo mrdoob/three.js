@@ -6,9 +6,9 @@ import {
 	SphereGeometry,
 	Vector3
 } from 'three/webgpu';
-import { attribute, Discard, Fn, getShIrradianceAt, int, ivec2, normalWorld, texture, texture3D, uniform, vec3, vec4 } from 'three/tsl';
+import { attribute, Discard, Fn, int, ivec2, normalWorld, texture, texture3D, uniform, vec4 } from 'three/tsl';
 
-import { DISTANCE_COLUMNS, sampleGridSH } from '../tsl/lighting/LightProbeGridNode.js';
+import { DISTANCE_COLUMNS, evaluateGridIrradiance } from '../tsl/lighting/LightProbeGridNode.js';
 
 /**
  * Visualizes a {@link LightProbeGrid} by rendering a sphere at each probe
@@ -58,16 +58,15 @@ class LightProbeGridHelper extends InstancedMesh {
 		// Atlas and resolution are swappable uniforms, so the shading node builds once.
 
 		this._atlas = texture3D( probes.texture );
-		this._distance = probes.visibility ? texture( probes._distanceTarget.texture ) : null;
+		this._distance = probes._distanceTarget !== null ? texture( probes._distanceTarget.texture ) : null;
 		this._resolution = uniform( new Vector3() );
 		this._distanceResolution = uniform( 8, 'int' );
 
-		material.fragmentNode = Fn( () => {
+		material.colorNode = Fn( () => {
 
-			const sh = sampleGridSH( this._atlas, attribute( 'instanceUVW', 'vec3' ), this._resolution.z );
-			const irradiance = getShIrradianceAt( normalWorld, sh ).max( vec3( 0.0 ) );
+			const irradiance = evaluateGridIrradiance( this._atlas, attribute( 'instanceUVW', 'vec3' ), this._resolution, normalWorld );
 
-			if ( probes.visibility ) {
+			if ( this._distance !== null ) {
 
 				// Round the interpolated probe index before reading its distance tile.
 				const probeIndex = int( attribute( 'instanceProbeIndex', 'float' ).add( 0.5 ) );
@@ -147,7 +146,7 @@ class LightProbeGridHelper extends InstancedMesh {
 
 		this._atlas.value = probes.texture;
 
-		if ( probes.visibility ) {
+		if ( this._distance !== null ) {
 
 			this._distance.value = probes._distanceTarget.texture;
 			this._distanceResolution.value = probes.visibilityGridSize;
@@ -163,6 +162,8 @@ class LightProbeGridHelper extends InstancedMesh {
 	 * method whenever this instance is no longer used in your app.
 	 */
 	dispose() {
+
+		super.dispose();
 
 		this.geometry.dispose();
 		this.material.dispose();

@@ -38,7 +38,7 @@ Default is `null`.
 
 ### .count : number
 
-The number of instances.
+The number of instances to render. It can be lowered at runtime but must not exceed the instance count passed to the constructor.
 
 **Overrides:** [Mesh#count](Mesh.html#count)
 
@@ -61,6 +61,12 @@ Default is `true`.
 ### .morphTexture : DataTexture
 
 Represents the morph target weights of all instances. You have to set its [Texture#needsUpdate](Texture.html#needsUpdate) flag to true if you modify instanced data via [InstancedMesh#setMorphAt](InstancedMesh.html#setMorphAt).
+
+Default is `null`.
+
+### .previousMorphTexture : DataTexture
+
+A texture holding the morph target weights of the previous frame. Required for computing velocity.
 
 Default is `null`.
 

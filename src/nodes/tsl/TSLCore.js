@@ -13,9 +13,16 @@ import { warn, error } from '../../utils.js';
 
 let currentStack = null;
 
+// The stack of the function of the TSL code whose code is running, see ShaderNodeInternal#isCode and StackNode#unusedCalls.
+let currentFunctionStack = null;
+
 const _secureNodeBuilders = new WeakMap();
 
 const NodeElements = new Map();
+
+const NodeChaining = Object.create( Object.getPrototypeOf( Node.prototype ) );
+
+Object.setPrototypeOf( Node.prototype, NodeChaining );
 
 // Extend Node Class for TSL using prototype
 
@@ -38,7 +45,7 @@ export function addMethodChaining( name, nodeElement ) {
 
 		// Changing Node prototype to add method chaining
 
-		Node.prototype[ name ] = function ( ...params ) {
+		NodeChaining[ name ] = function ( ...params ) {
 
 			return this.isStackNode ? this.addToStack( nodeElement( ...params ) ) : nodeElement( this, ...params );
 
@@ -46,7 +53,7 @@ export function addMethodChaining( name, nodeElement ) {
 
 		// Adding assign method chaining
 
-		Node.prototype[ name + 'Assign' ] = function ( ...params ) {
+		NodeChaining[ name + 'Assign' ] = function ( ...params ) {
 
 			return this.isStackNode ? this.assign( params[ 0 ], nodeElement( ...params ) ) : this.assign( nodeElement( this, ...params ) );
 
@@ -59,7 +66,7 @@ export function addMethodChaining( name, nodeElement ) {
 const parseSwizzle = ( props ) => props.replace( /r|s/g, 'x' ).replace( /g|t/g, 'y' ).replace( /b|p/g, 'z' ).replace( /a|q/g, 'w' );
 const parseSwizzleAndSort = ( props ) => parseSwizzle( props ).split( '' ).sort().join( '' );
 
-Node.prototype.assign = function ( ...params ) {
+NodeChaining.assign = function ( ...params ) {
 
 	if ( this.isStackNode !== true ) {
 
@@ -85,7 +92,7 @@ Node.prototype.assign = function ( ...params ) {
 
 };
 
-Node.prototype.get = function ( value ) {
+NodeChaining.get = function ( value ) {
 
 	return new MemberNode( this, value );
 
@@ -94,6 +101,26 @@ Node.prototype.get = function ( value ) {
 // Cache prototype for TSL
 
 const proto = {};
+
+// Cache of the swizzle and element nodes, a proxy of a node has its own cache
+
+const _swizzleCache = new WeakMap();
+
+function getSwizzleCache( node ) {
+
+	let cache = _swizzleCache.get( node );
+
+	if ( cache === undefined ) {
+
+		cache = {};
+
+		_swizzleCache.set( node, cache );
+
+	}
+
+	return cache;
+
+}
 
 // Set swizzle properties for xyzw, rgba, and stpq.
 
@@ -105,17 +132,17 @@ function setProtoSwizzle( property, altA, altB ) {
 
 		get() {
 
-			this._cache = this._cache || {};
+			const cache = getSwizzleCache( this );
 
 			//
 
-			let split = this._cache[ property ];
+			let split = cache[ property ];
 
 			if ( split === undefined ) {
 
 				split = new SplitNode( this, property );
 
-				this._cache[ property ] = split;
+				cache[ property ] = split;
 
 			}
 
@@ -139,7 +166,7 @@ function setProtoSwizzle( property, altA, altB ) {
 
 	// Set methods for swizzle properties
 
-	Node.prototype[ 'set' + propUpper ] = Node.prototype[ 'set' + altAUpper ] = Node.prototype[ 'set' + altBUpper ] = function ( value ) {
+	NodeChaining[ 'set' + propUpper ] = NodeChaining[ 'set' + altAUpper ] = NodeChaining[ 'set' + altBUpper ] = function ( value ) {
 
 		const swizzle = parseSwizzleAndSort( property );
 
@@ -149,7 +176,7 @@ function setProtoSwizzle( property, altA, altB ) {
 
 	// Set methods for flip properties
 
-	Node.prototype[ 'flip' + propUpper ] = Node.prototype[ 'flip' + altAUpper ] = Node.prototype[ 'flip' + altBUpper ] = function () {
+	NodeChaining[ 'flip' + propUpper ] = NodeChaining[ 'flip' + altAUpper ] = NodeChaining[ 'flip' + altBUpper ] = function () {
 
 		const swizzle = parseSwizzleAndSort( property );
 
@@ -211,17 +238,17 @@ for ( let i = 0; i < 32; i ++ ) {
 
 		get() {
 
-			this._cache = this._cache || {};
+			const cache = getSwizzleCache( this );
 
 			//
 
-			let element = this._cache[ i ];
+			let element = cache[ i ];
 
 			if ( element === undefined ) {
 
 				element = new ArrayElementNode( this, new ConstNode( i, 'uint' ) );
 
-				this._cache[ i ] = element;
+				cache[ i ] = element;
 
 			}
 
@@ -248,17 +275,17 @@ function setProtoProperty( property, target ) {
 
 		get() {
 
-			this._cache = this._cache || {};
+			const cache = getSwizzleCache( this );
 
 			//
 
-			let split = this._cache[ target ];
+			let split = cache[ target ];
 
 			if ( split === undefined ) {
 
 				split = new SplitNode( this, target );
 
-				this._cache[ target ] = split;
+				cache[ target ] = split;
 
 			}
 
@@ -281,7 +308,7 @@ setProtoProperty( 'height', 'y' );
 setProtoProperty( 'depth', 'z' );
 */
 
-Object.defineProperties( Node.prototype, proto );
+Object.defineProperties( NodeChaining, proto );
 
 // --- FINISH ---
 
@@ -290,6 +317,12 @@ const ShaderNodeObject = function ( obj, altType = null ) {
 	const type = getValueType( obj );
 
 	if ( type === 'node' ) {
+
+		if ( currentFunctionStack !== null && currentFunctionStack.unusedCalls !== null && obj.assignable === true ) {
+
+			currentFunctionStack.unusedCalls.delete( obj );
+
+		}
 
 		return obj;
 
@@ -550,7 +583,7 @@ class ShaderCallNodeInternal extends Node {
 
 			//
 
-			const inputs = getLayoutParameters( layoutInputs );
+			const inputs = builder._getLayoutCallParameters( shaderNode.layout, getLayoutParameters( layoutInputs ) );
 
 			result = functionNode.call( inputs );
 
@@ -597,7 +630,13 @@ class ShaderCallNodeInternal extends Node {
 			const hasParameters = Array.isArray( rawInputs ) ? rawInputs.length > 0 : rawInputs !== null;
 
 			const jsFunc = shaderNode.jsFunc;
+
+			const previousFunctionStack = currentFunctionStack;
+			currentFunctionStack = shaderNode.isCode === true ? currentStack : null;
+
 			const outputNode = hasParameters || jsFunc.length > 1 ? jsFunc( inputs, secureNodeBuilder ) : jsFunc( secureNodeBuilder );
+
+			currentFunctionStack = previousFunctionStack;
 
 			result = nodeObject( outputNode );
 
@@ -638,6 +677,41 @@ class ShaderCallNodeInternal extends Node {
 
 	}
 
+	isDeadCode( builder ) {
+
+		return this.getOutputNode( builder ).isDeadCode( builder );
+
+	}
+
+	/**
+	 * Whether the called function is pure, see {@link StackNode#isPure}. The code of the function
+	 * is analyzed the first time, after the setup of the call.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the called function is pure.
+	 */
+	isPure( builder ) {
+
+		const properties = builder.getNodeProperties( this );
+
+		if ( properties.pure === undefined ) properties.pure = this.getOutputNode( builder ).isPure( builder );
+
+		return properties.pure;
+
+	}
+
+	/**
+	 * Whether this call has been set up in the current build.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether this call has been set up.
+	 */
+	isSetup( builder ) {
+
+		return builder.getNodeProperties( this )[ builder.getSubBuildProperty( 'initialized', this ) ] === true;
+
+	}
+
 	generate( builder, output ) {
 
 		return this.getOutputNode( builder ).build( builder, output ) || '';
@@ -646,7 +720,9 @@ class ShaderCallNodeInternal extends Node {
 
 	build( builder, output = null ) {
 
-		// The call does not use Node.build(), so it handles shared and overridden nodes and assignable state here.
+		// The call does not use Node.build(), so it handles the inspector node, shared and overridden nodes and assignable state here.
+		this._setupInspector( builder );
+
 		const refNode = this.getShared( builder );
 
 		if ( this !== refNode ) {
@@ -703,6 +779,17 @@ class ShaderCallNodeInternal extends Node {
 					}
 
 				}
+
+			}
+
+			// a function that is not pure can assign values which are read, so the node of the stack that calls it is not
+			// dead code, see StackNode#isPure(). The body of a block, e.g. a branch of `If()`, has no output
+
+			const stack = builder.getActiveStack();
+
+			if ( stack !== undefined && stack._currentNode !== null && this.shaderNode.layout === null && outputNode.outputNode && this.isPure( builder ) === false ) {
+
+				builder.getNodeProperties( stack._currentNode ).callsFunction = true;
 
 			}
 
@@ -861,6 +948,10 @@ class ShaderNodeInternal extends Node {
 
 		this.once = false;
 
+		// Whether the function is TSL code: created outside of a build or by the code of a function of the TSL code, e.g. the body
+		// of `Loop()`. The functions created by the setup of a node, e.g. of the materials of an effect, are not TSL code.
+		this.isCode = currentStack === null || currentStack === currentFunctionStack;
+
 	}
 
 	isCacheable( /*builder*/ ) {
@@ -886,6 +977,14 @@ class ShaderNodeInternal extends Node {
 	call( rawInputs = null ) {
 
 		return new ShaderCallNodeInternal( this, rawInputs );
+
+	}
+
+	isDeadCode( builder ) {
+
+		const { outputNode } = builder.getNodeProperties( this );
+
+		return outputNode !== null && outputNode.isDeadCode( builder );
 
 	}
 
@@ -1212,7 +1311,9 @@ class FnNode extends Node {
 export function Fn( jsFunc, layout = null ) {
 
 	// Layout functions are cached across shaders of the same backend. Their bodies
-	// must depend only on explicit inputs and constants, not uniforms or material context.
+	// must depend only on explicit inputs, constants and uniforms, not material context.
+	// A function that reads uniforms or textures is built per shader, since each shader
+	// declares and names its own uniforms.
 	//
 	// Parameters can have default values. A call without some inputs passes the defaults as
 	// arguments, so values like `uv()` are evaluated at the call site. The defaults are resolved
@@ -1301,7 +1402,23 @@ export const Switch = ( ...params ) => currentStack.Switch( ...params );
  */
 export function Stack( node ) {
 
-	if ( currentStack ) currentStack.addToStack( node );
+	if ( currentStack ) {
+
+		// a function call of the code of a function is not used until its value is used, see StackNode#unusedCalls
+
+		const isCodeNode = currentStack === currentFunctionStack && node.assignable === true;
+
+		if ( isCodeNode && ( node.isShaderCallNodeInternal === true || node.isFunctionCallNode === true ) ) {
+
+			if ( currentStack.unusedCalls === null ) currentStack.unusedCalls = new Set();
+
+			currentStack.unusedCalls.add( node );
+
+		}
+
+		currentStack.addToStack( node );
+
+	}
 
 	return node;
 

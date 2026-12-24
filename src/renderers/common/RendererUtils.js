@@ -16,6 +16,7 @@ export function saveRendererState( renderer, state = {} ) {
 	state.toneMapping = renderer.toneMapping;
 	state.toneMappingExposure = renderer.toneMappingExposure;
 	state.outputColorSpace = renderer.outputColorSpace;
+	state.dithering = renderer.dithering;
 	state.renderTarget = renderer.getRenderTarget();
 	state.activeCubeFace = renderer.getActiveCubeFace();
 	state.activeMipmapLevel = renderer.getActiveMipmapLevel();
@@ -25,6 +26,11 @@ export function saveRendererState( renderer, state = {} ) {
 	state.clearColor = renderer.getClearColor( state.clearColor || new Color() );
 	state.clearAlpha = renderer.getClearAlpha();
 	state.autoClear = renderer.autoClear;
+	state.autoClearColor = renderer.autoClearColor;
+	state.autoClearDepth = renderer.autoClearDepth;
+	state.autoClearStencil = renderer.autoClearStencil;
+	state.opaque = renderer.opaque;
+	state.transparent = renderer.transparent;
 	state.scissorTest = renderer.getScissorTest();
 
 	return state;
@@ -51,6 +57,11 @@ export function resetRendererState( renderer, state ) {
 	renderer.setRenderObjectFunction( null );
 	renderer.setClearColor( 0x000000, 1 );
 	renderer.autoClear = true;
+	renderer.autoClearColor = true;
+	renderer.autoClearDepth = true;
+	renderer.autoClearStencil = true;
+	renderer.opaque = true;
+	renderer.transparent = true;
 
 	return state;
 
@@ -69,12 +80,18 @@ export function restoreRendererState( renderer, state ) {
 	renderer.toneMapping = state.toneMapping;
 	renderer.toneMappingExposure = state.toneMappingExposure;
 	renderer.outputColorSpace = state.outputColorSpace;
+	renderer.dithering = state.dithering;
 	renderer.setRenderTarget( state.renderTarget, state.activeCubeFace, state.activeMipmapLevel );
 	renderer.setRenderObjectFunction( state.renderObjectFunction );
 	renderer.setPixelRatio( state.pixelRatio );
 	renderer.setMRT( state.mrt );
 	renderer.setClearColor( state.clearColor, state.clearAlpha );
 	renderer.autoClear = state.autoClear;
+	renderer.autoClearColor = state.autoClearColor;
+	renderer.autoClearDepth = state.autoClearDepth;
+	renderer.autoClearStencil = state.autoClearStencil;
+	renderer.opaque = state.opaque;
+	renderer.transparent = state.transparent;
 	renderer.setScissorTest( state.scissorTest );
 
 }

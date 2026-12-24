@@ -1,5 +1,5 @@
 import { RenderTarget, Vector2, Vector3, Node, QuadMesh, NodeMaterial, RendererUtils, HalfFloatType, RGBAFormat, RedFormat, UnsignedByteType } from 'three/webgpu';
-import { Fn, NodeUpdateType, uniform, reference, vec2, vec4, float, uv, mix, passTexture, getViewPosition, getNormalFromDepth, logarithmicDepthToViewZ, viewZToPerspectiveDepth, screenCoordinate, interleavedGradientNoise, normalize, floor, exp2, pow, PI, Loop, If, Break, property, outputStruct, context } from 'three/tsl';
+import { Fn, NodeUpdateType, uniform, reference, vec2, vec4, float, uv, mix, passTexture, getViewPosition, getNormalFromDepth, screenCoordinate, interleavedGradientNoise, normalize, floor, exp2, pow, PI, Loop, If, Break, outputStruct, context, projectionDepth } from 'three/tsl';
 
 import { VXGIVolume } from './VXGIVolume.js';
 import { createConeTracer, gather, intersectVolume, sampleDirectional } from './VXGIConeTracer.js';
@@ -11,8 +11,6 @@ const TEMPORAL_SHIFT = 5.588238;
 const TEMPORAL_CYCLE = 64;
 
 let _rendererState;
-
-const _neutralContext = /*@__PURE__*/ context();
 
 /**
  * Post processing node for voxel based global illumination. The scene is voxelized into a
@@ -221,12 +219,12 @@ class VXGINode extends Node {
 		this._renderTarget = new RenderTarget( 1, 1, { depthBuffer: false, count: 2 } );
 
 		const aoTexture = this._renderTarget.textures[ 0 ];
-		aoTexture.name = 'VXGI.AO';
+		aoTexture.name = 'VXGI / AO';
 		aoTexture.type = UnsignedByteType;
 		aoTexture.format = RedFormat;
 
 		const giTexture = this._renderTarget.textures[ 1 ];
-		giTexture.name = 'VXGI.GI';
+		giTexture.name = 'VXGI / GI';
 		giTexture.type = HalfFloatType;
 		giTexture.format = RGBAFormat;
 
@@ -327,7 +325,7 @@ class VXGINode extends Node {
 
 	/**
 	 * Returns the GI result of the effect as a texture node. The texture holds the indirect
-	 * diffuse irradiance, ready to be added to the lighting via `builtinGIContext()`.
+	 * diffuse irradiance, ready to be applied to the lighting via `builtinIndirectDiffuseContext()`.
 	 *
 	 * @return {PassTextureNode} A texture node that represents the GI result of the effect.
 	 */
@@ -361,12 +359,6 @@ class VXGINode extends Node {
 
 		_rendererState = RendererUtils.resetRendererState( renderer, _rendererState );
 
-		// this node is usually updated while a scene pass renders whose context injects the
-		// AO/GI of this node into the materials; the nested renders below must not inherit it
-
-		const currentContextNode = renderer.contextNode;
-		renderer.contextNode = _neutralContext;
-
 		//
 
 		const size = renderer.getDrawingBufferSize( _size );
@@ -380,7 +372,7 @@ class VXGINode extends Node {
 
 		if ( this._sharedContext !== null && this._directional !== this.volume.directionalRadiance ) {
 
-			this._setupMaterial( renderer );
+			this._setupMaterial();
 
 		}
 
@@ -410,8 +402,6 @@ class VXGINode extends Node {
 
 		// restore
 
-		renderer.contextNode = currentContextNode;
-
 		RendererUtils.restoreRendererState( renderer, _rendererState );
 
 	}
@@ -425,7 +415,7 @@ class VXGINode extends Node {
 	setup( builder ) {
 
 		this._sharedContext = builder.getSharedContext();
-		this._setupMaterial( builder.renderer );
+		this._setupMaterial();
 
 		return this._aoNode;
 
@@ -435,29 +425,14 @@ class VXGINode extends Node {
 	 * Builds the TSL code of the effect into the internal pass material.
 	 *
 	 * @private
-	 * @param {Renderer} renderer - The renderer.
 	 */
-	_setupMaterial( renderer ) {
+	_setupMaterial() {
 
 		const volume = this.volume;
 		const directional = this._directional = volume.directionalRadiance;
 		const uvNode = uv();
 
-		const sampleDepth = ( uv ) => {
-
-			const depth = this.depthNode.sample( uv ).r;
-
-			if ( renderer.logarithmicDepthBuffer === true ) {
-
-				const viewZ = logarithmicDepthToViewZ( depth, this._cameraNear, this._cameraFar );
-
-				return viewZToPerspectiveDepth( viewZ, this._cameraNear, this._cameraFar );
-
-			}
-
-			return depth;
-
-		};
+		const sampleDepth = ( uv ) => projectionDepth( this.depthNode.sample( uv ).r, this._cameraNear, this._cameraFar );
 
 		const sampleNormal = ( uv ) => ( this.normalNode !== null ) ? this.normalNode.sample( uv ).rgb.normalize() : getNormalFromDepth( uv, this.depthNode.value, this._cameraProjectionMatrixInverse );
 
@@ -468,11 +443,6 @@ class VXGINode extends Node {
 			radianceNode: volume.radianceNode,
 			directionalNode: directional === true ? volume.directionalNode : null
 		} );
-
-		const aoField = property( 'float' );
-		const giField = property( 'vec4' );
-
-		const outputNode = outputStruct( aoField, giField );
 
 		const gi = Fn( () => {
 
@@ -585,16 +555,14 @@ class VXGINode extends Node {
 
 			} );
 
-			aoField.assign( ao );
-			giField.assign( vec4( color, 1 ) );
-
-			return vec4( 0 );
+			return vec4( color, ao );
 
 		} );
 
+		const result = gi();
+
 		this._material.contextNode = context( this._sharedContext );
-		this._material.colorNode = gi();
-		this._material.outputNode = outputNode;
+		this._material.fragmentNode = outputStruct( result.w, vec4( result.xyz, 1 ) );
 		this._material.needsUpdate = true;
 
 	}

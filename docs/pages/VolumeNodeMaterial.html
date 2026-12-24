@@ -13,7 +13,14 @@
 	<h1 translate="no">VolumeNodeMaterial</h1>
 		<section>
 			<header>
-				<div class="class-description"><p>Volume node material.</p></div>
+				<div class="class-description"><p>Volume node material. Renders a raymarched volume that is only lit by
+point, spot and rect area lights; directional, ambient and environment
+lighting are ignored.</p>
+<p>The rays start where they enter the bounding box of the geometry, or at the
+camera if it is inside.</p>
+<p>If <a href="NodeMaterial.html#depthNode">NodeMaterial#depthNode</a> is set, it is interpreted as the scene
+depth at which the rays end, so that all steps are spent on the visible
+part of the volume.</p></div>
 			</header>
 			<article>
 				<div class="container-overview">
@@ -48,22 +55,48 @@
 				<div class="member">
 					<h3 class="name" id="offsetNode" translate="no">.<a href="#offsetNode">offsetNode</a><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;float></span> </h3>
 					<div class="description">
-						<p>Offsets the distance a ray has been traveled through a volume.
-Can be used to implement dithering to reduce banding.</p>
+						<p>Offsets the distance a ray has been traveled through a volume, as a
+fraction of one raymarching step. Can be used to implement dithering
+(e.g. per-pixel noise in the range <code>[0,1)</code>) to reduce banding.</p>
 						<p>Default is <code>null</code>.</p>
 					</div>
 				</div>
 				<div class="member">
-					<h3 class="name" id="scatteringNode" translate="no">.<a href="#scatteringNode">scatteringNode</a><span class="type-signature"> : function | <a href="FunctionNode.html">FunctionNode</a>.&lt;vec4></span> </h3>
+					<h3 class="name" id="scatteringAnisotropyNode" translate="no">.<a href="#scatteringAnisotropyNode">scatteringAnisotropyNode</a><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;float></span> </h3>
 					<div class="description">
-						<p>Node used for scattering calculations.</p>
+						<p>Defines how much light is scattered forward or backward, in the range
+<code>[-1,1]</code>. The volume looks brighter when looking towards a light with
+positive values, and away from it with negative values. By default, light
+is scattered equally in all directions. Ignored by rect area lights.</p>
+						<p>Default is <code>null</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="scatteringEmissiveNode" translate="no">.<a href="#scatteringEmissiveNode">scatteringEmissiveNode</a><span class="type-signature"> : function | <a href="FunctionNode.html">FunctionNode</a></span> </h3>
+					<div class="description">
+						<p>Function used for emissive calculations. It receives <code>{ positionRay }</code>,
+the current ray position in world space, and returns the light emitted
+by the volume for that raymarching step, regardless of the lights in
+the scene.</p>
+						<p>Default is <code>null</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="scatteringNode" translate="no">.<a href="#scatteringNode">scatteringNode</a><span class="type-signature"> : function | <a href="FunctionNode.html">FunctionNode</a></span> </h3>
+					<div class="description">
+						<p>Function used for scattering calculations. It receives <code>{ positionRay }</code>,
+the current ray position in world space, and returns the density of
+the volume for that raymarching step. The density defines how much
+light is scattered and how much of what is behind is absorbed.</p>
 						<p>Default is <code>null</code>.</p>
 					</div>
 				</div>
 				<div class="member">
 					<h3 class="name" id="steps" translate="no">.<a href="#steps">steps</a><span class="type-signature"> : number</span> </h3>
 					<div class="description">
-						<p>Number of steps used for raymarching.</p>
+						<p>Number of steps used for raymarching, taken by the longest ray through the
+volume, the diagonal of its bounding box. Shorter rays take fewer steps at
+the same distance between samples.</p>
 						<p>Default is <code>25</code>.</p>
 					</div>
 				</div>

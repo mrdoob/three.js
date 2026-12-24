@@ -505,9 +505,11 @@ class WebGPUTextureUtils {
 	 */
 	generateMipmaps( texture, encoder = null ) {
 
+		if ( texture.type === FloatType && this.backend.hasFeature( GPUFeatureName.Float32Filterable ) === false ) return;
+
 		const textureData = this.backend.get( texture );
 
-		this._generateMipmaps( textureData.texture, encoder );
+		this._generateMipmaps( textureData.texture, encoder, textureData.mipmapLayers );
 
 	}
 
@@ -621,7 +623,7 @@ class WebGPUTextureUtils {
 
 		// recreate
 
-		depthTexture.name = 'depthBuffer';
+		depthTexture.name = 'Depth';
 		depthTexture.format = format;
 		depthTexture.type = type;
 		depthTexture.image.width = width;
@@ -675,9 +677,13 @@ class WebGPUTextureUtils {
 
 			if ( texture.layerUpdates && texture.layerUpdates.size > 0 ) {
 
+				if ( textureData.mipmapLayers === undefined ) textureData.mipmapLayers = new Set();
+
 				for ( const layerIndex of texture.layerUpdates ) {
 
 					this._copyBufferToTexture( options.image, textureData.texture, textureDescriptorGPU, layerIndex, texture.flipY, layerIndex );
+
+					textureData.mipmapLayers.add( layerIndex );
 
 				}
 
@@ -690,6 +696,8 @@ class WebGPUTextureUtils {
 					this._copyBufferToTexture( options.image, textureData.texture, textureDescriptorGPU, i, texture.flipY, i );
 
 				}
+
+				if ( textureData.mipmapLayers !== undefined ) textureData.mipmapLayers.clear();
 
 			}
 
@@ -725,41 +733,26 @@ class WebGPUTextureUtils {
 			const canvas = this.backend.renderer.domElement;
 			const image = texture.image;
 
-			if ( typeof device.queue.copyElementImageToTexture !== 'function' ) return;
-
-			// Skip the first frame — the element needs a paint record first.
-			if ( ! textureData.hasPaintCallback ) {
-
-				textureData.hasPaintCallback = true;
-				canvas.requestPaint();
-				return;
-
-			}
+			if ( typeof device.queue.drawElementImageToTexture !== 'function' ) return;
 
 			const width = textureDescriptorGPU.size.width;
 			const height = textureDescriptorGPU.size.height;
 
-			if ( device.queue.copyElementImageToTexture.length === 2 ) {
+			try {
 
-				// Chrome 150+
+				device.queue.drawElementImageToTexture( { source: image }, { texture: textureData.texture, size: { width, height } } );
 
-				device.queue.copyElementImageToTexture(
-					{ source: image },
-					{
-						destination: { texture: textureData.texture },
-						width: width,
-						height: height
-					}
-				);
+			} catch ( e ) {
 
-			} else {
+				// The canvas has no context or the element has no paint record yet. Retry once the canvas has painted.
+				canvas.addEventListener( 'paint', () => {
 
-				// Chrome 138 - 149
+					texture.needsUpdate = true;
 
-				device.queue.copyElementImageToTexture(
-					image, width, height,
-					{ texture: textureData.texture }
-				);
+				}, { once: true } );
+
+				canvas.requestPaint();
+				return;
 
 			}
 
@@ -1067,10 +1060,11 @@ class WebGPUTextureUtils {
 	 * @private
 	 * @param {GPUTexture} textureGPU - The GPU texture object.
 	 * @param {?GPUCommandEncoder} [encoder=null] - An optional command encoder used to generate mipmaps.
+	 * @param {?Set<number>} [layerUpdates=null] - The array layers to generate mipmaps for. All layers if `null` or empty. The set is cleared afterwards.
 	 */
-	_generateMipmaps( textureGPU, encoder = null ) {
+	_generateMipmaps( textureGPU, encoder = null, layerUpdates = null ) {
 
-		this._getPassUtils().generateMipmaps( textureGPU, encoder );
+		this._getPassUtils().generateMipmaps( textureGPU, encoder, layerUpdates );
 
 	}
 
@@ -1475,7 +1469,7 @@ class WebGPUTextureUtils {
  * Returns the GPU format for the given texture.
  *
  * @param {Texture} texture - The texture.
- * @param {GPUDevice} [device] - The GPU device which is used for feature detection.
+ * @param {GPUDevice} device - The GPU device which is used for feature detection.
  * @return {string} The GPU format.
  */
 export function getFormat( texture, device ) {

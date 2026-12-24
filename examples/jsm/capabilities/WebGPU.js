@@ -1,8 +1,10 @@
 let isAvailable = ( typeof navigator !== 'undefined' && navigator.gpu !== undefined );
+let isCompatibilityAvailable = isAvailable;
 
 if ( typeof window !== 'undefined' && isAvailable ) {
 
 	isAvailable = Boolean( await navigator.gpu.requestAdapter() );
+	isCompatibilityAvailable = isAvailable || Boolean( await navigator.gpu.requestAdapter( { featureLevel: 'compatibility' } ) );
 
 }
 
@@ -22,6 +24,17 @@ class WebGPU {
 	static isAvailable() {
 
 		return Boolean( isAvailable );
+
+	}
+
+	/**
+	 * Returns `true` if WebGPU is available, at least in compatibility mode.
+	 *
+	 * @return {boolean} Whether WebGPU is available in compatibility mode or not.
+	 */
+	static isCompatibilityAvailable() {
+
+		return Boolean( isCompatibilityAvailable );
 
 	}
 

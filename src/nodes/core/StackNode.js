@@ -19,7 +19,57 @@ const isAssignableExpression = ( builder, node ) => {
 
 	const data = builder.getDataFromNode( node );
 
-	return data.forceDeclaration !== true && data.assign !== true;
+	return data.forceDeclaration !== true && data.assign !== true && data.statement !== true;
+
+};
+
+/**
+ * Whether the given node of a stack calls a function that is not pure: the node is marked by the call
+ * of the function, or it is the call itself, e.g. the call that a function returns.
+ *
+ * @private
+ * @param {NodeBuilder} builder - The current node builder.
+ * @param {Node} node - The node of the stack.
+ * @return {boolean} Whether the node calls a function that is not pure.
+ */
+const callsFunction = ( builder, node ) => {
+
+	if ( builder.getNodeProperties( node ).callsFunction === true ) return true;
+
+	return node.isShaderCallNodeInternal === true && node.isSetup( builder ) && node.isPure( builder ) === false;
+
+};
+
+/**
+ * Whether the given node of a stack is dead code, see {@link Node#isDeadCode}. A node that calls a function
+ * which is not pure is kept, since the function can assign values which are read, see {@link StackNode#isPure}.
+ *
+ * @private
+ * @param {NodeBuilder} builder - The current node builder.
+ * @param {Node} node - The node to check.
+ * @return {boolean} Whether the node is dead code.
+ */
+const isDeadNode = ( builder, node ) => builder.getNodeProperties( node ).callsFunction !== true && node.isDeadCode( builder );
+
+/**
+ * Whether the dead code of the given stack is removed in the analyze stage. A value can be read in the next iteration
+ * of a loop before it is assigned, so the outermost loop body analyzes its nodes until no node is added, but the nodes
+ * of the blocks in it, e.g. the branches of an `If()`, are all analyzed, since they are not analyzed again.
+ *
+ * @private
+ * @param {NodeBuilder} builder - The current node builder.
+ * @param {StackNode} parentStack - The active stack where the stack is built.
+ * @return {boolean} Whether the dead code of the stack is removed.
+ */
+const removesDeadCode = ( builder, parentStack ) => {
+
+	const block = builder.context.nodeBlock;
+
+	if ( block === undefined ) return true;
+
+	// the body of the outermost loop
+
+	return block.parent === null && parentStack !== undefined && block.stack === parentStack && block.node === parentStack._currentNode;
 
 };
 
@@ -70,6 +120,16 @@ class StackNode extends Node {
 		this.parent = parent;
 
 		/**
+		 * The function calls of the code of this stack whose values are not used yet, e.g. `fn()`.
+		 * A call is used when it is converted by `nodeObject()`, e.g. as parameter of another node.
+		 * The call of a function that is not pure is a statement, otherwise it is dead code.
+		 *
+		 * @type {?Set<Node>}
+		 * @default null
+		 */
+		this.unusedCalls = null;
+
+		/**
 		 * The current conditional node.
 		 *
 		 * @private
@@ -77,6 +137,16 @@ class StackNode extends Node {
 		 * @default null
 		 */
 		this._currentCond = null;
+
+		/**
+		 * The number of nodes of the stack after the last `If()`, so `ElseIf()`
+		 * knows the nodes that its condition added to the stack.
+		 *
+		 * @private
+		 * @type {number}
+		 * @default 0
+		 */
+		this._condStackLength = 0;
 
 		/**
 		 * The expression node. Only
@@ -207,6 +277,33 @@ class StackNode extends Node {
 	}
 
 	/**
+	 * Removes the last nodes added to the stack with {@link StackNode#addToStack}.
+	 *
+	 * @private
+	 * @param {number} count - The number of nodes to remove.
+	 * @return {Array<Node>} The removed nodes.
+	 */
+	_removeLastNodes( count ) {
+
+		let index = this.nodes.length - count;
+
+		if ( this._currentNode && count > 0 ) {
+
+			// the nodes were added after the current node
+
+			const nodeData = this._nodeDataLibrary.get( this._currentNode );
+
+			nodeData.delta -= count;
+
+			index = this.nodes.indexOf( this._currentNode ) + nodeData.delta + 1;
+
+		}
+
+		return this.nodes.splice( index, count );
+
+	}
+
+	/**
 	 * Represent an `if` statement in TSL.
 	 *
 	 * @param {Node} boolNode - Represents the condition.
@@ -218,7 +315,11 @@ class StackNode extends Node {
 		const methodNode = new ShaderNode( method );
 		this._currentCond = select( boolNode, methodNode );
 
-		return this.addToStack( this._currentCond );
+		this.addToStack( this._currentCond );
+
+		this._condStackLength = this.nodes.length;
+
+		return this;
 
 	}
 
@@ -234,7 +335,29 @@ class StackNode extends Node {
 		const methodNode = new ShaderNode( method );
 		const ifNode = select( boolNode, methodNode );
 
-		this._currentCond.elseNode = ifNode;
+		// The condition is created before this method is called, so the nodes that it added to the stack, e.g. an atomic
+		// function, are after the `If()`. They are part of the "else" block: `Else( () => { ...; If( boolNode, method ) } )`.
+
+		const condNodes = this._removeLastNodes( this.nodes.length - this._condStackLength );
+
+		if ( condNodes.length > 0 ) {
+
+			this.Else( () => {
+
+				const stack = getCurrentStack();
+
+				for ( const node of condNodes ) stack.addToStack( node );
+
+				return ifNode;
+
+			} );
+
+		} else {
+
+			this._currentCond.elseNode = ifNode;
+
+		}
+
 		this._currentCond = ifNode;
 
 		return this;
@@ -366,9 +489,44 @@ class StackNode extends Node {
 
 	}
 
+	/**
+	 * Whether the nodes of this stack only declare variables and compute values, e.g. the body of a function
+	 * which does not assign a value or call a function that is not pure.
+	 * The output can be the call itself, e.g. of a function with layout.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the stack is pure.
+	 */
+	isPure( builder ) {
+
+		if ( this.outputNode && callsFunction( builder, this.outputNode ) ) return false;
+
+		return this.nodes.every( ( node ) => ( node.isVarNode === true || isAssignableExpression( builder, node ) ) && callsFunction( builder, node ) === false );
+
+	}
+
+	isDeadCode( builder ) {
+
+		// e.g. the branch of an `If()` that only assigns values which are never read
+
+		return ! this.outputNode && this.nodes.every( ( node ) => isAssignableExpression( builder, node ) || isDeadNode( builder, node ) );
+
+	}
+
+	analyze( builder ) {
+
+		// the nodes of the stack are analyzed by build(), so the dead code is not analyzed
+
+		builder.increaseUsage( this );
+
+	}
+
 	build( builder, ...params ) {
 
+		this._setupInspector( builder );
+
 		const previousStack = getCurrentStack();
+		const parentStack = builder.getActiveStack();
 
 		const buildStage = builder.buildStage;
 
@@ -376,59 +534,78 @@ class StackNode extends Node {
 
 		builder.setActiveStack( this );
 
-		//
+		// the statements are not part of an assignment to the output of the stack
 
-		for ( let i = 0; i < this.nodes.length; i ++ ) {
-
-			const node = this.nodes[ i ];
-			const previousNode = this._currentNode;
-
-			this._currentNode = node;
-
-			if ( isAssignableExpression( builder, node ) ) continue;
-
-			if ( buildStage === 'setup' ) {
-
-				node.build( builder );
-
-			} else if ( buildStage === 'analyze' ) {
-
-				node.build( builder, this );
-
-			} else if ( buildStage === 'generate' ) {
-
-				const stages = builder.getDataFromNode( node, 'any' ).stages;
-				const parents = stages && stages[ builder.shaderStage ];
-
-				if ( node.isVarNode && parents && parents.length === 1 && parents[ 0 ] && parents[ 0 ].isStackNode ) {
-
-					continue; // skip var nodes that are only used in .toVarying()
-
-				}
-
-				node.build( builder, 'void' );
-
-			}
-
-			this._currentNode = previousNode;
-
-		}
-
-		//
+		const isContextAssign = builder.isContextAssign();
 
 		let result;
 
-		if ( this.outputNode ) {
+		if ( buildStage === 'analyze' ) {
 
-			const buildResult = this.outputNode.build( builder, ...params );
+			// the output is analyzed before the nodes, so the reads of a value are counted before its assignments
 
-			if ( builder.buildStage !== 'generate' || this.outputNode.getNodeType( builder ) !== 'void' ) {
+			if ( this.outputNode ) this.outputNode.build( builder, ...params );
 
-				result = buildResult;
+			const previousContext = isContextAssign ? builder.addContext( { assign: false } ) : null;
+
+			this._analyzeNodes( builder, removesDeadCode( builder, parentStack ) );
+
+			if ( previousContext !== null ) builder.setContext( previousContext );
+
+		} else {
+
+			const previousContext = isContextAssign ? builder.addContext( { assign: false } ) : null;
+
+			for ( let i = 0; i < this.nodes.length; i ++ ) {
+
+				const node = this.nodes[ i ];
+
+				if ( isAssignableExpression( builder, node ) ) continue;
+
+				if ( buildStage === 'setup' ) {
+
+					this._buildNode( builder, node );
+
+				} else if ( buildStage === 'generate' ) {
+
+					if ( isDeadNode( builder, node ) ) continue;
+
+					const stages = builder.getDataFromNode( node, 'any' ).stages;
+					const parents = stages && stages[ builder.shaderStage ];
+
+					if ( node.isVarNode && parents && parents.length === 1 && parents[ 0 ] && parents[ 0 ].isStackNode ) {
+
+						continue; // skip var nodes that are only used in .toVarying()
+
+					}
+
+					this._buildNode( builder, node, 'void' );
+
+				}
 
 			}
 
-		} else {
+			if ( previousContext !== null ) builder.setContext( previousContext );
+
+			if ( this.outputNode ) {
+
+				const buildResult = this.outputNode.build( builder, ...params );
+
+				if ( buildStage !== 'generate' || this.outputNode.getNodeType( builder ) !== 'void' ) {
+
+					result = buildResult;
+
+				}
+
+			}
+
+			// the calls whose values are not used are set up after the nodes that use the other ones
+
+			if ( buildStage === 'setup' && this.unusedCalls !== null ) this._setupUnusedCalls( builder );
+
+		}
+
+		if ( ! this.outputNode ) {
 
 			result = super.build( builder, ...params );
 
@@ -439,6 +616,84 @@ class StackNode extends Node {
 		builder.removeActiveStack( this );
 
 		return result;
+
+	}
+
+	/**
+	 * Analyzes the nodes in reverse order, so the reads of a value are counted before its
+	 * assignments and the dead code is not analyzed, see {@link Node#isDeadCode}. The nodes
+	 * are analyzed again until no node is added, e.g. a value read in a loop before it is assigned.
+	 *
+	 * @private
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @param {boolean} removeDeadCode - Whether the dead code is not analyzed.
+	 */
+	_analyzeNodes( builder, removeDeadCode ) {
+
+		const analyzedNodes = new Set();
+
+		let analyzed = true;
+
+		while ( analyzed === true ) {
+
+			analyzed = false;
+
+			for ( let i = this.nodes.length - 1; i >= 0; i -- ) {
+
+				const node = this.nodes[ i ];
+
+				if ( analyzedNodes.has( node ) || isAssignableExpression( builder, node ) || ( removeDeadCode && isDeadNode( builder, node ) ) ) continue;
+
+				analyzedNodes.add( node );
+				analyzed = true;
+
+				this._buildNode( builder, node, this );
+
+			}
+
+		}
+
+	}
+
+	/**
+	 * Sets up the function calls of the code of this stack whose values are not used, see {@link StackNode#unusedCalls}.
+	 * The call of a function that is not pure is a statement, since it can assign values, otherwise it is dead code.
+	 *
+	 * @private
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	_setupUnusedCalls( builder ) {
+
+		for ( const node of this.unusedCalls ) {
+
+			if ( node.isSetup( builder ) ) continue;
+
+			this._buildNode( builder, node );
+
+			if ( node.isPure( builder ) === false ) builder.getDataFromNode( node ).statement = true;
+
+		}
+
+	}
+
+	/**
+	 * Builds a node of the stack as the current node, so the nodes added
+	 * to the stack during its build are added after it.
+	 *
+	 * @private
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @param {Node} node - The node to build.
+	 * @param {?(string|Node)} [output] - The output of the build.
+	 */
+	_buildNode( builder, node, output ) {
+
+		const previousNode = this._currentNode;
+
+		this._currentNode = node;
+
+		node.build( builder, output );
+
+		this._currentNode = previousNode;
 
 	}
 

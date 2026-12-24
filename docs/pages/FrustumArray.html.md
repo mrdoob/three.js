@@ -12,7 +12,7 @@ Constructs a new frustum array.
 
 ### .coordinateSystem : WebGLCoordinateSystem | WebGPUCoordinateSystem
 
-The coordinate system to use.
+The coordinate system. Note that it is not used by the culling tests: each frustum uses the coordinate system of its sub camera, see [FrustumArray#setFromArrayCamera](FrustumArray.html#setFromArrayCamera).
 
 Default is `WebGLCoordinateSystem`.
 
@@ -45,6 +45,16 @@ Copies the values of the given frustum array to this instance.
 The frustum array to copy.
 
 **Returns:** A reference to this frustum array.
+
+### .getFrustum( index : number ) : Frustum | undefined
+
+Returns the cached frustum for the sub-camera at the given index.
+
+**index**
+
+The sub-camera index.
+
+**Returns:** The cached frustum.
 
 ### .intersectsBox( box : Box3 ) : boolean
 

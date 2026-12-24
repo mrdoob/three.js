@@ -83,11 +83,11 @@ class ReferenceBufferAttributeNode extends BufferAttributeNode {
 	/**
 	 * Overwritten since the node has no attribute data of its own.
 	 *
-	 * @return {string} The hash.
+	 * @return {number} The hash.
 	 */
 	getHash() {
 
-		return String( this.id );
+		return this.id;
 
 	}
 
@@ -244,7 +244,7 @@ class ReferenceAttributeNode extends Node {
 
 			const index = attribute.isStorageInstancedBufferAttribute === true ? instanceIndex : vertexIndex;
 
-			return storage( attribute, type, Math.max( attribute.count, 1 ) ).onObjectUpdate( ( { object } ) => this.getAttribute( object ) ).element( index );
+			return storage( attribute, type ).onObjectUpdate( ( { object } ) => this.getAttribute( object ) ).element( index );
 
 		}
 

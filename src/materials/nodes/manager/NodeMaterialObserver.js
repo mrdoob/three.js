@@ -271,6 +271,7 @@ class NodeMaterialObserver {
 
 			if ( object.isBatchedMesh === true ) {
 
+				data.matricesTextureId = object._matricesTexture.id;
 				data.matricesTextureVersion = object._matricesTexture.version;
 				data.colorsTextureVersion = object._colorsTexture !== null ? object._colorsTexture.version : null;
 				data.indirectTextureVersion = object._indirectTexture.version;
@@ -378,7 +379,7 @@ class NodeMaterialObserver {
 	}
 
 	/**
-	 * Returns `true` if the node builder's context (e.g. material, scene) uses node properties.
+	 * Returns `true` if the node builder's context (e.g. material) uses node properties.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {boolean} Whether the node builder's context uses node properties or not.
@@ -398,17 +399,7 @@ class NodeMaterialObserver {
 
 		// context
 
-		if ( builder.context.modelViewMatrix || builder.context.modelNormalViewMatrix || builder.context.getAO || builder.context.getShadow || builder.context.getGI )
-			return true;
-
-		// scene
-
-		const scene = builder.scene;
-
-		if ( material.fog === true && scene.fogNode && scene.fogNode.isNode )
-			return true;
-
-		if ( scene.environmentNode && scene.environmentNode.isNode )
+		if ( builder.context.modelViewMatrix || builder.context.modelNormalViewMatrix || builder.context.ao || builder.context.shadow || builder.context.indirectDiffuse || builder.context.indirectSpecular )
 			return true;
 
 		return false;
@@ -535,7 +526,8 @@ class NodeMaterialObserver {
 
 	/**
 	 * Returns a material data structure holding the material property values for
-	 * monitoring.
+	 * monitoring. The monitored property names and their values are kept in two
+	 * parallel arrays so the per-render check can walk them by index.
 	 *
 	 * @param {Material} material - The material.
 	 * @return {Object} An object for monitoring material properties.
@@ -546,7 +538,8 @@ class NodeMaterialObserver {
 
 		if ( data === undefined ) {
 
-			data = { _renderId: - 1, _version: 0 };
+			const properties = [];
+			const values = [];
 
 			for ( const property of this.refreshUniforms ) {
 
@@ -554,29 +547,12 @@ class NodeMaterialObserver {
 
 				if ( value === undefined ) continue;
 
-				if ( value === null ) {
-
-					data[ property ] = null; // track unset properties
-
-				} else if ( typeof value === 'object' && value.clone !== undefined ) {
-
-					if ( value.isTexture === true ) {
-
-						data[ property ] = { id: value.id, version: 0, cacheVersion: this.getTextureData( value )._version, transform: this.getTextureTransformData( value ) };
-
-					} else {
-
-						data[ property ] = value.clone();
-
-					}
-
-				} else {
-
-					data[ property ] = value;
-
-				}
+				properties.push( property );
+				values.push( value !== null && value.isTexture === true ? this.getTexturePropertyData( value, 0 ) : this.getPropertyData( value ) );
 
 			}
+
+			data = { _renderId: - 1, _version: 0, properties, values };
 
 			_materialCache.set( material, data );
 
@@ -587,10 +563,120 @@ class NodeMaterialObserver {
 	}
 
 	/**
+	 * Returns the monitored copy of a material property value: `null` for unset
+	 * properties, a texture data structure for textures, a clone for objects
+	 * like colors or vectors and the value itself otherwise.
+	 *
+	 * @param {any} value - The material property value.
+	 * @return {any} The monitored value.
+	 */
+	getPropertyData( value ) {
+
+		if ( value === null || value === undefined ) return null;
+
+		if ( value.isTexture === true ) return this.getTexturePropertyData( value, value.version );
+
+		if ( typeof value === 'object' && value.clone !== undefined ) return value.clone();
+
+		return value;
+
+	}
+
+	/**
+	 * Returns a data structure holding the state of a texture assigned to a material
+	 * property for monitoring.
+	 *
+	 * @param {Texture} texture - The texture.
+	 * @param {number} version - The texture version to record.
+	 * @return {Object} An object for monitoring the texture property.
+	 */
+	getTexturePropertyData( texture, version ) {
+
+		return { id: texture.id, version, cacheVersion: this.getTextureData( texture )._version, transform: this.getTextureTransformData( texture ) };
+
+	}
+
+	/**
+	 * Compares the monitored material properties with the current values of the
+	 * given material and updates the monitored values. Most properties hold
+	 * primitives or `null` and don't change between renders, so a strict equality
+	 * check comes first.
+	 *
+	 * @param {Material} material - The material.
+	 * @param {Object} materialData - The monitored material data.
+	 * @return {boolean} Whether the given material is equal to its monitored data or not.
+	 */
+	equalsMaterialData( material, materialData ) {
+
+		const { properties, values } = materialData;
+
+		let changed = false;
+
+		for ( let i = 0, l = properties.length; i < l; i ++ ) {
+
+			const value = values[ i ];
+			const mtlValue = material[ properties[ i ] ];
+
+			if ( value === mtlValue ) continue;
+
+			if ( value === null || mtlValue === null || mtlValue === undefined ) {
+
+				// a property was assigned or removed since the last observation so a new snapshot is required
+
+				if ( value === null && mtlValue === undefined ) continue;
+
+				values[ i ] = this.getPropertyData( mtlValue );
+
+				changed = true;
+
+			} else if ( value.equals !== undefined ) {
+
+				if ( value.equals( mtlValue ) === false ) {
+
+					value.copy( mtlValue );
+
+					changed = true;
+
+				}
+
+			} else if ( mtlValue.isTexture === true ) {
+
+				const textureData = this.getTextureData( mtlValue );
+
+				if ( value.id !== mtlValue.id || value.version !== mtlValue.version || value.cacheVersion !== textureData._version || this.equalsTextureTransform( value.transform, mtlValue ) === false ) {
+
+					value.id = mtlValue.id;
+					value.version = mtlValue.version;
+					value.cacheVersion = textureData._version;
+					value.transform.offset.copy( mtlValue.offset );
+					value.transform.repeat.copy( mtlValue.repeat );
+					value.transform.center.copy( mtlValue.center );
+					value.transform.rotation = mtlValue.rotation;
+					value.transform.matrix.copy( mtlValue.matrix );
+
+					changed = true;
+
+				}
+
+			} else {
+
+				values[ i ] = mtlValue;
+
+				changed = true;
+
+			}
+
+		}
+
+		return changed === false;
+
+	}
+
+	/**
 	 * Returns `true` if the given render object has not changed its state.
 	 *
 	 * @param {RenderObject} renderObject - The render object.
-	 * @param {Array<Light>} lightsData - The current material lights.
+	 * @param {Array<Object>} lightsData - The lights data of the current material lights.
 	 * @param {number} renderId - The current render ID.
 	 * @return {boolean} Whether the given render object is equal to its cached state or not.
 	 */
@@ -620,84 +706,7 @@ class NodeMaterialObserver {
 
 			materialData._renderId = renderId;
 
-			let changed = false;
-
-			for ( const property in materialData ) {
-
-				const value = materialData[ property ];
-				const mtlValue = material[ property ];
-
-				if ( property === '_renderId' ) continue;
-				if ( property === '_version' ) continue;
-
-				if ( value === null || mtlValue === null || mtlValue === undefined ) {
-
-					// a property was assigned or removed since the last observation so a new snapshot is required
-
-					if ( value !== ( mtlValue === undefined ? null : mtlValue ) ) {
-
-						if ( mtlValue === null || mtlValue === undefined ) {
-
-							materialData[ property ] = null;
-
-						} else if ( mtlValue.isTexture === true ) {
-
-							materialData[ property ] = { id: mtlValue.id, version: mtlValue.version, cacheVersion: this.getTextureData( mtlValue )._version, transform: this.getTextureTransformData( mtlValue ) };
-
-						} else if ( typeof mtlValue === 'object' && mtlValue.clone !== undefined ) {
-
-							materialData[ property ] = mtlValue.clone();
-
-						} else {
-
-							materialData[ property ] = mtlValue;
-
-						}
-
-						changed = true;
-
-					}
-
-				} else if ( value.equals !== undefined ) {
-
-					if ( value.equals( mtlValue ) === false ) {
-
-						value.copy( mtlValue );
-
-						changed = true;
-
-					}
-
-				} else if ( mtlValue.isTexture === true ) {
-
-					const textureData = this.getTextureData( mtlValue );
-
-					if ( value.id !== mtlValue.id || value.version !== mtlValue.version || value.cacheVersion !== textureData._version || this.equalsTextureTransform( value.transform, mtlValue ) === false ) {
-
-						value.id = mtlValue.id;
-						value.version = mtlValue.version;
-						value.cacheVersion = textureData._version;
-						value.transform.offset.copy( mtlValue.offset );
-						value.transform.repeat.copy( mtlValue.repeat );
-						value.transform.center.copy( mtlValue.center );
-						value.transform.rotation = mtlValue.rotation;
-						value.transform.matrix.copy( mtlValue.matrix );
-
-						changed = true;
-
-					}
-
-				} else if ( value !== mtlValue ) {
-
-					materialData[ property ] = mtlValue;
-
-					changed = true;
-
-				}
-
-			}
-
-			if ( changed === true ) materialData._version ++;
+			if ( this.equalsMaterialData( material, materialData ) === false ) materialData._version ++;
 
 		}
 
@@ -885,10 +894,12 @@ class NodeMaterialObserver {
 
 			const colorsTextureVersion = object._colorsTexture !== null ? object._colorsTexture.version : null;
 
-			if ( renderObjectData.matricesTextureVersion !== object._matricesTexture.version ||
+			if ( renderObjectData.matricesTextureId !== object._matricesTexture.id ||
+				renderObjectData.matricesTextureVersion !== object._matricesTexture.version ||
 				renderObjectData.colorsTextureVersion !== colorsTextureVersion ||
 				renderObjectData.indirectTextureVersion !== object._indirectTexture.version ) {
 
+				renderObjectData.matricesTextureId = object._matricesTexture.id;
 				renderObjectData.matricesTextureVersion = object._matricesTexture.version;
 				renderObjectData.colorsTextureVersion = colorsTextureVersion;
 				renderObjectData.indirectTextureVersion = object._indirectTexture.version;
@@ -976,6 +987,7 @@ class NodeMaterialObserver {
 	 * Returns the lights data for the given material lights.
 	 *
 	 * @param {Array<Light>} materialLights - The material lights.
+	 * @param {Array<Object>} lights - The target array that receives the lights data.
 	 * @return {Array<Object>} The lights data for the given material lights.
 	 */
 	getLightsData( materialLights, lights ) {

@@ -256,7 +256,6 @@ class TrackballControls extends Controls {
 		this._onPointerMove = onPointerMove.bind( this );
 		this._onPointerDown = onPointerDown.bind( this );
 		this._onPointerUp = onPointerUp.bind( this );
-		this._onPointerCancel = onPointerCancel.bind( this );
 		this._onContextMenu = onContextMenu.bind( this );
 		this._onMouseWheel = onMouseWheel.bind( this );
 		this._onKeyDown = onKeyDown.bind( this );
@@ -298,7 +297,7 @@ class TrackballControls extends Controls {
 		window.addEventListener( 'keyup', this._onKeyUp );
 
 		this.domElement.addEventListener( 'pointerdown', this._onPointerDown );
-		this.domElement.addEventListener( 'pointercancel', this._onPointerCancel );
+		this.domElement.addEventListener( 'pointercancel', this._onPointerUp );
 		this.domElement.addEventListener( 'wheel', this._onMouseWheel, { passive: false } );
 		this.domElement.addEventListener( 'contextmenu', this._onContextMenu );
 
@@ -314,7 +313,7 @@ class TrackballControls extends Controls {
 		this.domElement.removeEventListener( 'pointerdown', this._onPointerDown );
 		this.domElement.ownerDocument.removeEventListener( 'pointermove', this._onPointerMove );
 		this.domElement.ownerDocument.removeEventListener( 'pointerup', this._onPointerUp );
-		this.domElement.removeEventListener( 'pointercancel', this._onPointerCancel );
+		this.domElement.removeEventListener( 'pointercancel', this._onPointerUp );
 		this.domElement.removeEventListener( 'wheel', this._onMouseWheel );
 		this.domElement.removeEventListener( 'contextmenu', this._onContextMenu );
 
@@ -833,12 +832,6 @@ function onPointerUp( event ) {
 
 }
 
-function onPointerCancel( event ) {
-
-	this._removePointer( event );
-
-}
-
 function onKeyUp() {
 
 	if ( this.enabled === false ) return;
@@ -1022,12 +1015,14 @@ function onTouchStart( event ) {
 
 		default: // 2 or more
 			this.state = _STATE.TOUCH_ZOOM_PAN;
-			const dx = this._pointers[ 0 ].pageX - this._pointers[ 1 ].pageX;
-			const dy = this._pointers[ 0 ].pageY - this._pointers[ 1 ].pageY;
+			const position = this._getSecondPointerPosition( event );
+
+			const dx = event.pageX - position.x;
+			const dy = event.pageY - position.y;
 			this._touchZoomDistanceEnd = this._touchZoomDistanceStart = Math.sqrt( dx * dx + dy * dy );
 
-			const x = ( this._pointers[ 0 ].pageX + this._pointers[ 1 ].pageX ) / 2;
-			const y = ( this._pointers[ 0 ].pageY + this._pointers[ 1 ].pageY ) / 2;
+			const x = ( event.pageX + position.x ) / 2;
+			const y = ( event.pageY + position.y ) / 2;
 			this._panStart.copy( this._getMouseOnScreen( x, y ) );
 			this._panEnd.copy( this._panStart );
 			break;

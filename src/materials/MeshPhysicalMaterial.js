@@ -163,30 +163,6 @@ class MeshPhysicalMaterial extends MeshStandardMaterial {
 		this.ior = 1.5;
 
 		/**
-		 * Degree of reflectivity, from `0.0` to `1.0`. Default is `0.5`, which
-		 * corresponds to an index-of-refraction of `1.5`.
-		 *
-		 * This models the reflectivity of non-metallic materials. It has no effect
-		 * when `metalness` is `1.0`
-		 *
-		 * @name MeshPhysicalMaterial#reflectivity
-		 * @type {number}
-		 * @default 0.5
-		 */
-		Object.defineProperty( this, 'reflectivity', {
-			get: function () {
-
-				return ( clamp( 2.5 * ( this.ior - 1 ) / ( this.ior + 1 ), 0, 1 ) );
-
-			},
-			set: function ( reflectivity ) {
-
-				this.ior = ( 1 + 0.4 * reflectivity ) / ( 1 - 0.4 * reflectivity );
-
-			}
-		} );
-
-		/**
 		 * The red channel of this texture is multiplied against `iridescence`, for per-pixel
 		 * control over iridescence.
 		 *
@@ -241,7 +217,8 @@ class MeshPhysicalMaterial extends MeshStandardMaterial {
 		this.iridescenceThicknessMap = null;
 
 		/**
-		 * The sheen tint.
+		 * The sheen tint. It is multiplied by {@link MeshPhysicalMaterial#sheen}, so
+		 * it must be set to a non-black color for sheen to be visible.
 		 *
 		 * @type {Color}
 		 * @default (0,0,0)
@@ -517,6 +494,28 @@ class MeshPhysicalMaterial extends MeshStandardMaterial {
 	}
 
 	/**
+	 * Degree of reflectivity, from `0.0` to `1.0`. Default is `0.5`, which
+	 * corresponds to an index-of-refraction of `1.5`.
+	 *
+	 * This models the reflectivity of non-metallic materials. It has no effect
+	 * when `metalness` is `1.0`
+	 *
+	 * @type {number}
+	 * @default 0.5
+	 */
+	get reflectivity() {
+
+		return ( clamp( 2.5 * ( this.ior - 1 ) / ( this.ior + 1 ), 0, 1 ) );
+
+	}
+
+	set reflectivity( reflectivity ) {
+
+		this.ior = ( 1 + 0.4 * reflectivity ) / ( 1 - 0.4 * reflectivity );
+
+	}
+
+	/**
 	 * The strength of retroreflection, from `0.0` to `1.0`. A value of `1.0`
 	 * evaluates the material's microfacet reflection with the view direction
 	 * reflected about the surface normal, redirecting the specular lobe back
@@ -544,7 +543,9 @@ class MeshPhysicalMaterial extends MeshStandardMaterial {
 	}
 
 	/**
-	 * The intensity of the sheen layer, from `0.0` to `1.0`.
+	 * The intensity of the sheen layer, from `0.0` to `1.0`. The sheen color is
+	 * `sheenColor * sheen`, so {@link MeshPhysicalMaterial#sheenColor} (black by
+	 * default) must also be set for sheen to be visible.
 	 *
 	 * @type {number}
 	 * @default 0

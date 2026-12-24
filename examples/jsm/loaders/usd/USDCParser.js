@@ -1175,6 +1175,7 @@ class USDCParser {
 			// Inlined vectors that don't fit in 4 bytes are encoded as signed 8-bit integers
 			// Vec2f = 8 bytes (2x float32), Vec3f = 12 bytes, Vec4f = 16 bytes, etc.
 			case TypeEnum.Vec2f:
+			case TypeEnum.Vec2d:
 			case TypeEnum.Vec2i: {
 
 				view.setUint32( 0, payload, true );
@@ -1183,6 +1184,8 @@ class USDCParser {
 			}
 
 			case TypeEnum.Vec3f:
+			case TypeEnum.Vec3d:
+			case TypeEnum.Vec3h:
 			case TypeEnum.Vec3i: {
 
 				view.setUint32( 0, payload, true );
@@ -1191,6 +1194,8 @@ class USDCParser {
 			}
 
 			case TypeEnum.Vec4f:
+			case TypeEnum.Vec4d:
+			case TypeEnum.Vec4h:
 			case TypeEnum.Vec4i: {
 
 				view.setUint32( 0, payload, true );

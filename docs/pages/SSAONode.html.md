@@ -1,4 +1,4 @@
-*Inheritance: EventDispatcher → Node → TempNode →*
+*Inheritance: EventDispatcher → Node →*
 
 # SSAONode
 
@@ -9,13 +9,23 @@ It point-samples a per-pixel rotated Vogel disk and estimates obscurance with a 
 ## Code Example
 
 ```js
+const renderPipeline = new THREE.RenderPipeline( renderer );
+// pre-pass for normals and depth
+const prePass = pass( scene, camera );
+prePass.transparent = false;
+prePass.setMRT( mrt( {
+	output: normalView
+} ) );
+const prePassNormal = prePass.getTextureNode();
+const prePassDepth = prePass.getTextureNode( 'depth' );
+// scene pass
 const scenePass = pass( scene, camera );
-scenePass.setMRT( mrt( { output, normal: normalView } ) );
-const scenePassColor = scenePass.getTextureNode( 'output' );
-const scenePassDepth = scenePass.getTextureNode( 'depth' );
-const scenePassNormal = scenePass.getTextureNode( 'normal' );
-const aoPass = ssao( scenePassDepth, scenePassNormal, camera );
-renderPipeline.outputNode = scenePassColor.mul( aoPass.r );
+// ao
+const aoPass = ssao( prePassDepth, prePassNormal, camera );
+const aoPassOutput = aoPass.getTextureNode();
+// apply the ambient occlusion to the scene
+scenePass.contextNode = builtinAOContext( aoPassOutput.sample( screenUV ).r );
+renderPipeline.outputNode = scenePass;
 ```
 
 ## Import
@@ -96,7 +106,7 @@ The `updateBeforeType` is set to `NodeUpdateType.FRAME` since the node renders i
 
 Default is `'frame'`.
 
-**Overrides:** [TempNode#updateBeforeType](TempNode.html#updateBeforeType)
+**Overrides:** [Node#updateBeforeType](Node.html#updateBeforeType)
 
 ## Methods
 
@@ -104,7 +114,7 @@ Default is `'frame'`.
 
 Frees internal resources. This method should be called when the effect is no longer required.
 
-**Overrides:** [TempNode#dispose](TempNode.html#dispose)
+**Overrides:** [Node#dispose](Node.html#dispose)
 
 ### .getTextureNode() : PassTextureNode
 
@@ -132,7 +142,7 @@ This method is used to setup the effect's TSL code.
 
 The current node builder.
 
-**Overrides:** [TempNode#setup](TempNode.html#setup)
+**Overrides:** [Node#setup](Node.html#setup)
 
 ### .updateBefore( frame : NodeFrame )
 
@@ -142,7 +152,7 @@ This method is used to render the effect once per frame.
 
 The current node frame.
 
-**Overrides:** [TempNode#updateBefore](TempNode.html#updateBefore)
+**Overrides:** [Node#updateBefore](Node.html#updateBefore)
 
 ## Source
 

@@ -1,5 +1,5 @@
 import { AnalyticLightNode, NodeUpdateType, Vector3 } from 'three/webgpu';
-import { array, cameraPosition, float, Fn, getShIrradianceAt, If, int, Loop, normalWorld, positionWorld, renderGroup, select, texture, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { INFINITY, If, Fn, Loop, array, cameraPosition, float, getShIrradianceAt, int, normalWorld, positionWorld, renderGroup, select, step, texture, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
 // Padding texels at each boundary of every atlas sub-volume.
 export const ATLAS_PADDING = 1;
@@ -139,20 +139,62 @@ export function unpackGridSH( s ) {
 }
 
 /**
- * Samples SH coefficients at texel-center coordinates, with padded Z slices for trilinear filtering.
+ * Samples the packed SH atlas and evaluates L2 irradiance for the given normal.
  *
- * @private
+ * The atlas stores the seven RGBA sub-volumes stacked along Z, each occupying
+ * `( nz + 2 )` slices: one padding slice (a copy of the nearest edge slice) at
+ * each end to prevent color bleeding when the hardware trilinear filter reads
+ * across a sub-volume boundary.
+ *
+ * @tsl
+ * @function
+ * @param {Texture3DNode} atlas - The atlas texture node.
+ * @param {Node<vec3>} uvw - The probe-grid sample coordinate (texel centers).
+ * @param {Node<vec3>} res - The probe resolution.
+ * @param {Node<vec3>} normal - The world-space normal.
+ * @return {Node<vec3>} The non-negative irradiance.
  */
-export function sampleGridSH( atlas, uvw, nz ) {
+export function evaluateGridIrradiance( atlas, uvw, res, normal ) {
 
+	const nz = res.z;
 	const paddedSlices = nz.add( 2.0 * ATLAS_PADDING );
 	const atlasDepth = paddedSlices.mul( 7.0 );
 	const uvZBase = uvw.z.mul( nz ).add( ATLAS_PADDING );
 
-	const s = [];
-	for ( let t = 0; t < 7; t ++ ) s.push( atlas.sample( vec3( uvw.xy, uvZBase.add( paddedSlices.mul( t ) ).div( atlasDepth ) ) ).level( 0 ) );
+	const slice = ( t ) => atlas.sample( vec3( uvw.xy, uvZBase.add( paddedSlices.mul( t ) ).div( atlasDepth ) ) ).level( 0 );
 
-	return unpackGridSH( s );
+	const sh = unpackGridSH( [ slice( 0 ), slice( 1 ), slice( 2 ), slice( 3 ), slice( 4 ), slice( 5 ), slice( 6 ) ] );
+
+	return getShIrradianceAt( normal, sh ).max( vec3( 0.0 ) );
+
+}
+
+/**
+ * Evaluates the irradiance of a light probe grid at the given world-space position and normal.
+ *
+ * @private
+ * @param {LightProbeGrid} light - The light probe grid.
+ * @param {Node<vec3>} min - The minimum of the grid bounds.
+ * @param {Node<vec3>} max - The maximum of the grid bounds.
+ * @param {Node<vec3>} res - The probe resolution.
+ * @param {Node<float>} intensity - The intensity.
+ * @param {Node<vec3>} position - The world-space position.
+ * @param {Node<vec3>} normal - The world-space normal.
+ * @return {Node<vec3>} The irradiance.
+ */
+function getGridIrradiance( light, min, max, res, intensity, position, normal ) {
+
+	const range = max.sub( min );
+	const spacing = range.div( res );
+
+	// Offset along the normal by half a probe spacing. The bounds hold one cell per
+	// probe, so they map directly to the probe grid; clamp to the outermost texel centers.
+
+	const samplePos = position.add( normal.mul( spacing ).mul( 0.5 ) );
+	const halfTexel = vec3( 0.5 ).div( res );
+	const uvw = samplePos.sub( min ).div( range ).clamp( halfTexel, halfTexel.oneMinus() );
+
+	return evaluateGridIrradiance( texture3D( light.texture ), uvw, res, normal ).mul( intensity );
 
 }
 
@@ -205,7 +247,7 @@ const probeInterpolationWeight = /*@__PURE__*/ Fn( ( [ moments, distance, normal
  * @see {@link https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/main/rtxgi-sdk/shaders/ddgi/Irradiance.hlsl}
  * @see {@link https://diglib.eg.org/items/1059265a-b11c-41ce-b1f0-4953c34a5105}
  */
-function evaluateGridIrradianceVisibility( grid, irradianceAtlas, position = positionWorld, normal = normalWorld ) {
+function evaluateGridIrradianceVisibility( grid, irradianceAtlas, position, normal ) {
 
 	const { min, res, spacing, moments, distanceScale, normalBias, viewBias, momentsSize, irradianceSize, visibilityGridSize } = grid;
 
@@ -215,7 +257,8 @@ function evaluateGridIrradianceVisibility( grid, irradianceAtlas, position = pos
 	const viewDirection = cameraPosition.sub( position ).normalize();
 	const biased = position.add( normal.mul( clearance.mul( normalBias ) ) ).add( viewDirection.mul( clearance.mul( viewBias ) ) ).toVar();
 
-	const gridPosition = biased.sub( min ).div( spacing ).clamp( vec3( 0.0 ), res.sub( 1.0 ) ).toVar();
+	// Probes sit at the center of their cells.
+	const gridPosition = biased.sub( min ).div( spacing ).sub( 0.5 ).clamp( vec3( 0.0 ), res.sub( 1.0 ) ).toVar();
 	const base = gridPosition.floor().min( res.sub( 2.0 ) ).max( 0.0 ).toVar();
 	const alpha = gridPosition.sub( base ).clamp( 0.0, 1.0 ).toVar();
 
@@ -261,8 +304,8 @@ function evaluateGridIrradianceVisibility( grid, irradianceAtlas, position = pos
 
 		}
 
-		const cell = base.add( offset ).toVar();
-		const probePosition = min.add( cell.mul( spacing ) ).toVar();
+		const cell = base.add( offset ).min( res.sub( 1.0 ) ).toVar();
+		const probePosition = min.add( cell.add( 0.5 ).mul( spacing ) ).toVar();
 
 		// Chebyshev visibility from the probe's distance moments toward the receiver.
 
@@ -276,7 +319,7 @@ function evaluateGridIrradianceVisibility( grid, irradianceAtlas, position = pos
 		const ix = int( cell.x ).toVar(), iy = int( cell.y ).toVar(), iz = int( cell.z ).toVar();
 		const probeIndex = ix.add( iz.mul( nx ) ).add( iy.mul( nx ).mul( nz ) ).toVar();
 		const momentsUV = octTileUV( probeIndex, direction, visibilityGridSize, momentsSize );
-		const probeMoments = moments.sample( momentsUV ).level( 0 ).setUpdateMatrix( false ).xy.toVar();
+		const probeMoments = moments.sample( momentsUV ).level( 0 ).xy.toVar();
 
 		// Inactive probes are excluded before accumulating any weights.
 
@@ -287,7 +330,7 @@ function evaluateGridIrradianceVisibility( grid, irradianceAtlas, position = pos
 			const tile = vec2( float( probeIndex.mod( DISTANCE_COLUMNS ) ), float( probeIndex.div( DISTANCE_COLUMNS ) ) );
 			const irradianceUV = tile.mul( IRRADIANCE_TILE ).add( normalOct ).div( irradianceSize );
 
-			total.addAssign( irradianceAtlas.sample( irradianceUV ).level( 0 ).setUpdateMatrix( false ).rgb.mul( weight ) );
+			total.addAssign( irradianceAtlas.sample( irradianceUV ).level( 0 ).rgb.mul( weight ) );
 			weights.addAssign( weight );
 
 		} );
@@ -305,126 +348,6 @@ function evaluateGridIrradianceVisibility( grid, irradianceAtlas, position = pos
 	} );
 
 	return result;
-
-}
-
-
-/**
- * Shares atlas bindings and irradiance evaluation between live lighting and light-map baking.
- * Intensity and spatial influence are applied by the caller.
- *
- * @private
- */
-function sampleGridIrradiance( light, grid, position, normal, builder ) {
-
-	const { min, max, res } = grid;
-	const range = max.sub( min );
-	const resMinusOne = res.sub( 1.0 );
-	const spacing = range.div( resMinusOne );
-
-	if ( light.visibility ) {
-
-		const distanceTarget = light._distanceTarget;
-		const irradianceTarget = light._irradianceTarget;
-		builder.renderer.initRenderTarget( distanceTarget );
-		builder.renderer.initRenderTarget( irradianceTarget );
-
-		return evaluateGridIrradianceVisibility( {
-			...grid,
-			spacing,
-			moments: texture( distanceTarget.texture ),
-			visibilityGridSize: light.visibilityGridSize,
-			visibilityInterpolation: light.visibilityInterpolation,
-			momentsSize: vec2( distanceTarget.width, distanceTarget.height ),
-			irradianceSize: vec2( irradianceTarget.width, irradianceTarget.height )
-		}, texture( irradianceTarget.texture ), position, normal );
-
-	}
-
-	// Offset along the normal by half a probe spacing, then remap to texel centers.
-
-	const samplePos = position.add( normal.mul( spacing ).mul( 0.5 ) );
-	const uvw = samplePos.sub( min ).div( range ).clamp( 0.0, 1.0 ).mul( resMinusOne ).div( res ).add( vec3( 0.5 ).div( res ) );
-
-	builder.renderer.initRenderTarget( light._renderTarget );
-
-	return getShIrradianceAt( normal, sampleGridSH( texture3D( light.texture ), uvw, res.z ) ).max( vec3( 0.0 ) );
-
-}
-
-/**
- * Applies the same influence boundary to SH and visibility-aware sampling.
- *
- * @private
- */
-function getGridIrradiance( light, grid, position, normal, builder ) {
-
-	return Fn( () => {
-
-		const { min, max, influenceMin, influenceMax, hasInfluenceBox, falloff } = grid;
-		const result = vec3( 0.0 ).toVar();
-		const inside = position.greaterThanEqual( influenceMin ).all().and( position.lessThanEqual( influenceMax ).all() );
-
-		If( hasInfluenceBox.equal( 0 ).or( inside ), () => {
-
-			result.assign( sampleGridIrradiance( light, grid, position, normal, builder ) );
-
-			// Explicit influence bounds replace the fade outside the probe bounds.
-
-			if ( light.falloff > 0 ) {
-
-				If( hasInfluenceBox.equal( 0 ), () => {
-
-					const outside = min.sub( position ).max( 0.0 ).add( position.sub( max ).max( 0.0 ) );
-					result.mulAssign( outside.length().smoothstep( 0.0, falloff ).oneMinus() );
-
-				} );
-
-			}
-
-		} );
-
-		return result;
-
-	} )();
-
-}
-
-/**
- * Returns the irradiance of a baked {@link LightProbeGrid} at the given world-space
- * position and normal. Use this to evaluate the grid outside of the lighting context,
- * e.g. when baking light maps with {@link LightMapper}.
- *
- * @param {LightProbeGrid} light - The baked light probe grid.
- * @param {Node<vec3>} position - The world-space position.
- * @param {Node<vec3>} normal - The world-space normal.
- * @return {Node<vec3>} The irradiance.
- */
-export function lightProbeGridIrradiance( light, position, normal ) {
-
-	const box = light.boundingBox;
-	const influence = light.influenceBox || box;
-
-	return Fn( ( inputs, builder ) => {
-
-		const min = uniform( box.min ), max = uniform( box.max );
-		const grid = {
-			min,
-			max,
-			influenceMin: uniform( influence.min ),
-			influenceMax: uniform( influence.max ),
-			hasInfluenceBox: uniform( light.influenceBox !== null ? 1 : 0, 'int' ),
-			falloff: uniform( light.falloff ),
-			res: uniform( light.resolution ),
-			distanceScale: uniform( light._distanceScale ),
-			normalBias: uniform( light.normalBias ),
-			// Light maps must be independent of the camera used to bake them.
-			viewBias: float( 0 )
-		};
-
-		return getGridIrradiance( light, grid, position, normal, builder ).mul( uniform( light.intensity ) );
-
-	} )();
 
 }
 
@@ -450,16 +373,13 @@ class LightProbeGridNode extends AnalyticLightNode {
 
 		super( light );
 
-		// Refresh grid uniforms for every render.
+		// Bounce grid intensity changes between bake passes within a frame.
 
-		this._min = uniform( new Vector3() ).setGroup( renderGroup );
-		this._max = uniform( new Vector3() ).setGroup( renderGroup );
-		this._influenceMin = uniform( new Vector3() ).setGroup( renderGroup );
-		this._influenceMax = uniform( new Vector3() ).setGroup( renderGroup );
-		this._hasInfluenceBox = uniform( 0, 'int' ).setGroup( renderGroup );
-		this._resolution = uniform( new Vector3() ).setGroup( renderGroup );
+		this._min = uniform( new Vector3() );
+		this._max = uniform( new Vector3() );
+		this._resolution = uniform( new Vector3() );
 		this._intensity = uniform( 1 ).setGroup( renderGroup );
-		this._falloff = uniform( 0 ).setGroup( renderGroup );
+		this._priority = uniform( 0 ).setGroup( renderGroup );
 		this._distanceScale = uniform( 1 ).setGroup( renderGroup );
 		this._normalBias = uniform( 0 ).setGroup( renderGroup );
 		this._viewBias = uniform( 0 ).setGroup( renderGroup );
@@ -474,51 +394,76 @@ class LightProbeGridNode extends AnalyticLightNode {
 
 		this._min.value.copy( light.boundingBox.min );
 		this._max.value.copy( light.boundingBox.max );
-		this._influenceMin.value.copy( ( light.influenceBox || light.boundingBox ).min );
-		this._influenceMax.value.copy( ( light.influenceBox || light.boundingBox ).max );
-		this._hasInfluenceBox.value = light.influenceBox !== null ? 1 : 0;
 		this._resolution.value.copy( light.resolution );
 		this._intensity.value = light.intensity;
-		this._falloff.value = light.falloff;
+		this._priority.value = light.priority;
 		this._distanceScale.value = light._distanceScale;
 		this._normalBias.value = light.normalBias;
 		this._viewBias.value = light.viewBias;
 
 	}
 
-
 	setup( builder ) {
 
 		const light = this.light;
 
-		// No baked data yet: contribute nothing.
+		const min = this._min;
+		const max = this._max;
+		const res = this._resolution;
 
-		if ( light.texture === null ) return;
+		const spacing = max.sub( min ).div( res );
 
-		// Skip lookups when the grid contributes nothing.
+		// An axis with a single probe isn't offset along the normal, since that offset would span the whole grid.
 
-		const result = vec3( 0.0 ).toVar();
+		const samplePos = positionWorld.add( normalWorld.mul( spacing ).mul( 0.5 ).mul( step( 1.5, res ) ) );
 
-		If( this._intensity.greaterThan( 0.0 ), () => {
+		// Grow the bounds by 1% of a cell, so fragments on the bounds aren't left out by
+		// precision errors or samples outside of the triangle.
 
-			const grid = {
-				min: this._min,
-				max: this._max,
-				influenceMin: this._influenceMin,
-				influenceMax: this._influenceMax,
-				hasInfluenceBox: this._hasInfluenceBox,
-				falloff: this._falloff,
-				res: this._resolution,
-				distanceScale: this._distanceScale,
-				normalBias: this._normalBias,
-				viewBias: this._viewBias
-			};
+		const margin = spacing.mul( 0.01 );
+		const inside = samplePos.greaterThanEqual( min.sub( margin ) ).all().and( samplePos.lessThanEqual( max.add( margin ) ).all() );
 
-			result.assign( getGridIrradiance( light, grid, positionWorld, normalWorld, builder ) );
+		builder.context.lightProbeIrradiance ||= vec3().toVar( 'lightProbeIrradiance' );
+		builder.context.lightProbePriority ||= INFINITY.negate().toVar( 'lightProbePriority' );
+
+		const prioritized = this._priority.greaterThanEqual( builder.context.lightProbePriority );
+
+		If( inside.and( prioritized ), () => {
+
+			let irradiance;
+
+			if ( light.visibility && light._distanceTarget !== null ) {
+
+				const distanceTarget = light._distanceTarget;
+				const irradianceTarget = light._irradianceTarget;
+
+				irradiance = evaluateGridIrradianceVisibility( {
+					min,
+					res,
+					spacing,
+					moments: texture( distanceTarget.texture ),
+					distanceScale: this._distanceScale,
+					normalBias: this._normalBias,
+					viewBias: this._viewBias,
+					visibilityGridSize: light.visibilityGridSize,
+					visibilityInterpolation: light.visibilityInterpolation,
+					momentsSize: vec2( distanceTarget.width, distanceTarget.height ),
+					irradianceSize: vec2( irradianceTarget.width, irradianceTarget.height )
+				}, texture( irradianceTarget.texture ), positionWorld, normalWorld ).mul( this._intensity ).toConst();
+
+			} else {
+
+				irradiance = getGridIrradiance( light, min, max, res, this._intensity, positionWorld, normalWorld ).toConst();
+
+			}
+
+			// fragments can be located in multiple grids but only the one with the highest priority defines the irradiance,
+			// on ties the most recently created grid wins, see #34798
+
+			builder.context.lightProbeIrradiance.assign( irradiance );
+			builder.context.lightProbePriority.assign( this._priority );
 
 		} );
-
-		builder.context.irradiance.addAssign( result.mul( this._intensity ) );
 
 	}
 

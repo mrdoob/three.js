@@ -8,27 +8,19 @@ const server = createServer();
 const exceptionList = [
 
 	// Take too long
-	'webgpu_cubemap_mix', 				// 2 min
-	'webgl_loader_texture_ultrahdr', 	// 1 min
 	'webgl_marchingcubes', 				// 1 min
  	'webgl_materials_cubemap_dynamic', 	// 1 min
-	'webgl_materials_displacementmap', 	// 1 min
 	'webgl_materials_envmaps_hdr', 		// 1 min
-	'webgpu_water', 					// 1 min
+	'webgpu_loader_vdb',				// streams 31 MB of frames
 
 	// Requires HTML-in-Canvas API
 	'webgl_materials_texture_html',
 	'webgpu_materials_texture_html',
 
-	// Requires srgb-linear and float16 canvas
-	'webgpu_loader_jpegxl',
-
 	// Black screen
 	'webgpu_postprocessing_ao',
-	'webgpu_postprocessing_dof',
 	'webgpu_postprocessing_ssgi',
 	'webgpu_postprocessing_ssgi_ballpool',
-	'webgpu_postprocessing_sss',
 	'webgpu_postprocessing_traa',
 	'webgpu_tsl_vfx_linkedparticles',
 	'webgpu_volume_lighting_traa',
@@ -40,39 +32,42 @@ const exceptionList = [
 	'webgpu_compute_audio',
 	'webgpu_compute_cloth',
 	'webgpu_compute_particles_fluid',
-	'webgpu_compute_rasterizer_ibl', // Rasterizer discrepancies
 	'webgpu_compute_sort_bitonic',
+	'webgpu_meshlets_ibl', // Rasterizer discrepancies
 	'webgpu_storage_buffer',
 	'webgpu_tsl_editor',
 	'webgpu_tsl_graph',
+	'webgpu_tsl_noise_smoothing',
+	'webgpu_tsl_test',
 	'webxr_vr_video',
-	'webgpu_tsl_transpiler',
 	'webgpu_rendertarget_2d-array_3d',
 	'webgpu_volume_fire',
 
 	// Need more time to render
 	'css3d_mixed',
 	'webgl_loader_3dtiles',
-	'webgl_loader_texture_lottie',
-	'webgl_morphtargets_face',
-	'webgl_shadowmap_progressive',
+	'webgpu_baking_lightmap',
+	'webgpu_baking_shadowmap',
+	'webgpu_baking_vertex',
 	'webgpu_materials_matcap',
-	'webgpu_morphtargets_face',
-	'webgpu_shadowmap_progressive',
-	'webgpu_lightmap_baking',
-	'webgpu_postprocessing_ssr_denoise',
+	'webgpu_meshlets_city',
+	'webgpu_meshlets_impostors',
+	'webgpu_meshlets_materials',
+	'webgpu_postprocessing_ssr_animation',
+	'webgpu_postprocessing_ssr_mirror',
+	'webgpu_postprocessing_ssr_stochastic',
 	'webgpu_renderer_pathtracer',
-	'webgpu_vxgi',
 	'webgpu_vxgi_sponza',
 
 	// Incremental light probe baking
 	'webgl_lightprobes_sponza',
+	'webgpu_baking_lightprobes',
 	'webgpu_generator_city', // Sub-pixel coverage of thin high-contrast geometry edges differs across rasterizers #33817
 	'webgpu_lightprobes_sponza',
+	'webgpu_demo_hall',
 
 	// Video hangs the CI?
 	'css3d_youtube',
-	'webgpu_materials_video',
 	'webgl_video_kinect',
 	'webgl_video_panorama_equirectangular',
 
@@ -80,8 +75,7 @@ const exceptionList = [
 	'webgl_test_memory2',
 
 	// Webcam
-	'webgl_materials_video_webcam',
-	'webgl_morphtargets_webcam'
+	'webgl_materials_video_webcam'
 
 ];
 
@@ -241,9 +235,7 @@ async function main() {
 
 	// Workers do not receive evaluateOnNewDocument scripts.
 	const buildInjection = ( code ) => injection + '\n' + code
-		.replace( /Math\.random\(\) \* 0xffffffff/g, 'Math._random() * 0xffffffff' )
-		// Disables WebGPU timestamp queries to prevent Inspector/Profiler from crashing in E2E software mode
-		.replace( /this\.trackTimestamp\s*=\s*\(\s*parameters\.trackTimestamp\s*===\s*true\s*\);/g, 'Object.defineProperty(this, \'trackTimestamp\', { get: () => false, set: () => {} });' );
+		.replace( /Math\.random\(\) \* 0xffffffff/g, 'Math._random() * 0xffffffff' );
 
 	const builds = {
 		'three.core.js': buildInjection( await fs.readFile( 'build/three.core.js', 'utf8' ) ),

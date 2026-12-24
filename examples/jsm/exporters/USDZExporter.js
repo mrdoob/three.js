@@ -1,5 +1,6 @@
 import {
-	NoColorSpace,
+	ColorManagement,
+	SRGBTransfer,
 	DoubleSide,
 	Color,
 	PropertyBinding,
@@ -590,14 +591,15 @@ function buildNode( object, parentNode, materials, usedNames, files, options ) {
 		}
 
 		const resolvedMaterials = meshMaterials.map( ( m ) => materials[ m.uuid ] );
+		const flatShading = meshMaterials.every( ( m ) => m.flatShading === true );
 
-		if ( isMultiMaterial === false ) {
+		if ( meshMaterials.length === 1 ) {
 
-			const geometryFileName = `geometries/Geometry_${geometry.id}.usda`;
+			const geometryFileName = `geometries/Geometry_${geometry.id}${flatShading ? '_flat' : ''}.usda`;
 
 			if ( ! ( geometryFileName in files ) ) {
 
-				const meshObject = buildMeshObject( geometry );
+				const meshObject = buildMeshObject( geometry, flatShading );
 				files[ geometryFileName ] = strToU8(
 					buildHeader() + '\n' + meshObject.toString()
 				);
@@ -610,6 +612,7 @@ function buildNode( object, parentNode, materials, usedNames, files, options ) {
 			object,
 			geometry,
 			resolvedMaterials,
+			flatShading,
 			usedNames,
 			options
 		);
@@ -720,7 +723,7 @@ function buildXform( object, usedNames, options ) {
 
 }
 
-function buildMesh( object, geometry, materials, usedNames, options ) {
+function buildMesh( object, geometry, materials, flatShading, usedNames, options ) {
 
 	const node = buildXform( object, usedNames, options );
 
@@ -728,7 +731,7 @@ function buildMesh( object, geometry, materials, usedNames, options ) {
 
 		node.addMetadata(
 			'prepend references',
-			`@./geometries/Geometry_${geometry.id}.usda@</Geometry>`
+			`@./geometries/Geometry_${geometry.id}${flatShading ? '_flat' : ''}.usda@</Geometry>`
 		);
 		node.addMetadata( 'prepend apiSchemas', '["MaterialBindingAPI"]' );
 		node.addProperty(
@@ -737,7 +740,7 @@ function buildMesh( object, geometry, materials, usedNames, options ) {
 
 	} else {
 
-		node.addChild( buildMeshNode( geometry, materials ) );
+		node.addChild( buildMeshNode( geometry, flatShading, materials ) );
 
 	}
 
@@ -766,18 +769,18 @@ function buildMatrixRow( array, offset ) {
 
 // Mesh
 
-function buildMeshObject( geometry ) {
+function buildMeshObject( geometry, flatShading ) {
 
 	const node = new USDNode( 'Geometry' );
 
-	const meshNode = buildMeshNode( geometry );
+	const meshNode = buildMeshNode( geometry, flatShading );
 	node.addChild( meshNode );
 
 	return node;
 
 }
 
-function buildMeshNode( geometry, materials = null ) {
+function buildMeshNode( geometry, flatShading, materials = null ) {
 
 	const name = 'Geometry';
 	const attributes = geometry.attributes;
@@ -791,10 +794,16 @@ function buildMeshNode( geometry, materials = null ) {
 	node.addProperty(
 		`int[] faceVertexIndices = [${buildMeshVertexIndices( geometry )}]`
 	);
-	node.addProperty(
-		`normal3f[] normals = [${buildVector3Array( attributes.normal, count )}]`,
-		[ 'interpolation = "vertex"' ]
-	);
+
+	if ( flatShading === false ) {
+
+		node.addProperty(
+			`normal3f[] normals = [${buildVector3Array( attributes.normal, count )}]`,
+			[ 'interpolation = "vertex"' ]
+		);
+
+	}
+
 	node.addProperty(
 		`point3f[] points = [${buildVector3Array( attributes.position, count )}]`
 	);
@@ -1087,7 +1096,7 @@ function buildMaterial( material, textures, quickLookCompatible = false ) {
 
 		textureNode.addProperty(
 			`token inputs:sourceColorSpace = "${
-				texture.colorSpace === NoColorSpace ? 'raw' : 'sRGB'
+				ColorManagement.getTransfer( texture.colorSpace ) === SRGBTransfer ? 'sRGB' : 'raw'
 			}"`
 		);
 		textureNode.addProperty(
@@ -1165,17 +1174,18 @@ function buildMaterial( material, textures, quickLookCompatible = false ) {
 
 		const emissiveIntensity = material.emissiveIntensity ?? 1;
 
+		const emissiveColor = new Color(
+			material.emissive.r * emissiveIntensity,
+			material.emissive.g * emissiveIntensity,
+			material.emissive.b * emissiveIntensity
+		);
+
 		if ( material.emissiveMap ) {
 
 			previewSurfaceNode.addProperty(
 				`color3f inputs:emissiveColor.connect = </Materials/Material_${material.id}/Texture_${material.emissiveMap.id}_emissive.outputs:rgb>`
 			);
 
-			const emissiveColor = new Color(
-				material.emissive.r * emissiveIntensity,
-				material.emissive.g * emissiveIntensity,
-				material.emissive.b * emissiveIntensity
-			);
 			const textureNodes = buildTextureNodes(
 				material.emissiveMap,
 				'emissive',
@@ -1186,7 +1196,7 @@ function buildMaterial( material, textures, quickLookCompatible = false ) {
 		} else if ( material.emissive.getHex() > 0 ) {
 
 			previewSurfaceNode.addProperty(
-				`color3f inputs:emissiveColor = ${buildColor( material.emissive )}`
+				`color3f inputs:emissiveColor = ${buildColor( emissiveColor )}`
 			);
 
 		}
@@ -1410,45 +1420,48 @@ function buildCamera( camera, usedNames, options ) {
 	)}, ${camera.far.toPrecision( PRECISION )})`;
 	node.addProperty( `float2 clippingRange = ${clippingRange}` );
 
-	let horizontalAperture;
 	if ( camera.isOrthographicCamera ) {
 
-		horizontalAperture = (
-			( Math.abs( camera.left ) + Math.abs( camera.right ) ) *
-			10
-		).toPrecision( PRECISION );
+		const horizontalAperture = ( ( camera.right - camera.left ) / camera.zoom * 10 ).toPrecision( PRECISION );
+		node.addProperty( `float horizontalAperture = ${horizontalAperture}` );
 
-	} else {
+		const verticalAperture = ( ( camera.top - camera.bottom ) / camera.zoom * 10 ).toPrecision( PRECISION );
+		node.addProperty( `float verticalAperture = ${verticalAperture}` );
 
-		horizontalAperture = camera.getFilmWidth().toPrecision( PRECISION );
+		if ( camera.left + camera.right !== 0 ) {
 
-	}
+			const horizontalApertureOffset = ( ( camera.right + camera.left ) / 2 * 10 ).toPrecision( PRECISION );
+			node.addProperty( `float horizontalApertureOffset = ${horizontalApertureOffset}` );
 
-	node.addProperty( `float horizontalAperture = ${horizontalAperture}` );
+		}
 
-	let verticalAperture;
-	if ( camera.isOrthographicCamera ) {
+		if ( camera.top + camera.bottom !== 0 ) {
 
-		verticalAperture = (
-			( Math.abs( camera.top ) + Math.abs( camera.bottom ) ) *
-			10
-		).toPrecision( PRECISION );
+			const verticalApertureOffset = ( ( camera.top + camera.bottom ) / 2 * 10 ).toPrecision( PRECISION );
+			node.addProperty( `float verticalApertureOffset = ${verticalApertureOffset}` );
 
-	} else {
+		}
 
-		verticalAperture = camera.getFilmHeight().toPrecision( PRECISION );
+	} else if ( camera.isPerspectiveCamera ) {
 
-	}
+		const horizontalAperture = camera.getFilmWidth().toPrecision( PRECISION );
+		node.addProperty( `float horizontalAperture = ${horizontalAperture}` );
 
-	node.addProperty( `float verticalAperture = ${verticalAperture}` );
+		const verticalAperture = camera.getFilmHeight().toPrecision( PRECISION );
+		node.addProperty( `float verticalAperture = ${verticalAperture}` );
 
-	if ( camera.isPerspectiveCamera ) {
-
-		const focalLength = camera.getFocalLength().toPrecision( PRECISION );
+		const focalLength = ( camera.getFocalLength() * camera.zoom ).toPrecision( PRECISION );
 		node.addProperty( `float focalLength = ${focalLength}` );
 
 		const focusDistance = camera.focus.toPrecision( PRECISION );
 		node.addProperty( `float focusDistance = ${focusDistance}` );
+
+	} else {
+
+		console.warn(
+			'THREE.USDZExporter: USDZ does not support the given camera type',
+			camera
+		);
 
 	}
 
