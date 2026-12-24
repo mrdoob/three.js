@@ -1,0 +1,1640 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - volumetric particles</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - volumetric particles">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_particles_volumetric.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_particles_volumetric.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>WebGPU Volumetric Particles</span>
+			</div>
+
+			<small>
+				Fire and smoke made of GPU particles, which are rendered as points and restored as a volume.<br />
+				Move the pointer through the smoke to stir and dissipate it, drag the sphere to move its light.
+			</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { Fn, If, Loop, backgroundIntensity, bumpMap, cameraFar, cameraNear, cameraPosition, cameraViewMatrix, color, cross, deltaTime, depthToViewZ, dot, equirectUV, exp, float, fog, hash, instanceIndex, instancedArray, length, max, min, mix, modelPosition, normalGeometry, normalWorld, normalize, pass, positionGeometry, positionView, positionWorld, renderOutput, rotate, saturate, screenUV, sin, smoothstep, sqrt, step, storage, texture, time, transformNormalToView, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+
+			import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+			import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+			import { volumetricParticlesPass } from 'three/addons/tsl/display/VolumetricParticlesPassNode.js';
+			import { curlNoise } from 'three/addons/tsl/math/curlNoise.js';
+
+			import { VolumetricParticles } from 'three/addons/objects/VolumetricParticles.js';
+			import { VolumetricFireMaterial } from 'three/addons/materials/VolumetricFireMaterial.js';
+			import { VolumetricSmokeMaterial } from 'three/addons/materials/VolumetricSmokeMaterial.js';
+
+			import { UltraHDRLoader } from 'three/addons/loaders/UltraHDRLoader.js';
+			import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
+			import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
+
+			const DEFAULT_COUNT = 1800;
+			const REFERENCE_COUNT = 2500; // the points have their original size with this count
+			const MAX_COUNT = 5000;
+
+			const LAYER_SMOKE = 1; // for lights that are only visible in the smoke
+			const LAYER_HAZE = 2;
+
+			const LAMP_RADIUS = 0.185; // the opening of the lamp
+			const LAMP_DEPTH = 0.05; // from the light to the opening
+
+			const FLAMES_RATIO = 0.4; // the other points are smoke
+			const FLAMES_LIFE = 1.3; // longest life in seconds
+			const SMOKE_LIFE = 4;
+			const SPARKS = 400;
+			const GRASS_BLADES = 15750; // per tile
+
+			const SOURCE_RADIUS = 0.36;
+
+			// places for more fires, x and z
+
+			const FIRE_POSITIONS = [
+				[ 4.6, - 4.2 ], [ - 3, - 7.4 ], [ 0.6, - 7.4 ], [ - 5.6, 1.6 ], [ 7.6, - 0.6 ], [ - 2.6, - 10.6 ], [ 8.2, - 8 ], [ 3.9, - 11.4 ],
+				[ - 9.4, - 1.6 ], [ - 10.2, - 9.4 ], [ 11.4, - 4.4 ]
+			];
+
+			const FIRE_VARIANTS = 3; // arrangements of the wood
+
+			let camera, scene, renderer, renderPipeline;
+			let controls, timer;
+
+			let campfire, smoke, flames, sparks, streaks;
+			const fires = []; // smoke of the fires, the flames are a child of it
+			const points = []; // the raw particles of the fires, they are only created if they are shown
+			const fireLights = []; // of the other fires, they only light the smoke
+			const grass = [];
+			const fireplaces = []; // wood and stones of the other fires
+			let spotLight, fireLight, pointLight;
+
+			const buoyancy = uniform( 8 );
+			const turbulence = uniform( 1 );
+			const wind = uniform( new THREE.Vector3( 0.25, 0, 0.1 ) );
+
+			// fewer points are larger, so the volume keeps its mass
+
+			let count = DEFAULT_COUNT;
+			const pointScale = uniform( 1 );
+			const volumeOpacity = uniform( 1 ); // the volumes are hidden while the points are shown
+
+			// probability per second that a spark is born again
+
+			const sparksRate = uniform( 0.23 );
+			const sparksSeed = uniform( 0, 'uint' );
+
+			// the pointer drags the air around a line that goes from the camera into the scene
+
+			const pointerOrigin = uniform( new THREE.Vector3() );
+			const pointerDirection = uniform( new THREE.Vector3( 0, 0, - 1 ) );
+			const pointerVelocity = uniform( new THREE.Vector3() );
+			const pointerStep = uniform( new THREE.Vector3() ); // the way since the last frame
+
+			const hazeDensity = uniform( 0.1 );
+			const hazeAnisotropy = uniform( 0.1 );
+
+			const dissipation = uniform( 1 );
+			const mixing = uniform( 1 );
+
+			const params = {
+				fireEnabled: true,
+				fireRate: getFireRate( DEFAULT_COUNT ), // particles per second
+				smokeRate: getSmokeRate( DEFAULT_COUNT ),
+				ambient: 0.2,
+				count: DEFAULT_COUNT,
+				fires: 3,
+				showPoints: false
+			};
+
+			init();
+
+			async function init() {
+
+				// renderer
+
+				renderer = new THREE.WebGPURenderer();
+				renderer.setPixelRatio( Math.min( window.devicePixelRatio, 1.5 ) );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.toneMapping = THREE.ACESFilmicToneMapping;
+				renderer.shadowMap.enabled = true;
+				renderer.inspector = new Inspector();
+				document.body.appendChild( renderer.domElement );
+
+				const loadingScreen = new LoadingScreen( renderer );
+				loadingScreen.show();
+
+				// scene
+
+				camera = new THREE.PerspectiveCamera( 40, window.innerWidth / window.innerHeight, 0.1, 100 );
+				camera.position.set( 10.8, 1.9, 11.2 );
+
+				scene = new THREE.Scene();
+
+				const environment = await new UltraHDRLoader().loadAsync( 'textures/equirectangular/moonless_golf_2k.hdr.jpg' );
+				environment.mapping = THREE.EquirectangularReflectionMapping;
+
+				scene.environment = environment;
+				scene.environmentRotation.y = 1.65;
+
+				createSky( environment );
+
+				timer = new THREE.Timer();
+				timer.connect( document );
+
+				// lights
+
+				spotLight = new THREE.SpotLight( 0xc4d6ff, 130 );
+				spotLight.position.set( - 3.4, 5.2, - 3.2 );
+				spotLight.target.position.set( 0, 1.9, 0 );
+				spotLight.angle = 0.62;
+				spotLight.penumbra = 0.6;
+				spotLight.castShadow = true;
+				spotLight.shadow.mapSize.set( 1024, 1024 );
+				spotLight.shadow.camera.near = 2;
+				spotLight.shadow.camera.far = 20;
+				spotLight.shadow.bias = - 0.0004;
+				spotLight.shadow.normalBias = 0.02;
+				scene.add( spotLight, spotLight.target );
+
+				createLampPost( spotLight );
+
+				fireLight = new THREE.PointLight( 0xff8436, 20 );
+				fireLight.position.y = 0.9;
+				fireLight.castShadow = true;
+				fireLight.shadow.mapSize.set( 512, 512 );
+				fireLight.shadow.camera.near = 0.25;
+				fireLight.shadow.camera.far = 14;
+				fireLight.shadow.bias = - 0.0004;
+				fireLight.shadow.normalBias = 0.02;
+				fireLight.shadow.radius = 4;
+
+				pointLight = createPointLight();
+
+				for ( const light of [ spotLight, fireLight, pointLight ] ) {
+
+					light.layers.enable( LAYER_SMOKE );
+
+					// what casts a shadow does not move, so the shadows are only rendered when they change
+
+					light.shadow.autoUpdate = false;
+					light.shadow.needsUpdate = true;
+					light.userData.shadowPosition = new THREE.Vector3();
+
+				}
+
+				// the shaders depend on the number of lights, so the lights of all other fires are always part of the scene
+
+				for ( const [ x, z ] of FIRE_POSITIONS ) {
+
+					const light = new THREE.PointLight( fireLight.color, 0 );
+					light.position.set( x, 0.9, z );
+					light.layers.set( LAYER_SMOKE ); // only for the smoke
+					scene.add( light );
+
+					fireLights.push( light );
+
+				}
+
+				// particles
+
+				campfire = new THREE.Group();
+				campfire.add( fireLight );
+				scene.add( campfire );
+
+				createFire();
+				campfire.add( smoke );
+
+				fires.push( smoke );
+
+				setAmbient( params.ambient );
+
+				createSparks();
+				createEnvironment();
+
+				// post processing
+
+				const scenePass = pass( scene, camera );
+
+				const sceneDepth = scenePass.getTextureNode( 'depth' ).sample( screenUV );
+
+				// the smoke and the fire of all places
+
+				const smokePass = volumetricParticlesPass( scene, camera );
+				smokePass.depthNode = scenePass.getTextureNode( 'depth' );
+				smokePass.setLayers( createLayers( LAYER_SMOKE ) );
+				smokePass.setResolutionScale( 0.25 );
+
+				// the smoke also shadows the scene
+
+				spotLight.colorNode = Fn( () => smokePass.getTransmittance() );
+
+				updateFires();
+
+				// the haze in the beam of the lamp
+
+				const beam = createBeam( sceneDepth, smokePass );
+
+				const hazePass = pass( scene, camera, { depthBuffer: false } );
+				hazePass.name = 'Haze';
+				hazePass.setLayers( createLayers( LAYER_HAZE ) );
+				hazePass.setResolutionScale( 0.25 );
+
+				// the alpha is how much of the scene is hidden by the smoke
+
+				const composed = vec4( scenePass.rgb.add( hazePass.rgb ).mul( smokePass.a.mul( volumeOpacity ).oneMinus() ).add( smokePass.rgb.mul( volumeOpacity ) ), 1 );
+
+				const vignette = smoothstep( 1.1, 0.3, length( screenUV.sub( 0.5 ) ) );
+
+				const outputPass = renderOutput( composed.add( bloom( composed, 0.3, 0.55, 1.2 ).setResolutionScale( 0.25 ) ).mul( vignette ) );
+
+				renderPipeline = new THREE.RenderPipeline( renderer );
+				renderPipeline.outputColorTransform = false; // FXAA must be computed in sRGB color space
+				renderPipeline.outputNode = fxaa( outputPass );
+
+				// controls
+
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.target.set( 1.6, 1.85, - 1.2 );
+				controls.minDistance = 3;
+				controls.maxDistance = 24;
+				controls.maxPolarAngle = Math.PI * 0.52;
+				controls.enableDamping = true;
+				controls.update();
+
+				window.addEventListener( 'resize', onWindowResize );
+				renderer.domElement.addEventListener( 'pointermove', onPointerMove );
+				renderer.domElement.addEventListener( 'pointerdown', onPointerDown, { capture: true } ); // before the controls
+				renderer.domElement.addEventListener( 'pointerup', onPointerUp );
+				renderer.domElement.addEventListener( 'pointercancel', onPointerUp );
+
+				await renderer.init();
+
+				// compile in the background, so the page does not freeze
+
+				await Promise.all( [
+					smokePass.compileAsync( renderer ),
+					scenePass.compileAsync( renderer ),
+					hazePass.compileAsync( renderer ),
+					renderer.compileComputeAsync( sparks )
+				] );
+
+				// start with developed fires
+
+				updateEmission( 0 );
+
+				for ( let i = 0; i < 90; i ++ ) smokePass.simulate( renderer, 1 / 30 );
+
+				renderer.setAnimationLoop( animate );
+
+				// gui
+
+				const gui = renderer.inspector.createParameters( 'Settings' );
+
+				const sceneFolder = gui.addFolder( 'Scene' );
+				sceneFolder.add( params, 'fires', 1, FIRE_POSITIONS.length + 1, 1 ).name( 'count' ).onChange( updateFires );
+				sceneFolder.add( params, 'count', 250, MAX_COUNT, 50 ).name( 'points' ).onChange( ( value ) => {
+
+					fireRate.setValue( getFireRate( value ) );
+					smokeRate.setValue( getSmokeRate( value ) );
+
+				} );
+				sceneFolder.add( { resolution: smokePass.getResolutionScale() }, 'resolution', 0.1, 1, 0.05 ).onChange( ( value ) => smokePass.setResolutionScale( value ) );
+				sceneFolder.add( params, 'showPoints' ).name( 'show points' ).onChange( updateFires );
+
+				const lightsFolder = gui.addFolder( 'Lights' );
+				lightsFolder.add( spotLight, 'intensity', 0, 400, 1 ).name( 'main' );
+				lightsFolder.add( pointLight, 'intensity', 0, 60, 0.1 ).name( 'point' );
+				lightsFolder.addColor( { color: pointLight.color.getHex( THREE.SRGBColorSpace ) }, 'color' ).name( 'point color' ).onChange( ( value ) => pointLight.color.set( value ) );
+				lightsFolder.add( params, 'ambient', 0, 4, 0.01 ).onChange( setAmbient );
+
+				const fireFolder = gui.addFolder( 'Fire' );
+				fireFolder.add( params, 'fireEnabled' ).name( 'enabled' ).onChange( updateFires );
+				const fireRate = fireFolder.add( params, 'fireRate', 0, Math.floor( flames.maxCount / FLAMES_LIFE ), 1 ).name( 'rate' );
+				fireFolder.add( flames.material, 'intensity', 0, 60, 0.1 );
+				fireFolder.add( flames.material, 'temperatureMax', 1200, 6500, 10 ).name( 'temperature' );
+				fireFolder.add( flames.material, 'detail', 0, 1, 0.01 );
+				fireFolder.add( campfire.position, 'x', - 1.5, 1.5, 0.01 ).name( 'position' ).onChange( () => {
+
+					spotLight.shadow.needsUpdate = true;
+					pointLight.shadow.needsUpdate = true;
+
+				} );
+
+				const smokeFolder = gui.addFolder( 'Smoke' );
+				const smokeRate = smokeFolder.add( params, 'smokeRate', 0, Math.floor( smoke.maxCount / SMOKE_LIFE ), 1 ).name( 'rate' );
+				smokeFolder.add( smoke.material, 'density', 0, 10, 0.01 );
+				smokeFolder.addColor( smoke.material, 'color' );
+				smokeFolder.add( smoke.material, 'shadowIntensity', 0, 3, 0.01 ).name( 'shadow' );
+				smokeFolder.add( smoke.material, 'anisotropy', 0, 0.95, 0.01 ).name( 'scattering' );
+				smokeFolder.add( dissipation, 'value', 0, 4, 0.01 ).name( 'dissipation' );
+
+				const detailFolder = smokeFolder.addFolder( 'Smoke Detail' ).close();
+				detailFolder.add( smoke.material, 'detail', 0, 1, 0.01 ).name( 'amount' );
+				detailFolder.add( smoke.material, 'detailScale', 0.25, 4, 0.01 ).name( 'scale' );
+				detailFolder.add( smoke.material, 'detailSpeed', 0, 3, 0.01 ).name( 'speed' );
+				detailFolder.add( smoke.material, 'roughness', 0, 4, 0.01 );
+				detailFolder.add( smoke.material, 'contrast', 0.25, 4, 0.01 );
+				detailFolder.add( smoke.material, 'erosion', 0, 4, 0.01 ).name( 'edge erosion' );
+				detailFolder.add( smoke.material, 'softness', 0.1, 2, 0.01 ).name( 'edge softness' );
+				detailFolder.add( smoke.material, 'folds', 0, 4, 0.01 );
+				detailFolder.add( smoke.material, 'relief', 0, 8, 0.01 );
+
+				const motionFolder = gui.addFolder( 'Motion' );
+				motionFolder.add( buoyancy, 'value', 0, 16, 0.1 ).name( 'buoyancy' );
+				motionFolder.add( turbulence, 'value', 0, 3, 0.01 ).name( 'turbulence' );
+				motionFolder.add( wind.value, 'x', - 2, 2, 0.01 ).name( 'wind' );
+				motionFolder.add( mixing, 'value', 0, 3, 0.01 ).name( 'pointer mixing' );
+
+				const hazeFolder = gui.addFolder( 'Haze' ).close();
+				hazeFolder.add( beam, 'visible' ).name( 'enabled' );
+				hazeFolder.add( hazeDensity, 'value', 0, 1, 0.01 ).name( 'density' );
+				hazeFolder.add( hazeAnisotropy, 'value', 0, 0.9, 0.01 ).name( 'scattering' );
+
+			}
+
+			function createLayers( layer ) {
+
+				const layers = new THREE.Layers();
+				layers.set( layer );
+
+				return layers;
+
+			}
+
+			function createSky( environment ) {
+
+				// a mesh instead of a background, which would also be rendered in the passes of the volumes
+
+				const material = new THREE.MeshBasicNodeMaterial( { side: THREE.BackSide, depthWrite: false, fog: false } );
+
+				// the limit keeps the lamps in the distance from outshining the fire
+
+				const direction = rotate( normalize( positionWorld.sub( cameraPosition ) ), vec3( 0, - scene.environmentRotation.y, 0 ) );
+				const skyColor = texture( environment, equirectUV( direction ) ).level( 0 ).min( 2.5 ).mul( backgroundIntensity ).rgb;
+
+				material.colorNode = skyColor;
+
+				// the ground fades into the sky that is behind it, so the horizon has no edge
+
+				scene.fogNode = fog( skyColor, smoothstep( 9, 45, length( positionView ) ) );
+
+				const sky = new THREE.Mesh( new THREE.BoxGeometry( 60, 60, 60 ), material );
+				sky.renderOrder = - 1;
+				scene.add( sky );
+
+			}
+
+			function setAmbient( intensity ) {
+
+				scene.environmentIntensity = intensity * 0.5;
+				scene.backgroundIntensity = intensity * 0.22;
+
+			}
+
+			// simulation
+
+			function getAirVelocity( position ) {
+
+				const rise = vec3( 0, time, 0 );
+
+				const large = curlNoise( position.mul( 0.5 ).sub( rise.mul( 0.55 ) ) ).mul( 0.2 );
+				const small = curlNoise( position.mul( 1.4 ).sub( rise.mul( 2.1 ) ).add( 7.3 ) ).mul( 0.1 );
+
+				return large.add( small ).mul( turbulence ).add( wind.mul( smoothstep( - 0.3, 1.4, position.y ) ) );
+
+			}
+
+			function stir( position, velocity, delta, strength = 1 ) {
+
+				// closest point on the way of the pointer, so a fast motion does not skip anything
+
+				const toPointer = position.sub( pointerOrigin ).toVar();
+				const offset = toPointer.sub( pointerDirection.mul( dot( toPointer, pointerDirection ) ) ).toVar();
+				const way = saturate( dot( offset, pointerStep ).negate().div( max( dot( pointerStep, pointerStep ), 1e-6 ) ) );
+				offset.addAssign( pointerStep.mul( way ) );
+
+				const speed = length( pointerVelocity ).toVar();
+				const influence = exp( dot( offset, offset ).mul( - 2.5 ) ).mul( smoothstep( 0, 1.5, speed ) ).toVar();
+
+				If( influence.greaterThan( 1e-3 ), () => {
+
+					// the air is dragged along and flows back at both sides, which creates two eddies
+
+					const along = pointerVelocity.div( speed ).toVar();
+					const across = cross( pointerDirection, along ).toVar();
+
+					const a = dot( offset, along ).toVar();
+					const b = dot( offset, across ).toVar();
+
+					const eddies = along.mul( b.mul( b ).mul( - 3 ).add( 1 ) ).add( across.mul( a.mul( b ).mul( 3 ) ) );
+					const chaos = curlNoise( position.mul( 3 ).add( time ) ).mul( 0.6 );
+
+					// the particle takes over the velocity of the air, whatever its own motion was
+
+					const air = eddies.add( chaos ).mul( speed ).mul( 0.7 ).toVar();
+					air.y.mulAssign( smoothstep( 0, 1.2, position.y ) ); // it can not flow into the ground
+
+					velocity.addAssign( air.sub( velocity ).mul( influence ).mul( min( delta.mul( 10 * strength ), 1 ) ) );
+
+				} );
+
+				return { influence, distance: influence.mul( speed ).mul( delta ) }; // how far the air moved through the particle
+
+			}
+
+			// the column of the fire is pulled together by the air that flows in and pulsates
+
+			function getColumnForce( origin, position, frequency ) {
+
+				const axis = position.sub( origin ).mul( vec3( 1, 0, 1 ) ).sub( wind.mul( position.y ).mul( 0.18 ) ).toVar();
+				const pulse = normalize( axis.add( 1e-4 ) ).mul( sin( position.y.mul( frequency ).sub( time.mul( frequency ) ) ) );
+
+				return { axis, pulse };
+
+			}
+
+			function emitFromSource( { position, random } ) {
+
+				const angle = random().mul( Math.PI * 2 ).toVar();
+				const radius = sqrt( random() ).mul( SOURCE_RADIUS );
+
+				position.assign( vec3( angle.cos().mul( radius ), random().mul( 0.25 ).add( 0.05 ), angle.sin().mul( radius ) ) );
+
+			}
+
+			function createFire() {
+
+				// the capacity has room for the points that live longer than the average
+
+				const capacity = MAX_COUNT * 1.5;
+
+				// smoke, it becomes visible where the flames end
+
+				const smokeMaterial = new VolumetricSmokeMaterial( {
+					color: 0xaaa6a0,
+					density: 2.5,
+					detail: 0.84,
+					detailScale: 0.93,
+					roughness: 0.86,
+					contrast: 0.66,
+					erosion: 0.5,
+					softness: 1.76,
+					folds: 1.91,
+					relief: 0.11,
+					shadowIntensity: 2
+				} );
+
+				smokeMaterial.radiusNode = Fn( getSmokeRadius );
+				smokeMaterial.densityNode = Fn( getSmokeDensity );
+
+				smoke = new VolumetricParticles( smokeMaterial );
+				smoke.maxCount = capacity * ( 1 - FLAMES_RATIO );
+				smoke.bounds.set( new THREE.Vector3( 0, 2.2, 0 ), 2.6 );
+				smoke.layers.set( LAYER_SMOKE );
+
+				smokeMaterial.emitNode = Fn( ( particle ) => {
+
+					const { velocity, life, random } = particle;
+
+					emitFromSource( particle );
+					velocity.assign( vec3( 0, random().mul( 0.6 ).add( 1.2 ), 0 ) );
+					life.assign( random().mul( 1.8 ).add( 2.2 ) );
+
+				} );
+
+				smokeMaterial.updateNode = Fn( ( { position, velocity, age, life, data, delta, origin } ) => {
+
+					const { axis, pulse } = getColumnForce( origin, position, 2.6 );
+					const seconds = age.mul( life ).toVar();
+					const lift = exp( seconds.mul( - 0.8 ) ).mul( buoyancy ).mul( 0.25 ).add( 0.6 );
+
+					// smoke that was pushed away keeps its momentum and returns slowly to the motion of the column, z: amount.
+					// It is still hot right above the fire and rises again at once
+
+					const { influence, distance } = stir( position, velocity, delta );
+
+					data.z.assign( min( data.z.mul( exp( delta.mul( - 0.6 ) ) ).add( influence.mul( delta ).mul( 10 ) ), 1 ) );
+
+					const pushed = data.z.mul( smoothstep( 0.2, 1, seconds ) ).toVar();
+
+					age.subAssign( pushed.mul( delta ).div( life ).mul( 0.6 ) ); // it can be seen for longer
+
+					velocity.y.addAssign( lift.sub( velocity.y ).mul( delta ).mul( mix( 1.7, 0.4, pushed ) ) );
+
+					// the column breaks up into eddies above the fire
+
+					const breakup = smoothstep( 0.5, 2.6, position.y ).toVar();
+					const strength = mix( vec3( 1.2, 1.6, 1.2 ), vec3( 3.6, 3.2, 3.6 ), breakup );
+
+					velocity.addAssign( getAirVelocity( position ).mul( strength ).sub( velocity.mul( vec3( 1, 0, 1 ) ) ).mul( mix( vec3( 2.4, 1.1, 2.4 ), vec3( length( velocity ).add( 0.4 ) ), pushed ) ).mul( delta ) );
+					velocity.addAssign( pulse.mul( 0.7 ).sub( axis.mul( mix( 0.7, - 0.35, breakup ) ) ).mul( pushed.oneMinus() ).mul( delta ) );
+
+					// smoke that was stirred mixes with the air, x: amount, y: what is already visible of it
+
+					data.x.assign( min( data.x.add( distance.mul( mixing ).mul( 0.35 ) ), 1.5 ) );
+					data.y.addAssign( data.x.sub( data.y ).mul( min( delta.mul( 3.5 ), 1 ) ) );
+
+					velocity.addAssign( curlNoise( position.mul( 1.9 ).sub( vec3( 0, time.mul( 0.7 ), 0 ) ) ).mul( data.x ).mul( delta ).mul( 3.2 ) );
+
+				} );
+
+				// flames, the value is their heat
+
+				const flamesMaterial = new VolumetricFireMaterial( { intensity: 14 } );
+				flamesMaterial.radiusNode = Fn( getFlameRadius );
+				flamesMaterial.densityNode = Fn( getFlameDensity );
+				flamesMaterial.valueNode = Fn( ( { age } ) => age.pow( 1.5 ).mul( 0.8 ).oneMinus() );
+
+				flames = new VolumetricParticles( flamesMaterial );
+				flames.maxCount = capacity * FLAMES_RATIO;
+
+				flamesMaterial.emitNode = Fn( ( particle ) => {
+
+					const { velocity, life, random } = particle;
+
+					emitFromSource( particle );
+					velocity.assign( vec3( random().sub( 0.5 ).mul( 0.35 ), random().mul( 0.25 ).add( 0.35 ), random().sub( 0.5 ).mul( 0.35 ) ) );
+					life.assign( random().mul( 0.8 ).add( 0.5 ) );
+
+				} );
+
+				flamesMaterial.updateNode = Fn( ( { position, velocity, age, delta, origin } ) => {
+
+					const { axis, pulse } = getColumnForce( origin, position, 5.2 );
+					const height = smoothstep( 0, 0.5, position.y ).toVar();
+
+					velocity.y.addAssign( buoyancy.mul( age.mul( 0.55 ).oneMinus() ).mul( delta ) );
+					velocity.addAssign( getAirVelocity( position ).mul( height ).sub( velocity.mul( vec3( 1, 0, 1 ) ) ).mul( vec3( 4.2, 2.2, 4.2 ) ).mul( delta ) );
+					velocity.addAssign( pulse.mul( 3.2 ).sub( axis.mul( 7 ) ).mul( height ).mul( delta ) );
+					velocity.mulAssign( exp( length( velocity ).mul( - 0.32 ).mul( delta ) ) );
+
+					stir( position, velocity, delta, 0.3 );
+
+				} );
+
+				// both are rendered in the same volume
+
+				smoke.add( flames );
+
+			}
+
+			function getFireLight( position, normal ) {
+
+				// light of the other fires on the scene, they have no light that is rendered
+
+				const fireCount = uniform( 0 ).onRenderUpdate( () => params.fires - 1 );
+				const intensity = uniform( 0 ).onRenderUpdate( () => fireLight.intensity / Math.PI );
+
+				const light = FIRE_POSITIONS.map( ( [ x, z ], i ) => {
+
+					const toFire = vec3( x, 0.9, z ).sub( position ).toVar();
+					const distanceSquared = dot( toFire, toFire ).toVar();
+
+					return saturate( dot( normal, toFire ) ).div( distanceSquared.mul( distanceSquared.sqrt() ) ).mul( step( i + 0.5, fireCount ) );
+
+				} ).reduce( ( a, b ) => a.add( b ) );
+
+				return color( fireLight.color ).mul( intensity ).mul( light );
+
+			}
+
+			function updateFires() {
+
+				// more fires, which look like the first one
+
+				while ( fires.length < params.fires ) {
+
+					const [ x, z ] = FIRE_POSITIONS[ fires.length - 1 ];
+
+					const fire = smoke.clone();
+					fire.position.set( x, 0, z );
+					scene.add( fire );
+
+					fires.push( fire );
+
+				}
+
+				fires.forEach( ( fire, i ) => {
+
+					fire.visible = i < params.fires;
+					fire.children[ 0 ].visible = params.fireEnabled; // hidden flames are neither simulated nor rendered
+
+				} );
+
+				streaks.visible = params.fireEnabled;
+
+				updatePoints();
+				updateFireplaces();
+
+			}
+
+			function updatePoints() {
+
+				volumeOpacity.value = params.showPoints ? 0 : 1;
+
+				while ( params.showPoints && points.length < fires.length ) {
+
+					const fire = fires[ points.length ];
+
+					const group = new THREE.Group();
+					group.add( createPoints( fire, 0x8fa3b8 ), createPoints( fire.children[ 0 ], 0xff8a3c ) );
+					scene.add( group );
+
+					points.push( group );
+
+				}
+
+				points.forEach( ( group, i ) => {
+
+					group.visible = params.showPoints && i < params.fires;
+					group.children[ 1 ].visible = params.fireEnabled;
+
+				} );
+
+			}
+
+			function createPoints( particles, hex ) {
+
+				const position = storage( particles.geometry.attributes.position, 'vec4' ).toAttribute();
+
+				const material = new THREE.SpriteNodeMaterial( { color: hex } );
+				material.positionNode = position.xyz;
+				material.scaleNode = position.w.lessThan( 1 ).select( 0.02, 0 );
+
+				const sprite = new THREE.Sprite( material );
+				sprite.count = particles.maxCount;
+				sprite.frustumCulled = false;
+
+				return sprite;
+
+			}
+
+			// look of the particles over their life
+
+			function getFlameRadius( { age, seed } ) {
+
+				return seed.mul( 0.06 ).add( 0.1 ).mul( smoothstep( - 0.12, 0.28, age ) ).mul( age.mul( age ).mul( 0.5 ).oneMinus() ).mul( pointScale );
+
+			}
+
+			function getFlameDensity( { age } ) {
+
+				return smoothstep( 0, 0.14, age ).mul( smoothstep( 1, 0.55, age ) ).mul( 0.05 );
+
+			}
+
+			function getSmokeRadius( { age, life, data, seed } ) {
+
+				// the smoke mixes with the air and expands
+
+				const growth = age.mul( life ).pow( 0.85 ).mul( dissipation.mul( 0.09 ).add( 0.08 ) );
+				const mixed = data.y.mul( 1.6 ).add( 1 );
+
+				return growth.add( seed.mul( 0.07 ).add( 0.08 ) ).mul( mixed ).mul( pointScale );
+
+			}
+
+			function getSmokeDensity( { age, life, data, seed } ) {
+
+				// the fire does not burn evenly, so the smoke leaves it in puffs
+
+				const seconds = age.mul( life ).toVar();
+				const birth = time.sub( seconds ).toVar();
+				const puff = sin( birth.mul( 2.3 ) ).add( sin( birth.mul( 3.7 ).add( 1.3 ) ) ).add( sin( birth.mul( 6.1 ).add( 4.2 ) ).mul( 0.6 ) ).mul( 0.2 ).add( 0.55 );
+
+				// the same mass in a larger volume
+
+				const mixed = data.y;
+				const dilution = seconds.mul( 0.75 ).mul( dissipation ).add( 1 ).pow( 1.5 ).mul( mixed.mul( 1.6 ).add( 1 ) ).reciprocal();
+
+				// and it disappears earlier
+
+				const fade = smoothstep( 1, 0.45, age.add( mixed.mul( 0.2 ) ) ).mul( exp( seconds.mul( max( dissipation.sub( 1 ), 0 ) ).mul( - 0.5 ) ) );
+
+				return smoothstep( 0.1, 0.3, age ).mul( fade ).mul( dilution ).mul( puff ).mul( seed.mul( seed ).mul( 1.3 ).add( 0.1 ) );
+
+			}
+
+			function createSparks() {
+
+				const positions = instancedArray( SPARKS, 'vec4' ); // w: remaining life in seconds
+				const velocities = instancedArray( SPARKS, 'vec4' ); // w: life in seconds
+				const origin = uniform( campfire.position );
+
+				sparks = Fn( () => {
+
+					const position = positions.element( instanceIndex ).toVar();
+					const velocity = velocities.element( instanceIndex ).toVar();
+					const delta = min( deltaTime, 1 / 30 );
+
+					let calls = 0;
+
+					const random = () => hash( instanceIndex.mul( 1973 ).add( sparksSeed ).add( ( ++ calls ) * 92821 ) );
+
+					If( position.w.greaterThan( 0 ), () => {
+
+						velocity.xyz.addAssign( getAirVelocity( position.xyz ).mul( 3 ).add( vec3( 0, 1.1, 0 ) ).sub( velocity.xyz ).mul( delta ).mul( 2 ) );
+
+						stir( position.xyz, velocity.xyz, delta );
+
+						position.addAssign( vec4( velocity.xyz, - 1 ).mul( delta ) );
+
+					} ).ElseIf( random().lessThan( sparksRate.mul( delta ) ), () => {
+
+						emitFromSource( { position: position.xyz, random } );
+						position.xyz.addAssign( origin );
+
+						velocity.assign( vec4( random().sub( 0.5 ).mul( 1.6 ), random().mul( 2.4 ).add( 0.8 ), random().sub( 0.5 ).mul( 1.6 ), random().pow( 2 ).mul( 2.4 ).add( 0.5 ) ) );
+						position.w.assign( velocity.w );
+
+					} );
+
+					positions.element( instanceIndex ).assign( position );
+					velocities.element( instanceIndex ).assign( velocity );
+
+				} )().compute( SPARKS ).setName( 'Sparks' );
+
+				// streaks that follow the motion
+
+				const position = positions.toAttribute();
+				const velocity = velocities.toAttribute();
+
+				const viewVelocity = cameraViewMatrix.mul( vec4( velocity.xyz, 0 ) ).xy;
+				const speed = length( viewVelocity );
+
+				const material = new THREE.SpriteNodeMaterial();
+				material.positionNode = position.xyz;
+				material.rotationNode = viewVelocity.y.atan( viewVelocity.x );
+				material.scaleNode = vec2( speed.mul( 1.2 ).add( 1 ), 1 ).mul( 0.014 ).mul( position.w.greaterThan( 0 ).select( position.w.div( velocity.w ).sqrt(), 0 ) );
+				material.colorNode = color( 0xff7a26 ).mul( 12 );
+				material.opacityNode = smoothstep( 0.5, 0.1, length( uv().sub( 0.5 ) ) );
+				material.blending = THREE.AdditiveBlending;
+				material.depthWrite = false;
+
+				streaks = new THREE.Sprite( material );
+				streaks.count = SPARKS;
+				streaks.frustumCulled = false;
+				streaks.renderOrder = 1;
+				scene.add( streaks );
+
+			}
+
+			function createBeam( sceneDepth, smokePass ) {
+
+				// the haze in the cone of the lamp. The cone is a simple shape, so the part of the view ray that is
+				// inside of it is known and a few samples are enough
+
+				const LENGTH = 14;
+				const SAMPLES = 8;
+
+				// the beam is as wide as the lamp where it starts, so the tip of the cone is behind of it
+
+				const axisVector = spotLight.target.position.clone().sub( spotLight.position ).normalize();
+				const startDistance = LAMP_RADIUS / Math.tan( spotLight.angle ); // from the tip
+				const tip = spotLight.position.clone().addScaledVector( axisVector, LAMP_DEPTH - startDistance );
+
+				const tipPosition = uniform( tip );
+				const lampColor = uniform( new THREE.Color() ).onRenderUpdate( ( frame, self ) => self.value.copy( spotLight.color ).multiplyScalar( spotLight.intensity ) );
+				const axis = uniform( axisVector );
+
+				const outerCosine = Math.cos( spotLight.angle );
+				const innerCosine = Math.cos( spotLight.angle * ( 1 - spotLight.penumbra ) );
+
+				const material = new THREE.NodeMaterial();
+				material.side = THREE.BackSide; // it is also visible from the inside
+				material.transparent = true;
+				material.depthTest = false;
+				material.depthWrite = false;
+				material.blending = THREE.CustomBlending;
+				material.blendSrc = THREE.OneFactor;
+				material.blendDst = THREE.OneFactor;
+
+				material.fragmentNode = Fn( ( { camera } ) => {
+
+					const ray = positionWorld.sub( cameraPosition ).toVar();
+					const direction = normalize( ray ).toVar();
+					const toCamera = cameraPosition.sub( tipPosition ).toVar();
+
+					// intersection with the cone, which also has a mirrored half behind its tip
+
+					const cosine2 = outerCosine * outerCosine;
+					const slope = dot( direction, axis ).toVar();
+					const height = dot( toCamera, axis ).toVar();
+
+					const a = slope.mul( slope ).sub( cosine2 ).toVar();
+					const b = slope.mul( height ).sub( dot( direction, toCamera ).mul( cosine2 ) ).toVar();
+					const c = height.mul( height ).sub( dot( toCamera, toCamera ).mul( cosine2 ) );
+					const discriminant = b.mul( b ).sub( a.mul( c ) ).toVar();
+
+					discriminant.lessThanEqual( 0 ).discard();
+
+					const root = sqrt( discriminant ).toVar();
+					const t0 = b.negate().sub( root ).div( a ).toVar();
+					const t1 = b.negate().add( root ).div( a ).toVar();
+
+					const near = min( t0, t1 ).toVar();
+					const far = max( t0, t1 ).toVar();
+
+					If( a.greaterThan( 0 ), () => {
+
+						// the ray stays inside at one of its ends
+
+						If( slope.greaterThan( 0 ), () => {
+
+							near.assign( far );
+							far.assign( 1000 );
+
+						} ).Else( () => {
+
+							far.assign( near );
+							near.assign( 0 );
+
+						} );
+
+					} ).ElseIf( height.add( slope.mul( near.add( far ) ).mul( 0.5 ) ).lessThan( 0 ), () => {
+
+						far.assign( 0 );
+
+					} );
+
+					// the beam starts at the opening of the lamp
+
+					const opening = float( startDistance ).sub( height ).div( slope ).toVar();
+
+					If( slope.greaterThan( 0 ), () => {
+
+						near.assign( max( near, opening ) );
+
+					} ).Else( () => {
+
+						far.assign( min( far, opening ) );
+
+					} );
+
+					// the scene ends the ray
+
+					const sceneDistance = depthToViewZ( sceneDepth, cameraNear, cameraFar, camera ).div( positionView.z ).mul( length( ray ) );
+
+					near.assign( max( near, 0 ) );
+					far.assign( min( far, sceneDistance ) );
+
+					far.lessThanEqual( near ).discard();
+
+					// equal angles as seen from the tip, this includes its falloff with the distance
+
+					const closest = dot( toCamera, direction ).negate().toVar();
+					const distance = max( length( toCamera.add( direction.mul( closest ) ) ), 0.05 ).toVar();
+
+					const start = near.sub( closest ).div( distance ).atan().toVar();
+					const end = far.sub( closest ).div( distance ).atan().toVar();
+
+					const light = float( 0 ).toVar();
+
+					Loop( SAMPLES, ( { i } ) => {
+
+						const angle = mix( start, end, float( i ).add( 0.5 ).div( SAMPLES ) );
+						const position = cameraPosition.add( direction.mul( closest.add( angle.tan().mul( distance ) ) ) ).toVar();
+
+						const toLamp = tipPosition.sub( position ).toVar();
+						const lampDistance = length( toLamp ).toVar();
+						const lampDirection = toLamp.div( lampDistance ).toVar();
+
+						// the edge is sharp at the lamp and gets softer with the distance
+
+						const softness = smoothstep( 0, 3, lampDistance ).mul( 0.8 ).add( 0.2 );
+						const cone = smoothstep( outerCosine, mix( outerCosine, innerCosine, softness ), dot( lampDirection, axis ).negate() );
+						const fade = smoothstep( LENGTH, LENGTH * 0.4, lampDistance );
+
+						// Henyey-Greenstein, the haze is brighter when looking towards the lamp
+
+						const g2 = hazeAnisotropy.mul( hazeAnisotropy );
+						const phase = g2.oneMinus().div( g2.add( 1 ).sub( hazeAnisotropy.mul( 2 ).mul( dot( direction, lampDirection ) ) ).pow( 1.5 ) );
+
+						light.addAssign( cone.mul( fade ).mul( phase ).mul( smokePass.getTransmittance( position ) ) );
+
+					} );
+
+					return vec4( lampColor.mul( light ).mul( end.sub( start ).div( distance ).div( SAMPLES ) ).mul( hazeDensity ).mul( 0.01 ), 0 );
+
+				} )();
+
+				const geometry = new THREE.ConeGeometry( Math.tan( spotLight.angle ) * LENGTH * 1.01, LENGTH, 32 );
+				geometry.translate( 0, - LENGTH / 2, 0 );
+				geometry.rotateX( - Math.PI / 2 );
+
+				const mesh = new THREE.Mesh( geometry, material );
+				mesh.position.copy( tip );
+				mesh.lookAt( spotLight.target.position );
+				mesh.layers.set( LAYER_HAZE );
+				scene.add( mesh );
+
+				return mesh;
+
+			}
+
+			// noise from a texture, which is a lot faster to compile and to render than procedural noise
+
+			function createNoise() {
+
+				const noiseTexture = new THREE.TextureLoader().load( 'textures/noises/perlin/rgb-256x256.png' );
+				noiseTexture.wrapS = THREE.RepeatWrapping;
+				noiseTexture.wrapT = THREE.RepeatWrapping;
+
+				const noise2D = ( position ) => texture( noiseTexture, position.div( 6 ) ).level( 0 ).r.sub( 0.5 ).mul( 4 );
+				const fractal2D = ( position ) => noise2D( position ).add( noise2D( position.mul( 2.1 ) ).mul( 0.5 ) ).add( noise2D( position.mul( 4.3 ) ).mul( 0.25 ) );
+
+				// projects a 2D noise along the three axes
+
+				const weights = normalGeometry.abs().div( normalGeometry.abs().dot( vec3( 1 ) ) ).toVar();
+				const project = ( noise ) => ( position ) => noise( position.yz ).mul( weights.x ).add( noise( position.zx ).mul( weights.y ) ).add( noise( position.xy ).mul( weights.z ) );
+
+				return { noise2D, fractal2D, noise3D: project( noise2D ), fractal3D: project( fractal2D ) };
+
+			}
+
+			// perturbs the normal with a procedural height in world units
+
+			function getBumpNormal( getHeight ) {
+
+				const e = 0.006;
+				const position = positionGeometry;
+
+				const height = getHeight( position );
+				const gradient = vec3(
+					getHeight( position.add( vec3( e, 0, 0 ) ) ).sub( height ),
+					getHeight( position.add( vec3( 0, e, 0 ) ) ).sub( height ),
+					getHeight( position.add( vec3( 0, 0, e ) ) ).sub( height )
+				).div( e );
+
+				return transformNormalToView( normalGeometry.sub( gradient.sub( normalGeometry.mul( gradient.dot( normalGeometry ) ) ) ).normalize() );
+
+			}
+
+			function createEnvironment() {
+
+				const { noise2D, fractal2D, noise3D, fractal3D } = createNoise();
+
+				createGround( noise2D, fractal2D );
+
+				// stones
+
+				const getStoneHeight = ( position ) => fractal3D( position.mul( 16 ) ).mul( 0.01 );
+				const stoneNoise = fractal3D( positionGeometry.mul( 5 ) );
+				const stoneSpeckle = noise3D( positionGeometry.mul( 70 ) );
+
+				// the front side casts the shadow, the back side is too close to the ground where they meet
+
+				const stoneMaterial = new THREE.MeshStandardNodeMaterial( { roughness: 0.92, shadowSide: THREE.FrontSide } );
+				stoneMaterial.colorNode = mix( color( 0x3d3833 ), color( 0x857c70 ), smoothstep( - 0.5, 0.6, stoneNoise ) ).mul( stoneSpeckle.mul( 0.25 ).add( 0.9 ) );
+				stoneMaterial.normalNode = getBumpNormal( getStoneHeight );
+
+				const addStone = ( x, z, size, parent, seed ) => {
+
+					const stone = new THREE.Mesh( createStoneGeometry( size, seed ), stoneMaterial );
+					stone.position.set( x, size * 0.4, z );
+					stone.rotation.y = seed * 2.4;
+					stone.castShadow = true;
+					stone.receiveShadow = true;
+					parent.add( stone );
+
+				};
+
+				const ring = Array.from( { length: 12 }, ( _, i ) => {
+
+					const angle = i / 12 * Math.PI * 2 + Math.sin( i * 9.1 ) * 0.13;
+
+					return [ Math.cos( angle ) * 0.78, Math.sin( angle ) * 0.78, 0.12 + 0.05 * Math.abs( Math.sin( i * 4.7 ) ) ];
+
+				} );
+
+				ring.forEach( ( [ x, z, size ], i ) => addStone( x, z, size, campfire, i + 1 ) );
+
+				addStone( - 2.7, 0.4, 0.45, scene, 20 );
+				addStone( 2.4, - 1.5, 0.6, scene, 21 );
+				addStone( 2.1, 1.6, 0.2, scene, 22 );
+				addStone( - 3.6, - 2.2, 0.8, scene, 23 );
+
+				// charred logs, the embers glow in the cracks
+
+				const getBark = ( position ) => fractal3D( position.mul( vec3( 26, 5, 26 ) ) );
+				const bark = getBark( positionGeometry ).toVar();
+
+				const pulse = noise3D( positionWorld.mul( 3 ).add( vec3( 0, time.mul( 0.5 ), 0 ) ) ).mul( 0.5 ).add( 0.6 );
+				const ember = smoothstep( 0.05, - 0.45, bark ).mul( smoothstep( - 0.1, 0.4, noise3D( positionWorld.mul( 6 ) ) ) ).mul( pulse );
+
+				const logMaterial = new THREE.MeshStandardNodeMaterial( { roughness: 0.95 } );
+				logMaterial.colorNode = mix( color( 0x0c0907 ), color( 0x3a2a1e ), smoothstep( - 0.3, 0.6, bark ) );
+				logMaterial.normalNode = getBumpNormal( ( position ) => getBark( position ).mul( 0.012 ) );
+				logMaterial.emissiveNode = color( 0xff3a08 ).mul( ember ).mul( uniform( 0 ).onRenderUpdate( () => getFireAmount() * 6 ) );
+
+				const logs = [
+					[ - 0.46, 0.07, - 0.14, 0.42, 0.10, 0.17, 0.075 ],
+					[ - 0.22, 0.17, 0.42, 0.20, 0.21, - 0.38, 0.066 ],
+					[ - 0.40, 0.06, 0.24, 0.07, 0.56, - 0.03, 0.055 ],
+					[ 0.44, 0.06, 0.14, - 0.04, 0.54, 0.04, 0.052 ],
+					[ 0.05, 0.06, - 0.46, 0.00, 0.52, 0.05, 0.05 ]
+				];
+
+				const logMeshes = logs.map( ( [ ax, ay, az, bx, by, bz, radius ] ) => {
+
+					const start = new THREE.Vector3( ax, ay, az );
+					const direction = new THREE.Vector3( bx, by, bz ).sub( start );
+
+					const log = new THREE.Mesh( new THREE.CylinderGeometry( radius * 0.8, radius, direction.length(), 24 ), logMaterial );
+					log.position.copy( start ).addScaledVector( direction, 0.5 );
+					log.quaternion.setFromUnitVectors( new THREE.Vector3( 0, 1, 0 ), direction.normalize() );
+					log.castShadow = true;
+					log.receiveShadow = true;
+					campfire.add( log );
+
+					return log;
+
+				} );
+
+				// the other fires have the same wood and stones
+
+				const irradiance = getFireLight( positionWorld, normalWorld );
+
+				const litStoneMaterial = stoneMaterial.clone();
+				litStoneMaterial.emissiveNode = stoneMaterial.colorNode.mul( irradiance );
+
+				const litLogMaterial = logMaterial.clone();
+				litLogMaterial.emissiveNode = logMaterial.emissiveNode.add( logMaterial.colorNode.mul( irradiance ) );
+
+				const ringGeometry = mergeGeometries( ring.map( ( [ x, z, size ], i ) => createStoneGeometry( size, i + 1, 8 ).rotateY( ( i + 1 ) * 2.4 ).translate( x, size * 0.4, z ) ) );
+
+				for ( let variant = 0; variant < FIRE_VARIANTS; variant ++ ) {
+
+					const positions = FIRE_POSITIONS.filter( ( _, i ) => i % FIRE_VARIANTS === variant );
+
+					const fireplace = new THREE.Group();
+					fireplace.rotation.y = variant * 2.2 + 1;
+					scene.add( fireplace );
+					fireplaces.push( fireplace );
+
+					for ( const source of [ new THREE.Mesh( ringGeometry, litStoneMaterial ), ...logMeshes ] ) {
+
+						const mesh = new THREE.InstancedMesh( source.geometry, source.material === logMaterial ? litLogMaterial : source.material, positions.length );
+						mesh.position.copy( source.position );
+						mesh.quaternion.copy( source.quaternion );
+						fireplace.add( mesh );
+
+						// the way to the fire in the space of the mesh
+
+						const rotation = fireplace.quaternion.clone().multiply( mesh.quaternion ).invert();
+
+						positions.forEach( ( [ x, z ], i ) => mesh.setMatrixAt( i, new THREE.Matrix4().setPosition( new THREE.Vector3( x, 0, z ).applyQuaternion( rotation ) ) ) );
+
+					}
+
+				}
+
+				updateFireplaces();
+
+			}
+
+			function updateFireplaces() {
+
+				fireplaces.forEach( ( fireplace, variant ) => {
+
+					const count = Math.ceil( ( params.fires - 1 - variant ) / FIRE_VARIANTS );
+
+					fireplace.visible = count > 0;
+
+					for ( const mesh of fireplace.children ) {
+
+						mesh.count = Math.max( count, 0 );
+						mesh.computeBoundingSphere();
+
+					}
+
+				} );
+
+			}
+
+			// a light that can be moved, visible as a sphere
+
+			function createPointLight() {
+
+				const light = new THREE.PointLight( 0x52b8ff, 16 );
+				light.position.set( 1.25, 1.9, 0.7 );
+				light.castShadow = true;
+				light.shadow.mapSize.set( 512, 512 );
+				light.shadow.camera.near = 0.1;
+				light.shadow.camera.far = 14;
+				light.shadow.bias = - 0.0004;
+				light.shadow.normalBias = 0.02;
+				light.shadow.radius = 3;
+
+				const material = new THREE.MeshStandardMaterial( { color: 0x000000 } );
+				material.emissiveNode = uniform( light.color ).mul( uniform( 0 ).onRenderUpdate( () => light.intensity ) );
+
+				light.add( new THREE.Mesh( new THREE.SphereGeometry( 0.045, 24, 16 ), material ) );
+				scene.add( light );
+
+				return light;
+
+			}
+
+			// the lamp that holds the spot light
+
+			function createLampPost( light ) {
+
+				const metalMaterial = new THREE.MeshStandardMaterial( { color: 0x4a4e52, metalness: 0.7, roughness: 0.5 } );
+				const concreteMaterial = new THREE.MeshStandardMaterial( { color: 0x6b6862, roughness: 0.95 } );
+				const lensMaterial = new THREE.MeshStandardMaterial( { color: 0x000000 } );
+				lensMaterial.emissiveNode = color( light.color ).mul( uniform( 0 ).onRenderUpdate( () => light.intensity * 0.092 ) );
+
+				const post = new THREE.Group();
+				post.position.set( light.position.x, 0, light.position.z );
+				post.lookAt( light.target.position.x, 0, light.target.position.z ); // the arm points to the fire
+				scene.add( post );
+
+				const add = ( geometry, material, parent, x, y, z ) => {
+
+					const mesh = new THREE.Mesh( geometry, material );
+					mesh.position.set( x, y, z );
+					mesh.castShadow = true;
+					mesh.receiveShadow = true;
+					parent.add( mesh );
+
+					return mesh;
+
+				};
+
+				const height = light.position.y;
+				const offset = - 0.75; // the pole stands behind the light
+
+				add( new THREE.CylinderGeometry( 0.2, 0.24, 0.24, 24 ), concreteMaterial, post, 0, 0.08, offset );
+				add( new THREE.CylinderGeometry( 0.12, 0.12, 0.03, 24 ), metalMaterial, post, 0, 0.215, offset );
+				add( new THREE.CylinderGeometry( 0.04, 0.07, height, 20 ), metalMaterial, post, 0, height / 2 + 0.2, offset );
+				add( new THREE.BoxGeometry( 0.13, 0.36, 0.05 ), metalMaterial, post, 0, 1.1, offset + 0.055 ); // service door
+
+				const curve = new THREE.CatmullRomCurve3( [
+					new THREE.Vector3( 0, height + 0.18, offset ),
+					new THREE.Vector3( 0, height + 0.36, offset + 0.12 ),
+					new THREE.Vector3( 0, height + 0.38, offset + 0.4 ),
+					new THREE.Vector3( 0, height + 0.18, - 0.12 )
+				] );
+
+				add( new THREE.TubeGeometry( curve, 24, 0.03, 12 ), metalMaterial, post, 0, 0, 0 );
+
+				// the head is aimed like the light, which sits in front of the lens
+
+				const head = new THREE.Group();
+				head.position.copy( light.position );
+				head.lookAt( light.target.position );
+				scene.add( head );
+
+				const profile = [[ 0, - 0.34 ], [ 0.08, - 0.34 ], [ 0.1, - 0.28 ], [ 0.13, - 0.2 ], [ 0.19, - 0.08 ], [ 0.2, LAMP_DEPTH ], [ LAMP_RADIUS, LAMP_DEPTH ], [ 0.175, - 0.06 ]];
+
+				const housing = add( new THREE.LatheGeometry( profile.map( ( [ x, y ] ) => new THREE.Vector2( x, y ) ), 32 ), metalMaterial, head, 0, 0, 0 );
+				housing.rotation.x = Math.PI / 2;
+
+				for ( let i = 0; i < 4; i ++ ) { // cooling fins
+
+					add( new THREE.CylinderGeometry( 0.13, 0.13, 0.012, 24 ), metalMaterial, head, 0, 0, - 0.32 + i * 0.035 ).rotation.x = Math.PI / 2;
+
+				}
+
+				add( new THREE.CircleGeometry( 0.178, 32 ), lensMaterial, head, 0, 0, - 0.04 ).castShadow = false;
+
+			}
+
+			function createStoneGeometry( size, seed, detail = size > 0.3 ? 40 : 18 ) {
+
+				const geometry = new THREE.IcosahedronGeometry( 1, detail );
+				geometry.deleteAttribute( 'normal' );
+				geometry.deleteAttribute( 'uv' );
+
+				const stoneGeometry = mergeVertices( geometry );
+				const position = stoneGeometry.attributes.position;
+
+				// broken faces: a sphere that is cut by random planes
+
+				let state = seed * 7919;
+				const random = () => ( state = ( state * 16807 ) % 2147483647 ) / 2147483647;
+
+				for ( let i = 0; i < 4; i ++ ) random(); // decorrelates the seeds
+
+				const planes = [];
+
+				for ( let i = 0; i < 20; i ++ ) {
+
+					const normal = new THREE.Vector3().setFromSphericalCoords( 1, Math.acos( random() * 2 - 1 ), random() * Math.PI * 2 );
+					planes.push( new THREE.Plane( normal, - 0.6 - random() * 0.35 ) );
+
+				}
+
+				const noise = new ImprovedNoise();
+				const vertex = new THREE.Vector3();
+
+				for ( let i = 0; i < position.count; i ++ ) {
+
+					vertex.fromBufferAttribute( position, i );
+
+					const { x, y, z } = vertex;
+
+					let radius = 1;
+
+					for ( const { normal, constant } of planes ) {
+
+						const cosine = normal.dot( vertex );
+
+						if ( cosine > 0 ) radius = Math.min( radius, - constant / cosine );
+
+					}
+
+					const bumps = noise.noise( x * 2.1 + seed * 7.3, y * 2.1, z * 2.1 ) * 0.09 + noise.noise( x * 6, y * 6, z * 6 + seed * 5.7 ) * 0.04;
+
+					vertex.multiplyScalar( size * ( radius + bumps ) * 1.15 );
+
+					position.setXYZ( i, vertex.x * 1.2, vertex.y * 0.85, vertex.z );
+
+				}
+
+				stoneGeometry.computeVertexNormals();
+
+				return stoneGeometry;
+
+			}
+
+			function createGround( noise2D, fractal2D ) {
+
+				const grassTexture = new THREE.TextureLoader().load( 'textures/terrain/grasslight-big.jpg' );
+				grassTexture.wrapS = THREE.RepeatWrapping;
+				grassTexture.wrapT = THREE.RepeatWrapping;
+				grassTexture.anisotropy = 8;
+
+				const campfirePosition = uniform( campfire.position );
+				const fireCount = uniform( 0 ).onRenderUpdate( () => params.fires );
+
+				// dry grass that is burned around the fire
+
+				const getBurned = ( position ) => {
+
+					const distances = FIRE_POSITIONS.map( ( [ x, z ], i ) => length( position.xz.sub( vec2( x, z ) ) ).add( fireCount.greaterThan( i + 1.5 ).select( 0, 100 ) ) );
+					const distance = distances.reduce( ( a, b ) => min( a, b ), length( position.xz.sub( campfirePosition.xz ) ) );
+
+					return smoothstep( 1.7, 0.7, distance.add( noise2D( position.xz.mul( 2.5 ) ).mul( 0.35 ) ) );
+
+				};
+
+				const getPatches = ( position ) => smoothstep( - 0.5, 0.6, fractal2D( position.xz.mul( 0.6 ) ) );
+
+				const height = texture( grassTexture, uv().mul( 51 ) ).g;
+				const patches = getPatches( positionWorld );
+				const burned = getBurned( positionWorld );
+
+				const grassColor = mix( color( 0x1c160e ), mix( color( 0x46381f ), color( 0x262d15 ), patches ), smoothstep( 0.05, 0.5, height ) );
+				const ashColor = mix( color( 0x0b0908 ), color( 0x3b3632 ), smoothstep( - 0.2, 0.6, fractal2D( positionWorld.xz.mul( 9 ) ) ) );
+
+				// no specular, otherwise the ground looks frosty against the light
+
+				const groundMaterial = new THREE.MeshPhysicalNodeMaterial( { roughness: 1, specularIntensity: 0 } );
+				groundMaterial.colorNode = mix( grassColor, ashColor, burned );
+				groundMaterial.emissiveNode = groundMaterial.colorNode.mul( getFireLight( positionWorld, vec3( 0, 1, 0 ) ) );
+				groundMaterial.normalNode = bumpMap( texture( grassTexture, uv().mul( 51 ) ), 0.35 );
+
+				const ground = new THREE.Mesh( new THREE.CircleGeometry( 60, 64 ), groundMaterial );
+				ground.rotation.x = - Math.PI / 2;
+				ground.receiveShadow = true;
+				scene.add( ground );
+
+				// blades of grass, in tiles that are culled and get fewer but wider blades in the distance
+
+				const RADIUS = 7.5;
+				const TILE_SIZE = 3.75;
+
+				const bladeCount = uniform( 0 ).onObjectUpdate( ( { object } ) => object.count );
+				const index = instanceIndex.add( uniform( 0, 'uint' ).onObjectUpdate( ( { object } ) => object.userData.firstBlade ) );
+
+				const offset = vec2( hash( index ), hash( index.add( 7199369 ) ) ).sub( 0.5 ).mul( TILE_SIZE );
+				const localRoot = vec3( offset.x, 0, offset.y ).toVar();
+				const root = localRoot.add( modelPosition ).toVar();
+
+				const rotation = hash( index.add( 1573153 ) ).mul( Math.PI * 2 );
+				const tip = positionGeometry.y;
+
+				// the last blades shrink, so they do not pop when their number changes
+
+				const visibility = bladeCount.sub( instanceIndex ).div( bladeCount.mul( 0.2 ) ).min( 1 ).mul( smoothstep( RADIUS, RADIUS - 0.3, length( root.xz ) ) );
+				const size = hash( index.add( 3871153 ) ).pow( 2 ).mul( 0.2 ).add( 0.05 ).mul( smoothstep( - 0.35, 0.5, fractal2D( root.xz.mul( 2.2 ) ) ).mul( 1.1 ).add( 0.3 ) ).mul( getBurned( root ).oneMinus() ).mul( visibility );
+
+				// a blade without height has to shrink to a point, a line can still light up single pixels
+
+				const width = bladeCount.reciprocal().mul( GRASS_BLADES * 0.004 ).mul( step( 0.01, size ) );
+
+				const lean = vec2( rotation.sin(), rotation.cos() ).mul( 0.7 ).add( wind.xz.mul( sin( time.mul( 2.3 ).add( root.x.mul( 1.7 ) ).add( rotation ) ).mul( 0.3 ).add( 0.6 ) ) ).mul( tip.mul( tip ) );
+
+				const bladeMaterial = new THREE.MeshPhysicalNodeMaterial( { roughness: 1, specularIntensity: 0, side: THREE.DoubleSide } );
+				bladeMaterial.positionNode = localRoot.add( vec3( rotation.cos().mul( positionGeometry.x ).mul( width ), tip.mul( size ), rotation.sin().mul( positionGeometry.x ).mul( width ) ) ).add( vec3( lean.x, 0, lean.y ).mul( size ) );
+				bladeMaterial.normalNode = cameraViewMatrix.mul( vec4( 0, 1, 0, 0 ) ).xyz;
+				bladeMaterial.colorNode = mix( color( 0x33291a ), mix( color( 0x5c4a2a ), color( 0x2c3818 ), getPatches( root ).mul( 0.7 ).add( hash( index.add( 5113153 ) ).mul( 0.3 ) ) ), varying( tip ) );
+
+				bladeMaterial.emissiveNode = bladeMaterial.colorNode.mul( varying( getFireLight( root, vec3( 0, 1, 0 ) ) ) );
+
+				const bladeGeometry = new THREE.BufferGeometry();
+				bladeGeometry.setAttribute( 'position', new THREE.Float32BufferAttribute( [ - 1, 0, 0, 1, 0, 0, - 0.7, 0.5, 0, 0.7, 0.5, 0, 0, 1, 0 ], 3 ) );
+				bladeGeometry.setIndex( [ 0, 1, 2, 2, 1, 3, 2, 3, 4 ] );
+				bladeGeometry.boundingSphere = new THREE.Sphere( new THREE.Vector3( 0, 0.2, 0 ), TILE_SIZE * Math.SQRT1_2 + 0.4 );
+
+				const halfGrid = RADIUS - TILE_SIZE / 2;
+
+				for ( let x = - halfGrid; x <= halfGrid; x += TILE_SIZE ) {
+
+					for ( let z = - halfGrid; z <= halfGrid; z += TILE_SIZE ) {
+
+						const tile = new THREE.Mesh( bladeGeometry, bladeMaterial );
+						tile.position.set( x, 0, z );
+						tile.count = GRASS_BLADES;
+						tile.receiveShadow = true;
+						tile.userData.firstBlade = grass.length * GRASS_BLADES;
+						scene.add( tile );
+
+						grass.push( tile );
+
+					}
+
+				}
+
+			}
+
+			function updateGrass() {
+
+				for ( const tile of grass ) {
+
+					const distance = camera.position.distanceTo( tile.position );
+
+					tile.count = Math.ceil( GRASS_BLADES * THREE.MathUtils.clamp( 3.5 / distance, 0.25, 1 ) );
+
+				}
+
+			}
+
+			// interaction
+
+			const raycaster = new THREE.Raycaster();
+			const pointer = new THREE.Vector2();
+			const plane = new THREE.Plane();
+			const intersection = new THREE.Vector3();
+			const previousIntersection = new THREE.Vector3();
+			const pendingStep = new THREE.Vector3();
+
+			const dragPlane = new THREE.Plane();
+			const dragOffset = new THREE.Vector3();
+
+			let previousPointerTime = 0;
+			let dragPointerId = null;
+
+			function updateRay( event ) {
+
+				pointer.set( event.clientX / window.innerWidth * 2 - 1, 1 - event.clientY / window.innerHeight * 2 );
+				raycaster.setFromCamera( pointer, camera );
+
+			}
+
+			// larger than the sphere, so it is easy to touch
+
+			function isOverPointLight() {
+
+				const distance = camera.position.distanceTo( pointLight.position );
+
+				return raycaster.ray.distanceToPoint( pointLight.position ) < Math.max( 0.06, distance * 0.025 );
+
+			}
+
+			function onPointerDown( event ) {
+
+				if ( event.button !== 0 || dragPointerId !== null ) return;
+
+				updateRay( event );
+
+				if ( isOverPointLight() === false ) return;
+
+				// move the light in the plane that faces the camera
+
+				camera.getWorldDirection( dragPlane.normal );
+				dragPlane.setFromNormalAndCoplanarPoint( dragPlane.normal, pointLight.position );
+
+				if ( raycaster.ray.intersectPlane( dragPlane, intersection ) === null ) return;
+
+				dragOffset.subVectors( pointLight.position, intersection );
+				dragPointerId = event.pointerId;
+
+				controls.enabled = false;
+				renderer.domElement.setPointerCapture( event.pointerId );
+
+			}
+
+			function onPointerUp( event ) {
+
+				if ( event.pointerId !== dragPointerId ) return;
+
+				dragPointerId = null;
+				controls.enabled = true;
+
+			}
+
+			function onPointerMove( event ) {
+
+				updateRay( event );
+
+				if ( dragPointerId !== null ) {
+
+					if ( event.pointerId === dragPointerId && raycaster.ray.intersectPlane( dragPlane, intersection ) !== null ) {
+
+						pointLight.position.addVectors( intersection, dragOffset );
+						pointLight.position.y = Math.max( pointLight.position.y, 0.1 );
+
+					}
+
+					return;
+
+				}
+
+				if ( event.buttons === 0 ) renderer.domElement.style.cursor = isOverPointLight() ? 'grab' : '';
+
+				// vertical plane through the fire that faces the camera
+
+				camera.getWorldDirection( plane.normal ).setY( 0 ).normalize();
+				plane.setFromNormalAndCoplanarPoint( plane.normal, campfire.position );
+
+				if ( raycaster.ray.intersectPlane( plane, intersection ) === null ) return;
+
+				// several events can happen in a frame, their steps are added up
+
+				if ( event.buttons === 0 && event.timeStamp - previousPointerTime < 250 ) {
+
+					pointerOrigin.value.copy( raycaster.ray.origin );
+					pointerDirection.value.copy( raycaster.ray.direction );
+					pendingStep.add( intersection ).sub( previousIntersection );
+
+				}
+
+				previousIntersection.copy( intersection );
+				previousPointerTime = event.timeStamp;
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			const lightPosition = new THREE.Vector3();
+
+			function updateShadow( light ) {
+
+				const { shadowPosition } = light.userData;
+
+				light.getWorldPosition( lightPosition );
+
+				if ( lightPosition.equals( shadowPosition ) ) return;
+
+				shadowPosition.copy( lightPosition );
+				light.shadow.needsUpdate = true;
+
+			}
+
+			// number of points divided by their average life
+
+			function getFireRate( count ) {
+
+				return Math.round( count * FLAMES_RATIO / 0.9 );
+
+			}
+
+			function getSmokeRate( count ) {
+
+				return Math.round( count * ( 1 - FLAMES_RATIO ) / 3.1 );
+
+			}
+
+			function getFireAmount() {
+
+				return params.fireEnabled ? Math.min( params.fireRate / getFireRate( params.count ), 1 ) : 0;
+
+			}
+
+			function updateEmission( delta ) {
+
+				// the size follows the number of living points, which takes a moment to change
+
+				count += ( params.count - count ) * ( 1 - Math.exp( - 1.5 * delta ) );
+				pointScale.value = Math.cbrt( REFERENCE_COUNT / count );
+
+				for ( const fire of fires ) {
+
+					const [ flames ] = fire.children;
+
+					fire.emitRate = params.smokeRate;
+					flames.emitRate = params.fireRate;
+
+					// only the particles that can be alive are used
+
+					fire.count = params.smokeRate * SMOKE_LIFE;
+					flames.count = params.fireRate * FLAMES_LIFE;
+
+				}
+
+				sparksRate.value = getFireAmount() * 0.23;
+
+			}
+
+			function animate() {
+
+				timer.update();
+
+				const delta = Math.min( timer.getDelta(), 1 / 30 );
+				const elapsed = timer.getElapsed();
+
+				controls.update();
+
+				if ( pendingStep.lengthSq() > 0 && delta > 0 ) {
+
+					// the air is faster accelerated by the pointer than it slows down
+
+					pointerStep.value.copy( pendingStep );
+					pendingStep.divideScalar( delta ).clampLength( 0, 6 );
+
+					const isFaster = pendingStep.lengthSq() > pointerVelocity.value.lengthSq();
+
+					pointerVelocity.value.lerp( pendingStep, isFaster ? 0.6 : 1 - Math.exp( - 6 * delta ) );
+					pendingStep.set( 0, 0, 0 );
+
+				} else {
+
+					// it moves on without the pointer
+
+					pointerVelocity.value.multiplyScalar( Math.exp( - 3.5 * delta ) );
+					pointerStep.value.copy( pointerVelocity.value ).multiplyScalar( delta );
+					pointerOrigin.value.add( pointerStep.value );
+
+				}
+
+				updateEmission( delta );
+
+				if ( params.fireEnabled ) {
+
+					sparksSeed.value = Math.floor( Math.random() * 0x7fffffff );
+					renderer.compute( sparks );
+
+				}
+
+				// flicker, the light does not move as its shadow would have to be rendered in every frame
+
+				const flicker = Math.sin( elapsed * 11 ) * 0.5 + Math.sin( elapsed * 17.3 ) * 0.3 + Math.sin( elapsed * 29.7 ) * 0.2;
+
+				fireLight.intensity = getFireAmount() * ( 20 + flicker * 4 );
+
+				updateShadow( fireLight );
+				updateShadow( pointLight );
+
+				fireLights.forEach( ( light, i ) => {
+
+					light.intensity = i + 1 < params.fires ? getFireAmount() * 20 : 0;
+
+				} );
+
+				updateGrass();
+
+				renderPipeline.render();
+
+			}
+
+		</script>
+	</body>
+</html>
