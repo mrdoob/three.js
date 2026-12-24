@@ -1,5 +1,5 @@
 import { Node, NodeUtils, Vector3 } from 'three/webgpu';
-import { cubeTexture, float, Fn, getParallaxCorrectNormal, If, int, materialEnvIntensity, nodeObject, positionWorld, reflectVector, roughnessToMip, uniform, vec3, vec4 } from 'three/tsl';
+import { cubeTexture, float, Fn, getParallaxCorrectNormal, If, int, nodeObject, positionWorld, reflectVector, roughnessToMip, uniform, vec3, vec4 } from 'three/tsl';
 
 const _scale = /*@__PURE__*/ new Vector3();
 
@@ -24,17 +24,10 @@ class ReflectionProbesNode extends Node {
 	 * Constructs a new reflection probes node.
 	 *
 	 * @param {ReflectionProbes} probes - The baked probe set.
-	 * @param {Object} [options] - Sampling options.
-	 * @param {?Node<vec3>} [options.position=null] - World-space query position.
-	 * @param {?Node<vec3>} [options.direction=null] - World-space sampling direction.
-	 * @param {?Node<float>} [options.roughness=null] - Perceptual roughness.
 	 */
-	constructor( probes, { position = null, direction = null, roughness = null } = {} ) {
+	constructor( probes ) {
 
 		super( 'vec4' );
-		this.positionNode = position;
-		this.directionNode = direction;
-		this.roughnessNode = roughness;
 
 		/**
 		 * The probe set.
@@ -114,9 +107,8 @@ class ReflectionProbesNode extends Node {
 		if ( this.probes.texture === null ) return vec4( 0 );
 
 		const { context } = builder;
-		const position = this.positionNode ?? positionWorld;
-		const direction = this.directionNode ?? ( context.getUV ? context.getUV( this, builder ) : reflectVector );
-		const roughness = this.roughnessNode ?? ( context.getTextureLevel ? context.getTextureLevel( this ) : 0 );
+		const direction = context.getUV ? context.getUV( this, builder ) : reflectVector;
+		const roughness = context.getTextureLevel ? context.getTextureLevel( this ) : 0;
 
 		return Fn( () => {
 
@@ -127,7 +119,7 @@ class ReflectionProbesNode extends Node {
 			for ( let i = 0; i < this._slots.length; i ++ ) {
 
 				const slot = this._slots[ i ];
-				const local = position.sub( slot.position );
+				const local = positionWorld.sub( slot.position );
 				const d = slot.extent.sub( local.abs() );
 				// negative outside the box, so the clamped fade is zero there
 				const distance = d.x.min( d.y ).min( d.z );
@@ -137,7 +129,7 @@ class ReflectionProbesNode extends Node {
 
 					const insideProjection = local.sub( slot.projectionOffset ).abs().lessThanEqual( slot.projectionSize.mul( 0.5 ) ).all();
 					// the box hit point, relative to the capture point rather than the box center
-					const projected = getParallaxCorrectNormal( direction, slot.projectionSize, slot.position.add( slot.projectionOffset ), position ).add( slot.projectionOffset );
+					const projected = getParallaxCorrectNormal( direction, slot.projectionSize, slot.position.add( slot.projectionOffset ) ).add( slot.projectionOffset );
 					const corrected = this._boxProjection.greaterThan( 0 ).and( insideProjection ).select( projected, direction );
 					radiance.addAssign( this._array.sample( corrected ).depth( int( i ) ).level( lod ).rgb.mul( weight ) );
 
@@ -162,30 +154,8 @@ class ReflectionProbesNode extends Node {
  * @tsl
  * @function
  * @param {ReflectionProbes} probes - The baked probe set.
- * @returns {ReflectionProbesNode}
+ * @return {ReflectionProbesNode}
  */
 export const reflectionProbes = ( probes ) => nodeObject( new ReflectionProbesNode( probes ) );
-
-/**
- * Local reflection radiance and coverage, without implicit environment fallback.
- * RGB is conditional radiance; alpha is validity independent of intensity.
- *
- * @param {ReflectionProbes} probes - The prepared reflection probes.
- * @return {Function} A specular provider.
- */
-export const reflectionProbesSpecular = probes => ( { position, direction, roughness } ) => nodeObject( new ReflectionProbesNode( probes, { position, direction, roughness } ) ).mul( vec4( vec3( materialEnvIntensity ), 1 ) );
-
-/**
- * Broad-lobe local probe irradiance and coverage, without environment fallback.
- *
- * @param {ReflectionProbes} probes - The prepared reflection probes.
- * @return {Function} A diffuse provider.
- */
-export const reflectionProbesDiffuse = probes => ( { position, normal } ) => Fn( () => {
-
-	const sample = nodeObject( new ReflectionProbesNode( probes, { position, direction: normal, roughness: float( 1 ) } ) ).toConst();
-	return vec4( sample.rgb.mul( Math.PI ).mul( materialEnvIntensity ), sample.a );
-
-} )();
 
 export { ReflectionProbesNode };
