@@ -283,6 +283,9 @@ class GaussianBlurNode extends Node {
 
 		const hTextureNode = this.textureNode;
 
+		// The consuming shader needs the output type to choose a sampler before the first render.
+		this._verticalRT.texture.type = hTextureNode.value.type;
+
 		this._hMaterial = this._hMaterial || ( new NodeMaterial() );
 		this._hMaterial.contextNode = context( builder.getSharedContext() );
 		this._hMaterial.fragmentNode = blur( hTextureNode, this._horizontalStep );
