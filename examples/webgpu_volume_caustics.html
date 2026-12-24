@@ -19,7 +19,7 @@
 				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Volumetric Caustics</span>
 			</div>
 
-			<small>Real-time volumetric caustics effects.</small>
+			<small>Real-time refractive volumetric caustics with spectral dispersion.</small>
 		</div>
 
 		<script type="importmap">
@@ -37,275 +37,610 @@
 
 			import * as THREE from 'three/webgpu';
 
-			import { uniform, refract, div, frameId, lightViewPosition, float, positionView, positionViewDirection, screenUV, pass, texture3D, time, screenCoordinate, normalView, texture, Fn, vec2, vec3 } from 'three/tsl';
+			import {
+				Fn, abs, cameraPosition, cameraProjectionMatrix, cameraViewMatrix,
+				cross, dFdx, dFdy, dot, exp, float, fract, frameId, instanceIndex,
+				length, log, max, mix, mrt, normalWorldGeometry, pass, pmremTexture,
+				positionGeometry, positionWorld, reflect, refract, screenCoordinate,
+				screenUV, sin, smoothstep, sqrt, step, texture, texture3D, time,
+				uniform, uv, varying, vec2, vec3, vec4
+			} from 'three/tsl';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-			import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+			import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 			import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
-
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
-
 			import { bayer16 } from 'three/addons/tsl/math/Bayer.js';
 			import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 
-			let camera, scene, renderer, controls;
-			let renderPipeline;
-			let gltf;
+			const LAYER_VOLUMETRIC_LIGHTING = 10;
+			const LAYER_CAUSTIC_BEAMS = 11;
+
+			const GBUFFER_SIZE = 256;
+			const CAUSTIC_MAP_SIZE = 512;
+			const CAUSTIC_AREA = 0.7;
+			const SPLAT_GRID = 128;
+			const BEAM_GRID = 32;
+			const SPECTRAL_TAPS = 5;
+			const LIGHT_FOV = 36;
+
+			const NUM_BLOBS = 6;
+			const BLOB_SUBTRACT = 12;
+			const BLOB_STRENGTH = 1.2 / ( ( Math.sqrt( NUM_BLOBS ) - 1 ) / 4 + 1 );
+
+			let camera, scene, renderer, controls, renderPipeline;
+			let effect, proxyScene, proxyMesh, frontMaterial, backMaterial, gbufferMRT;
+			let causticCamera, frontRT, backRT, camBackRT, causticsMap, splatScene;
+			let effectTime = 1.5;
+
+			const _clearColor = new THREE.Color( 0x000000 );
+
+			// TSL helpers
+
+			const safeNormalize = ( v ) => v.div( max( length( v ), 0.0001 ) );
+
+			const faceAgainst = ( n, dir ) => dot( dir, n ).greaterThan( 0.0 ).select( n.negate(), n );
+
+			const projectToUV = ( p, viewProj ) => {
+
+				const clip = viewProj.mul( vec4( p, 1.0 ) );
+				const ndc = clip.xy.div( clip.w );
+				return vec2( ndc.x.mul( 0.5 ).add( 0.5 ), float( 0.5 ).sub( ndc.y.mul( 0.5 ) ) );
+
+			};
+
+			const schlickFresnel = ( cosTheta, f0 ) => {
+
+				const c = cosTheta.clamp( 0.0, 1.0 ).oneMinus();
+				const c2 = c.mul( c );
+				return f0.add( f0.oneMinus().mul( c2.mul( c2 ).mul( c ) ) );
+
+			};
+
+			// 5-band normalized spectral weights (sum to (1, 1, 1) when dispersion = 0)
+
+			const spectralWeight = ( k ) => {
+
+				const r = k.equal( 0 ).select( 0.6, k.equal( 1 ).select( 0.4, 0.0 ) );
+				const g = k.equal( 1 ).select( 0.3, k.equal( 2 ).select( 0.4, k.equal( 3 ).select( 0.3, 0.0 ) ) );
+				const b = k.equal( 3 ).select( 0.4, k.equal( 4 ).select( 0.6, 0.0 ) );
+				return vec3( r, g, b );
+
+			};
+
+			const beerLambert = ( color, thickness, minChannel, scale ) => {
+
+				const sigma = log( color.clamp( minChannel, 0.995 ) ).negate().mul( scale );
+				return exp( sigma.mul( thickness ).negate() ).mul( color.mix( vec3( 1.0 ), 0.25 ) );
+
+			};
+
+			// Two-surface Wyman refraction using two fixed-point lookups into a back-face G-buffer
+
+			function refractTwoSurface( pIn, dirIn, nIn, startUV, backTarget, viewProj, ior, backAlpha, maxBackJump = null ) {
+
+				const cosIn = dot( dirIn.negate(), nIn ).clamp( 0.0, 1.0 );
+				const r1 = refract( dirIn, nIn, float( 1.0 ).div( ior ) ).normalize();
+
+				const accept = ( sample, prev ) => {
+
+					const hit = sample.w.greaterThan( backAlpha );
+					return maxBackJump !== null ? hit.and( sample.xyz.distance( prev ).lessThan( maxBackJump ) ) : hit;
+
+				};
+
+				const back0 = texture( backTarget.textures[ 0 ], startUV ).level( 0 );
+				const uv1 = projectToUV( pIn.add( r1.mul( back0.xyz.distance( pIn ) ) ), viewProj );
+				const back1 = texture( backTarget.textures[ 0 ], uv1 ).level( 0 );
+				const use1 = accept( back1, back0.xyz );
+				const pOut1 = use1.select( back1.xyz, back0.xyz );
+				const uvOut1 = use1.select( uv1, startUV );
+
+				const uv2 = projectToUV( pIn.add( r1.mul( pOut1.distance( pIn ) ) ), viewProj );
+				const back2 = texture( backTarget.textures[ 0 ], uv2 ).level( 0 );
+				const use2 = accept( back2, pOut1 );
+				const pOut = use2.select( back2.xyz, pOut1 );
+				const uvOut = use2.select( uv2, uvOut1 );
+
+				const nOut = faceAgainst( safeNormalize( texture( backTarget.textures[ 1 ], uvOut ).level( 0 ).xyz ), r1 );
+				const cosOut = dot( r1.negate(), nOut ).clamp( 0.0, 1.0 );
+				const sin2T = ior.mul( ior ).mul( float( 1.0 ).sub( cosOut.mul( cosOut ) ) );
+				const isTIR = sin2T.greaterThanEqual( 1.0 );
+				const cosT = sqrt( max( float( 0.0 ), float( 1.0 ).sub( sin2T ) ) );
+				const r2 = safeNormalize( refract( r1, nOut, ior ) );
+
+				const f0 = ior.sub( 1.0 ).div( ior.add( 1.0 ) );
+				const f0Sq = f0.mul( f0 );
+				const fIn = schlickFresnel( cosIn, f0Sq );
+				const fOut = isTIR.select( float( 1.0 ), schlickFresnel( cosT, f0Sq ) );
+
+				return { pOut, r1, r2, nOut, cosIn, cosOut, sin2T, fIn, fOut, thickness: pOut.distance( pIn ), backHit: back0.w.greaterThan( backAlpha ) };
+
+			}
+
+			// Resource builders
+
+			function createSoftboxEnv( renderer ) {
+
+				const envScene = new THREE.Scene();
+				const disposables = [];
+
+				const addCard = ( w, h, color, x, y, z ) => {
+
+					const geometry = new THREE.PlaneGeometry( w, h );
+					const material = new THREE.MeshBasicMaterial( { color, side: THREE.DoubleSide } );
+					const card = new THREE.Mesh( geometry, material );
+					card.position.set( x, y, z );
+					card.lookAt( 0, 0, 0 );
+					envScene.add( card );
+					disposables.push( geometry, material );
+
+				};
+
+				addCard( 2.5, 2.5, new THREE.Color( 2.4, 2.0, 1.3 ), 4, 6, 4 );
+				addCard( 5.0, 1.2, new THREE.Color( 0.5, 0.6, 0.85 ), 4, 2.5, - 5 );
+				addCard( 3.0, 1.5, new THREE.Color( 0.7, 0.55, 0.25 ), - 5, 3, - 3 );
+
+				const pmremGenerator = new THREE.PMREMGenerator( renderer );
+				const envTexture = pmremGenerator.fromScene( envScene, 0.02 ).texture;
+
+				pmremGenerator.dispose();
+				for ( const item of disposables ) item.dispose();
+
+				return envTexture;
+
+			}
+
+			function createGBufferTarget() {
+
+				const target = new THREE.RenderTarget( GBUFFER_SIZE, GBUFFER_SIZE, {
+					count: 2,
+					type: THREE.HalfFloatType,
+					minFilter: THREE.LinearFilter,
+					magFilter: THREE.LinearFilter,
+					depthBuffer: true
+				} );
+				target.textures[ 0 ].name = 'output';
+				target.textures[ 1 ].name = 'normal';
+				return target;
+
+			}
+
+			function createNoiseTexture3D() {
+
+				const size = 128;
+				const data = new Uint8Array( size * size * size );
+				const perlin = new ImprovedNoise();
+				const freq = 50 / size;
+
+				let i = 0;
+
+				for ( let z = 0; z < size; z ++ ) {
+
+					for ( let y = 0; y < size; y ++ ) {
+
+						for ( let x = 0; x < size; x ++ ) {
+
+							data[ i ++ ] = 128 + 128 * perlin.noise( x * freq, y * freq, z * freq );
+
+						}
+
+					}
+
+				}
+
+				const tex = new THREE.Data3DTexture( data, size, size, size );
+				tex.format = THREE.RedFormat;
+				tex.minFilter = THREE.LinearFilter;
+				tex.magFilter = THREE.LinearFilter;
+				tex.wrapS = THREE.RepeatWrapping;
+				tex.wrapT = THREE.RepeatWrapping;
+				tex.wrapR = THREE.RepeatWrapping;
+				tex.unpackAlignment = 1;
+				tex.needsUpdate = true;
+
+				return tex;
+
+			}
 
 			init();
 
 			async function init() {
-
-				const LAYER_VOLUMETRIC_LIGHTING = 10;
 
 				camera = new THREE.PerspectiveCamera( 25, window.innerWidth / window.innerHeight, 0.025, 5 );
 				camera.position.set( - 0.7, 0.2, 0.2 );
 
 				scene = new THREE.Scene();
 
+				// Renderer
+
+				renderer = new THREE.WebGPURenderer( { antialias: true } );
+				renderer.shadowMap.enabled = true;
+				renderer.inspector = new Inspector();
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				document.body.appendChild( renderer.domElement );
+
+				await renderer.init();
+
+				// Attached directly to the glass so the darkroom floor stays unlit outside the spotlight
+
+				const envTexture = createSoftboxEnv( renderer );
+
 				// Light
 
 				const spotLight = new THREE.SpotLight( 0xffffff, 1 );
-				spotLight.position.set( .2, .3, .2 );
+				spotLight.position.set( 0.2, 0.3, 0.2 );
 				spotLight.castShadow = true;
 				spotLight.angle = Math.PI / 6;
 				spotLight.penumbra = 1;
 				spotLight.decay = 2;
 				spotLight.distance = 0;
-				spotLight.shadow.mapType = THREE.HalfFloatType; // For HDR Caustics
 				spotLight.shadow.mapSize.width = 1024;
 				spotLight.shadow.mapSize.height = 1024;
-				spotLight.shadow.camera.near = .1;
+				spotLight.shadow.camera.near = 0.1;
 				spotLight.shadow.camera.far = 1;
-				spotLight.shadow.intensity = .95;
+				spotLight.shadow.bias = - 0.0004;
+				spotLight.shadow.radius = 2;
+				spotLight.shadow.intensity = 0.95;
 				spotLight.layers.enable( LAYER_VOLUMETRIC_LIGHTING );
 				scene.add( spotLight );
 
-				// Model / Textures
+				// Parameters
 
-				const dracoLoader = new DRACOLoader();
+				const baseIOR = uniform( 1.28 );
+				const dispersion = uniform( 0.028 );
+				const causticIntensity = uniform( 0.35 );
+				const beamIntensity = uniform( 0.45 );
+				const glassColor = uniform( new THREE.Color( 0xffb800 ) );
 
-				gltf = ( await new GLTFLoader().setDRACOLoader( dracoLoader ).loadAsync( './models/gltf/duck.glb' ) ).scene;
-				gltf.scale.setScalar( .5 );
-				scene.add( gltf );
+				const spectralIOR = ( k ) => baseIOR.add( k.div( SPECTRAL_TAPS - 1 ).sub( 0.5 ).mul( 2.0 ).mul( dispersion ) );
 
-				const causticMap = new THREE.TextureLoader().load( './textures/opengameart/Caustic_Free.jpg' );
-				causticMap.wrapS = causticMap.wrapT = THREE.RepeatWrapping;
-				causticMap.colorSpace = THREE.SRGBColorSpace;
+				// Glass Mesh
 
-				// Material
+				const effectMaterial = new THREE.MeshPhysicalNodeMaterial( {
+					color: 0x000000,
+					envMap: envTexture,
+					envMapIntensity: 0.85,
+					ior: baseIOR.value,
+					metalness: 0,
+					roughness: 0.02,
+					clearcoat: 1,
+					clearcoatRoughness: 0.02
+				} );
 
-				const duck = gltf.children[ 0 ];
-				duck.material = new THREE.MeshPhysicalNodeMaterial();
-				duck.material.side = THREE.DoubleSide;
-				duck.material.transparent = true;
-				duck.material.color = new THREE.Color( 0xFFD700 );
-				duck.material.transmission = 1;
-				duck.material.thickness = .25;
-				duck.material.ior = 1.5;
-				duck.material.metalness = 0;
-				duck.material.roughness = .1;
-				duck.castShadow = true;
+				effect = new MarchingCubes( 52, effectMaterial, false, false, 30000 );
+				effect.position.set( 0.02, 0.072, 0.01 );
+				effect.scale.setScalar( 0.095 );
+				effect.isolation = 55;
+				effect.castShadow = true;
+				scene.add( effect );
 
-				// TSL Shader
+				// Light- & Camera-Space G-Buffers
 
-				const causticOcclusion = uniform( 1 );
+				causticCamera = new THREE.PerspectiveCamera( LIGHT_FOV, 1, 0.08, 0.9 );
+				causticCamera.position.copy( spotLight.position );
+				causticCamera.lookAt( effect.position );
+				causticCamera.updateMatrixWorld();
 
-				const causticEffect = Fn( () => {
+				const lightPosUniform = uniform( spotLight.position );
+				const lightViewProj = uniform( new THREE.Matrix4().multiplyMatrices( causticCamera.projectionMatrix, causticCamera.matrixWorldInverse ) );
+				const cameraViewProj = cameraProjectionMatrix.mul( cameraViewMatrix );
 
-					const refractionVector = refract( positionViewDirection.negate(), normalView, div( 1.0, duck.material.ior ) ).normalize();
-					const viewZ = normalView.z.pow( causticOcclusion );
+				frontRT = createGBufferTarget();
+				backRT = createGBufferTarget();
+				camBackRT = createGBufferTarget();
 
-					const textureUV = refractionVector.xy.mul( .6 );
+				gbufferMRT = mrt( {
+					output: vec4( positionWorld, 1.0 ),
+					normal: vec4( normalWorldGeometry, 1.0 )
+				} );
 
-					const causticColor = uniform( duck.material.color );
-					const chromaticAberrationOffset = normalView.z.pow( - .9 ).mul( .004 );
+				frontMaterial = new THREE.NodeMaterial();
+				frontMaterial.side = THREE.FrontSide;
 
-					const causticProjection = vec3(
-						texture( causticMap, textureUV.add( vec2( chromaticAberrationOffset.negate(), 0 ) ) ).r,
-						texture( causticMap, textureUV.add( vec2( 0, chromaticAberrationOffset.negate() ) ) ).g,
-						texture( causticMap, textureUV.add( vec2( chromaticAberrationOffset, chromaticAberrationOffset ) ) ).b
-					);
+				backMaterial = new THREE.NodeMaterial();
+				backMaterial.side = THREE.BackSide;
 
-					return causticProjection.mul( viewZ.mul( 60 ) ).add( viewZ ).mul( causticColor );
+				proxyScene = new THREE.Scene();
+				proxyMesh = new THREE.Mesh( effect.geometry, frontMaterial );
+				proxyMesh.position.copy( effect.position );
+				proxyMesh.scale.copy( effect.scale );
+				proxyScene.add( proxyMesh );
 
-				} )().toVar();
+				// Refract a spotlight ray through the glass onto the floor (y = 0)
 
-				duck.material.castShadowNode = causticEffect;
+				const traceLightRay = ( lightUV, ior ) => {
 
-				duck.material.emissiveNode = Fn( () => {
+					const frontPos = texture( frontRT.textures[ 0 ], lightUV ).level( 0 );
+					const frontNorm = texture( frontRT.textures[ 1 ], lightUV ).level( 0 ).xyz;
+					const pIn = frontPos.xyz;
+					const dirIn = pIn.sub( lightPosUniform ).normalize();
+					const nIn = faceAgainst( safeNormalize( frontNorm ), dirIn );
 
-					// Custom emissive for illuminating backside of the mesh based on the caustic effect and light direction
+					const ray = refractTwoSurface( pIn, dirIn, nIn, lightUV, backRT, lightViewProj, ior, 0.9 );
 
-					const thicknessPowerNode = float( 3.0 );
+					const validDown = ray.r2.y.lessThan( - 0.24 );
+					const tFloor = ray.pOut.y.negate().div( ray.r2.y.min( - 0.24 ) );
+					const pFloor = ray.pOut.add( ray.r2.mul( tFloor ) );
 
-					const scatteringHalf = lightViewPosition( spotLight ).sub( positionView ).normalize();
-					const scatteringDot = float( positionViewDirection.dot( scatteringHalf.negate() ).saturate().pow( thicknessPowerNode ) );
+					const fresnel = ray.fIn.oneMinus().mul( ray.fOut.oneMinus() );
+					const downFade = smoothstep( - 0.24, - 0.56, ray.r2.y );
+					const tirFade = smoothstep( 0.99, 0.9, ray.sin2T );
+					const edgeFade = smoothstep( 0.02, 0.2, ray.cosIn ).mul( smoothstep( 0.02, 0.2, ray.cosOut ) );
+					const transmittance = beerLambert( glassColor, ray.thickness, 0.015, 48.0 ).mul( fresnel ).mul( downFade ).mul( tirFade ).mul( edgeFade );
 
-					return causticEffect.mul( scatteringDot.add( .1 ) ).mul( .02 );
+					const valid = frontPos.w.greaterThan( 0.99 )
+						.and( ray.backHit )
+						.and( ray.sin2T.lessThan( 0.99 ) )
+						.and( validDown )
+						.and( ray.pOut.y.greaterThan( 0.002 ) )
+						.and( tFloor.greaterThan( 0.0 ) )
+						.and( tFloor.lessThan( 1.0 ) );
 
-				} )();
+					return { pIn, pOut: ray.pOut, pFloor, r2: ray.r2, transmittance, valid };
+
+				};
+
+				// Floor Caustics Map (additive area-conserving mesh splat across 5 spectral bands)
+
+				causticsMap = new THREE.RenderTarget( CAUSTIC_MAP_SIZE, CAUSTIC_MAP_SIZE, {
+					type: THREE.HalfFloatType,
+					depthBuffer: false,
+					generateMipmaps: true,
+					minFilter: THREE.LinearMipmapLinearFilter,
+					magFilter: THREE.LinearFilter
+				} );
+
+				const splatMaterial = new THREE.NodeMaterial();
+				splatMaterial.blending = THREE.AdditiveBlending;
+				splatMaterial.side = THREE.DoubleSide;
+				splatMaterial.depthTest = false;
+				splatMaterial.depthWrite = false;
+
+				const splatK = float( instanceIndex );
+				const splatUV = positionGeometry.xy.add( 0.5 );
+				const splatRay = traceLightRay( splatUV, spectralIOR( splatK ) );
+
+				const uvStep = 1.5 / GBUFFER_SIZE;
+				const isContinuous = ( ox, oy ) => {
+
+					const sample = texture( frontRT.textures[ 0 ], splatUV.add( vec2( ox, oy ) ) ).level( 0 );
+					return sample.w.greaterThan( 0.99 ).and( sample.xyz.distance( splatRay.pIn ).lessThan( 0.01 ) );
+
+				};
+
+				const splatOk = splatRay.valid
+					.and( isContinuous( uvStep, 0 ) )
+					.and( isContinuous( - uvStep, 0 ) )
+					.and( isContinuous( 0, uvStep ) )
+					.and( isContinuous( 0, - uvStep ) );
+
+				const splatNDC = vec2( splatRay.pFloor.x.mul( 2.0 / CAUSTIC_AREA ), splatRay.pFloor.z.mul( - 2.0 / CAUSTIC_AREA ) );
+				splatMaterial.vertexNode = splatOk.select( vec4( splatNDC, 0.0, 1.0 ), vec4( 2.0, 2.0, 0.0, 1.0 ) );
+
+				const vSplatUV = varying( splatUV );
+				const vSplatValid = varying( splatOk.select( float( 1.0 ), float( - 1000.0 ) ) );
+				const vSplatColor = varying( splatRay.transmittance.mul( spectralWeight( splatK ) ) );
+
+				const camSpan = 2 * Math.tan( THREE.MathUtils.degToRad( LIGHT_FOV * 0.5 ) );
+				const floorTexel = CAUSTIC_AREA / CAUSTIC_MAP_SIZE;
+				const jacobianGain = ( camSpan * camSpan ) / ( floorTexel * floorTexel );
+
+				const dU = dFdx( vSplatUV );
+				const dV = dFdy( vSplatUV );
+				const uvArea = abs( dU.x.mul( dV.y ).sub( dU.y.mul( dV.x ) ) );
+				const irradiance = uvArea.mul( jacobianGain ).min( 28.0 ).mul( step( 0.999, vSplatValid ) );
+
+				splatMaterial.fragmentNode = vec4( vSplatColor.mul( irradiance ), 1.0 );
+
+				splatScene = new THREE.Scene();
+				const splatMesh = new THREE.InstancedMesh( new THREE.PlaneGeometry( 1, 1, SPLAT_GRID, SPLAT_GRID ), splatMaterial, SPECTRAL_TAPS );
+				splatMesh.frustumCulled = false;
+				splatScene.add( splatMesh );
+
+				const sampleFloorCaustics = ( xz ) => {
+
+					const floorUV = xz.div( CAUSTIC_AREA ).add( 0.5 );
+					const inBounds = step( 0.005, floorUV.x )
+						.mul( step( floorUV.x, 0.995 ) )
+						.mul( step( 0.005, floorUV.y ) )
+						.mul( step( floorUV.y, 0.995 ) );
+
+					const sharp = texture( causticsMap.texture, floorUV ).level( 0.7 ).rgb;
+					const soft = texture( causticsMap.texture, floorUV ).level( 2.0 ).rgb;
+					return sharp.mul( 0.75 ).add( soft.mul( 0.25 ) ).mul( causticIntensity ).mul( inBounds );
+
+				};
 
 				// Ground
 
-				const textureLoader = new THREE.TextureLoader();
-				const map = textureLoader.load( 'textures/hardwood2_diffuse.jpg' );
-				map.wrapS = map.wrapT = THREE.RepeatWrapping;
-				map.repeat.set( 10, 10 );
+				const groundMaterial = new THREE.MeshStandardNodeMaterial( { color: 0 } );
+				groundMaterial.emissiveNode = Fn( () => sampleFloorCaustics( positionWorld.xz ) )();
 
-				const geometry = new THREE.PlaneGeometry( 2, 2 );
-				const material = new THREE.MeshStandardMaterial( { color: 0 } );
-
-				const ground = new THREE.Mesh( geometry, material );
+				const ground = new THREE.Mesh( new THREE.PlaneGeometry( 2, 2 ), groundMaterial );
 				ground.rotation.x = - Math.PI / 2;
 				ground.receiveShadow = true;
 				scene.add( ground );
 
-				// Renderer
+				// Glass Interior Refraction (two-surface Wyman refraction + TIR + Beer-Lambert)
 
-				renderer = new THREE.WebGPURenderer( { antialias: true } );
-				renderer.shadowMap.enabled = true;
-				renderer.shadowMap.transmitted = true;
-				renderer.inspector = new Inspector();
-				renderer.setPixelRatio( window.devicePixelRatio );
-				renderer.setSize( window.innerWidth, window.innerHeight );
-				renderer.setAnimationLoop( animate );
-				document.body.appendChild( renderer.domElement );
+				const spotDirUniform = uniform( spotLight.position.clone().negate().normalize() );
+				const spotCosOuter = Math.cos( spotLight.angle );
+				const spotColorUniform = uniform( spotLight.color );
 
-				// GUI
+				const sampleBackdrop = ( origin, dir ) => {
 
-				const gui = renderer.inspector.createParameters( 'Volumetric Caustics' );
-				gui.add( causticOcclusion, 'value', 0, 20 ).name( 'caustic occlusion' );
-				gui.addColor( duck.material, 'color' ).name( 'material color' );
+					const env = pmremTexture( envTexture, dir, float( 0.0 ) ).rgb;
+					const spotDot = dot( dir, lightPosUniform.sub( origin ).normalize() );
+					const spotGlow = smoothstep( 0.95, 0.999, spotDot ).mul( 3.0 ).add( smoothstep( 0.5, 0.98, spotDot ).mul( 0.22 ) ).mul( spotColorUniform );
+					const upper = env.add( spotGlow );
 
-				// Post-Processing
+					const tHit = origin.y.negate().div( dir.y.min( - 0.001 ) );
+					const hitXZ = origin.xz.add( dir.xz.mul( tHit ) );
+					const toL = lightPosUniform.sub( vec3( hitXZ.x, 0.0, hitXZ.y ) );
+					const dist = max( length( toL ), 0.08 );
+					const lDir = toL.div( dist );
+					const cone = smoothstep( spotCosOuter, 1.0, dot( lDir.negate(), spotDirUniform ) );
+					const att = float( spotLight.intensity ).mul( cone ).mul( max( lDir.y, 0.0 ) ).div( dist.mul( dist ) );
+
+					const floorLit = vec3( 0.045 ).mul( spotColorUniform ).mul( att ).add( sampleFloorCaustics( hitXZ ).mul( 1.8 ) );
+					const hitsFloor = dir.y.lessThan( - 0.001 ).and( tHit.lessThan( 2.0 ) );
+
+					return hitsFloor.select( mix( floorLit, upper, smoothstep( 0.8, 2.0, tHit ) ), upper );
+
+				};
+
+				const traceCameraChannel = ( pIn, dirIn, nIn, ior ) => {
+
+					const ray = refractTwoSurface( pIn, dirIn, nIn, screenUV, camBackRT, cameraViewProj, ior, 0.5, 0.035 );
+					const interior = mix( sampleBackdrop( ray.pOut, ray.r2 ), sampleBackdrop( ray.pOut, reflect( ray.r1, ray.nOut ) ), ray.fOut );
+					return interior.mul( beerLambert( glassColor, ray.thickness, 0.02, 32.0 ) ).mul( ray.fIn.oneMinus() );
+
+				};
+
+				effectMaterial.emissiveNode = Fn( () => {
+
+					const pIn = positionWorld;
+					const dirIn = pIn.sub( cameraPosition ).normalize();
+					const nIn = faceAgainst( normalWorldGeometry.normalize(), dirIn );
+
+					const r = traceCameraChannel( pIn, dirIn, nIn, baseIOR.sub( dispersion ) ).r;
+					const g = traceCameraChannel( pIn, dirIn, nIn, baseIOR ).g;
+					const b = traceCameraChannel( pIn, dirIn, nIn, baseIOR.add( dispersion ) ).b;
+					const rim = dot( dirIn.negate(), nIn ).clamp( 0.0, 1.0 ).oneMinus().pow( 4.0 );
+
+					return vec3( r, g, b ).add( glassColor.mul( rim.mul( 0.16 ) ) );
+
+				} )();
+
+				// Volumetric Smoke & Post-Processing
+
+				const noiseTexture3D = createNoiseTexture3D();
+				const smokeScroll = vec3( time.mul( 0.01 ), 0, time.mul( 0.03 ) );
 
 				renderPipeline = new THREE.RenderPipeline( renderer );
-
-				// Layers
-
-				const volumetricLightingIntensity = uniform( .7 );
-
-				const volumetricLayer = new THREE.Layers();
-				volumetricLayer.disableAll();
-				volumetricLayer.enable( LAYER_VOLUMETRIC_LIGHTING );
-
-				// Volumetric Fog Area
-
-				function createTexture3D() {
-
-					let i = 0;
-
-					const size = 128;
-					const data = new Uint8Array( size * size * size );
-
-					const scale = 10;
-					const perlin = new ImprovedNoise();
-
-					const repeatFactor = 5.0;
-
-					for ( let z = 0; z < size; z ++ ) {
-
-						for ( let y = 0; y < size; y ++ ) {
-
-							for ( let x = 0; x < size; x ++ ) {
-
-								const nx = ( x / size ) * repeatFactor;
-								const ny = ( y / size ) * repeatFactor;
-								const nz = ( z / size ) * repeatFactor;
-
-								const noiseValue = perlin.noise( nx * scale, ny * scale, nz * scale );
-
-								data[ i ] = ( 128 + 128 * noiseValue );
-
-								i ++;
-
-							}
-
-						}
-
-					}
-
-					const texture = new THREE.Data3DTexture( data, size, size, size );
-					texture.format = THREE.RedFormat;
-					texture.minFilter = THREE.LinearFilter;
-					texture.magFilter = THREE.LinearFilter;
-					texture.wrapS = THREE.RepeatWrapping;
-					texture.wrapT = THREE.RepeatWrapping;
-					texture.unpackAlignment = 1;
-					texture.needsUpdate = true;
-
-					return texture;
-
-				}
-
-				const noiseTexture3D = createTexture3D();
-
-				const smokeAmount = uniform( 3 );
-
-				const volumetricMaterial = new THREE.VolumeNodeMaterial();
-				volumetricMaterial.steps = 20;
-				volumetricMaterial.offsetNode = bayer16( screenCoordinate.add( frameId ) ); // Add dithering to reduce banding
-				volumetricMaterial.scatteringNode = Fn( ( { positionRay } ) => {
-
-					// Return the amount of fog based on the noise texture
-
-					const timeScaled = vec3( time.mul( .01 ), 0, time.mul( .03 ) );
-
-					const sampleGrain = ( scale, timeScale = 1 ) => texture3D( noiseTexture3D, positionRay.add( timeScaled.mul( timeScale ) ).mul( scale ).mod( 1 ), 0 ).r.add( .5 );
-
-					let density = sampleGrain( 1 );
-					density = density.mul( sampleGrain( .5, 1 ) );
-					density = density.mul( sampleGrain( .2, 2 ) );
-
-					return smokeAmount.mix( 1, density );
-
-				} );
-
-				const volumetricMesh = new THREE.Mesh( new THREE.BoxGeometry( 1.5, .5, 1.5 ), volumetricMaterial );
-				volumetricMesh.receiveShadow = true;
-				volumetricMesh.position.y = .25;
-				volumetricMesh.layers.disableAll();
-				volumetricMesh.layers.enable( LAYER_VOLUMETRIC_LIGHTING );
-				scene.add( volumetricMesh );
-
-				// Scene Pass
 
 				const scenePass = pass( scene, camera ).toInspector();
 				scenePass.name = 'Scene';
 
 				const sceneDepth = scenePass.getTextureNode( 'depth' );
-				sceneDepth.name = 'Scene Depth';
+				const scenePassViewZ = scenePass.getViewZNode();
 
-				// Material - Apply occlusion depth of volumetric lighting based on the scene depth
-
+				const volumetricMaterial = new THREE.VolumeNodeMaterial();
+				volumetricMaterial.steps = 20;
+				volumetricMaterial.offsetNode = bayer16( screenCoordinate.add( frameId ) );
 				volumetricMaterial.depthNode = sceneDepth.sample( screenUV );
+				volumetricMaterial.scatteringNode = Fn( ( { positionRay } ) => {
 
-				// Volumetric Lighting Pass
+					const sampleGrain = ( scale, timeScale = 1 ) => texture3D( noiseTexture3D, positionRay.add( smokeScroll.mul( timeScale ) ).mul( scale ).mod( 1 ), 0 ).r.add( 0.5 );
+					const density = sampleGrain( 1 ).mul( sampleGrain( 0.5, 1 ) ).mul( sampleGrain( 0.2, 2 ) );
+					return float( 3 ).mix( 1, density ).max( 0.0 );
 
-				const volumetricPass = pass( scene, camera, { depthBuffer: false, samples: 0 } ).toInspector( 'Volumetric Lighting / Raw' );
+				} );
+
+				const volumetricMesh = new THREE.Mesh( new THREE.BoxGeometry( 1.5, 0.5, 1.5 ), volumetricMaterial );
+				volumetricMesh.receiveShadow = true;
+				volumetricMesh.position.y = 0.25;
+				volumetricMesh.layers.set( LAYER_VOLUMETRIC_LIGHTING );
+				scene.add( volumetricMesh );
+
+				const volumetricLayer = new THREE.Layers();
+				volumetricLayer.set( LAYER_VOLUMETRIC_LIGHTING );
+
+				const volumetricPass = pass( scene, camera, { depthBuffer: false, samples: 0 } );
 				volumetricPass.name = 'Volumetric Lighting';
 				volumetricPass.setLayers( volumetricLayer );
-				volumetricPass.setResolutionScale( .5 );
+				volumetricPass.setResolutionScale( 0.5 );
 
-				// Compose and Denoise
+				// Refracted Volumetric Caustic Beams (jittered camera-aligned additive ray quads)
 
-				const bloomPass = bloom( volumetricPass, 1, 1, 0 ).toInspector( 'Volumetric Lighting / Mip-Chain Gaussian Blur' );
-				bloomPass.name = 'Bloom';
+				const beamMaterial = new THREE.NodeMaterial();
+				beamMaterial.blending = THREE.AdditiveBlending;
+				beamMaterial.side = THREE.DoubleSide;
+				beamMaterial.depthTest = false;
+				beamMaterial.depthWrite = false;
 
-				const scenePassColor = scenePass.add( bloomPass.mul( volumetricLightingIntensity ) );
+				const bRayIdx = float( instanceIndex );
+				const bx = bRayIdx.mod( BEAM_GRID );
+				const by = bRayIdx.div( BEAM_GRID ).floor();
+				const hashA = fract( sin( bx.mul( 127.1 ).add( by.mul( 311.7 ) ) ).mul( 43758.5453 ) );
+				const hashB = fract( sin( bx.mul( 269.5 ).add( by.mul( 183.3 ) ) ).mul( 43758.5453 ) );
+				const bRay = traceLightRay( vec2( bx.add( hashA ), by.add( hashB ) ).div( BEAM_GRID ), baseIOR );
 
-				renderPipeline.outputNode = scenePassColor;
+				const rayT = uv().x;
+				const raySide = uv().y.sub( 0.5 ).mul( 2.0 );
+				const rayWorld = mix( bRay.pOut, bRay.pFloor, rayT );
+				const toCam = cameraPosition.sub( rayWorld ).normalize();
+				const rawPerp = cross( bRay.r2, toCam );
+				const sinAngle = max( length( rawPerp ), 0.0001 );
+				const quadWorld = rayWorld.add( rawPerp.div( sinAngle ).mul( raySide.mul( 0.007 ) ) );
+				const quadView = cameraViewMatrix.mul( vec4( quadWorld, 1.0 ) );
+
+				beamMaterial.vertexNode = bRay.valid.select( cameraProjectionMatrix.mul( quadView ), vec4( 0.0, 0.0, 2.0, 1.0 ) );
+
+				// Henyey-Greenstein forward scattering (g = 0.5) + foreshortening compensation
+
+				const cosTheta = dot( bRay.r2, toCam );
+				const hgPhase = float( 0.75 ).div( float( 1.25 ).sub( cosTheta ).pow( 1.5 ) );
+				const rayWeight = float( 0.22 ).mul( hgPhase ).div( max( sinAngle, 0.35 ) );
+
+				const vBeamSide = varying( raySide );
+				const vBeamT = varying( rayT );
+				const vBeamWorld = varying( rayWorld );
+				const vBeamViewZ = varying( quadView.z );
+				const vBeamColor = varying( bRay.transmittance.mul( rayWeight ) );
+
+				beamMaterial.fragmentNode = Fn( () => {
+
+					const s2 = vBeamSide.mul( vBeamSide );
+					const profile = exp( s2.mul( - 3.5 ) ).mul( s2.oneMinus() );
+					const endFade = smoothstep( 0.0, 0.08, vBeamT ).mul( smoothstep( 1.0, 0.94, vBeamT ) );
+					const fog = texture3D( noiseTexture3D, vBeamWorld.add( smokeScroll ).mul( 0.5 ).mod( 1 ), 0 ).r.mul( 1.4 ).add( 0.45 );
+					const depthFade = vBeamViewZ.sub( scenePassViewZ ).div( 0.008 ).clamp( 0.0, 1.0 );
+
+					return vec4( vBeamColor.mul( profile ).mul( endFade ).mul( fog ).mul( depthFade ).mul( beamIntensity ), 1.0 );
+
+				} )();
+
+				const beamMesh = new THREE.InstancedMesh( new THREE.PlaneGeometry( 1, 1, 1, 1 ), beamMaterial, BEAM_GRID * BEAM_GRID );
+				beamMesh.frustumCulled = false;
+				beamMesh.layers.set( LAYER_CAUSTIC_BEAMS );
+				scene.add( beamMesh );
+
+				const beamLayer = new THREE.Layers();
+				beamLayer.set( LAYER_CAUSTIC_BEAMS );
+
+				const beamPass = pass( scene, camera, { depthBuffer: false, samples: 0 } );
+				beamPass.name = 'Caustic Beams';
+				beamPass.setLayers( beamLayer );
+				beamPass.setResolutionScale( 0.35 );
+
+				const smokeBloom = bloom( volumetricPass.add( beamPass.mul( 0.25 ) ), 1.0, 0.95, 0.0 );
+				renderPipeline.outputNode = scenePass.add( smokeBloom.mul( 0.85 ) ).add( beamPass.mul( 1.15 ) );
+
+				// GUI
+
+				const gui = renderer.inspector.createParameters( 'Volumetric Caustics' );
+				gui.add( baseIOR, 'value', 1.1, 1.7, 0.01 ).name( 'IOR' ).onChange( ( v ) => {
+
+					effectMaterial.ior = v;
+
+				} );
+				gui.add( dispersion, 'value', 0, 0.1, 0.002 ).name( 'dispersion' );
+				gui.add( causticIntensity, 'value', 0, 2, 0.02 ).name( 'floor caustics' );
+				gui.add( beamIntensity, 'value', 0, 3, 0.05 ).name( 'beam caustics' );
+				gui.addColor( glassColor, 'value' ).name( 'glass color' );
 
 				// Controls
 
 				controls = new OrbitControls( camera, renderer.domElement );
-				controls.target.z = - .05;
-				controls.target.y = .02;
+				controls.target.set( 0, 0.04, - 0.04 );
 				controls.maxDistance = 1;
 
 				window.addEventListener( 'resize', onWindowResize );
+
+				renderer.setAnimationLoop( animate );
 
 			}
 
@@ -318,15 +653,64 @@
 
 			}
 
-			function animate() {
+			function updateCubes( object, t ) {
 
-				for ( const mesh of gltf.children ) {
+				object.reset();
 
-					mesh.rotation.y -= .01;
+				for ( let i = 0; i < NUM_BLOBS; i ++ ) {
+
+					const ballx = Math.sin( i * 1.1 + 1.26 * t * ( 1.03 + 0.5 * Math.cos( 0.21 * i ) ) ) * 0.18 + 0.5;
+					const bally = Math.sin( i * 2.3 + 1.12 * t * Math.cos( 1.22 + 0.1424 * i ) ) * 0.18 + 0.5;
+					const ballz = Math.cos( i * 1.7 + 1.32 * t * ( 0.8 + 0.4 * Math.sin( 0.92 + 0.53 * i ) ) ) * 0.18 + 0.5;
+
+					object.addBall( ballx, bally, ballz, BLOB_STRENGTH, BLOB_SUBTRACT );
 
 				}
 
+				object.update();
+
+			}
+
+			function renderCausticPasses() {
+
+				const prevClearAlpha = renderer.getClearAlpha();
+				renderer.setClearColor( _clearColor, 0 );
+
+				// Front/back face world-space G-buffers from the spotlight and camera
+
+				renderer.setMRT( gbufferMRT );
+
+				proxyMesh.material = frontMaterial;
+				renderer.setRenderTarget( frontRT );
+				renderer.render( proxyScene, causticCamera );
+
+				proxyMesh.material = backMaterial;
+				renderer.setRenderTarget( backRT );
+				renderer.render( proxyScene, causticCamera );
+
+				renderer.setRenderTarget( camBackRT );
+				renderer.render( proxyScene, camera );
+
+				renderer.setMRT( null );
+
+				// Refracted spectral floor caustic map
+
+				renderer.setRenderTarget( causticsMap );
+				renderer.render( splatScene, causticCamera );
+
+				renderer.setRenderTarget( null );
+				renderer.setClearAlpha( prevClearAlpha );
+
+			}
+
+			function animate() {
+
+				effectTime += 0.008;
+
 				controls.update();
+
+				updateCubes( effect, effectTime );
+				renderCausticPasses();
 
 				renderPipeline.render();
 
