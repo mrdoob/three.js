@@ -54,7 +54,17 @@ class PassTextureNode extends TextureNode {
 		 */
 		this.isPassTextureNode = true;
 
-		this.setUpdateMatrix( false );
+	}
+
+	/**
+	 * Returns `false` because pass textures are sampled directly in render target UVs.
+	 *
+	 * @type {boolean}
+	 * @readonly
+	 */
+	get updateMatrix() {
+
+		return false;
 
 	}
 
@@ -75,7 +85,10 @@ class PassTextureNode extends TextureNode {
 
 	clone() {
 
-		return new this.constructor( this.passNode, this.value );
+		const newNode = super.clone();
+		newNode.passNode = this.passNode;
+
+		return newNode;
 
 	}
 
@@ -96,7 +109,7 @@ class PassMultipleTextureNode extends PassTextureNode {
 	}
 
 	/**
-	 * Constructs a new pass texture node.
+	 * Constructs a new pass multiple texture node.
 	 *
 	 * @param {PassNode} passNode - The pass node.
 	 * @param {string} textureName - The output texture name.
@@ -154,16 +167,9 @@ class PassMultipleTextureNode extends PassTextureNode {
 
 	clone() {
 
-		const newNode = new this.constructor( this.passNode, this.textureName, this.previousTexture );
-		newNode.uvNode = this.uvNode;
-		newNode.levelNode = this.levelNode;
-		newNode.biasNode = this.biasNode;
-		newNode.sampler = this.sampler;
-		newNode.depthNode = this.depthNode;
-		newNode.compareNode = this.compareNode;
-		newNode.gradNode = this.gradNode;
-		newNode.gatherNode = this.gatherNode;
-		newNode.offsetNode = this.offsetNode;
+		const newNode = super.clone();
+		newNode.textureName = this.textureName;
+		newNode.previousTexture = this.previousTexture;
 
 		return newNode;
 
@@ -276,7 +282,7 @@ class PassNode extends Node {
 
 			depthTexture.isRenderTargetTexture = true;
 			//depthTexture.type = FloatType;
-			depthTexture.name = 'depth';
+			depthTexture.name = 'Pass / Depth';
 
 			renderTarget.depthTexture = depthTexture;
 
@@ -814,10 +820,11 @@ class PassNode extends Node {
 	 *
 	 * @async
 	 * @param {Renderer} renderer - The renderer.
+	 * @param {Renderer~CompileOptions} [options] - The compile options.
 	 * @return {Promise} A Promise that resolves when the compile has been finished.
 	 * @see {@link Renderer#compileAsync}
 	 */
-	async compileAsync( renderer ) {
+	async compileAsync( renderer, options ) {
 
 		const currentRenderTarget = renderer.getRenderTarget();
 		const currentMRT = renderer.getMRT();
@@ -826,7 +833,7 @@ class PassNode extends Node {
 
 		// the render target is configured like in setup() and updateBefore(), so the pipelines match the ones of the render
 
-		this.renderTarget.samples = this.options.samples === undefined ? renderer.samples : this.options.samples;
+		this._setupRenderTarget( renderer );
 
 		renderer.getDrawingBufferSize( _size );
 		this.setSize( _size.width, _size.height );
@@ -836,7 +843,7 @@ class PassNode extends Node {
 
 		if ( this.contextNode !== null ) renderer.contextNode = this._getContextNode( renderer );
 
-		const promise = renderer.compileAsync( this.scene, this.camera );
+		const promise = renderer.compileAsync( this.scene, this.camera, null, options );
 
 		renderer.setRenderTarget( currentRenderTarget );
 		renderer.setMRT( currentMRT );
@@ -846,23 +853,30 @@ class PassNode extends Node {
 
 	}
 
-	setup( { renderer } ) {
+	setup( builder ) {
 
-		this.renderTarget.samples = this.options.samples === undefined ? renderer.samples : this.options.samples;
+		// the nodes the context provides to the materials are inputs of this pass, so the passes they depend on are updated before it.
+		// they are built in a stack of their own since only their updates are needed, not their code
 
-		this.renderTarget.texture.type = renderer.getOutputBufferType();
+		if ( this.contextNode !== null ) {
 
-		if ( renderer.reversedDepthBuffer === true && this.renderTarget.depthTexture !== null ) {
+			const contextData = this.contextNode.getFlowContextData();
 
-			this.renderTarget.depthTexture.type = FloatType;
+			builder.addStack();
+
+			for ( const name in contextData ) {
+
+				const value = contextData[ name ];
+
+				if ( value && value.isNode === true ) value.build( builder );
+
+			}
+
+			builder.removeStack();
 
 		}
 
-		for ( const name in this._previousTextures ) {
-
-			this._previousTextures[ name ].type = this._textures[ name ].type;
-
-		}
+		this._setupRenderTarget( builder.renderer );
 
 		return this.scope === PassNode.COLOR ? this.getTextureNode() : this.getLinearDepthNode();
 
@@ -975,6 +989,31 @@ class PassNode extends Node {
 	}
 
 	/**
+	 * Setups the render target attachments of the pass to match the renderer.
+	 *
+	 * @private
+	 * @param {Renderer} renderer - The renderer.
+	 */
+	_setupRenderTarget( renderer ) {
+
+		this.renderTarget.samples = this.options.samples !== undefined ? this.options.samples : renderer.samples;
+		this.renderTarget.texture.type = this.options.type !== undefined ? this.options.type : renderer.getOutputBufferType();
+
+		if ( renderer.reversedDepthBuffer === true && this.renderTarget.depthTexture !== null ) {
+
+			this.renderTarget.depthTexture.type = FloatType;
+
+		}
+
+		for ( const name in this._previousTextures ) {
+
+			this._previousTextures[ name ].type = this._textures[ name ].type;
+
+		}
+
+	}
+
+	/**
 	 * Returns the context node of the pass merged with the context node of the renderer.
 	 *
 	 * @private
@@ -1002,7 +1041,7 @@ class PassNode extends Node {
 	}
 
 	/**
-	 * Sets the size of the pass's render target. Honors the pixel ratio.
+	 * Sets the size of the pass's render target in physical pixels. The size is multiplied by the resolution scale.
 	 *
 	 * @param {number} width - The width to set.
 	 * @param {number} height - The height to set.
@@ -1045,9 +1084,9 @@ class PassNode extends Node {
 	 * in sync with the pass's dimensions. To reverse the process and use auto-sizing again, call the method
 	 * with `null` as the single argument.
 	 *
-	 * @param {?(number | Vector4)} x - The horizontal coordinate for the lower left corner of the box in logical pixel unit.
+	 * @param {?(number | Vector4)} x - The horizontal coordinate for the upper left corner of the box in logical pixel unit.
 	 * Instead of passing four arguments, the method also works with a single four-dimensional vector.
-	 * @param {number} y - The vertical coordinate for the lower left corner of the box in logical pixel unit.
+	 * @param {number} y - The vertical coordinate for the upper left corner of the box in logical pixel unit.
 	 * @param {number} width - The width of the scissor box in logical pixel unit.
 	 * @param {number} height - The height of the scissor box in logical pixel unit.
 	 */
@@ -1080,8 +1119,8 @@ class PassNode extends Node {
 	 * with the pass's dimensions. To reverse the process and use auto-sizing again, call the method
 	 * with `null` as the single argument.
 	 *
-	 * @param {number | Vector4} x - The horizontal coordinate for the lower left corner of the viewport origin in logical pixel unit.
-	 * @param {number} y - The vertical coordinate for the lower left corner of the viewport origin  in logical pixel unit.
+	 * @param {number | Vector4} x - The horizontal coordinate for the upper left corner of the viewport origin in logical pixel unit.
+	 * @param {number} y - The vertical coordinate for the upper left corner of the viewport origin in logical pixel unit.
 	 * @param {number} width - The width of the viewport in logical pixel unit.
 	 * @param {number} height - The height of the viewport in logical pixel unit.
 	 */

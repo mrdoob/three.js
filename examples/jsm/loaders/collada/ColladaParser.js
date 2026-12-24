@@ -127,25 +127,27 @@ class ColladaParser {
 		//
 
 		const library = {
-			animations: {},
-			clips: {},
-			controllers: {},
-			images: {},
-			effects: {},
-			materials: {},
-			cameras: {},
-			lights: {},
-			geometries: {},
-			nodes: {},
-			visualScenes: {},
-			kinematicsModels: {},
-			physicsModels: {},
-			kinematicsScenes: {},
-			joints: {}
+			animations: Object.create( null ),
+			clips: Object.create( null ),
+			controllers: Object.create( null ),
+			images: Object.create( null ),
+			effects: Object.create( null ),
+			materials: Object.create( null ),
+			cameras: Object.create( null ),
+			lights: Object.create( null ),
+			geometries: Object.create( null ),
+			nodes: Object.create( null ),
+			visualScenes: Object.create( null ),
+			kinematicsModels: Object.create( null ),
+			physicsModels: Object.create( null ),
+			kinematicsScenes: Object.create( null ),
+			joints: Object.create( null )
 		};
 
 		this.library = library;
 		this.collada = collada;
+
+		this.prepareNodes( collada );
 
 		this.parseLibrary( collada, 'library_animations', 'animation', this.parseAnimation.bind( this ) );
 		this.parseLibrary( collada, 'library_animation_clips', 'animation_clip', this.parseAnimationClip.bind( this ) );
@@ -1957,8 +1959,6 @@ class ColladaParser {
 			name: xml.getAttribute( 'name' ),
 			children: []
 		};
-
-		this.prepareNodes( xml );
 
 		const elements = getElementsByTagName( xml, 'node' );
 

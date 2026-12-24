@@ -1,5 +1,5 @@
 import { RenderTarget, Vector2, Node, QuadMesh, NodeMaterial, RendererUtils, MathUtils, RGBFormat, RedFormat, UnsignedInt101111Type, UnsignedByteType } from 'three/webgpu';
-import { clamp, normalize, reference, Fn, NodeUpdateType, uniform, vec4, passTexture, uv, getViewPosition, screenCoordinate, float, sub, fract, dot, vec2, rand, vec3, Loop, mul, PI, cos, sin, uint, cross, acos, sign, pow, luminance, If, max, abs, Break, sqrt, HALF_PI, div, ceil, shiftRight, convertToTexture, bool, getNormalFromDepth, countOneBits, interleavedGradientNoise, property, outputStruct, context, isBackgroundDepth, min, projectionDepth, textureSize, depthToViewZ } from 'three/tsl';
+import { clamp, normalize, reference, Fn, NodeUpdateType, uniform, vec4, passTexture, uv, getViewPosition, screenCoordinate, float, sub, fract, dot, vec2, rand, vec3, Loop, mul, PI, cos, sin, uint, cross, acos, sign, pow, luminance, If, max, abs, Break, sqrt, HALF_PI, div, ceil, shiftRight, convertToTexture, bool, getNormalFromDepth, countOneBits, interleavedGradientNoise, outputStruct, context, isBackgroundDepth, min, projectionDepth, textureSize, depthToViewZ } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -36,6 +36,11 @@ let _rendererState;
  * - Low: `sliceCount` of `2`, `stepCount` of `6`.
  * - Medium: `sliceCount` of `3`, `stepCount` of `8`.
  * - High: `sliceCount` of `4`, `stepCount` of `12`.
+ *
+ * The GI's brightness depends on the sampling parameters. A higher `stepCount` gives brighter
+ * GI, so lower `giIntensity` to compensate. This matters even more in multi-bounce setups that trace the
+ * previous frame via `reprojectedBeauty()`. In this case, the GI is fed back every frame and builds
+ * up when the intensity is too high.
  *
  * @augments Node
  * @three_import import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
@@ -294,12 +299,12 @@ class SSGINode extends Node {
 		this._ssgiRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, count: 2 } );
 
 		const aoTexture = this._ssgiRenderTarget.textures[ 0 ];
-		aoTexture.name = 'SSGI.AO';
+		aoTexture.name = 'SSGI / AO';
 		aoTexture.type = UnsignedByteType;
 		aoTexture.format = RedFormat;
 
 		const giTexture = this._ssgiRenderTarget.textures[ 1 ];
-		giTexture.name = 'SSGI.GI';
+		giTexture.name = 'SSGI / GI';
 		giTexture.type = UnsignedInt101111Type;
 		giTexture.format = RGBFormat;
 
@@ -551,11 +556,6 @@ class SSGINode extends Node {
 
 		} );
 
-		const aoField = property( 'float' );
-		const giField = property( 'vec3' );
-
-		const outputNode = outputStruct( aoField, giField );
-
 		const gi = Fn( () => {
 
 			const depth = float( 0 ).toVar();
@@ -602,7 +602,7 @@ class SSGINode extends Node {
 			const noiseOffset = spatialOffsets( screenCoordinate );
 			const noiseDirection = interleavedGradientNoise( screenCoordinate );
 			const noiseJitterIdx = this._temporalDirection.mul( 0.02 ); // Port: Add noiseJitterIdx here for slightly better noise convergence with TRAA (see #31890 for more details)
-			const initialRayStep = fract( noiseOffset.add( this._temporalOffset ) ).add( rand( uvNode.add( noiseJitterIdx ).mul( 2 ).sub( 1 ) ) );
+			const initialRayStep = fract( noiseOffset.add( this._temporalOffset ) ).add( rand( uvNode.add( noiseJitterIdx ) ).mul( 2 ).sub( 1 ) ); // SSRT3 jitter: ( rand * 2 - 1 ) in [ - 1, 1 )
 
 			const ao = float( 0 );
 			const color = vec3( 0 );
@@ -667,16 +667,14 @@ class SSGINode extends Node {
 			const scale = currentLuminance.greaterThan( maxLuminance ).select( maxLuminance.div( currentLuminance ), float( 1 ) );
 			color.mulAssign( scale );
 
-			aoField.assign( ao );
-			giField.assign( color );
-
-			return vec4( 0 );
+			return vec4( color, ao );
 
 		} );
 
+		const result = gi();
+
 		this._material.contextNode = context( builder.getSharedContext() );
-		this._material.colorNode = gi();
-		this._material.outputNode = outputNode;
+		this._material.fragmentNode = outputStruct( result.w, result.xyz );
 		this._material.needsUpdate = true;
 
 		//

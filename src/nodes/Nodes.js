@@ -8,6 +8,7 @@ export { default as AttributeNode } from './core/AttributeNode.js';
 export { default as BypassNode } from './core/BypassNode.js';
 export { default as ConstNode } from './core/ConstNode.js';
 export { default as ContextNode } from './core/ContextNode.js';
+export { default as DeferredNode } from './core/DeferredNode.js';
 export { default as IndexNode } from './core/IndexNode.js';
 export { default as InputNode } from './core/InputNode.js';
 export { default as InspectorNode } from './core/InspectorNode.js';
@@ -40,8 +41,7 @@ export { default as UniformNode } from './core/UniformNode.js';
 export { default as VarNode } from './core/VarNode.js';
 export { default as VaryingNode } from './core/VaryingNode.js';
 
-import * as NodeUtils from './core/NodeUtils.js';
-export { NodeUtils };
+export * as NodeUtils from './core/NodeUtils.js';
 
 // accessors
 export { default as BufferAttributeNode } from './accessors/BufferAttributeNode.js';
@@ -56,7 +56,6 @@ export { default as Object3DNode } from './accessors/Object3DNode.js';
 export { default as PointUVNode } from './accessors/PointUVNode.js';
 export { default as ReferenceAttributeNode } from './accessors/ReferenceAttributeNode.js';
 export { default as ReferenceBaseNode } from './accessors/ReferenceBaseNode.js';
-export { default as ReferenceElementNode } from './accessors/ReferenceElementNode.js';
 export { default as ReferenceNode } from './accessors/ReferenceNode.js';
 export { default as RendererReferenceNode } from './accessors/RendererReferenceNode.js';
 export { default as StorageBufferNode } from './accessors/StorageBufferNode.js';
@@ -84,7 +83,6 @@ export { default as FrontFacingNode } from './display/FrontFacingNode.js';
 export { default as NormalMapNode } from './display/NormalMapNode.js';
 export { default as PassNode } from './display/PassNode.js';
 export { default as RenderOutputNode } from './display/RenderOutputNode.js';
-export { default as ScreenNode } from './display/ScreenNode.js';
 export { default as ToneMappingNode } from './display/ToneMappingNode.js';
 export { default as ToonOutlinePassNode } from './display/ToonOutlinePassNode.js';
 export { default as ViewportDepthNode } from './display/ViewportDepthNode.js';
@@ -160,7 +158,6 @@ export { default as RTTNode } from './utils/RTTNode.js';
 export { default as SampleNode } from './utils/SampleNode.js';
 export { default as SetNode } from './utils/SetNode.js';
 export { default as SplitNode } from './utils/SplitNode.js';
-export { default as StorageArrayElementNode } from './utils/StorageArrayElementNode.js';
 
 // lighting models
 export { default as PhongLightingModel } from './functions/PhongLightingModel.js';

@@ -430,6 +430,40 @@ export function getValueFromType( type, ...params ) {
 }
 
 /**
+ * Returns the value of the given node. If the node contains a constant node,
+ * the value of the constant node is returned instead. Values that are not
+ * nodes are returned as they are.
+ *
+ * @private
+ * @method
+ * @param {any} value - The value or node.
+ * @return {any} The value.
+ */
+export function getValueFromParameter( value ) {
+
+	if ( value && value.isNode === true ) {
+
+		let v = value.value;
+
+		value.traverse( n => {
+
+			if ( n.isConstNode === true ) {
+
+				v = n.value;
+
+			}
+
+		} );
+
+		return v;
+
+	}
+
+	return value;
+
+}
+
+/**
  * Gets the object data that can be shared between different rendering steps.
  *
  * @private

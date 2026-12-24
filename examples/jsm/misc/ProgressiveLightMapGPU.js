@@ -17,7 +17,6 @@ import { potpack } from '../libs/potpack.module.js';
  * the texture-space effect you're looking for.
  *
  * This class can only be used with {@link WebGPURenderer}.
- * When using {@link WebGLRenderer}, import from `ProgressiveLightMap.js`.
  *
  * @three_import import { ProgressiveLightMap } from 'three/addons/misc/ProgressiveLightMapGPU.js';
  */
@@ -46,6 +45,7 @@ class ProgressiveLightMap {
 
 		this._lightMapContainers = [];
 		this._scene = new Scene();
+		this._scene.name = 'Progressive Light Map';
 		this._buffer1Active = false;
 		this._labelMesh = null;
 		this._blurringPlane = null;

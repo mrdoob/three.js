@@ -56,6 +56,8 @@ import './src/core/InterleavedBufferAttribute.tests.js';
 import './src/core/Layers.tests.js';
 import './src/core/Object3D.tests.js';
 import './src/core/Raycaster.tests.js';
+import './src/core/RenderTarget.tests.js';
+import './src/core/RenderTarget3D.tests.js';
 import './src/core/Uniform.tests.js';
 import './src/core/UniformsGroup.tests.js';
 
@@ -245,6 +247,9 @@ import './src/renderers/shaders/UniformsUtils.tests.js';
 import './src/renderers/webgl/WebGLExtensions.tests.js';
 import './src/renderers/webgl/WebGLRenderLists.tests.js';
 
+//src/renderers/webgpu
+import './src/renderers/webgpu/WebGPUBackend.tests.js';
+
 
 //src/scenes
 import './src/scenes/Fog.tests.js';
@@ -269,6 +274,7 @@ import './src/textures/VideoTexture.tests.js';
 
 
 //src/nodes/display
+import './src/nodes/display/PassNode.tests.js';
 import './src/nodes/display/ViewportTextureNode.tests.js';
 import './src/nodes/display/ViewportDepthTextureNode.tests.js';
 
@@ -277,6 +283,7 @@ import './src/nodes/lighting/EnvironmentNode.tests.js';
 
 //src/nodes/tsl
 import './src/nodes/tsl/TSLCore.tests.js';
+import './src/nodes/tsl/TSLFnLayout.tests.js';
 import './src/nodes/tsl/GPUTest.tests.js';
 import './src/nodes/tsl/TSLConditionalSelect.tests.js';
 import './src/nodes/tsl/GPUAtomicsStorage.tests.js';
@@ -291,6 +298,7 @@ import './src/nodes/tsl/TSLFaceForward.tests.js';
 import './src/nodes/tsl/TSLGainPcurve.tests.js';
 import './src/nodes/tsl/TSLRotate.tests.js';
 import './src/nodes/tsl/TSLSinc.tests.js';
+import './src/nodes/tsl/TSLOrthonormalBasis.tests.js';
 import './src/nodes/tsl/TSLBRDF.tests.js';
 import './src/nodes/tsl/TSLDepthConversion.tests.js';
 import './src/nodes/tsl/TSLColorSpaceConversion.tests.js';

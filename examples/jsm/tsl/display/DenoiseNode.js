@@ -1,5 +1,5 @@
 import { FloatType, HalfFloatType, Matrix4, Node, NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, RenderTarget, RGFormat, Vector2 } from 'three/webgpu';
-import { Fn, If, Loop, abs, atan, convertToTexture, dot, exp, float, floor, getNormalFromDepth, getViewPosition, isBackgroundDepth, ivec2, length, luminance, max, min, mix, nodeObject, outputStruct, passTexture, pow, property, screenCoordinate, sqrt, texture, textureSize, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, atan, convertToTexture, dot, exp, float, floor, getNormalFromDepth, getViewPosition, isBackgroundDepth, ivec2, length, luminance, max, min, mix, nodeObject, outputStruct, passTexture, pow, screenCoordinate, sqrt, struct, texture, textureSize, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 
@@ -28,6 +28,11 @@ const HIT_DISTANCE_PHI = 8;
  * denoising of TAA instead, see {@link TRAANode}. {@link BilateralBlurNode} is a performant alternative as well. Both
  * come at the cost of lower denoise quality.
  *
+ * The noise of the input should be independent between neighboring pixels. Samples that are correlated across pixels,
+ * e.g. one sequence shifted by a smooth function of the pixel coordinates, leave structure such as bands that neither
+ * the accumulation in time nor the edge-aware filter removes. A low-discrepancy sequence in time, rotated by a random
+ * or stratified offset per pixel ( Cranley-Patterson rotation ), works well.
+ *
  * ```js
  * // SSGI, accumulated in time before TRAA: GI in rgb and AO in alpha
  * const denoised = temporalDenoise( vec4( giPass.getGINode().rgb, giPass.getAONode().r ), { depth, normal, camera, velocity, alpha: true } );
@@ -38,12 +43,13 @@ const HIT_DISTANCE_PHI = 8;
  * // SSR with coverage in alpha: texels without coverage do not darken the radiance
  * const denoised = temporalDenoise( reflections, { depth, normal, camera, velocity, coverage: true } );
  *
- * // a light map, filtered once when the bake is done
+ * // a light map, filtered once when the bake is done, with its coverage in alpha
  * const denoiseNode = denoise( lightMapper.getTextureNode( 'color' ), {
  * 	position: lightMapper.getTextureNode( 'position' ),
  * 	normal: lightMapper.getTextureNode( 'normal' ),
  * 	variance: lightMapper.getTextureNode( 'variance' ),
- * 	quality: 'quality'
+ * 	quality: 'quality',
+ * 	coverage: true
  * } );
  * denoiseNode.autoUpdate = false;
  * material.lightMapNode = denoiseNode;
@@ -78,7 +84,7 @@ class DenoiseNode extends Node {
 	 * @param {?Node<float>} [options.roughness=null] - Screen space, reflections: the roughness of the scene, a node with `sample( uv )`.
 	 * @param {?Node<float>} [options.hitDistance=null] - Screen space, reflections: the hit distance of each pixel of the input, a node with `sample( uv )`, with `roughness`.
 	 * @param {boolean} [options.alpha=false] - Screen space: whether alpha is a second signal to filter, e.g. AO next to GI.
-	 * @param {boolean} [options.coverage=false] - Screen space: whether the input is radiance with its coverage in alpha.
+	 * @param {boolean} [options.coverage=false] - Whether the input has its coverage in alpha: radiance in screen space, a map in texture space, e.g. a light map of `LightMapper`.
 	 * @param {boolean} [options.temporal=false] - Screen space: whether to accumulate the input in time, see `temporalDenoise()`.
 	 * @param {('fast'|'quality')} [options.quality='fast'] - The preset of the filter.
 	 */
@@ -94,7 +100,7 @@ class DenoiseNode extends Node {
 		const screenSpace = position === null;
 
 		if ( screenSpace && ( depth === null || camera === null || variance !== null ) ) throw new Error( 'THREE.DenoiseNode: Screen space needs depth and camera, and supports no variance.' );
-		if ( ! screenSpace && ( normal === null || alpha || coverage || temporal ) ) throw new Error( 'THREE.DenoiseNode: Texture space needs normals, and supports neither alpha, coverage nor temporal.' );
+		if ( ! screenSpace && ( normal === null || alpha || temporal ) ) throw new Error( 'THREE.DenoiseNode: Texture space needs normals, and supports neither alpha nor temporal.' );
 		if ( temporal && velocity === null ) throw new Error( 'THREE.DenoiseNode: Temporal needs velocity.' );
 
 		/**
@@ -170,17 +176,21 @@ class DenoiseNode extends Node {
 		this.hitDistanceNode = hitDistance;
 
 		/**
-		 * Whether alpha is a second signal to filter, e.g. AO next to GI. Otherwise the alpha of the output is 1.
+		 * Whether alpha is a second signal to filter, e.g. AO next to GI. Otherwise the alpha of the output is 1, or with
+		 * `temporal` the weight of the current frame in the history, `1 / history length`, which damps the feedback of
+		 * multi-bounce reflections where the history is short, see {@link SSRNode#setHistory}.
 		 *
 		 * @type {boolean}
 		 * @readonly
 		 */
-		this.alpha = alpha || coverage;
+		this.alpha = alpha || ( coverage && screenSpace );
 
 		/**
-		 * Whether the input is radiance with its coverage in alpha: the node filters the radiance weighted by
-		 * coverage, so that texels without coverage do not darken it, and returns the radiance with the filtered
-		 * coverage in alpha.
+		 * Whether the input has its coverage in alpha. In screen space, the input is radiance: the node filters the
+		 * radiance weighted by coverage, so that texels without coverage do not darken it, and returns the radiance
+		 * with the filtered coverage in alpha. In texture space, texels with an alpha of 0 have no data, like texels
+		 * without a variance, and the output keeps the coverage in alpha, 1 or 0, e.g. for `SeamStitchGenerator`
+		 * and `GutterFillGenerator`.
 		 *
 		 * @type {boolean}
 		 * @readonly
@@ -488,7 +498,7 @@ class DenoiseNode extends Node {
 			if ( this._prepareTarget !== null ) {
 
 				_quadMesh.material = this._prepareMaterial;
-				_quadMesh.name = 'Denoise [ Prepare ]';
+				_quadMesh.name = 'Denoise / Prepare';
 				renderer.setRenderTarget( this._prepareTarget );
 				_quadMesh.render( renderer );
 
@@ -506,7 +516,7 @@ class DenoiseNode extends Node {
 				this._blurDeviation.value = i === 0 && this._prepareTarget === null && ! this._direct;
 
 				_quadMesh.material = this._getFilterMaterial( final, direct );
-				_quadMesh.name = 'Denoise [ Filter ]';
+				_quadMesh.name = 'Denoise / Filter';
 				renderer.setRenderTarget( final ? this._renderTarget : this._targets[ i % 2 ] );
 				_quadMesh.render( renderer );
 
@@ -517,12 +527,12 @@ class DenoiseNode extends Node {
 			// texture space: prepare, filter and resolve ping-pong between two targets
 
 			_quadMesh.material = this._prepareMaterial;
-			_quadMesh.name = 'Denoise [ Prepare ]';
+			_quadMesh.name = 'Denoise / Prepare';
 			renderer.setRenderTarget( this._targets[ 0 ] );
 			_quadMesh.render( renderer );
 
 			_quadMesh.material = this._getFilterMaterial( false, false );
-			_quadMesh.name = 'Denoise [ Filter ]';
+			_quadMesh.name = 'Denoise / Filter';
 
 			for ( let i = 0; i < iterations; i ++ ) {
 
@@ -537,7 +547,7 @@ class DenoiseNode extends Node {
 			this._input.value = this._targets[ iterations % 2 ].texture;
 
 			_quadMesh.material = this._resolveMaterial;
-			_quadMesh.name = 'Denoise [ Resolve ]';
+			_quadMesh.name = 'Denoise / Resolve';
 			renderer.setRenderTarget( this._getOutput() );
 			_quadMesh.render( renderer );
 
@@ -649,7 +659,7 @@ class DenoiseNode extends Node {
 		this._cameraWorldMatrix.value.copy( camera.matrixWorld );
 
 		_quadMesh.material = this._temporalMaterial;
-		_quadMesh.name = 'Denoise [ Temporal ]';
+		_quadMesh.name = 'Denoise / Temporal';
 		renderer.setRenderTarget( current );
 		_quadMesh.render( renderer );
 
@@ -1163,17 +1173,27 @@ class DenoiseNode extends Node {
 
 		} else {
 
-			// texture space: the color with the standard deviation of its noise, -1 for texels without data
+			// texture space: the color with the standard deviation of its noise, -1 for texels without data, i.e.
+			// without a variance or, with coverage, without coverage
 
 			const input = this.inputNode;
 			const variance = this.varianceNode;
+			const coverage = this.coverage;
 
 			prepare = () => {
 
 				const coord = ivec2( screenCoordinate.xy );
-				const value = input.load( coord ).rgb.toVar();
+				const texel = input.load( coord ).toVar();
+				const value = texel.rgb.toVar();
+				const uncovered = coverage ? texel.a.lessThanEqual( 0 ) : false;
 
-				if ( variance === null ) return vec4( value, luminance( value ).mul( this.relativeNoise ) );
+				if ( variance === null ) {
+
+					const deviation = luminance( value ).mul( this.relativeNoise );
+
+					return vec4( value, coverage ? uncovered.select( - 1, deviation ) : deviation );
+
+				}
 
 				// the variance blurred over the 3x3 texels of the same surface like in SVGF, so that a single lucky sample
 				// does not stop the filter
@@ -1195,7 +1215,9 @@ class DenoiseNode extends Node {
 
 				} );
 
-				return vec4( value, variance.load( coord ).r.lessThan( 0 ).select( - 1, sqrt( sum.x.div( sum.y.max( 1e-6 ) ) ) ) );
+				const noData = coverage ? variance.load( coord ).r.lessThan( 0 ).or( uncovered ) : variance.load( coord ).r.lessThan( 0 );
+
+				return vec4( value, noData.select( - 1, sqrt( sum.x.div( sum.y.max( 1e-6 ) ) ) ) );
 
 			};
 
@@ -1400,35 +1422,39 @@ class DenoiseNode extends Node {
 
 				} );
 
-				if ( fit ) {
+				If( moments.x.greaterThan( 0 ), () => { // zero without a valid normal
 
-					// a weighted linear fit over the taps, in units of the step: the first row of the inverse of the
-					// regularized normal matrix
+					if ( fit ) {
 
-					const ridge = moments.x.mul( 0.1 );
-					const a = moments.x, b = moments.y, c = moments.z;
-					const d = spread.x.add( ridge ), e = spread.y, f = spread.z.add( ridge );
-					const row = vec3( d.mul( f ).sub( e.pow2() ), c.mul( e ).sub( b.mul( f ) ), b.mul( e ).sub( c.mul( d ) ) ).toVar();
-					const determinant = a.mul( row.x ).add( b.mul( row.y ) ).add( c.mul( row.z ) );
-					row.assign( row.div( determinant ) );
+						// a weighted linear fit over the taps, in units of the step: the first row of the inverse of the
+						// regularized normal matrix
 
-					const value = sum.mul( row.x ).add( sumX.mul( row.y ) ).add( sumY.mul( row.z ) ).max( 0 );
-					const valueNoise = row.x.pow2().mul( noise.x ).add( row.y.pow2().mul( noiseSpread.x ) ).add( row.z.pow2().mul( noiseSpread.z ) )
-						.add( row.x.mul( row.y ).mul( noise.y ).mul( 2 ) ).add( row.x.mul( row.z ).mul( noise.z ).mul( 2 ) ).add( row.y.mul( row.z ).mul( noiseSpread.y ).mul( 2 ) );
+						const ridge = moments.x.mul( 0.1 );
+						const a = moments.x, b = moments.y, c = moments.z;
+						const d = spread.x.add( ridge ), e = spread.y, f = spread.z.add( ridge );
+						const row = vec3( d.mul( f ).sub( e.pow2() ), c.mul( e ).sub( b.mul( f ) ), b.mul( e ).sub( c.mul( d ) ) ).toVar();
+						const determinant = a.mul( row.x ).add( b.mul( row.y ) ).add( c.mul( row.z ) );
+						row.assign( row.div( determinant ) );
 
-					// the noise of the fit, with independent noise of the taps
+						const value = sum.mul( row.x ).add( sumX.mul( row.y ) ).add( sumY.mul( row.z ) ).max( 0 );
+						const valueNoise = row.x.pow2().mul( noise.x ).add( row.y.pow2().mul( noiseSpread.x ) ).add( row.z.pow2().mul( noiseSpread.z ) )
+							.add( row.x.mul( row.y ).mul( noise.y ).mul( 2 ) ).add( row.x.mul( row.z ).mul( noise.z ).mul( 2 ) ).add( row.y.mul( row.z ).mul( noiseSpread.y ).mul( 2 ) );
 
-					result.assign( vec4( value, sqrt( valueNoise.max( 0 ) ) ) );
+						// the noise of the fit, with independent noise of the taps
 
-				} else {
+						result.assign( vec4( value, sqrt( valueNoise.max( 0 ) ) ) );
 
-					result.assign( vec4( sum.div( moments.x ), sqrt( noise.x ).div( moments.x ) ) );
+					} else {
 
-				}
+						result.assign( vec4( sum.div( moments.x ), sqrt( noise.x ).div( moments.x ) ) );
 
-				// alpha: the weighted mean; after a direct pass, without an edge stop
+					}
 
-				if ( alpha ) resultAlpha.assign( vec4( sumA.div( moments.x ), direct ? float( 1e3 ) : sqrt( noiseA ).div( moments.x ), 0, 0 ) );
+					// alpha: the weighted mean; after a direct pass, without an edge stop
+
+					if ( alpha ) resultAlpha.assign( vec4( sumA.div( moments.x ), direct ? float( 1e3 ) : sqrt( noiseA ).div( moments.x ), 0, 0 ) );
+
+				} );
 
 			} );
 
@@ -1438,7 +1464,11 @@ class DenoiseNode extends Node {
 
 				if ( this.coverage ) return vec4( resultAlpha.x.greaterThan( 1e-4 ).select( result.rgb.div( resultAlpha.x.max( 1e-4 ) ), vec3( 0 ) ), resultAlpha.x.clamp() );
 
-				return vec4( result.rgb, alpha ? resultAlpha.x : 1 );
+				if ( alpha ) return vec4( result.rgb, resultAlpha.x );
+
+				// in time: the weight of the current frame in the history, e.g. for the feedback of multi-bounce reflections
+
+				return vec4( result.rgb, this.temporal ? float( 1 ).div( this._lengthAt( coord ).max( 1 ) ) : 1 );
 
 			}
 
@@ -1454,7 +1484,8 @@ class DenoiseNode extends Node {
 
 	/**
 	 * Texture space: creates the material that writes the output and fills the texels without data with the mean of
-	 * the denoised texels within two texels, like `LightMapper` fills the padding of the charts.
+	 * the denoised texels within two texels, like `LightMapper` fills the padding of the charts. With coverage, the
+	 * alpha of the output is 1 at the texels with data and 0 elsewhere.
 	 *
 	 * @private
 	 * @return {NodeMaterial} The material.
@@ -1463,12 +1494,13 @@ class DenoiseNode extends Node {
 
 		const input = this._input;
 		const size = ivec2( this._size );
+		const coverage = this.coverage;
 
 		const resolve = () => {
 
 			const coord = ivec2( screenCoordinate.xy );
 			const center = input.load( coord ).toVar();
-			const result = vec4( center.rgb, 1 ).toVar();
+			const result = vec4( center.rgb, coverage ? center.a.greaterThanEqual( 0 ).select( float( 1 ), float( 0 ) ) : 1 ).toVar();
 
 			If( center.a.lessThan( 0 ), () => {
 
@@ -1488,7 +1520,7 @@ class DenoiseNode extends Node {
 
 				If( sum.a.greaterThan( 0 ), () => {
 
-					result.assign( vec4( sum.rgb.div( sum.a ), 1 ) );
+					result.assign( vec4( sum.rgb.div( sum.a ), coverage ? 0 : 1 ) );
 
 				} );
 
@@ -1575,18 +1607,14 @@ function createMaterial( name, count, body ) {
 
 	}
 
-	const outputs = [];
-	for ( let i = 0; i < count; i ++ ) outputs.push( property( 'vec4' ) );
+	const layout = {};
+	for ( let i = 0; i < count; i ++ ) layout[ 'm' + i ] = 'vec4';
 
-	material.colorNode = Fn( () => {
+	const outputs = struct( layout );
 
-		const values = body();
-		for ( let i = 0; i < count; i ++ ) outputs[ i ].assign( values[ i ] );
-		return vec4( 0 );
+	const result = Fn( () => outputs( ...body().slice( 0, count ) ) )();
 
-	} )();
-
-	material.outputNode = outputStruct( ...outputs );
+	material.fragmentNode = outputStruct( ...Object.keys( layout ).map( ( name ) => result.get( name ) ) );
 
 	return material;
 

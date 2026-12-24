@@ -32,7 +32,7 @@ The total number of threads (invocations) to execute. If it is a number, it will
 
 A uniform node holding the dispatch count for bounds checking. Created automatically when `count` is a number.
 
-### .dispatchSize : number | Array.<number>
+### .dispatchSize : number | Array.<number> | IndirectStorageBufferAttribute
 
 The dispatch size for workgroups on X, Y, and Z axes. Used directly if `count` is not provided.
 

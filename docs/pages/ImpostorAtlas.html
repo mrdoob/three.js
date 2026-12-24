@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>ImpostorAtlas - Three.js Docs</title>
+	<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+	<script src="../scripts/highlight.min.js"></script>
+	<link type="text/css" rel="stylesheet" href="../styles/highlight-three.css">
+	<link type="text/css" rel="stylesheet" href="../styles/page.css">
+</head>
+<body>
+	<h1 translate="no">ImpostorAtlas</h1>
+		<section>
+			<header>
+				<div class="class-description"><p>The views of an object baked into atlases, drawn by impostors: <code>azimuths</code> views around the y axis of the object for
+each elevation, one column per azimuth and one row per elevation. Each atlas is one output of the bake, written in one
+render with MRT through the materials of the object, so alpha tests and custom nodes are evaluated as in the regular
+draws:</p>
+<ul>
+<li><code>albedo</code>: the diffuse color of the material, the coverage of the views in alpha,</li>
+<li><code>normal</code>: the shading normal in the space of the object, encoded in <code>[ 0, 1 ]</code>,</li>
+<li>custom outputs, for example occlusion terms of the material, see <a href="ImpostorAtlas.html#outputs">ImpostorAtlas#outputs</a>.</li>
+</ul>
+<p>The views are multisampled, the texels around the silhouettes are filled with the nearest colors and the atlases
+have mipmaps.</p>
+<p>The atlas is shared: by the <a href="Impostor.html">Impostor</a> meshes drawing it, alone or as levels of LOD objects, and by the meshlet
+drawing pipelines, which draw it in place of meshes once they are small on the screen, see
+<code>MeshletDrawingPipeline.setImpostor()</code>. It is baked before it is drawn while <a href="ImpostorAtlas.html#needsUpdate">ImpostorAtlas#needsUpdate</a> is
+set, the first time and after a change of the object, or by <a href="ImpostorAtlas.html#bake">ImpostorAtlas#bake</a>. Its material reads the views with <a href="ImpostorAtlas.html#sample">ImpostorAtlas#sample</a>, which blends the views
+nearest to the camera with <a href="ImpostorAtlas.html#impostorBlendNode">ImpostorAtlas#impostorBlendNode</a>, on a card that turns about the y axis of the object toward
+the camera and tilts with the elevation of the view.</p>
+<p>The layout of the views ( <a href="ImpostorAtlas.html#azimuths">ImpostorAtlas#azimuths</a>, <a href="ImpostorAtlas.html#elevations">ImpostorAtlas#elevations</a>,
+<a href="ImpostorAtlas.html#maxElevation">ImpostorAtlas#maxElevation</a> ) and <a href="ImpostorAtlas.html#impostorBlendNode">ImpostorAtlas#impostorBlendNode</a> are set before the atlas is used, the
+other options before a bake.</p>
+<p>This class is experimental and its interface might change.</p></div>
+				<h2>Code Example</h2>
+				<div translate="no"><pre><code class="language-js">const atlas = new ImpostorAtlas( tree );
+atlas.tileWidth = 256;
+lod.addLevel( new Impostor( atlas ), 150 );
+renderer.drawingPipeline.setImpostor( tree, atlas );
+</code></pre></div>
+			</header>
+			<article>
+				<h2 class="subsection-title">Import</h2>
+				<p><span translate="no">ImpostorAtlas</span> is an addon, and must be imported explicitly, see <a href="https://threejs.org/manual/#installation#addons" target="_blank" rel="noopener">Installation#Addons</a>.</p>
+				<pre><code class="language-js">import { ImpostorAtlas } from 'three/addons/utils/ImpostorAtlas.js';</code></pre>
+				<div class="container-overview">
+					<h2>Constructor</h2>
+					<h3 class="name name-method" id="ImpostorAtlas" translate="no">new <a href="#ImpostorAtlas">ImpostorAtlas</a><span class="signature">( object : <span class="param-type"><a href="Object3D.html">Object3D</a></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Constructs a new impostor atlas of an object. Its views are baked by <a href="ImpostorAtlas.html#bake">ImpostorAtlas#bake</a>, or before it is
+drawn the first time.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">object</strong>
+									</td>
+									<td class="description last">
+										<p>The object: its meshes in the space of the object. Instanced meshes are baked as one instance.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+				<h2 class="subsection-title">Properties</h2>
+				<div class="member">
+					<h3 class="name" id="alphaTest" translate="no">.<a href="#alphaTest">alphaTest</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The alpha test of the default material.</p>
+						<p>Default is <code>0.5</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="azimuths" translate="no">.<a href="#azimuths">azimuths</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The number of views around the y axis of the object. Set before the impostor is used.</p>
+						<p>Default is <code>8</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="boundingSphere" translate="no">.<a href="#boundingSphere">boundingSphere</a><span class="type-signature"> : <a href="Sphere.html">Sphere</a></span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The bounding sphere of the views in the space of the object. Updated by <a href="ImpostorAtlas.html#bake">ImpostorAtlas#bake</a>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="center" translate="no">.<a href="#center">center</a><span class="type-signature"> : <a href="Vector3.html">Vector3</a></span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The center of the views in the space of the object. Updated by <a href="ImpostorAtlas.html#bake">ImpostorAtlas#bake</a>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="elevations" translate="no">.<a href="#elevations">elevations</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The number of rows of views, evenly spaced from the horizon to <a href="ImpostorAtlas.html#maxElevation">ImpostorAtlas#maxElevation</a>. Set before the
+impostor is used.</p>
+						<p>Default is <code>3</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="halfHeights" translate="no">.<a href="#halfHeights">halfHeights</a><span class="type-signature"> : Array.&lt;number></span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The half height of the views of each elevation. Updated by <a href="ImpostorAtlas.html#bake">ImpostorAtlas#bake</a>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="halfWidth" translate="no">.<a href="#halfWidth">halfWidth</a><span class="type-signature"> : number</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The half width of the views, the distance of the object to the y axis through the center. Updated by
+<a href="ImpostorAtlas.html#bake">ImpostorAtlas#bake</a>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="impostorBlendNode" translate="no">.<a href="#impostorBlendNode">impostorBlendNode</a><span class="type-signature"> : function</span> </h3>
+					<div class="description">
+						<p>The TSL function that blends the views nearest to the camera into the value of an output, see
+<a href="ImpostorAtlas.html#sample">ImpostorAtlas#sample</a>: <code>impostorBlendLinear()</code> or <code>impostorBlendDither()</code> of
+<a href="module-ImpostorUtils.html">module:ImpostorUtils</a>, or a custom function with their inputs, which reads the views with
+<a href="ImpostorAtlas.html#sampleRow">ImpostorAtlas#sampleRow</a>. Set before the impostor is used.</p>
+						<p>Default is <code>impostorBlendLinear</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="isImpostorAtlas" translate="no">.<a href="#isImpostorAtlas">isImpostorAtlas</a><span class="type-signature"> : boolean</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>This flag can be used for type testing.</p>
+						<p>Default is <code>true</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="material" translate="no">.<a href="#material">material</a><span class="type-signature"> : <a href="Material.html">Material</a></span> </h3>
+					<div class="description">
+						<p>The material of the impostor, a standard material showing the baked albedo and normals by default, alpha-tested
+with alpha to coverage. Custom materials read the atlases with <a href="ImpostorAtlas.html#sample">ImpostorAtlas#sample</a>, before or after the
+bake. Alpha-tested materials discard the background of the views.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="maxElevation" translate="no">.<a href="#maxElevation">maxElevation</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The elevation of the highest row of views in radians. Set before the impostor is used.</p>
+						<p>Default is <code>0.8</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="needsUpdate" translate="no">.<a href="#needsUpdate">needsUpdate</a><span class="type-signature"> : boolean</span> </h3>
+					<div class="description">
+						<p>Whether the views are baked again before the atlas is drawn next, by the <a href="Impostor.html">Impostor</a> meshes and the meshlet
+drawing pipelines drawing it. Set it after a change of the object or of the options of the bake, reset by
+<a href="ImpostorAtlas.html#bake">ImpostorAtlas#bake</a>.</p>
+						<p>Default is <code>true</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="object" translate="no">.<a href="#object">object</a><span class="type-signature"> : <a href="Object3D.html">Object3D</a></span> </h3>
+					<div class="description">
+						<p>The object baked into the views.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="outputs" translate="no">.<a href="#outputs">outputs</a><span class="type-signature"> : Object.&lt;string, <a href="Node.html">Node</a>.&lt;vec4>></span> </h3>
+					<div class="description">
+						<p>Custom outputs, evaluated in the materials of the object.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="samples" translate="no">.<a href="#samples">samples</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The samples of the multisampled views.</p>
+						<p>Default is <code>4</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="screenRadius" translate="no">.<a href="#screenRadius">screenRadius</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The radius in pixels of the bounding sphere on the screen below which objects are drawn as impostors.</p>
+						<p>Default is <code>24</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="shadowScreenRadius" translate="no">.<a href="#shadowScreenRadius">shadowScreenRadius</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The radius in shadow map texels of the bounding sphere below which shadow casters are drawn as impostors.</p>
+						<p>Default is <code>12</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="textures" translate="no">.<a href="#textures">textures</a><span class="type-signature"> : Object.&lt;string, <a href="Texture.html">Texture</a>></span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The atlases of the outputs of the bake, <code>null</code> until the views are baked.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="tileSize" translate="no">.<a href="#tileSize">tileSize</a><span class="type-signature"> : <a href="Vector2.html">Vector2</a></span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The size of a view in texels. Updated by <a href="ImpostorAtlas.html#bake">ImpostorAtlas#bake</a>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="tileWidth" translate="no">.<a href="#tileWidth">tileWidth</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The width of a view in texels, the height follows the aspect of the object.</p>
+						<p>Default is <code>128</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="uuid" translate="no">.<a href="#uuid">uuid</a><span class="type-signature"> : string</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The UUID of the atlas.</p>
+					</div>
+				</div>
+				<h2 class="subsection-title">Methods</h2>
+					<h3 class="name name-method" id="bake" translate="no">.<a href="#bake">bake</a><span class="signature">( renderer : <span class="param-type"><a href="WebGPURenderer.html">WebGPURenderer</a></span> )</span><span class="type-signature"> : <a href="ImpostorAtlas.html">ImpostorAtlas</a></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Bakes the views of the object and resets <a href="ImpostorAtlas.html#needsUpdate">ImpostorAtlas#needsUpdate</a>. It can be baked again, after a change
+of the object or of the options: the atlases are replaced, the materials sampling them follow.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">renderer</strong>
+									</td>
+									<td class="description last">
+										<p>The renderer.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> A reference to this atlas.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="dispose" translate="no">.<a href="#dispose">dispose</a><span class="signature">()</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Frees the GPU-related resources of the atlas: its textures and material.</p>
+						</div>
+					</div>
+					<h3 class="name name-method" id="sample" translate="no">.<a href="#sample">sample</a><span class="signature">( name : <span class="param-type">string</span> )</span><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;vec4></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the value of an output of the bake for the current fragment of the impostor: the views nearest to the
+camera, blended by <a href="ImpostorAtlas.html#impostorBlendNode">ImpostorAtlas#impostorBlendNode</a>. The <code>albedo</code> output returns the blended coverage in its
+alpha. Only valid in the materials of impostors.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">name</strong>
+									</td>
+									<td class="description last">
+										<p>The name of the output.</p>
+										<p>Default is <code>'albedo'</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The value.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="sampleRow" translate="no">.<a href="#sampleRow">sampleRow</a><span class="signature">( name : <span class="param-type">string</span>, row : <span class="param-type"><a href="Node.html">Node</a>.&lt;float></span> )</span><span class="type-signature"> : Object</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the two views of a row nearest to the azimuth of the camera, for the current fragment of the impostor:
+the values of an output and the coverage of the views. They are blended by the blend functions, see
+<a href="ImpostorAtlas.html#impostorBlendNode">ImpostorAtlas#impostorBlendNode</a>. Only valid in the materials of impostors.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">name</strong>
+									</td>
+									<td class="description last">
+										<p>The name of the output.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">row</strong>
+									</td>
+									<td class="description last">
+										<p>The row of views.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The two views.</dt>
+						</dl>
+					</div>
+				<h2 class="subsection-title">Source</h2>
+				<p>
+					<a href="https://github.com/mrdoob/three.js/blob/master/examples/jsm/utils/ImpostorAtlas.js" translate="no" target="_blank" rel="noopener">examples/jsm/utils/ImpostorAtlas.js</a>
+				</p>
+			</article>
+		</section>
+<script src="../scripts/linenumber.js"></script>
+<script src="../scripts/page.js"></script>
+</body>
+</html>
