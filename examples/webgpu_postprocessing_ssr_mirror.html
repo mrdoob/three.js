@@ -44,10 +44,10 @@
 	<script type="module">
 
 		import * as THREE from 'three/webgpu';
-		import { pass, mrt, normalView, metalness, roughness, specularColorBlended, velocity, velocityViewZ, screenUV, color, sample, packNormalToRGB, packNormalToOctahedral, unpackOctahedralToNormal, vec2, vec3, vec4, uniform, mix, passTexture, colorSpaceToWorking } from 'three/tsl';
+		import { pass, mrt, normalView, metalness, roughness, velocity, velocityViewZ, screenUV, color, sample, packNormalToRGB, packNormalToOctahedral, unpackOctahedralToNormal, vec2, vec3, vec4, uniform, mix, colorSpaceToWorking, builtinIndirectSpecularContext } from 'three/tsl';
 		import { ssr } from 'three/addons/tsl/display/SSRNode.js';
-		import { depthAwareDownsample } from 'three/addons/tsl/display/DepthAwareDownsampleNode.js';
 		import { smaa } from 'three/addons/tsl/display/SMAANode.js';
+		import { depthAwareDownsample } from 'three/addons/tsl/display/DepthAwareDownsampleNode.js';
 		import { reprojectedBeauty } from 'three/addons/tsl/display/ReprojectedBeautyNode.js';
 
 		import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -57,7 +57,8 @@
 		import { Inspector } from 'three/addons/inspector/Inspector.js';
 
 		const params = {
-			output: 'Beauty', enabled: true, downsample: 0, quality: 0.5, intensity: 1,
+			downsample: 0,
+			output: 'Beauty', enabled: true, quality: 0.5, intensity: 1,
 			maxDistance: 1, thickness: 0.03, binaryRefine: false,
 			roughness: 1, blur: true, blurQuality: 1
 		};
@@ -86,12 +87,6 @@
 				model.traverse( function ( object ) {
 
 					if ( object.material ) {
-
-						if ( object.material.name === 'Lense_Casing' ) {
-
-							object.material.transparent = true;
-
-						}
 
 						// Avoid overdrawing
 						object.material.side = THREE.FrontSide;
@@ -141,19 +136,19 @@
 
 			renderPipeline = new THREE.RenderPipeline( renderer );
 
-			// The execution order for this pipeline is: Pre-Pass -> SSR -> Beauty -> Combine -> SMAA
+			// The execution order for this pipeline is: Pre-Pass -> SSR -> Beauty -> SMAA
 
 			// Pre-pass: Provides the data SSR needs
 
 			const prePass = pass( scene, camera );
+			prePass.transparent = false;
 			prePass.setMRT( mrt( {
-				normal: packNormalToOctahedral( normalView ),
+				output: packNormalToOctahedral( normalView ), // the normals take the color attachment, so the pre-pass does not compute lighting
 				metalrough: vec2( metalness, roughness ), // pack metalness and roughness into a single attachment
-				specular: specularColorBlended, // the material's F0, tints reflections on metals
 				velocity: vec3( velocity, velocityViewZ )
 			} ) );
 
-			const prePassNormal = prePass.getTextureNode( 'normal' ).toInspector( 'Normal', ( node ) => {
+			const prePassNormal = prePass.getTextureNode().toInspector( 'Normal', ( node ) => {
 
 				return colorSpaceToWorking( packNormalToRGB( unpackOctahedralToNormal( node.rg ) ), THREE.SRGBColorSpace );
 
@@ -164,9 +159,8 @@
 
 			} );
 			const prePassMetalRough = prePass.getTextureNode( 'metalrough' ).toInspector( 'Metalness-Roughness' );
-			const prePassSpecular = prePass.getTextureNode( 'specular' ).toInspector( 'Specular' );
 
-			const normalTexture = prePass.getTexture( 'normal' );
+			const normalTexture = prePass.getTexture( 'output' );
 			normalTexture.format = THREE.RGFormat;
 			normalTexture.minFilter = normalTexture.magFilter = THREE.NearestFilter; // octahedral normals can't be filtered across their folds
 
@@ -174,18 +168,19 @@
 			metalRoughTexture.type = THREE.UnsignedByteType; // optimize bandwidth
 			metalRoughTexture.format = THREE.RGFormat;
 
-			prePass.getTexture( 'specular' ).type = THREE.UnsignedByteType;
+			const velocityTexture = prePass.getTexture( 'velocity' );
+			velocityTexture.format = THREE.RGBAFormat;
 
-			// downsample: at a ratio above 1, the reflections are computed from downsampled inputs and upsampled afterwards
-
-			const downsample = depthAwareDownsample( prePassDepth, { normal: prePassNormal, metalrough: prePassMetalRough, specular: prePassSpecular } );
+			const downsample = depthAwareDownsample( prePassDepth, { normal: prePassNormal, metalrough: prePassMetalRough } );
 			downsample.level = params.downsample;
 
-			const sceneDepth = downsample.getTextureNode( 'depth' );
-			const sceneMetalRough = downsample.getTextureNode( 'metalrough' );
+			const gbufferDepth = downsample.getTextureNode( 'depth' );
+			const gbufferNormal = downsample.getTextureNode( 'normal' );
+			const gbufferMetalRough = downsample.getTextureNode( 'metalrough' );
+
 			const sceneNormal = sample( ( uv ) => {
 
-				return unpackOctahedralToNormal( downsample.getTextureNode( 'normal' ).sample( uv ).rg );
+				return unpackOctahedralToNormal( gbufferNormal.sample( uv ).rg );
 
 			} );
 
@@ -196,30 +191,28 @@
 
 			// SSR
 
-			const reflection = ssr( reprojectedBeauty( beautyPass, prePass ), sceneDepth, sceneNormal, {
+			const reflection = ssr( reprojectedBeauty( beautyPass, prePass ), gbufferDepth, sceneNormal, {
 				camera,
-				metalnessNode: sceneMetalRough.r,
-				roughnessNode: sceneMetalRough.g,
-				specularNode: downsample.getTextureNode( 'specular' ),
+				metalnessNode: gbufferMetalRough.r,
 				binaryRefine: params.binaryRefine
 			} ).toInspector( 'SSR' );
 
-			const raw = passTexture( reflection, reflection.getRenderTarget().texture );
-			const blurred = reflection.getTextureNode();
+			const raw = reflection.getTextureNode();
+			const blurred = reflection.getBlurredTextureNode( prePassMetalRough.g ); // debug view, blurred by the pre-pass roughness
 			const blurEnabled = uniform( 1 );
 
-			// Combine (the reflection must come first, otherwise the beauty pass is executed before SSR)
+			// The materials shade the reflection with their BRDF, blurred by their own roughness, and fill the remaining coverage with the environment
 
-			const combined = mix( raw.rgb, blurred.rgb, blurEnabled ).add( beautyPassColor.rgb );
+			const ssrContext = builtinIndirectSpecularContext( mix( raw.sample( screenUV ), reflection.getBlurredTextureNode( roughness ).sample( screenUV ), blurEnabled ) );
 
 			// SMAA
 
-			const spatialAA = smaa( vec4( combined, 1 ) );
+			const spatialAA = smaa( beautyPassColor );
 
 			function updateOutput() {
 
 				let view;
-		
+
 				switch ( params.output ) {
 
 					case 'Beauty': view = spatialAA; break;
@@ -228,6 +221,9 @@
 					case 'Coverage': view = vec4( raw.aaa, 1 ); break;
 
 				}
+
+				beautyPass.contextNode = params.enabled ? ssrContext : null;
+				beautyPass.needsUpdate = true;
 
 				renderPipeline.outputNode = params.enabled ? view : beautyPass;
 				renderPipeline.outputColorTransform = ! params.enabled || params.output !== 'Coverage';
@@ -247,13 +243,13 @@
 			displayGui.add( params, 'output', [ 'Beauty', 'SSR', 'SSR DN', 'Coverage' ] ).name( 'Output' ).info( 'DN means denoise; this mirror example uses spatial blur rather than stochastic denoising.' ).onChange( updateOutput );
 
 			const ssrGui = renderer.inspector.createParameters( 'SSR' );
+			ssrGui.add( params, 'enabled' ).name( 'Enabled' ).onChange( updateOutput );
 			ssrGui.add( params, 'downsample', { '1': 0, '2': 1, '4': 2 } ).name( 'Downsample' ).onChange( ( value ) => {
 
 				downsample.level = Number( value );
 				renderPipeline.needsUpdate = true;
 
 			} );
-			ssrGui.add( params, 'enabled' ).name( 'Enabled' ).onChange( updateOutput );
 			ssrGui.add( params, 'intensity', 0, 1 ).name( 'Intensity' ).onChange( updateParameters );
 			ssrGui.add( params, 'quality', 0, 1, 0.01 ).name( 'Quality' ).onChange( updateParameters );
 			ssrGui.add( params, 'binaryRefine' ).name( 'Binary refine' ).onChange( updateParameters );

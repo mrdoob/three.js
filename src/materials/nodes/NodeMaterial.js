@@ -1069,9 +1069,11 @@ class NodeMaterial extends Material {
 
 		}
 
-		if ( builder.context.getAO ) {
+		const contextAONode = builder.context.ao;
 
-			aoNode = builder.context.getAO( aoNode, builder );
+		if ( contextAONode && builder.material.transparent !== true ) {
+
+			aoNode = aoNode !== null ? aoNode.mul( contextAONode ) : contextAONode;
 
 		}
 
@@ -1120,9 +1122,17 @@ class NodeMaterial extends Material {
 
 		let outgoingLightNode = this.setupOutgoingLight( builder );
 
-		if ( lightsNode && ( materialLightings.length > 0 || lightsNode.hasLights !== false ) ) {
+		let lightingModel = null;
+		let needsLighting = false;
 
-			const lightingModel = this.setupLightingModel( builder ) || null;
+		if ( lightsNode ) {
+
+			lightingModel = this.setupLightingModel( builder ) || null;
+			needsLighting = materialLightings.length > 0 || ( lightingModel !== null ? lightingModel.isRequired( lightsNode ) : lightsNode.hasLights !== false );
+
+		}
+
+		if ( needsLighting ) {
 
 			outgoingLightNode = lightingContext( lightsNode, lightingModel, materialLightings, backdropNode, backdropAlphaNode );
 

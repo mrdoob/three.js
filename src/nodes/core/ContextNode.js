@@ -1,6 +1,5 @@
 import Node from './Node.js';
 import { addMethodChaining } from '../tsl/TSLCore.js';
-import { warn } from '../../utils.js';
 import { mergeContext } from './NodeUtils.js';
 
 /**
@@ -94,23 +93,22 @@ class ContextNode extends Node {
 	}
 
 	/**
-	 * Gathers the context data from all parent context nodes.
+	 * Gathers the context data from this node and the context nodes it wraps.
 	 *
 	 * @return {Object} The gathered context data.
 	 */
 	getFlowContextData() {
 
 		let data = {};
+		let node = this;
 
-		this.traverse( ( node ) => {
+		while ( node !== null && node.isContextNode === true ) {
 
-			if ( node.isContextNode === true ) {
+			data = mergeContext( data, node.value );
 
-				data = mergeContext( data, node.value );
+			node = node.node;
 
-			}
-
-		} );
+		}
 
 		return data;
 
@@ -230,17 +228,8 @@ export function builtinShadowContext( shadowNode, light, node = null ) {
 
 	return context( node, {
 
-		getShadow: ( { light: shadowLight, shadowColorNode } ) => {
-
-			if ( light === shadowLight ) {
-
-				return shadowColorNode.mul( shadowNode );
-
-			}
-
-			return shadowColorNode;
-
-		}
+		shadow: shadowNode,
+		shadowLight: light
 
 	} );
 
@@ -259,13 +248,7 @@ export function builtinAOContext( aoNode, node = null ) {
 
 	return context( node, {
 
-		getAO: ( inputNode, { material } ) => {
-
-			if ( material.transparent === true ) return inputNode;
-
-			return inputNode !== null ? inputNode.mul( aoNode ) : aoNode;
-
-		}
+		ao: aoNode
 
 	} );
 
@@ -287,34 +270,38 @@ export function builtinIndirectDiffuseContext( diffuseNode, node = null ) {
 
 	return context( node, {
 
-		getIndirectDiffuse: ( { material } ) => material.transparent === true ? null : diffuseNode
+		indirectDiffuse: diffuseNode
 
 	} );
 
 }
 
 /**
- * TSL function for defining a label context value for a given node.
+ * TSL function for defining a built-in indirect specular context for a given node. The node holds
+ * radiance in RGB and coverage in alpha, e.g. screen space reflections. The materials add the radiance
+ * as is and scale their own radiance by one minus the coverage, then shade the sum with their BRDF.
+ * The context skips materials with `transparent` enabled.
  *
  * @tsl
  * @function
- * @deprecated
- * @param {Node} node - The node whose context should be modified.
- * @param {string} name - The name/label to set.
+ * @param {Node<vec4>} specularNode - The indirect specular radiance and coverage node to apply.
+ * @param {Node} [node=null] - The node whose context should be modified.
  * @returns {ContextNode}
  */
-export function label( node, name ) {
+export function builtinIndirectSpecularContext( specularNode, node = null ) {
 
-	warn( 'TSL: "label()" has been deprecated. Use "setName()" instead.' ); // @deprecated r179
+	return context( node, {
 
-	return setName( node, name );
+		indirectSpecular: specularNode
+
+	} );
 
 }
 
 addMethodChaining( 'context', context );
-addMethodChaining( 'label', label );
 addMethodChaining( 'uniformFlow', uniformFlow );
 addMethodChaining( 'setName', setName );
 addMethodChaining( 'builtinShadowContext', ( node, shadowNode, light ) => builtinShadowContext( shadowNode, light, node ) );
 addMethodChaining( 'builtinAOContext', ( node, aoValue ) => builtinAOContext( aoValue, node ) );
 addMethodChaining( 'builtinIndirectDiffuseContext', ( node, diffuseValue ) => builtinIndirectDiffuseContext( diffuseValue, node ) );
+addMethodChaining( 'builtinIndirectSpecularContext', ( node, specularValue ) => builtinIndirectSpecularContext( specularValue, node ) );

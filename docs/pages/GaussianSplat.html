@@ -61,6 +61,23 @@ scene.add( splats );
 										<p>Default is <code>true</code>.</p>
 									</td>
 								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">antialiased</strong>
+									</td>
+									<td class="description last">
+										<p>Whether the splats were trained with antialiasing (Mip-Splatting), and scale their opacities to compensate. Defaults to <code>splatGeometry.userData.antialiased</code> if set by the loader, otherwise <code>true</code>.</p>
+										<p>Default is <code>true</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">filterSize</strong>
+									</td>
+									<td class="description last">
+										<p>The filter size of the 2D splat kernel. Defaults to 0.1 (Mip-Splatting) if <code>antialiased</code> is <code>true</code>, otherwise 0.3 (standard 3DGS). Provide this argument if your splat was trained with a different filter size.</p>
+									</td>
+								</tr>
 							</tbody>
 						</table>
 									</td>
@@ -119,6 +136,16 @@ what is drawn.</p>
 <p>Each splat is expanded by its own extent rather than treated as a point, so the bounds cover
 what is drawn.</p>
 						</div>
+					</div>
+					<h3 class="name name-method" id="dispose" translate="no">.<a href="#dispose">dispose</a><span class="signature">()</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Frees the GPU-related resources allocated by this instance. Call this
+method whenever the splat instance is no longer used in your app.</p>
+						</div>
+						<dl class="details">
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="Mesh.html#dispose">Mesh#dispose</a></dt>
+						</dl>
 					</div>
 					<h3 class="name name-method" id="raycast" translate="no">.<a href="#raycast">raycast</a><span class="signature">( raycaster : <span class="param-type"><a href="Raycaster.html">Raycaster</a></span>, intersects : <span class="param-type">Array.&lt;Object></span> )</span> </h3>
 					<div class="method">

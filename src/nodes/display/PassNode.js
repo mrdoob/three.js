@@ -820,10 +820,11 @@ class PassNode extends Node {
 	 *
 	 * @async
 	 * @param {Renderer} renderer - The renderer.
+	 * @param {Renderer~CompileOptions} [options] - The compile options.
 	 * @return {Promise} A Promise that resolves when the compile has been finished.
 	 * @see {@link Renderer#compileAsync}
 	 */
-	async compileAsync( renderer ) {
+	async compileAsync( renderer, options ) {
 
 		const currentRenderTarget = renderer.getRenderTarget();
 		const currentMRT = renderer.getMRT();
@@ -842,7 +843,7 @@ class PassNode extends Node {
 
 		if ( this.contextNode !== null ) renderer.contextNode = this._getContextNode( renderer );
 
-		const promise = renderer.compileAsync( this.scene, this.camera );
+		const promise = renderer.compileAsync( this.scene, this.camera, null, options );
 
 		renderer.setRenderTarget( currentRenderTarget );
 		renderer.setMRT( currentMRT );
@@ -852,9 +853,30 @@ class PassNode extends Node {
 
 	}
 
-	setup( { renderer } ) {
+	setup( builder ) {
 
-		this._setupRenderTarget( renderer );
+		// the nodes the context provides to the materials are inputs of this pass, so the passes they depend on are updated before it.
+		// they are built in a stack of their own since only their updates are needed, not their code
+
+		if ( this.contextNode !== null ) {
+
+			const contextData = this.contextNode.getFlowContextData();
+
+			builder.addStack();
+
+			for ( const name in contextData ) {
+
+				const value = contextData[ name ];
+
+				if ( value && value.isNode === true ) value.build( builder );
+
+			}
+
+			builder.removeStack();
+
+		}
+
+		this._setupRenderTarget( builder.renderer );
 
 		return this.scope === PassNode.COLOR ? this.getTextureNode() : this.getLinearDepthNode();
 

@@ -15,21 +15,13 @@
 			</header>
 			<article>
 				<div class="container-overview">
-					<h3 class="name name-method" id="BitonicSort" translate="no">new <a href="#BitonicSort">BitonicSort</a><span class="signature">( renderer : <span class="param-type"><a href="Renderer.html">Renderer</a></span>, dataBuffer : <span class="param-type"><a href="StorageBufferNode.html">StorageBufferNode</a></span>, options : <span class="param-type">Object</span> )</span> </h3>
+					<h3 class="name name-method" id="BitonicSort" translate="no">new <a href="#BitonicSort">BitonicSort</a><span class="signature">( dataBuffer : <span class="param-type"><a href="StorageBufferNode.html">StorageBufferNode</a></span>, options : <span class="param-type">Object</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Constructs a new light probe helper.</p>
+							<p>Constructs a Bitonic Sort helper class.</p>
 						</div>
 						<table class="params">
 							<tbody>
-								<tr>
-									<td class="name">
-										<strong translate="no">renderer</strong>
-									</td>
-									<td class="description last">
-										<p>The current scene's renderer.</p>
-									</td>
-								</tr>
 								<tr>
 									<td class="name">
 										<strong translate="no">dataBuffer</strong>
@@ -45,6 +37,19 @@
 									<td class="description last">
 										<p>Options that modify the bitonic sort.</p>
 										<p>Default is <code>{}</code>.</p>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">workgroupSize</strong>
+									</td>
+									<td class="description last">
+										<p>The workgroup size of the compute shaders executed during the sort.</p>
+										<p>Default is <code>64</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
 									</td>
 								</tr>
 							</tbody>

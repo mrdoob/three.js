@@ -30,6 +30,12 @@ Default is `true`.
 
 A reference to the pass node.
 
+### .updateMatrix : boolean (readonly)
+
+Returns `false` because pass textures are sampled directly in render target UVs.
+
+**Overrides:** [TextureNode#updateMatrix](TextureNode.html#updateMatrix)
+
 ## Source
 
 [src/nodes/display/PassNode.js](https://github.com/mrdoob/three.js/blob/master/src/nodes/display/PassNode.js)

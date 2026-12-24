@@ -70,13 +70,34 @@ context of Transform Feedback.</p>
 					</div>
 				</div>
 				<div class="member">
-					<h3 class="name" id="uniformGroups" translate="no">.<a href="#uniformGroups">uniformGroups</a><span class="type-signature"> : Object.&lt;string, Object.&lt;string, <a href="NodeUniformsGroup.html">NodeUniformsGroup</a>>></span> </h3>
+					<h3 class="name" id="uniformGroups" translate="no">.<a href="#uniformGroups">uniformGroups</a><span class="type-signature"> : Object.&lt;string, <a href="NodeUniformsGroup.html">NodeUniformsGroup</a>></span> </h3>
 					<div class="description">
-						<p>A dictionary holds for each shader stage ('vertex', 'fragment', 'compute')
-another dictionary which manages UBOs per group ('render','frame','object').</p>
+						<p>A dictionary that holds the UBO of each uniform group ('render','frame','object')
+by group name. The UBOs are shared by all shader stages.</p>
 					</div>
 				</div>
 				<h2 class="subsection-title">Methods</h2>
+					<h3 class="name name-method" id="addSamplerNode" translate="no">.<a href="#addSamplerNode">addSamplerNode</a><span class="signature">( textureNode : <span class="param-type"><a href="TextureNode.html">TextureNode</a></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>GLSL samples textures without separate samplers.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">textureNode</strong>
+									</td>
+									<td class="description last">
+										<p>The texture node.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="NodeBuilder.html#addSamplerNode">NodeBuilder#addSamplerNode</a></dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="buildCode" translate="no">.<a href="#buildCode">buildCode</a><span class="signature">()</span> </h3>
 					<div class="method">
 						<div class="description">
@@ -156,7 +177,7 @@ but WebGLBackend does not implement it.</p>
 							</tbody>
 						</table>
 					</div>
-					<h3 class="name name-method" id="enableHardwareClipping" translate="no">.<a href="#enableHardwareClipping">enableHardwareClipping</a><span class="signature">( planeCount : <span class="param-type">string</span> )</span> </h3>
+					<h3 class="name name-method" id="enableHardwareClipping" translate="no">.<a href="#enableHardwareClipping">enableHardwareClipping</a><span class="signature">( planeCount : <span class="param-type">number</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Enables hardware clipping.</p>
@@ -239,11 +260,11 @@ but WebGLBackend does not implement it.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The GLSL snippet that defines a const variable.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="generatePBO" translate="no">.<a href="#generatePBO">generatePBO</a><span class="signature">( storageArrayElementNode : <span class="param-type"><a href="StorageArrayElementNode.html">StorageArrayElementNode</a></span> )</span><span class="type-signature"> : string</span> </h3>
+					<h3 class="name name-method" id="generatePBO" translate="no">.<a href="#generatePBO">generatePBO</a><span class="signature">( storageArrayElementNode : <span class="param-type"><a href="ArrayElementNode.html">ArrayElementNode</a></span> )</span><span class="type-signature"> : string</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Setups the Pixel Buffer Object (PBO) for the given storage
-buffer node.</p>
+							<p>Generates the code that reads the given storage array element from
+the Pixel Buffer Object (PBO) of its storage buffer.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -252,13 +273,13 @@ buffer node.</p>
 										<strong translate="no">storageArrayElementNode</strong>
 									</td>
 									<td class="description last">
-										<p>The storage array element node.</p>
+										<p>The element node of the storage buffer.</p>
 									</td>
 								</tr>
 							</tbody>
 						</table>
 						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The property name.</dt>
+							<dt class="tag-returns"><strong>Returns:</strong> The name of the variable holding the element.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="generateTexture" translate="no">.<a href="#generateTexture">generateTexture</a><span class="signature">( texture : <span class="param-type"><a href="Texture.html">Texture</a></span>, textureProperty : <span class="param-type">string</span>, uvSnippet : <span class="param-type">string</span>, depthSnippet : <span class="param-type">string</span>, offsetSnippet : <span class="param-type">string</span> )</span><span class="type-signature"> : string</span> </h3>
@@ -922,7 +943,7 @@ against a reference value.</p>
 							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="NodeBuilder.html#getDrawIndex">NodeBuilder#getDrawIndex</a></dt>
 						</dl>
 						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The drawIndex shader string. Returns <code>null</code> if <code>WEBGL_multi_draw</code> isn't supported by the device.</dt>
+							<dt class="tag-returns"><strong>Returns:</strong> The drawIndex shader string. Returns a uniform if <code>WEBGL_multi_draw</code> isn't supported by the device.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getExtensions" translate="no">.<a href="#getExtensions">getExtensions</a><span class="signature">( shaderStage : <span class="param-type">string</span> )</span><span class="type-signature"> : string</span> </h3>
@@ -1234,6 +1255,39 @@ or the linearized index of an compute invocation within a grid of workgroups.</p
 						</dl>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The resolved method name.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="getTextureParameters" translate="no">.<a href="#getTextureParameters">getTextureParameters</a><span class="signature">( name : <span class="param-type">string</span>, textureNode : <span class="param-type"><a href="TextureNode.html">TextureNode</a></span> )</span><span class="type-signature"> : Object.&lt;string, <a href="Node.html">Node</a>></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the parameters that pass a texture to a function: the texture and its y-flip.
+Cube textures are not flipped, see <a href="CubeTextureNode.html#setupUV">CubeTextureNode#setupUV</a>.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">name</strong>
+									</td>
+									<td class="description last">
+										<p>The name of the texture parameter.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">textureNode</strong>
+									</td>
+									<td class="description last">
+										<p>The texture node.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="NodeBuilder.html#getTextureParameters">NodeBuilder#getTextureParameters</a></dt>
+						</dl>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The nodes of the parameters, by name.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getTransforms" translate="no">.<a href="#getTransforms">getTransforms</a><span class="signature">( shaderStage : <span class="param-type">string</span> )</span><span class="type-signature"> : string</span> </h3>

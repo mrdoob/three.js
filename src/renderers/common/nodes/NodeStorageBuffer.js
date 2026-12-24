@@ -45,6 +45,15 @@ class NodeStorageBuffer extends StorageBuffer {
 		 */
 		this.groupNode = groupNode;
 
+		/**
+		 * This flag can be used for type testing.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 * @default true
+		 */
+		this.isNodeStorageBuffer = true;
+
 	}
 
 	/**

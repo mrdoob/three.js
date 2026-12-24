@@ -13,13 +13,7 @@
 	<h1 translate="no">LightProbeHelper</h1>
 		<section>
 			<header>
-				<div class="class-description"><p>Renders a sphere to visualize a light probe in the scene.</p>
-<p>This helper can only be used with <a href="WebGLRenderer.html">WebGLRenderer</a>.
-When using <a href="WebGPURenderer.html">WebGPURenderer</a>, import from <code>LightProbeHelperGPU.js</code>.</p></div>
-				<h2>Code Example</h2>
-				<div translate="no"><pre><code class="language-js">const helper = new LightProbeHelper( lightProbe );
-scene.add( helper );
-</code></pre></div>
+				<div class="class-description"><p>This helper no longer renders anything.</p></div>
 			</header>
 			<article>
 				<h2 class="subsection-title">Import</h2>
@@ -39,7 +33,7 @@ scene.add( helper );
 										<strong translate="no">lightProbe</strong>
 									</td>
 									<td class="description last">
-										<p>The light probe to visualize.</p>
+										<p>The light probe.</p>
 									</td>
 								</tr>
 								<tr>
@@ -53,13 +47,16 @@ scene.add( helper );
 								</tr>
 							</tbody>
 						</table>
+						<dl class="details">
+							<dt class="important tag-deprecated"><strong>Deprecated:</strong> since r188. Use <a href="LightProbeGridHelperWebGL.html">LightProbeGridHelperWebGL</a> instead.</dt>
+						</dl>
 					</div>
 				</div>
 				<h2 class="subsection-title">Properties</h2>
 				<div class="member">
 					<h3 class="name" id="lightProbe" translate="no">.<a href="#lightProbe">lightProbe</a><span class="type-signature"> : <a href="LightProbe.html">LightProbe</a></span> </h3>
 					<div class="description">
-						<p>The light probe to visualize.</p>
+						<p>The light probe.</p>
 					</div>
 				</div>
 				<div class="member">

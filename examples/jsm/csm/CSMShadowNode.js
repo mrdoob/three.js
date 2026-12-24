@@ -336,7 +336,7 @@ class CSMShadowNode extends ShadowBaseNode {
 
 				// expand the shadow extents by the fade margin if fade is enabled.
 				const camera = this.camera;
-				const far = Math.max( camera.far, this.maxFar );
+				const far = Math.min( camera.far, this.maxFar );
 				const linearDepth = frustum.vertices.far[ 0 ].z / ( far - camera.near );
 				const margin = 0.25 * Math.pow( linearDepth, 2.0 ) * ( far - camera.near );
 
@@ -358,6 +358,10 @@ class CSMShadowNode extends ShadowBaseNode {
 	 * Applications must call this method every time they change camera or CSM settings.
 	 */
 	updateFrustums() {
+
+		// the frustums are computed with the camera when the node is initialized
+
+		if ( this.mainFrustum === null ) return;
 
 		this._getBreaks();
 		this._initCascades();

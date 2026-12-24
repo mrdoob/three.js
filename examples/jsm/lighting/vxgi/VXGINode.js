@@ -559,7 +559,7 @@ class VXGINode extends Node {
 
 		} );
 
-		const result = gi().toConst();
+		const result = gi();
 
 		this._material.contextNode = context( this._sharedContext );
 		this._material.fragmentNode = outputStruct( result.w, vec4( result.xyz, 1 ) );

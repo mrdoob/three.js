@@ -1,5 +1,5 @@
-import { RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType, warnOnce } from 'three/webgpu';
-import { Fn, float, uv, uniform, convertToTexture, vec2, vec4, passTexture, premultiplyAlpha, unpremultiplyAlpha, context, texture } from 'three/tsl';
+import { FloatType, LinearFilter, RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType, warnOnce } from 'three/webgpu';
+import { Fn, uv, uniform, convertToTexture, vec2, vec4, passTexture, premultiplyAlpha, unpremultiplyAlpha, context, texture } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 
@@ -55,12 +55,20 @@ class GaussianBlurNode extends Node {
 		this.sigma = sigma;
 
 		/**
-		 * A uniform node holding the inverse resolution value.
+		 * The horizontal texel step.
 		 *
 		 * @private
 		 * @type {UniformNode<vec2>}
 		 */
-		this._invSize = uniform( new Vector2() );
+		this._horizontalStep = uniform( new Vector2() );
+
+		/**
+		 * The vertical texel step.
+		 *
+		 * @private
+		 * @type {UniformNode<vec2>}
+		 */
+		this._verticalStep = uniform( new Vector2() );
 
 		/**
 		 * The render target used for the horizontal pass.
@@ -153,7 +161,8 @@ class GaussianBlurNode extends Node {
 		width = Math.max( Math.round( width * this.resolutionScale ), 1 );
 		height = Math.max( Math.round( height * this.resolutionScale ), 1 );
 
-		this._invSize.value.set( 1 / width, 1 / height );
+		this._horizontalStep.value.set( 1 / width, 0 );
+		this._verticalStep.value.set( 0, 1 / height );
 		this._horizontalRT.setSize( width, height );
 		this._verticalRT.setSize( width, height );
 
@@ -248,22 +257,21 @@ class GaussianBlurNode extends Node {
 			const kernelSize = 3 + ( 2 * this.sigma );
 			const gaussianCoefficients = this._getCoefficients( kernelSize );
 
-			const invSize = this._invSize;
-			const direction = directionNode.mul( passDirection );
+			const uvStep = directionNode.mul( passDirection );
 
 			const diffuseSum = vec4( sampleTexture( uvNode ).mul( gaussianCoefficients[ 0 ] ) ).toVar();
 
-			for ( let i = 1; i < kernelSize; i ++ ) {
+			const merge = this._canMergeTaps( textureNode.value );
+			const taps = this._getTaps( gaussianCoefficients, merge );
 
-				const x = float( i );
-				const w = float( gaussianCoefficients[ i ] );
+			for ( const { offset, weight } of taps ) {
 
-				const uvOffset = vec2( direction.mul( invSize.mul( x ) ) ).toVar();
+				const uvOffset = uvStep.mul( offset ).toVar();
 
 				const sample1 = sampleTexture( uvNode.add( uvOffset ) );
 				const sample2 = sampleTexture( uvNode.sub( uvOffset ) );
 
-				diffuseSum.addAssign( sample1.add( sample2 ).mul( w ) );
+				diffuseSum.addAssign( sample1.add( sample2 ).mul( weight ) );
 
 			}
 
@@ -277,14 +285,14 @@ class GaussianBlurNode extends Node {
 
 		this._hMaterial = this._hMaterial || ( new NodeMaterial() );
 		this._hMaterial.contextNode = context( builder.getSharedContext() );
-		this._hMaterial.fragmentNode = blur( hTextureNode, vec2( 1, 0 ) );
+		this._hMaterial.fragmentNode = blur( hTextureNode, this._horizontalStep );
 		this._hMaterial.name = 'Gaussian_blur_horizontal';
 		this._hMaterial.needsUpdate = true;
 
 		const vTextureNode = texture( this._horizontalRT.texture, uv() );
 
 		this._vMaterial = this._vMaterial || new NodeMaterial();
-		this._vMaterial.fragmentNode = blur( vTextureNode, vec2( 0, 1 ) );
+		this._vMaterial.fragmentNode = blur( vTextureNode, this._verticalStep );
 		this._vMaterial.name = 'Gaussian_blur_vertical';
 		this._vMaterial.needsUpdate = true;
 
@@ -347,6 +355,57 @@ class GaussianBlurNode extends Node {
 		}
 
 		return coefficients.map( c => c / sum );
+
+	}
+
+	/**
+	 * Returns whether adjacent taps can be merged into one bilinear fetch when sampling
+	 * the given texture. Only possible for taps one texel apart and not with premultiplied
+	 * alpha since lerp runs before multiply.
+	 *
+	 * @private
+	 * @param {Texture} texture - The texture to sample.
+	 * @return {boolean}
+	 */
+	_canMergeTaps( texture ) {
+
+		const isTexelStep = ( this.directionNode === null || this.directionNode === 1 ) && this.resolutionScale === 1;
+
+		return isTexelStep && this.premultipliedAlpha === false && texture.magFilter === LinearFilter && texture.type !== FloatType;
+
+	}
+
+	/**
+	 * Computes the offsets and weights of the taps on one side of the kernel.
+	 *
+	 * @private
+	 * @param {Array<number>} coefficients - The gaussian coefficients.
+	 * @param {boolean} merge - Whether to merge adjacent taps or not.
+	 * @return {Array<Object>}
+	 */
+	_getTaps( coefficients, merge ) {
+
+		const taps = [];
+
+		for ( let i = 1; i < coefficients.length; i ++ ) {
+
+			let offset = i;
+			let weight = coefficients[ i ];
+
+			if ( merge === true && i + 1 < coefficients.length ) {
+
+				const next = coefficients[ ++ i ];
+
+				weight += next;
+				offset += next / weight;
+
+			}
+
+			taps.push( { offset, weight } );
+
+		}
+
+		return taps;
 
 	}
 

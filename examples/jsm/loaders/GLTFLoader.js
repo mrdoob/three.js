@@ -2681,7 +2681,7 @@ class GLTFParser {
 		this.textureCache = {};
 
 		// Track node names, to ensure no duplicates
-		this.nodeNamesUsed = {};
+		this.nodeNamesUsed = new Map();
 
 		// Use an ImageBitmapLoader if imageBitmaps are supported. Moves much of the
 		// expensive work of uploading a texture to the GPU off the main thread.
@@ -3839,13 +3839,16 @@ class GLTFParser {
 
 		const sanitizedName = PropertyBinding.sanitizeNodeName( originalName || '' );
 
-		if ( sanitizedName in this.nodeNamesUsed ) {
+		if ( this.nodeNamesUsed.has( sanitizedName ) ) {
 
-			return sanitizedName + '_' + ( ++ this.nodeNamesUsed[ sanitizedName ] );
+			const count = this.nodeNamesUsed.get( sanitizedName ) + 1;
+			this.nodeNamesUsed.set( sanitizedName, count );
+
+			return sanitizedName + '_' + count;
 
 		} else {
 
-			this.nodeNamesUsed[ sanitizedName ] = 0;
+			this.nodeNamesUsed.set( sanitizedName, 0 );
 
 			return sanitizedName;
 

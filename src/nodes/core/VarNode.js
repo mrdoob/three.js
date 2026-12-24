@@ -26,10 +26,17 @@ class VarNode extends Node {
 	 * @param {Node} node - The node for which a variable should be created.
 	 * @param {?string} [name=null] - The name of the variable in the shader.
 	 * @param {boolean} [readOnly=false] - The read-only flag.
+	 * @param {?('private')} [addressSpace=null] - The address space of the variable.
 	 */
-	constructor( node, name = null, readOnly = false ) {
+	constructor( node, name = null, readOnly = false, addressSpace = null ) {
 
 		super();
+
+		if ( addressSpace !== null && addressSpace !== 'private' ) {
+
+			throw new Error( `THREE.TSL: Address space "${ addressSpace }" is not supported by ".toVar()".` );
+
+		}
 
 		/**
 		 * The node for which a variable should be created.
@@ -90,13 +97,23 @@ class VarNode extends Node {
 		 */
 		this.assignable = false;
 
+		/**
+		 * The address space of the variable. A `'private'` variable is declared in module scope.
+		 * By default the node system defines where the variable is declared.
+		 *
+		 * @type {?('private')}
+		 * @default null
+		 */
+		this.addressSpace = addressSpace;
+
 	}
 
 	isDeadCode( builder ) {
 
-		// the declaration is a write, the variable is dead code if it is never read
+		// the declaration is a write, the variable is dead code if it is never read.
+		// a global variable can be read after the function that is being built
 
-		return builder.hasReadUsage( this ) === false;
+		return builder.isGlobalVariable( this ) === false && builder.hasReadUsage( this ) === false;
 
 	}
 
@@ -194,13 +211,23 @@ class VarNode extends Node {
 
 		}
 
+		// A function just refers to a global variable, which is assigned where it is declared.
+		if ( builder.buildStage === 'generate' && builder.isGlobalVariable( this ) ) {
+
+			const type = builder.getVectorType( this.getNodeType( builder ) );
+			const nodeVar = builder.getVarFromNode( this, this.name, type, undefined, false, false, undefined, this.addressSpace );
+
+			return builder.format( builder.getPropertyName( nodeVar ), type, output );
+
+		}
+
 		return super.build( builder, output );
 
 	}
 
 	generate( builder ) {
 
-		const { node, name, readOnly } = this;
+		const { node, name, readOnly, addressSpace } = this;
 
 		const nodeType = this.getNodeType( builder );
 
@@ -221,7 +248,7 @@ class VarNode extends Node {
 		const vectorType = builder.getVectorType( nodeType );
 		const snippet = node.build( builder, vectorType );
 
-		const nodeVar = builder.getVarFromNode( this, name, vectorType, undefined, readOnly, this.assignable );
+		const nodeVar = builder.getVarFromNode( this, name, vectorType, undefined, readOnly, this.assignable, undefined, addressSpace );
 
 		const propertyName = builder.getPropertyName( nodeVar );
 
@@ -269,9 +296,10 @@ const createVar = /*@__PURE__*/ nodeProxy( VarNode );
  * @function
  * @param {Node} node - The node for which a variable should be created.
  * @param {?string} [name=null] - The name of the variable in the shader.
+ * @param {?('private')} [addressSpace=null] - The address space of the variable. A `'private'` variable is declared in module scope.
  * @returns {VarNode}
  */
-export const Var = ( node, name = null ) => createVar( node, name ).toStack();
+export const Var = ( node, name = null, addressSpace = null ) => createVar( node, name, undefined, addressSpace ).toStack();
 
 /**
  * TSL function for creating a const node.
