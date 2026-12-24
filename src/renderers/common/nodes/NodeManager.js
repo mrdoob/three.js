@@ -3,6 +3,7 @@ import ChainMap from '../ChainMap.js';
 import NodeBuilderState from './NodeBuilderState.js';
 import NodeMaterial from '../../../materials/nodes/NodeMaterial.js';
 import { cubeMapNode } from '../../../nodes/utils/CubeMapNode.js';
+import { backgroundBlur } from '../../../nodes/utils/BackgroundBlurNode.js';
 import { NodeFrame, NodeUpdateType, StackTrace } from '../../../nodes/Nodes.js';
 import { renderGroup, cubeTexture, texture, textureMatrix, fog, rangeFogFactor, densityFogFactor, reference, pmremTexture, screenUV, uniform, vec3 } from '../../../nodes/TSL.js';
 import { builtin } from '../../../nodes/accessors/BuiltinNode.js';
@@ -521,49 +522,52 @@ class NodeManager extends DataMap {
 
 		if ( background ) {
 
-			const forceUpdate = ( scene.backgroundBlurriness === 0 && sceneData.backgroundBlurriness > 0 ) || ( scene.backgroundBlurriness > 0 && sceneData.backgroundBlurriness === 0 );
+			const forceUpdate = ( scene.backgroundBlurriness > 0 ) !== ( sceneData.backgroundBlurriness > 0 );
 
 			if ( sceneData.background !== background || forceUpdate ) {
 
-				const backgroundNode = this.getCacheNode( 'background', background, () => {
+				const isEnvironmentMap = background.isCubeTexture === true || background.mapping === EquirectangularReflectionMapping || background.mapping === EquirectangularRefractionMapping;
+				let backgroundNode;
 
-					if ( background.isCubeTexture === true || background.mapping === EquirectangularReflectionMapping || background.mapping === EquirectangularRefractionMapping ) {
+				if ( isEnvironmentMap && scene.backgroundBlurriness > 0 && background.isPMREMTexture === false ) {
 
-						if ( scene.backgroundBlurriness > 0 || background.isPMREMTexture === true ) {
+					backgroundNode = this.getCacheNode( 'backgroundBlur', scene, () => backgroundBlur() );
 
-							return pmremTexture( background );
+				} else {
 
-						} else {
+					backgroundNode = this.getCacheNode( 'background', background, () => {
 
-							let envMap;
+						if ( isEnvironmentMap ) {
 
-							if ( background.isCubeTexture === true ) {
+							if ( background.isPMREMTexture === true ) {
 
-								envMap = cubeTexture( background );
+								return pmremTexture( background );
+
+							} else if ( background.isCubeTexture === true ) {
+
+								return cubeMapNode( cubeTexture( background ) );
 
 							} else {
 
-								envMap = texture( background );
+								return cubeMapNode( texture( background ) );
 
 							}
 
-							return cubeMapNode( envMap );
+						} else if ( background.isTexture === true ) {
+
+							const backgroundUV = textureMatrix( background ).mul( vec3( screenUV.flipY(), 1 ) ).xy;
+
+							return texture( background, backgroundUV );
+
+						} else if ( background.isColor !== true ) {
+
+							error( 'WebGPUNodes: Unsupported background configuration.', background );
 
 						}
 
-					} else if ( background.isTexture === true ) {
+					} );
 
-						const backgroundUV = textureMatrix( background ).mul( vec3( screenUV.flipY(), 1 ) ).xy;
-
-						return texture( background, backgroundUV );
-
-					} else if ( background.isColor !== true ) {
-
-						error( 'WebGPUNodes: Unsupported background configuration.', background );
-
-					}
-
-				}, forceUpdate );
+				}
 
 				sceneData.backgroundNode = backgroundNode;
 				sceneData.background = background;
@@ -587,18 +591,17 @@ class NodeManager extends DataMap {
 	 * @param {string} type - The type of object to cache.
 	 * @param {Object} object - The object.
 	 * @param {Function} callback - A callback that produces a node representation for the given object.
-	 * @param {boolean} [forceUpdate=false] - Whether an update should be enforced or not.
 	 * @return {Node} The node representation.
 	 */
-	getCacheNode( type, object, callback, forceUpdate = false ) {
+	getCacheNode( type, object, callback ) {
 
 		const nodeCache = this.cacheLib[ type ] || ( this.cacheLib[ type ] = new WeakMap() );
 
 		let node = nodeCache.get( object );
 
-		if ( node === undefined || forceUpdate ) {
+		if ( node === undefined ) {
 
-			if ( node === undefined && object.isTexture === true ) {
+			if ( object.isTexture === true ) {
 
 				const onTextureDispose = () => {
 

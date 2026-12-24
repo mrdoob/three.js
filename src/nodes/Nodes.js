@@ -41,8 +41,7 @@ export { default as UniformNode } from './core/UniformNode.js';
 export { default as VarNode } from './core/VarNode.js';
 export { default as VaryingNode } from './core/VaryingNode.js';
 
-import * as NodeUtils from './core/NodeUtils.js';
-export { NodeUtils };
+export * as NodeUtils from './core/NodeUtils.js';
 
 // accessors
 export { default as BufferAttributeNode } from './accessors/BufferAttributeNode.js';
