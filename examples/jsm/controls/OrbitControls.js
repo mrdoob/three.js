@@ -194,7 +194,7 @@ class OrbitControls extends Controls {
 		 * must be a sub-interval of `[ - 2 PI, 2 PI ]`, with `( max - min < 2 PI )`.
 		 *
 		 * @type {number}
-		 * @default -Infinity
+		 * @default Infinity
 		 */
 		this.maxAzimuthAngle = Infinity;
 
@@ -622,6 +622,9 @@ class OrbitControls extends Controls {
 		this.target.copy( this.target0 );
 		this.object.position.copy( this.position0 );
 		this.object.zoom = this.zoom0;
+
+		this._sphericalDelta.set( 0, 0, 0 );
+		this._panOffset.set( 0, 0, 0 );
 
 		this.object.updateProjectionMatrix();
 		this.dispatchEvent( _changeEvent );

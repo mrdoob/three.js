@@ -360,8 +360,6 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 			numSpotLightShadows: lights.spotShadowMap.length,
 			numSpotLightShadowsWithMaps: lights.numSpotLightShadowsWithMaps,
 
-			numLightProbes: lights.numLightProbes,
-
 			numLightProbeGrids: lightProbeGrids.filter( grid => grid.texture !== null ).length,
 
 			numClippingPlanes: clipping.numPlanes,
@@ -438,7 +436,6 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 			getProgramCacheKeyParameters( array, parameters );
 			getProgramCacheKeyBooleans( array, parameters );
-			array.push( renderer.outputColorSpace );
 
 		}
 
@@ -496,7 +493,6 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 		array.push( parameters.numPointLightShadows );
 		array.push( parameters.numSpotLightShadows );
 		array.push( parameters.numSpotLightShadowsWithMaps );
-		array.push( parameters.numLightProbes );
 		array.push( parameters.numLightProbeGrids );
 		array.push( parameters.shadowMapType );
 		array.push( parameters.toneMapping );

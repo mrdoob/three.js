@@ -262,7 +262,7 @@ class RenderTarget extends EventDispatcher {
 		this.samples = options.samples;
 
 		/**
-		 * Whether to this target is used in multiview rendering.
+		 * Whether this target is used in multiview rendering.
 		 *
 		 * @type {boolean}
 		 * @default false
@@ -371,19 +371,34 @@ class RenderTarget extends EventDispatcher {
 
 			for ( let i = 0, il = this.textures.length; i < il; i ++ ) {
 
-				this.textures[ i ].image.width = width;
-				this.textures[ i ].image.height = height;
-				this.textures[ i ].image.depth = depth;
+				const texture = this.textures[ i ];
+				const image = texture.images ? texture.images[ 0 ] : texture.image;
 
-				if ( this.textures[ i ].isData3DTexture !== true ) { // Fix for #31693
+				image.width = width;
+				image.height = height;
+				image.depth = depth;
+
+				if ( texture.isData3DTexture !== true ) { // Fix for #31693
 
 					// TODO: Reconsider setting isArrayTexture flag here and in the ctor of Texture.
 					// Maybe a method `isArrayTexture()` or just a getter could replace a flag since
 					// both are evaluated on each call?
 
-					this.textures[ i ].isArrayTexture = this.textures[ i ].image.depth > 1;
+					texture.isArrayTexture = image.depth > 1;
 
 				}
+
+			}
+
+			// depth-only render targets take their size from the depth texture
+
+			const depthTexture = this._depthTexture;
+
+			if ( this.textures.length === 0 && depthTexture !== null && depthTexture.renderTarget === this ) {
+
+				depthTexture.image.width = width;
+				depthTexture.image.height = height;
+				depthTexture.image.depth = depth;
 
 			}
 

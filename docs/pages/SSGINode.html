@@ -36,7 +36,11 @@ count then to mitigate the performance lost.</p>
 <li>Low: <code>sliceCount</code> of <code>2</code>, <code>stepCount</code> of <code>6</code>.</li>
 <li>Medium: <code>sliceCount</code> of <code>3</code>, <code>stepCount</code> of <code>8</code>.</li>
 <li>High: <code>sliceCount</code> of <code>4</code>, <code>stepCount</code> of <code>12</code>.</li>
-</ul></div>
+</ul>
+<p>The GI's brightness depends on the sampling parameters. A higher <code>stepCount</code> gives brighter
+GI, so lower <code>giIntensity</code> to compensate. This matters even more in multi-bounce setups that trace the
+previous frame via <code>reprojectedBeauty()</code>. In this case, the GI is fed back every frame and builds
+up when the intensity is too high.</p></div>
 			</header>
 			<article>
 				<h2 class="subsection-title">Import</h2>

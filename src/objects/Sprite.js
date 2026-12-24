@@ -232,6 +232,7 @@ class Sprite extends Object3D {
 		const data = super.toJSON( meta );
 
 		data.object.center = this.center.toArray();
+		data.object.count = this.count;
 
 		return data;
 

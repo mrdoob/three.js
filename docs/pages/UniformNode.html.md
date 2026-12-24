@@ -58,7 +58,7 @@ The current node builder.
 
 **Returns:** The node the shared uniform refers to.
 
-### .getUniformHash( builder : NodeBuilder ) : string
+### .getUniformHash( builder : NodeBuilder ) : number | string
 
 By default, this method returns the result of [Node#getHash](Node.html#getHash) but derived classes might overwrite this method with a different implementation.
 

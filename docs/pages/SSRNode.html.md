@@ -4,6 +4,8 @@
 
 Post processing node for computing screen space reflections (SSR).
 
+Outputs the reflected radiance premultiplied by its coverage, with the coverage in alpha and no BRDF applied, for `builtinIndirectSpecularContext()`. Trace a `reprojectedBeauty()` to run before the beauty pass.
+
 Reference: [https://lettier.github.io/3d-game-shaders-for-beginners/screen-space-reflection.html](https://lettier.github.io/3d-game-shaders-for-beginners/screen-space-reflection.html)
 
 ## Import
@@ -30,11 +32,11 @@ A node that represents the beauty pass's depth.
 
 **normalNode**
 
-A node that represents the beauty pass's normals.
+A node that represents the beauty pass's unit view-space normals.
 
 **options**
 
-Optional inputs for material and environment data.
+Optional inputs for material data.
 
 ## Properties
 
@@ -55,14 +57,6 @@ Default is `2`.
 ### ._reflectNonMetals : boolean
 
 Only used when [SSRNode#stochastic](SSRNode.html#stochastic) is `false`. When `false`, non-metallic surfaces are discarded for a noticeable performance gain; set `true` to also reflect dielectrics. Baked into the shader as a compile-time constant; assigning a new value recompiles the SSR material.
-
-Default is `false`.
-
-### ._screenEdgeFadeBlack : boolean
-
-When `true`, SSR fades to zero near screen borders instead of blending toward the environment map. Hits are faded by the reflection sample UV; misses are faded by the surface pixel UV.
-
-Baked into the shader as a compile-time constant so the unused fade branch is eliminated; assigning a new value recompiles the SSR material.
 
 Default is `false`.
 
@@ -94,32 +88,6 @@ The node that represents the beauty pass.
 
 A node that represents the beauty pass's depth.
 
-### .diffuseNode : Node.<vec4>
-
-A node that represents the scene's diffuse color (typically the MRT `diffuseColor` attachment). When `null`, the shader uses `vec3(1)`.
-
-### .envImportanceSampling : boolean
-
-When `true`, env-luminance CDF tables are built and MIS is used for environment misses. Fixed at construction time.
-
-### .envMapIntensity : UniformNode.<float>
-
-Intensity multiplier for the importance-sampled env contribution. Only available after setEnvMap has been called.
-
-### .environmentIntensity : UniformNode.<float>
-
-Intensity multiplier applied to environment-map reflections on screen-space misses and at screen edges. Defaults to π to match the former hardcoded multiplier.
-
-Default is `Math.PI`.
-
-### .environmentNode : Texture
-
-HDR environment map for screen-space misses.
-
-### .historyTexture : Texture
-
-A node that represents the history texture for multi-bounce reflections.
-
 ### .intensity : UniformNode.<float>
 
 A multiplier for the overall reflection intensity. `1` leaves the reflections unchanged, lower values dim them and higher values boost them.
@@ -132,13 +100,13 @@ Controls how far a fragment can reflect. Increasing this value result in more co
 
 ### .maxLuminance : UniformNode.<float>
 
-Absolute env luminance cap. HDR env samples above this are scaled down (hue preserved).
+Absolute luminance cap. Hits above this are scaled down (hue preserved).
 
 Default is `10`.
 
 ### .metalnessNode : Node.<float>
 
-Per-pixel metalness, used to drive the GGX reflection sampling and the non-metal early-out. When `null`, the shader treats surfaces as non-metallic.
+Per-pixel metalness for the non-metal early-out of the mirror path. When `null`, the shader treats surfaces as non-metallic.
 
 ### .mirrorBias : UniformNode.<float>
 
@@ -172,25 +140,9 @@ Per-pixel roughness, used to drive the GGX reflection sampling and the blur mip 
 
 ### .screenEdgeFade : UniformNode.<float>
 
-Screen-edge fade width, in UV units. As a screen-space hit approaches a screen border, the reflection is faded over this distance — either toward the environment reflection ([SSRNode#screenEdgeFadeBlack](SSRNode.html#screenEdgeFadeBlack) `false`) or to zero intensity (`true`). `0` disables it.
+Screen-edge fade width, in UV units. As a screen-space hit approaches a screen border, its coverage is faded over this distance so the material's environment takes over. Only used by the stochastic path. `0` disables it.
 
 Default is `0.2`.
-
-### .screenEdgeFadeBlack : boolean
-
-Whether SSR fades to black near screen borders (compile-time constant). Assigning a new value recompiles the SSR material.
-
-### .specularF90Node : Node.<float>
-
-Stochastic mode only: per-pixel grazing reflectance (F90), typically an MRT `specularF90` attachment. When `null`, the shader uses `1`.
-
-Default is `null`.
-
-### .specularNode : Node.<vec3>
-
-Stochastic mode only: per-pixel normal-incidence reflectance (F0), typically an MRT `specularColorBlended` attachment, which already includes IOR, specular intensity and metalness (raw `material.specularColor` reflects too brightly). When `null`, F0 is derived from metalness and the diffuse color.
-
-Default is `null`.
 
 ### .stepExponent : number
 
@@ -212,10 +164,6 @@ Default is `'frame'`.
 
 **Overrides:** [Node#updateBeforeType](Node.html#updateBeforeType)
 
-### .velocityTexture : Node.<vec2>
-
-A node that represents the velocity texture for reprojection.
-
 ## Methods
 
 ### .dispose()
@@ -224,33 +172,27 @@ Frees internal resources. This method should be called when the effect is no lon
 
 **Overrides:** [Node#dispose](Node.html#dispose)
 
+### .getBlurredTextureNode( roughnessNode : Node.<float> ) : PassTextureNode
+
+Returns the blurred reflections at the blur level of the given roughness. Only for `stochastic=false`.
+
+**roughnessNode**
+
+The roughness that selects the blur level, e.g. `roughness` when sampled by a material.
+
+**Returns:** A texture node that represents the blurred reflections.
+
+### .getHitDistanceNode() : PassTextureNode
+
+Returns the world-space hit distance of the reflection, `ENV_RAY_LENGTH` for a miss and 0 without a reflection. Only available when `stochastic` is `true`.
+
+**Returns:** A texture node that represents the hit distance.
+
 ### .getTextureNode() : PassTextureNode
 
 Returns the result of the effect as a texture node.
 
 **Returns:** A texture node that represents the result of the effect.
-
-### .setEnvMap( hdr : Texture | null )
-
-Sets the environment map for importance-sampled env lighting when screen-space rays miss. Call this whenever the scene's env map changes.
-
-Uses [ImportanceSampledEnvironment](ImportanceSampledEnvironment.html) (CDF + MIS adapted from [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer)).
-
-**hdr**
-
-The equirectangular HDR environment map, or null to disable.
-
-See:
-
-*   [https://github.com/gkjohnson/three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer)
-
-### .setHistory( history : Texture, velocity : Node.<vec2> )
-
-Wires the feedback inputs for multi-bounce reflections: the previous frame's denoised result (`history`) and the velocity buffer used to reproject it (`velocity`). `history` accepts the producing node (e.g. a [RecurrentDenoiseNode](RecurrentDenoiseNode.html)) — its output render target is used — or a raw texture. Pass `null` for both to disable multi-bounce.
-
-**history**
-
-**velocity**
 
 ### .setSize( width : number, height : number )
 

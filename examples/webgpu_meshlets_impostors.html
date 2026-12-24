@@ -1,0 +1,2209 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - meshlets impostors</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - meshlets impostors">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_meshlets_impostors.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_meshlets_impostors.jpg">
+		<link rel="icon" href="data:,">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+	<body>
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Meshlets Impostors</span>
+			</div>
+			<small>
+				A pine forest of <a href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noopener">ez-tree</a> on 6 km of hills: cluster levels of detail near the camera, baked impostors far away.<br />
+				<span id="status" role="status"></span><br />
+				<span id="stats"></span>
+			</small>
+		</div>
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/",
+					"@dgreenheck/ez-tree": "https://cdn.jsdelivr.net/npm/@dgreenheck/ez-tree@1.1.0/build/ez-tree.es.js"
+				}
+			}
+		</script>
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import {
+				Fn, abs, attribute, floor, fract, int, min, uniformArray, cameraPosition, color, distance, dot, exp, float, fog, hash, instanceIndex, length, luminance, max, mix, mx_noise_float, normalize,
+				diffuseColor, normalView, normalViewGeometry, normalWorld, pass, pmremTexture, positionViewDirection, transformNormalToView, positionGeometry, positionLocal, positionWorld, renderOutput, saturation, screenUV, sin, smoothstep,
+				texture, texture3D, time, uniform, varying, vec2, vec3, vec4, vibrance
+			} from 'three/tsl';
+
+			import { Capsule } from 'three/addons/math/Capsule.js';
+			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
+			import { MeshletDrawingPipeline } from 'three/addons/pipelines/MeshletDrawingPipeline.js';
+			import { VisibilityBufferDrawingPipeline } from 'three/addons/pipelines/VisibilityBufferDrawingPipeline.js';
+			import { ImpostorAtlas } from 'three/addons/utils/ImpostorAtlas.js';
+			import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+			import { Tree } from '@dgreenheck/ez-tree';
+			import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
+			import { TerrainGenerator } from 'three/addons/generators/TerrainGenerator.js';
+			import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
+			import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
+			import { LUTCubeLoader } from 'three/addons/loaders/LUTCubeLoader.js';
+			import { LUT3dlLoader } from 'three/addons/loaders/LUT3dlLoader.js';
+			import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
+
+			import WebGPU from 'three/addons/capabilities/WebGPU.js';
+
+			if ( WebGPU.isAvailable() === false ) {
+
+				document.body.appendChild( WebGPU.getErrorMessage() );
+
+				throw new Error( 'No WebGPU support' );
+
+			}
+
+			const params = new URLSearchParams( location.search );
+
+			const parameters = {
+				pipeline: params.get( 'pipeline' ) || 'Meshlet',
+				trees: parseInt( params.get( 'trees' ) || '32000' ),
+				statues: parseInt( params.get( 'statues' ) || '0' ),
+				impostors: params.get( 'impostors' ) !== '0',
+				impostorRadius: 150,
+				impostorTransition: 0.3,
+				wind: params.get( 'wind' ) !== '0',
+				shadows: params.get( 'shadows' ) !== '0',
+				hour: parseFloat( params.get( 'hour' ) || '17.5' ), // late afternoon: a low, warm sun
+				mist: parseFloat( params.get( 'mist' ) || '1.05' ), // the mist of the valleys
+				haze: parseFloat( params.get( 'haze' ) || '0.4' ),
+				fog: params.get( 'fog' ) !== '0',
+				mistHeight: parseFloat( params.get( 'mistHeight' ) || '21' ), // metres over which the mist thins out by e
+				sunGlow: parseFloat( params.get( 'sunGlow' ) || '2' ),
+				undergrowth: params.get( 'undergrowth' ) !== '0', // shrubs and rocks
+				grass: params.get( 'grass' ) !== '0',
+				leafTranslucency: parseFloat( params.get( 'leafTranslucency' ) || '0.25' ), // the sun through the leaves of the trees and bushes
+				walk: params.get( 'walk' ) === '1',
+				meshlets: false,
+				lodThreshold: 8, // the projected error in pixels of the levels of detail
+				shadowMapSize: parseInt( params.get( 'shadowMapSize' ) || '1024' ),
+				shadowDistance: 1600, // metres covered by the cascades
+				shadowLodThreshold: parseFloat( params.get( 'shadowLod' ) || '6' ), // the projected error in shadow map texels
+				shadowImpostorRadius: parseFloat( params.get( 'shadowImpostor' ) || '50' ), // shadow casters smaller than this in texels are impostors
+				grading: params.get( 'grading' ) || 'Natural',
+				gradingStrength: 1
+			};
+
+			// a range of gentle hills of 6 km, ?size=metres, ?height=metres from the valleys to the peaks
+
+			const TERRAIN_SIZE = parseFloat( params.get( 'size' ) || '6000' );
+			const TERRAIN_HEIGHT = parseFloat( params.get( 'height' ) || '90' );
+
+			// the grass: blocks of blades of triangles in a square around the camera, drawn by the pipelines like the trees,
+			// ?grassRadius=metres ( half its side )
+
+			const GRASS_RADIUS = parseFloat( params.get( 'grassRadius' ) || '300' );
+			const GRASS_BLOCK = 4; // metres per side
+			const GRASS_SPACING = 0.15;
+			const LAWN_TILE = 2.5; // metres of the texture of the ground under the grass
+			const LAWN_SHADE = new THREE.Color( 0.66, 0.74, 0.72 ); // the ground as dark and muted as the blades
+
+			// the trees: the bark darker than the texture of ez-tree; the impostors darker and with less light through them than
+			// the meshes, whose crowns shadow themselves
+			const BARK_SHADE = 0.45;
+			const IMPOSTOR_SHADE = 0.9;
+			const IMPOSTOR_TRANSLUCENCY = 0.6;
+
+			// the player of games_fps: a capsule with the eyes at its top, gravity, jumps
+
+			const GRAVITY = 30;
+			const STEPS_PER_FRAME = 5;
+			const EYE_HEIGHT = 1.7;
+			const PLAYER_RADIUS = 0.35;
+
+			const playerCollider = new Capsule( new THREE.Vector3(), new THREE.Vector3(), PLAYER_RADIUS );
+			const playerVelocity = new THREE.Vector3();
+			const playerDirection = new THREE.Vector3();
+			const keyStates = {};
+			const touches = new Map(); // the fingers on the screen: one looks around, two pinch to move
+			let pinchDistance = 0;
+			let playerOnFloor = false;
+
+			// the sky as seen: dimmer than the light it gives, most toward the horizon, so the tone mapping keeps it blue
+			// instead of washing it out to white. The fog takes the same colour
+			const skySaturation = uniform( 1.2 ); // see updateSun()
+			const skyDimming = ( direction ) => mix( 0.2, 0.36, smoothstep( 0, 0.35, direction.y ) );
+
+			// the grass: the center of its blocks ( the camera, not the camera of a shadow pass ) and the mean colour of the
+			// texture of the ground, which the far blades fade to
+			const grassCenter = uniform( new THREE.Vector3() );
+			const lawnAverage = new THREE.Color();
+
+			// the shade of the grass and of the ground under it, the same on both so the edge of the blades doesn't show. It
+			// follows the land: lush and darker green down in the valleys, dry and golden on the high ground and on the slopes
+			// facing the afternoon sun. Patches of three sizes break it up a little, none of them strong enough to show as a
+			// blot; the smallest fade out in the distance, where they would only shimmer
+			const lawnTint = () => {
+
+				const xz = positionWorld.xz;
+				const turned = vec2( xz.x.mul( 0.6 ).sub( xz.y.mul( 0.8 ) ), xz.x.mul( 0.8 ).add( xz.y.mul( 0.6 ) ) );
+				const near = smoothstep( 350, 60, distance( positionWorld, cameraPosition ) );
+
+				const patches = mx_noise_float( xz.mul( 0.007 ) ).mul( 0.5 )
+					.add( mx_noise_float( turned.mul( 0.029 ).add( 5.2 ) ).mul( 0.3 ) )
+					.add( mx_noise_float( xz.mul( 0.12 ).add( 11.7 ) ).mul( 0.2 ).mul( near ) );
+
+				const altitude = positionWorld.y.sub( mistFloor ).div( terrainSpan ).clamp();
+				const sunny = max( dot( normalWorld.xz, vec2( - 0.45, 0.89 ) ), 0 ).mul( 2.5 ); // the slopes facing the afternoon sun
+
+				const dryness = smoothstep( 0.1, 0.75, altitude ).mul( 0.55 ).add( sunny.mul( 0.3 ) ).add( patches.mul( 0.35 ) ).clamp();
+
+				return mix( vec3( 0.86, 1.0, 0.9 ), vec3( 1.1, 1.05, 0.8 ), dryness ).mul( patches.mul( 0.08 ).add( 1 ) );
+
+			};
+
+			// phones have no room for the info and the settings, the settings start minimized
+
+			const phone = window.matchMedia( '(pointer: coarse)' ).matches;
+
+			const status = document.getElementById( 'status' );
+			const stats = document.getElementById( 'stats' );
+
+			if ( phone ) document.getElementById( 'info' ).remove();
+			const timer = new THREE.Timer();
+
+			let renderer, scene, camera, pipelines, sunLight, csm, sky, skyEnvironment, environmentScene, environmentTarget, pmremGenerator, terrain, grass;
+			let meadow; // where the camera starts
+			let updateGrass = () => {}; // moves the blocks of grass with the camera
+
+			let geometry, materials, impostor, forest = null; // the pine, its impostor and the forest
+			let renderPipeline, grading = null; // the color grading, see setupGrading()
+			let shrubKind = null, shrubs = null, rocks = null, rockGeometry = null; // the undergrowth, see createUndergrowth()
+			let treeKind = null; // the pine: geometry, materials, height and trunk, see createPlant()
+			let shrubImpostor = null;
+
+			// the air, see the fog in init() and updateSun()
+			const sunDirection = uniform( new THREE.Vector3( 0, 1, 0 ) );
+			const sunGlow = uniform( new THREE.Color() );
+			const mistFloor = uniform( 0 ); // the lowest valley
+			const terrainSpan = uniform( 1 ); // from the lowest valley to the highest peak
+			const mistDensity = uniform( 0.0018 );
+			const hazeDensity = uniform( 0.00018 ); // the haze everywhere, at Haze 1: a sixth at 1 km, two fifths at 3 km
+			const mistHeight = uniform( 28 );
+			const glowStrength = uniform( 1 );
+			const fogAmount = uniform( 1 ); // 0 turns the fog off without building the materials again
+			let trunkRadius = 0.3, trunks = new Map(); // the trunks the player collides with, in cells of TRUNK_CELL metres
+			let statueGeometry, statueImpostor, statues = null, pedestals = null, plinths = new Map(); // the statues and their pedestals
+			const TRUNK_CELL = 8;
+
+			init().catch( error => {
+
+				status.textContent = error.message;
+				console.error( error );
+
+			} );
+
+			async function init() {
+
+				// the buffers of the pipelines for large forests and terrains can be larger than the default limits ( 128 MB per
+				// binding ): the limits of the adapter
+
+				const adapter = await navigator.gpu.requestAdapter();
+				const requiredLimits = { maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize, maxBufferSize: adapter.limits.maxBufferSize };
+
+				renderer = new THREE.WebGPURenderer( { antialias: true, requiredLimits } );
+				//renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.toneMapping = THREE.ACESFilmicToneMapping;
+				renderer.toneMappingExposure = 0.62; // the physical sky is bright
+				renderer.shadowMap.enabled = true;
+				renderer.inspector = new Inspector();
+
+				const loadingScreen = new LoadingScreen( renderer );
+				loadingScreen.show();
+
+				document.body.appendChild( renderer.domElement );
+
+				await renderer.init();
+
+				// shadow casters take coarser levels of detail than the view ( the error in shadow map texels ): three cascades draw them
+				const options = { lodThreshold: parameters.lodThreshold, lodTransition: 0.5, shadowLodThreshold: parameters.shadowLodThreshold, impostorTransition: parameters.impostorTransition, occlusionCulling: false };
+
+				pipelines = {
+					'Meshlet': new MeshletDrawingPipeline( options ),
+					'Visibility Buffer': new VisibilityBufferDrawingPipeline( options ),
+					'Standard (slow)': renderer.drawingPipeline
+				};
+
+				scene = new THREE.Scene();
+
+				// a clear physical sky around the camera; a copy without the sun disc lights the scene ( its environment map,
+				// baked again when the hour changes )
+
+				sky = new SkyMesh();
+				sky.scale.setScalar( 15000 );
+				scene.add( sky );
+
+				skyEnvironment = new SkyMesh();
+				skyEnvironment.showSunDisc.value = 0;
+
+				for ( const mesh of [ sky, skyEnvironment ] ) {
+
+					mesh.cloudCoverage.value = 0; // a clear sky
+
+				}
+
+				// the sky seen from the ground: dimmer and more saturated than the light it gives ( see skyDimming() )
+
+				const skyColor = sky.material.colorNode;
+				const viewDirection = normalize( positionWorld.sub( cameraPosition ) );
+
+				sky.material.colorNode = vec4( saturation( skyColor.rgb.mul( skyDimming( viewDirection ) ), skySaturation ), 1 );
+
+				environmentScene = new THREE.Scene();
+				environmentScene.add( skyEnvironment );
+
+				pmremGenerator = new THREE.PMREMGenerator( renderer );
+				scene.environmentIntensity = 0.16; // a dim sky fill: the sun is the key light, so the shadows read ( as webgpu_custom_fog )
+
+				// cascaded shadows: sharp near the camera, coarser up to 1.6 km away
+
+				sunLight = new THREE.DirectionalLight( 0xfff0d8, 3 );
+				sunLight.castShadow = parameters.shadows;
+				sunLight.shadow.mapSize.setScalar( parameters.shadowMapSize );
+				sunLight.shadow.bias = - 0.0002;
+				sunLight.shadow.normalBias = 0.6;
+				sunLight.shadow.camera.near = 1;
+				sunLight.shadow.camera.far = 3000;
+
+				csm = new CSMShadowNode( sunLight, { cascades: 3, maxFar: parameters.shadowDistance, mode: 'practical', lightMargin: 400 } );
+				csm.fade = true;
+				sunLight.shadow.shadowNode = csm;
+
+				scene.add( sunLight );
+
+				updateSun();
+
+				// the air: the far ground fades into the sky behind it, the colour of the sky seen in the same direction ( its
+				// environment map, as dim as the sky ), brighter and golden toward the sun where the light scatters forward. A
+				// haze everywhere ( a sixth at 1 km ) and a mist lying in the valleys, densest on their floor and gone 100 m above:
+				// the mean density along the ray, exp( - height / mistHeight ) integrated from the camera to the point
+
+				const toSky = normalize( positionWorld.sub( cameraPosition ) );
+
+				// below the horizon the sky on the horizon in the same azimuth ( the elevation stays 0.03, it does not climb to
+				// the zenith as the ray goes down ). Straight down has no azimuth: the steep rays take the whole sky, blurred
+
+				const horizontalLength = max( length( vec2( toSky.x, toSky.z ) ), 0.001 );
+				const horizonDirection = normalize( vec3( toSky.x, max( toSky.y, horizontalLength.mul( 0.03 ) ), toSky.z ) );
+				const horizonSky = pmremTexture( environmentTarget.texture, horizonDirection, float( 0.08 ) );
+				const wholeSky = pmremTexture( environmentTarget.texture, vec3( 0, 1, 0 ), float( 1 ) );
+				const airSky = mix( horizonSky, wholeSky, smoothstep( - 0.4, - 0.9, toSky.y ) );
+				const air = saturation( airSky.mul( skyDimming( vec3( 0, max( toSky.y, 0.03 ), 0 ) ) ), skySaturation );
+
+				const toward = max( dot( toSky, sunDirection ), 0 );
+				const glow = sunGlow.mul( toward.pow( 8 ).mul( 0.6 ).add( toward.pow( 3 ).mul( 0.15 ) ) ).mul( glowStrength );
+
+				const heightCamera = cameraPosition.y.sub( mistFloor ).div( mistHeight ).max( 0 );
+				const heightPoint = positionWorld.y.sub( mistFloor ).div( mistHeight ).max( 0 );
+				const rise = heightPoint.sub( heightCamera );
+				const meanMist = abs( rise ).greaterThan( 0.001 ).select( exp( heightCamera.negate() ).sub( exp( heightPoint.negate() ) ).div( rise ), exp( heightCamera.negate() ) );
+				const viewDistance = distance( positionWorld, cameraPosition );
+				const opticalDepth = viewDistance.mul( meanMist.mul( mistDensity ).add( hazeDensity ) );
+
+				scene.fogNode = fog( air.add( glow ), float( 1 ).sub( exp( opticalDepth.negate() ) ).mul( fogAmount ) );
+
+				updateFog();
+
+				// the hills of webgpu_custom_fog, smaller and flatter: a few hundred metres across, the peaks 90 m above the
+				// valleys, the small bumps damped ( a lower gain of the octaves ) and the valley floors wider
+
+				terrain = new TerrainGenerator( {
+					seed: 3,
+					size: TERRAIN_SIZE,
+					// a vertex every 8 m, 512 to 1024 quads per side: the pipelines build the clusters and levels of detail of the
+					// mesh while loading, in a time proportional to its triangles ( about 20 s for the 8 million of 2048² quads )
+					segments: Math.min( Math.max( Math.round( TERRAIN_SIZE / 8 ), 512 ), 1024 ),
+					frequency: 0.0065 * 900 / 2000, // the hills keep their size on a larger terrain, there are more of them
+					heightScale: TERRAIN_HEIGHT,
+					gain: 0.4,
+					erosion: 0.7,
+					valleyBias: 1.5,
+					talus: 0.5 // the thermal erosion rounds off the crests
+				} );
+
+
+				const terrainGroup = terrain.build();
+
+				mistFloor.value = terrain.minY;
+				terrainSpan.value = terrain.maxY - terrain.minY;
+				terrainGroup.traverse( ( object ) => object.receiveShadow = object.isMesh === true );
+				scene.add( terrainGroup );
+
+				// the ground where the grass grows is painted with grass: in the distance, where the levels of detail of the
+				// grass thin it out, it carries on. A texture of blades seen from above at two scales, turned against each
+				// other so it doesn't repeat, brighter and darker in tufts of a few metres
+
+				const meadowMask = smoothstep( 0.62, 0.8, normalWorld.y );
+
+				const lawnMap = createLawnTexture();
+				lawnMap.anisotropy = renderer.getMaxAnisotropy();
+
+				const xz = positionWorld.xz;
+				const turned = vec2( xz.x.mul( 0.77 ).sub( xz.y.mul( 0.64 ) ), xz.x.mul( 0.64 ).add( xz.y.mul( 0.77 ) ) );
+				const tufts = mx_noise_float( xz.mul( 0.09 ) ).mul( 0.5 ).add( 0.5 );
+
+				const lawn = mix( texture( lawnMap, xz.div( LAWN_TILE ) ).rgb, texture( lawnMap, turned.div( LAWN_TILE * 2.7 ) ).rgb, tufts.mul( 0.5 ).add( 0.2 ) );
+
+				terrain.material.colorNode = mix( terrain.material.colorNode, lawn.mul( color( LAWN_SHADE ) ).mul( lawnTint() ), meadowMask );
+
+				// the camera starts in the flattest low meadow near the middle
+
+				meadow = findMeadow();
+
+				camera = new THREE.PerspectiveCamera( 55, window.innerWidth / window.innerHeight, 0.1, 14000 );
+				camera.rotation.order = 'YXZ';
+
+				createGrass();
+
+				// the controls of games_fps: a click locks the pointer, the mouse looks, WASD or the arrows move, shift is
+				// faster. Floating by default, space and C go up and down; ?walk=1 or the Walk option: walking, space jumps.
+				// On touch screens a finger looks around, a pinch moves forward and back.
+				// The camera starts 70 m above the meadow, looking down over the groves toward the hills, the sun ahead and to
+				// the right ( the shadows come toward the camera )
+
+				placePlayer( meadow.x, terrain.sampleHeight( meadow.x, meadow.y ) + 70, meadow.y );
+
+				const view = new THREE.Vector3( sunLight.position.x, 0, sunLight.position.z ).normalize().applyAxisAngle( new THREE.Vector3( 0, 1, 0 ), 0.5 );
+				camera.lookAt( camera.position.x + view.x, camera.position.y - Math.tan( 0.3 ), camera.position.z + view.z );
+
+				initControls();
+
+				leafLight.value = parameters.leafTranslucency;
+				loadPlants();
+
+				// the impostors of the pine and of the bush: 8 azimuths and 3 elevations, the albedo, the normals and the
+				// coverage. The trees near the camera cast their shadows with their meshes, the far cascades with impostors
+
+				impostor = createImpostor( treeKind, 128 );
+				shrubImpostor = createImpostor( shrubKind, 64 );
+
+				createForest();
+				createUndergrowth();
+
+				if ( parameters.statues > 0 ) {
+
+					await loadStatue();
+					createStatues();
+
+				}
+
+				await setupGrading();
+
+				createGUI();
+
+				window.addEventListener( 'resize', onWindowResize );
+
+				await prepare();
+
+			}
+
+			// the lighting of thin leaves: diffuse, and the sun seen through the leaves when the camera looks toward it, and a
+			// little on their side away from it. The light of the sun carries its shadow, the leaves in the shade of others
+			// don't glow
+
+			class FoliageLightingModel extends THREE.PhysicalLightingModel {
+
+				constructor( translucency ) {
+
+					super();
+
+					this.translucency = translucency;
+
+				}
+
+				direct( input ) {
+
+					const { lightDirection, lightColor, reflectedLight } = input;
+
+					// a diffuse light only: the cards of the leaves are flat, a specular highlight would light a whole card at once
+					// when it mirrors the sun
+					reflectedLight.directDiffuse.addAssign( lightColor.mul( normalView.dot( lightDirection ).clamp() ).mul( diffuseColor.rgb ).mul( 1 / Math.PI ) );
+
+					if ( this.translucency === null ) return;
+
+					const toward = positionViewDirection.negate().dot( lightDirection ).clamp();
+					const behind = normalView.dot( lightDirection ).negate().clamp();
+					const through = toward.pow( 6 ).mul( 0.9 ).add( toward.pow( 2 ).mul( 0.15 ) ).add( behind.mul( 0.2 ) );
+
+					// a thin leaf lets through much more light than it reflects, in its hue: the dark parts glow almost as much as
+					// the light ones, yellower
+					const transmitted = diffuseColor.rgb.div( max( luminance( diffuseColor.rgb ), 0.02 ) ).mul( 0.18 ).min( 1 );
+
+					reflectedLight.directDiffuse.addAssign( lightColor.mul( transmitted ).mul( vec3( 0.75, 0.95, 0.45 ) ).mul( through.mul( this.translucency ) ) );
+
+				}
+
+				indirectSpecular() {
+
+					// no reflection of the sky either: at grazing angles it turns whole cards pale
+
+				}
+
+			}
+
+			// where the light comes through a leaf of a given colour: the green needles, most at their light fresh tips, not
+			// the brown twigs
+			const leafLight = uniform( 1 ); // the strength of the light through the leaves, see the GUI
+
+			const leafTranslucency = ( leafColor ) => {
+
+				const green = smoothstep( 0.005, 0.04, leafColor.g.sub( max( leafColor.r, leafColor.b ) ) );
+				const tips = smoothstep( 0.02, 0.2, luminance( leafColor ) );
+
+				return green.mul( mix( 0.75, 1, tips ) ).mul( leafLight );
+
+			};
+
+			class FoliageMaterial extends THREE.MeshStandardNodeMaterial {
+
+				constructor( parameters ) {
+
+					super( parameters );
+
+					this.translucency = 1; // the strength of the light through the leaves
+					this.translucencyNode = null; // where the light comes through, per fragment
+
+				}
+
+				setupLightingModel() {
+
+					const translucency = float( this.translucency );
+
+					if ( this.translucency === 0 ) return new FoliageLightingModel( null );
+
+					return new FoliageLightingModel( this.translucencyNode !== null ? translucency.mul( this.translucencyNode ) : translucency );
+
+				}
+
+			}
+
+			// a sprig of a spruce seen from the side, on a transparent card: a stem from the bottom, side twigs curving up and
+			// out, dense short needles on both sides of each, dark at the stem, the fresh tips lighter and yellower. The colour of
+			// the transparent texels is the mean green, so the filtering and the mipmaps don't darken the edges
+
+			function createNeedleTexture() {
+
+				const size = 512;
+				const canvas = document.createElement( 'canvas' );
+				canvas.width = canvas.height = size;
+
+				const context = canvas.getContext( '2d' );
+				const random = seededRandom( 5 );
+				context.lineCap = 'round';
+
+				const shade = ( base, tip, t ) => {
+
+					const k = random() * 0.25 + 0.88;
+					const c = base.map( ( v, i ) => Math.min( 255, ( v + ( tip[ i ] - v ) * t ) * k ) | 0 );
+
+					return `rgb(${ c[ 0 ] },${ c[ 1 ] },${ c[ 2 ] })`;
+
+				};
+
+				// a twig from ( x, y ) in a direction, curving, with needles; recursion for one level of side twigs
+				const twig = ( x, y, angle, length, width, depth ) => {
+
+					const steps = Math.ceil( length / 3 );
+					const bend = ( random() - 0.5 ) * 0.6 + ( depth > 0 ? ( Math.cos( angle ) < 0 ? 0.35 : - 0.35 ) : 0 );
+					const points = [];
+					let a = angle, px = x, py = y;
+
+					for ( let i = 0; i <= steps; i ++ ) {
+
+						points.push( [ px, py, a, i / steps ] );
+						a += bend / steps;
+						px += Math.cos( a ) * 3;
+						py += Math.sin( a ) * 3;
+
+					}
+
+					// side twigs of the stem, alternating, shorter toward the top
+					if ( depth === 0 ) {
+
+						for ( let t = 0.08, side = 1; t < 0.9; t += 0.045 + random() * 0.035, side = - side ) {
+
+							const [ sx, sy, sa ] = points[ Math.floor( t * steps ) ];
+							twig( sx, sy, sa + side * ( 0.7 + random() * 0.45 ), ( 1 - t ) * length * 0.7 + 36, width * 0.55, 1 );
+
+						}
+
+					}
+
+					// the needles: both sides, forward along the twig, shorter at its tip
+					for ( const [ nx, ny, na, t ] of points ) {
+
+						for ( const side of [ - 1, 1 ] ) {
+
+							if ( random() < 0.15 ) continue;
+
+							const needle = ( 15 + random() * 9 ) * ( 1 - t * 0.45 ) * ( depth === 0 ? 1.15 : 1 );
+							const angle = na + side * ( 0.75 + random() * 0.35 );
+
+							context.strokeStyle = shade( [ 22, 48, 26 ], [ 96, 140, 52 ], Math.pow( t, 2.2 ) );
+							context.lineWidth = 2.1 + random() * 0.8;
+							context.beginPath();
+							context.moveTo( nx, ny );
+							context.lineTo( nx + Math.cos( angle ) * needle, ny + Math.sin( angle ) * needle );
+							context.stroke();
+
+						}
+
+					}
+
+					// the twig itself
+					context.strokeStyle = depth === 0 ? '#3a2e1c' : '#33402a';
+					context.lineWidth = width;
+					context.beginPath();
+					context.moveTo( points[ 0 ][ 0 ], points[ 0 ][ 1 ] );
+					for ( const [ tx, ty ] of points ) context.lineTo( tx, ty );
+					context.stroke();
+
+				};
+
+				twig( size / 2, size - 6, - Math.PI / 2, size * 0.92, 5, 0 );
+
+				// the colour of the transparent texels, flipped so the base of the sprig is at the bottom of the card
+				const pixels = context.getImageData( 0, 0, size, size ).data;
+				const data = new Uint8Array( size * size * 4 );
+
+				for ( let y = 0; y < size; y ++ ) {
+
+					for ( let x = 0; x < size; x ++ ) {
+
+						const from = ( y * size + x ) * 4, to = ( ( size - 1 - y ) * size + x ) * 4;
+						const alpha = pixels[ from + 3 ];
+
+						data[ to ] = alpha > 0 ? pixels[ from ] : 34;
+						data[ to + 1 ] = alpha > 0 ? pixels[ from + 1 ] : 62;
+						data[ to + 2 ] = alpha > 0 ? pixels[ from + 2 ] : 30;
+						data[ to + 3 ] = alpha;
+
+					}
+
+				}
+
+				const map = new THREE.DataTexture( data, size, size );
+				map.colorSpace = THREE.SRGBColorSpace;
+				map.generateMipmaps = true;
+				map.minFilter = THREE.LinearMipmapLinearFilter;
+				map.magFilter = THREE.LinearFilter;
+				map.anisotropy = 8;
+				map.needsUpdate = true;
+
+				return map;
+
+			}
+
+			// the plants of ez-tree: the pine of the forest and a bush for the undergrowth, each in one geometry of two groups,
+			// the branches and the leaves. The cards of the pine show sprigs of needles painted here, see createNeedleTexture().
+			// The leaves are alpha tested on both sides, vary over the crown and let the sun through, see FoliageMaterial
+
+			function loadPlants() {
+
+				treeKind = createPlant( 'Pine Medium', 7, 20, createNeedleTexture() );
+				shrubKind = createPlant( 'Bush 1', 3, 2.8 );
+
+				geometry = treeKind.geometry;
+				materials = treeKind.materials;
+				trunkRadius = treeKind.trunkRadius;
+
+				setupWind( treeKind.height );
+
+			}
+
+			function createPlant( preset, seed, height, leafMap = null ) {
+
+				const tree = new Tree();
+				tree.loadPreset( preset );
+				tree.options.seed = seed;
+
+				// lighter than the preset for a forest of tens of thousands: the branches with fewer sections and sides, fewer
+				// and larger cards of leaves keeping the volume of the crown
+				const { branch, leaves: foliageOptions } = tree.options;
+
+				for ( const level of [ 0, 1, 2, 3 ] ) {
+
+					branch.sections[ level ] = Math.max( 3, Math.round( branch.sections[ level ] * 0.5 ) );
+					branch.segments[ level ] = Math.max( 3, Math.round( branch.segments[ level ] * 0.6 ) );
+
+				}
+
+				foliageOptions.count = Math.round( foliageOptions.count * 0.7 );
+				foliageOptions.size *= 1.35;
+
+				tree.generate();
+
+				const branches = tree.branchesMesh, leaves = tree.leavesMesh;
+
+				// the attributes both parts have
+				const parts = [ branches.geometry, leaves.geometry ].map( ( part ) => {
+
+					const copy = new THREE.BufferGeometry();
+					for ( const name of [ 'position', 'normal', 'uv' ] ) copy.setAttribute( name, part.getAttribute( name ) );
+					copy.setIndex( part.index );
+
+					return copy;
+
+				} );
+
+				const plantGeometry = mergeGeometries( parts, true );
+				// on the ground, in metres: the presets are larger than life
+				plantGeometry.computeBoundingBox();
+
+				const scale = height / ( plantGeometry.boundingBox.max.y - plantGeometry.boundingBox.min.y );
+
+				plantGeometry.translate( 0, - plantGeometry.boundingBox.min.y, 0 );
+				plantGeometry.scale( scale, scale, scale );
+				plantGeometry.computeBoundingBox();
+				plantGeometry.computeBoundingSphere();
+
+				// the crown: the box of the leaves. Their normals point out of it, as on a dome, blended with the normals of the
+				// cards: the side of the crown toward the sun is light, the other side dark, a volume rather than flat cards
+
+				const position = plantGeometry.getAttribute( 'position' ), normal = plantGeometry.getAttribute( 'normal' );
+				const leafGroup = plantGeometry.groups[ 1 ];
+				const leafVertices = new Set();
+
+				for ( let i = leafGroup.start; i < leafGroup.start + leafGroup.count; i ++ ) leafVertices.add( plantGeometry.index.getX( i ) );
+
+				const crownBox = new THREE.Box3();
+				const vertex = new THREE.Vector3(), card = new THREE.Vector3(), dome = new THREE.Vector3();
+
+				for ( const v of leafVertices ) crownBox.expandByPoint( vertex.fromBufferAttribute( position, v ) );
+
+				const crownCenter = crownBox.getCenter( new THREE.Vector3() );
+				const crownSize = crownBox.getSize( new THREE.Vector3() ).multiplyScalar( 0.5 ).max( new THREE.Vector3( 0.1, 0.1, 0.1 ) );
+
+				for ( const v of leafVertices ) {
+
+					vertex.fromBufferAttribute( position, v ).sub( crownCenter ).divide( crownSize );
+					dome.copy( vertex ).divide( crownSize ).normalize();
+					card.fromBufferAttribute( normal, v );
+					if ( card.dot( dome ) < 0 ) card.negate();
+
+					card.multiplyScalar( 0.35 ).addScaledVector( dome, 0.65 ).normalize();
+					normal.setXYZ( v, card.x, card.y, card.z );
+
+				}
+
+				console.log( `${ preset }: ${ ( plantGeometry.index.count / 3 ).toFixed( 0 ) } triangles, ${ height.toFixed( 1 ) } m high` );
+
+				const bark = new THREE.MeshStandardNodeMaterial( { roughness: 0.9, metalness: 0 } );
+				bark.name = preset + ' bark';
+				bark.color.copy( branches.material.color ).multiply( new THREE.Color( 0.85, 0.95, 1 ) ).multiplyScalar( BARK_SHADE ); // darker and less red, weathered
+				bark.map = branches.material.map;
+				bark.normalMap = branches.material.normalMap;
+
+				// the leaves vary over the crown: patches of a few metres from yellow-green to blue-green, groups a little
+				// brighter or darker
+
+				const p = positionGeometry;
+
+				// the crown: its radius at eight heights, measured on the leaves. Toward the trunk the leaves are in the shade of
+				// the others, darker, and the light of the sun doesn't come through; on the outside of the crown it does
+				const crownRadii = measureCrown( plantGeometry, height );
+				const band = p.y.div( height ).mul( 8 ).sub( 0.5 ).clamp( 0, 7 );
+				const bandIndex = int( floor( band ) );
+				const radii = uniformArray( crownRadii, 'float' );
+				const crownRadius = mix( radii.element( bandIndex ), radii.element( min( bandIndex.add( 1 ), 7 ) ), fract( band ) );
+				const outer = smoothstep( 0.25, 0.95, length( p.xz ).div( crownRadius ) );
+
+				// and the inside of the box of the crown, and its bottom, darker
+				const inCrown = length( p.sub( uniform( crownCenter ) ).div( uniform( crownSize ) ) );
+				const depth = min( outer, smoothstep( 0.2, 0.95, inCrown ) );
+				const bottom = smoothstep( crownCenter.y - crownSize.y, crownCenter.y + crownSize.y * 0.3, p.y );
+
+				const patch = smoothstep( - 0.4, 0.4, mx_noise_float( p.mul( 0.3 ) ) );
+				const tone = mix( vec3( 1.08, 1.05, 0.85 ), vec3( 0.86, 0.98, 1.05 ), patch ).mul( mx_noise_float( p.mul( 1.4 ).add( 7.1 ) ).mul( 0.2 ).add( 1 ) );
+				const leaf = texture( leafMap || leaves.material.map );
+
+				const foliage = new FoliageMaterial( { roughness: 0.8, metalness: 0, side: THREE.DoubleSide } );
+				foliage.name = preset + ' leaves';
+				foliage.colorNode = vec4( leaf.rgb.mul( color( leaves.material.color ) ).mul( tone ).mul( mix( 0.55, 1, depth ) ).mul( mix( 0.75, 1, bottom ) ), leaf.a );
+				foliage.aoNode = mix( 0.45, 1, depth ).mul( mix( 0.8, 1, bottom ) );
+				foliage.normalNode = normalViewGeometry; // the normals out of the crown on both sides of the cards
+				foliage.translucencyNode = leafTranslucency( leaf.rgb ).mul( mix( 0.35, 1, depth ) );
+				foliage.alphaTest = leafMap !== null ? 0.4 : leaves.material.alphaTest;
+
+				return { geometry: plantGeometry, materials: [ bark, foliage ], height, trunkRadius: tree.options.branch.radius[ 0 ] * scale * 1.1 };
+
+			}
+
+			// the radius of the crown at eight heights: the largest distance of the leaves from the trunk, smoothed
+
+			function measureCrown( plantGeometry, height ) {
+
+				const position = plantGeometry.getAttribute( 'position' );
+				const index = plantGeometry.index;
+				const leavesGroup = plantGeometry.groups[ 1 ];
+				const radii = new Array( 8 ).fill( 0 );
+
+				for ( let i = leavesGroup.start; i < leavesGroup.start + leavesGroup.count; i ++ ) {
+
+					const v = index.getX( i );
+					const band = Math.min( 7, Math.max( 0, Math.floor( position.getY( v ) / height * 8 ) ) );
+
+					radii[ band ] = Math.max( radii[ band ], Math.hypot( position.getX( v ), position.getZ( v ) ) );
+
+				}
+
+				return radii.map( ( r, i ) => Math.max( 0.3, ( radii[ Math.max( i - 1, 0 ) ] + 2 * r + radii[ Math.min( i + 1, 7 ) ] ) / 4 ) );
+
+			}
+
+			// the impostor of a plant, baked by the pipelines before they draw it
+
+			function createImpostor( kind, tileWidth ) {
+
+				const baked = new ImpostorAtlas( new THREE.Mesh( kind.geometry, kind.materials ) );
+				baked.tileWidth = tileWidth;
+
+				// lit like the leaves. A view has no shadows of the crown on itself, which darken the inside of the crown of the
+				// mesh and hold back the light through it: darker, and less light through it
+				const material = new FoliageMaterial( { roughness: 0.85, metalness: 0 } );
+				material.colorNode = baked.sample( 'albedo' ).mul( vec4( vec3( IMPOSTOR_SHADE ), 1 ) );
+				material.translucency = IMPOSTOR_TRANSLUCENCY;
+				material.translucencyNode = leafTranslucency( baked.sample( 'albedo' ).rgb );
+				material.normalNode = transformNormalToView( normalize( baked.sample( 'normal' ).xyz.mul( 2 ).sub( 1 ) ) );
+				material.alphaTest = baked.alphaTest;
+				baked.material = material;
+
+				baked.screenRadius = parameters.impostorRadius;
+				baked.shadowScreenRadius = parameters.shadowImpostorRadius;
+
+				return baked;
+
+			}
+
+			// the wind bends the trees by the height of their vertices, a position node evaluated by the pipelines
+
+			function setupWind( height ) {
+
+				const offset = ( t ) => {
+
+					const phase = hash( instanceIndex ).mul( 6.28 );
+					const bend = positionGeometry.y.div( height ).pow( 2 ).mul( sin( t.mul( 1.3 ).add( phase ) ).mul( height * 0.016 ).add( height * 0.011 ) );
+
+					return vec3( bend, 0, bend.mul( 0.5 ) );
+
+				};
+
+				const sway = ( materialPosition ) => materialPosition.add( offset( time ) );
+
+				for ( const material of materials ) material.userData.sway = sway( positionLocal );
+
+				updateWind();
+
+			}
+
+			function updateWind() {
+
+				for ( const material of [ ...materials, grass.material ] ) {
+
+					material.positionNode = parameters.wind ? material.userData.sway : material.userData.calm ?? null;
+					material.needsUpdate = true;
+
+				}
+
+			}
+
+			// a tiling texture of grass seen from above, LAWN_TILE metres across: layers of tapered, bent blades in every
+			// direction, the lower ones dark blue-green, lighter above, a few with golden tips and some dry. Drawn from the
+			// bottom layer up, each blade near an edge drawn again on the other side
+
+			function createLawnTexture() {
+
+				const size = 1024;
+				const canvas = document.createElement( 'canvas' );
+				canvas.width = canvas.height = size;
+
+				const context = canvas.getContext( '2d' );
+				const random = seededRandom( 41 );
+
+				context.fillStyle = '#0b1810';
+				context.fillRect( 0, 0, size, size );
+
+				const layers = [
+					{ count: 7000, root: [ 10, 28, 22 ], tip: [ 36, 62, 46 ], length: [ 40, 90 ] },
+					{ count: 6000, root: [ 20, 42, 30 ], tip: [ 62, 92, 64 ], length: [ 45, 100 ] },
+					{ count: 4500, root: [ 34, 58, 38 ], tip: [ 92, 118, 80 ], length: [ 50, 110 ] },
+					{ count: 1200, root: [ 56, 78, 46 ], tip: [ 150, 150, 92 ], length: [ 50, 105 ] }
+				];
+
+				const lean = random() * Math.PI * 2;
+
+				for ( const layer of layers ) {
+
+					for ( let i = 0; i < layer.count; i ++ ) {
+
+						const x = random() * size, y = random() * size;
+
+						// in every direction, a little more along a lean
+						const angle = random() < 0.35 ? lean + ( random() - 0.5 ) * 1.2 : random() * Math.PI * 2;
+						const length = layer.length[ 0 ] + random() * ( layer.length[ 1 ] - layer.length[ 0 ] );
+						const width = 2 + random() * 3.5;
+						const bend = ( random() - 0.5 ) * 0.5;
+
+						const shade = 0.75 + random() * 0.5;
+						const dry = random() < 0.03;
+						const root = dry ? [ 62, 62, 36 ] : layer.root;
+						const tip = dry ? [ 150, 138, 86 ] : layer.tip;
+						const rgb = ( c ) => `rgb(${ Math.min( c[ 0 ] * shade, 255 ) | 0 },${ Math.min( c[ 1 ] * shade, 255 ) | 0 },${ Math.min( c[ 2 ] * shade, 255 ) | 0 })`;
+
+						const dx = Math.cos( angle ), dy = Math.sin( angle );
+						const nx = - dy, ny = dx;
+
+						const blade = ( ox, oy ) => {
+
+							const gradient = context.createLinearGradient( x + ox, y + oy, x + ox + dx * length, y + oy + dy * length );
+							gradient.addColorStop( 0, rgb( root ) );
+							gradient.addColorStop( 1, rgb( tip ) );
+
+							context.fillStyle = gradient;
+							context.beginPath();
+
+							const steps = 6;
+							const point = ( t, side ) => {
+
+								const along = t * length, across = bend * t * t * length + side * width * ( 1 - t );
+
+								return [ x + ox + dx * along + nx * across, y + oy + dy * along + ny * across ];
+
+							};
+
+							for ( let k = 0; k <= steps; k ++ ) context.lineTo( ...point( k / steps, 1 ) );
+							for ( let k = steps; k >= 0; k -- ) context.lineTo( ...point( k / steps, - 1 ) );
+
+							context.fill();
+
+						};
+
+						const reach = length + width;
+
+						for ( const ox of [ - size, 0, size ] ) {
+
+							for ( const oy of [ - size, 0, size ] ) {
+
+								if ( x + ox + reach < 0 || x + ox - reach > size || y + oy + reach < 0 || y + oy - reach > size ) continue;
+
+								blade( ox, oy );
+
+							}
+
+						}
+
+					}
+
+				}
+
+				// its mean colour, which the far blades of grass fade to
+
+				const pixels = context.getImageData( 0, 0, size, size ).data;
+				const sum = [ 0, 0, 0 ];
+
+				for ( let i = 0; i < pixels.length; i += 4 ) for ( let c = 0; c < 3; c ++ ) sum[ c ] += pixels[ i + c ];
+
+				lawnAverage.setRGB( sum[ 0 ] / ( size * size * 255 ), sum[ 1 ] / ( size * size * 255 ), sum[ 2 ] / ( size * size * 255 ), THREE.SRGBColorSpace );
+				lawnAverage.multiply( LAWN_SHADE );
+
+				const map = new THREE.CanvasTexture( canvas );
+				map.colorSpace = THREE.SRGBColorSpace;
+				map.wrapS = map.wrapT = THREE.RepeatWrapping;
+
+				return map;
+
+			}
+
+			function seededRandom( seed ) {
+
+				return () => {
+
+					seed = ( seed * 16807 ) % 2147483647;
+
+					return ( seed - 1 ) / 2147483646;
+
+				};
+
+			}
+
+			// the low, flat ground nearest the middle of the terrain
+
+			function findMeadow() {
+
+				const minY = terrain.minY, span = terrain.maxY - terrain.minY;
+				const best = new THREE.Vector2();
+				let bestScore = - Infinity;
+
+				for ( let i = 0; i < 4000; i ++ ) {
+
+					const r = Math.sqrt( i / 4000 ) * TERRAIN_SIZE * 0.3;
+					const a = i * 2.39996;
+					const x = Math.cos( a ) * r, z = Math.sin( a ) * r;
+					const altitude = ( terrain.sampleHeight( x, z ) - minY ) / span;
+					const score = terrain.sampleSlope( x, z ) * 2 - Math.abs( altitude - 0.2 ) - r / TERRAIN_SIZE;
+
+					if ( score > bestScore ) {
+
+						bestScore = score;
+						best.set( x, z );
+
+					}
+
+				}
+
+				return best;
+
+			}
+
+			// grass of blades of triangles in blocks of 4 m, instanced around the camera on the terrain where it is gentle
+			// enough. The pipelines draw it like the trees: culled by block and by cluster, the far blocks thinned by the
+			// levels of detail. Each blade is tapered and bent, sways in the wind, darker at the root, some dry
+
+			function createGrass() {
+
+				const p = terrain.parameters;
+				const half = p.size / 2;
+				const random = seededRandom( 7 );
+
+				// a block: a jittered grid of blades. A blade is three tapering quads and a tip, its data: along the blade
+				// ( 0 root .. 1 tip ), brightness, hue, dry
+
+				const rows = [ 0, 0.3, 0.55, 0.78, 1 ];
+				const cells = Math.round( GRASS_BLOCK / GRASS_SPACING );
+				const spacing = GRASS_BLOCK / cells;
+				const positions = [], normals = [], data = [], indices = [];
+				const normal = new THREE.Vector3();
+
+				for ( let iz = 0; iz < cells; iz ++ ) {
+
+					for ( let ix = 0; ix < cells; ix ++ ) {
+
+						const rootX = ( ix + random() ) * spacing - GRASS_BLOCK / 2;
+						const rootZ = ( iz + random() ) * spacing - GRASS_BLOCK / 2;
+						const height = 0.5 + 0.8 * Math.pow( random(), 1.2 );
+						const width = 0.03 + 0.03 * random();
+						const curve = 0.2 + 0.45 * random();
+						const yaw = random() * Math.PI * 2;
+						const c = Math.cos( yaw ), s = Math.sin( yaw );
+						const brightness = 0.85 + 0.3 * random(), hue = random() * 2 - 1, dry = random() < 0.03 ? 1 : 0;
+						const base = positions.length / 3;
+
+						for ( const t of rows ) {
+
+							for ( const side of t < 1 ? [ - 1, 1 ] : [ 0 ] ) {
+
+								const x = side * width * ( ( 1 - t ) * 0.75 + 0.25 ), y = t * height, z = curve * t * t * height;
+
+								positions.push( rootX + x * c - z * s, y, rootZ + x * s + z * c );
+
+								// facing its bend, tilted up so the blades light like a lawn rather than like cards
+								normal.set( - s, t * 0.5 + 0.35, c ).normalize();
+								normals.push( normal.x, normal.y, normal.z );
+
+								data.push( t, brightness, hue, dry );
+
+							}
+
+						}
+
+						for ( let k = 0; k < rows.length - 2; k ++ ) indices.push( base + 2 * k, base + 2 * k + 1, base + 2 * k + 3, base + 2 * k, base + 2 * k + 3, base + 2 * k + 2 );
+						indices.push( base + 6, base + 7, base + 8 );
+
+					}
+
+				}
+
+				const block = new THREE.BufferGeometry();
+				block.setAttribute( 'position', new THREE.Float32BufferAttribute( positions, 3 ) );
+				block.setAttribute( 'normal', new THREE.Float32BufferAttribute( normals, 3 ) );
+				block.setAttribute( 'grass', new THREE.Float32BufferAttribute( data, 4 ) );
+				block.setIndex( indices );
+
+				// dark at the root, green, golden at the tip, a little toward the colour of the meadow in the distance. The
+				// normal is the one of the blade on both sides
+
+				// the varyings of the blades are interpolated inside of them: with multisampling, a pixel center beyond a blade
+				// thinner than a pixel would extrapolate them far out of their range, lighting sparkles
+				const centroid = ( node ) => varying( node ).setInterpolation( THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID );
+
+				// lit like the leaves, without the light through them: diffuse only, no highlight on the flat blades
+				const material = new FoliageMaterial( { side: THREE.DoubleSide, roughness: 0.8, metalness: 0 } );
+				material.translucency = 0;
+				const blade = attribute( 'grass', 'vec4' );
+				const along = blade.x;
+				const tint = vec3( blade.y.mul( blade.z.mul( 0.12 ).add( 1 ) ), blade.y, blade.y.mul( blade.z.mul( - 0.15 ).add( 1 ) ) );
+
+				const green = mix( mix( color( 0x0c1a0e ), color( 0x2b4529 ), smoothstep( 0, 0.45, along ) ), color( 0x4d6a3c ), smoothstep( 0.55, 1, along ) ).mul( tint );
+				const dried = mix( color( 0x2f3018 ), color( 0x7a7442 ), along );
+				const far = smoothstep( 40, GRASS_RADIUS * 0.8, distance( positionWorld.xz, grassCenter.xz ) );
+
+				material.colorNode = mix( mix( green, dried, blade.w.mul( smoothstep( 0.1, 0.6, along ) ) ), color( lawnAverage ), far.mul( 0.75 ) ).mul( centroid( lawnTint() ) ); // the tint of the land per vertex, not per pixel
+				material.normalNode = normalViewGeometry;
+
+				// the blades shade each other toward the ground: darker at the bottom, per vertex. The sky and the bounced light
+				// are blocked most ( the occlusion ), the sun a little ( the colour ). The grass casts no shadow of its own
+				const shade = centroid( smoothstep( 0, 0.75, along ) );
+
+				// it fades out with the distance, where the blades blend into the ground
+				material.aoNode = mix( mix( 0.2, 1, shade ), 1, far );
+				material.colorNode = material.colorNode.mul( mix( mix( 0.45, 1, shade ), 1, far ) );
+
+				// gusts rolling over the field, each blade with a flutter of its own: a position node of the height in the block
+				// and the position in the world, which the pipelines bound for the culling
+
+				const y = positionGeometry.y;
+				const gust = sin( time.mul( 1.6 ).sub( positionLocal.x.mul( 0.21 ) ).sub( positionLocal.z.mul( 0.13 ) ) ).mul( 0.5 ).add( 0.55 );
+				const flutter = sin( time.mul( 3.1 ).add( positionGeometry.x.mul( 7.1 ) ).add( positionGeometry.z.mul( 5.3 ) ) ).mul( 0.15 );
+				const sway = gust.add( flutter ).mul( y.mul( y ) ).mul( 0.4 );
+
+				// toward the edge of the blocks the blades sink into the ground, so the grass ends without an edge
+
+				const edge = smoothstep( GRASS_RADIUS * 0.97, GRASS_RADIUS * 0.6, distance( positionLocal.xz, grassCenter.xz ) );
+				const sink = y.mul( edge.oneMinus() ).negate();
+
+				material.userData.sway = positionLocal.add( vec3( sway.mul( 0.8 ), sink, sway.mul( 0.6 ) ) );
+				material.userData.calm = positionLocal.add( vec3( 0, sink, 0 ) );
+				material.positionNode = parameters.wind ? material.userData.sway : material.userData.calm;
+
+				// the blocks follow the camera over the whole terrain, in a square of GRASS_RADIUS around it: slot ( i, j ) of the
+				// grid holds the block of the nearest cell to the camera of the same remainder, so a step of the camera moves one
+				// row or column of blocks to the other side, uploaded alone. A block grows where the ground is gentle ( not on
+				// rock or steep slopes ), tilted with the slope, turned by quarters, sunk where the ground curves away from it;
+				// the slots without grass are hidden far below the terrain
+
+				const side = Math.ceil( GRASS_RADIUS * 2 / GRASS_BLOCK );
+				const slots = new Int32Array( side * side * 2 ).fill( - 2147483648 );
+				const hidden = new THREE.Matrix4().makeScale( 1e-3, 1e-3, 1e-3 ).setPosition( 0, - 1e6, 0 );
+
+				const matrix = new THREE.Matrix4();
+				const position = new THREE.Vector3();
+				const quaternion = new THREE.Quaternion();
+				const turn = new THREE.Quaternion();
+				const one = new THREE.Vector3( 1, 1, 1 );
+				const up = new THREE.Vector3( 0, 1, 0 );
+				const e = GRASS_BLOCK / 2;
+
+				const blockMatrix = ( cellX, cellZ ) => {
+
+					const x = ( cellX + 0.5 ) * GRASS_BLOCK, z = ( cellZ + 0.5 ) * GRASS_BLOCK;
+
+					if ( Math.abs( x ) > half - GRASS_BLOCK || Math.abs( z ) > half - GRASS_BLOCK ) return hidden;
+					if ( THREE.MathUtils.smoothstep( terrain.sampleSlope( x, z ), 0.62, 0.8 ) < 0.35 ) return hidden;
+
+					const y = terrain.sampleHeight( x, z );
+					const left = terrain.sampleHeight( x - e, z ), right = terrain.sampleHeight( x + e, z );
+					const back = terrain.sampleHeight( x, z - e ), front = terrain.sampleHeight( x, z + e );
+
+					normal.set( left - right, 2 * e, back - front ).normalize();
+
+					// the plane through the middle against the ground at the corners
+					let sink = 0.04;
+
+					for ( const [ cx, cz ] of [[ - e, - e ], [ e, - e ], [ - e, e ], [ e, e ]] ) {
+
+						const plane = y + ( right - left ) / ( 2 * e ) * cx + ( front - back ) / ( 2 * e ) * cz;
+						sink = Math.max( sink, plane - terrain.sampleHeight( x + cx, z + cz ) + 0.04 );
+
+					}
+
+					const quarter = ( Math.imul( cellX, 73856093 ) ^ Math.imul( cellZ, 19349663 ) ) & 3;
+
+					position.set( x, y - sink, z );
+					quaternion.setFromUnitVectors( up, normal ).multiply( turn.setFromAxisAngle( up, quarter * Math.PI / 2 ) );
+
+					return matrix.compose( position, quaternion, one );
+
+				};
+
+				grass = new THREE.InstancedMesh( block, material, side * side );
+				grass.frustumCulled = false; // the blocks move with the camera
+				grass.castShadow = false; // its shadow is the darkness at the bottom of the blades, see the occlusion above
+				grass.receiveShadow = true;
+				grass.visible = parameters.grass;
+				scene.add( grass );
+
+				let lastX = null, lastZ = null;
+
+				updateGrass = ( cameraPosition ) => {
+
+					const cameraX = Math.floor( cameraPosition.x / GRASS_BLOCK ), cameraZ = Math.floor( cameraPosition.z / GRASS_BLOCK );
+
+					if ( cameraX === lastX && cameraZ === lastZ ) return;
+
+					lastX = cameraX;
+					lastZ = cameraZ;
+
+					const instanceMatrix = grass.instanceMatrix;
+					const ranges = instanceMatrix.updateRanges;
+					let changed = 0;
+
+					instanceMatrix.clearUpdateRanges();
+
+					for ( let j = 0; j < side; j ++ ) {
+
+						const cellZ = j + side * Math.round( ( cameraZ - j ) / side );
+
+						for ( let i = 0; i < side; i ++ ) {
+
+							const cellX = i + side * Math.round( ( cameraX - i ) / side );
+							const slot = j * side + i;
+
+							if ( slots[ slot * 2 ] === cellX && slots[ slot * 2 + 1 ] === cellZ ) continue;
+
+							slots[ slot * 2 ] = cellX;
+							slots[ slot * 2 + 1 ] = cellZ;
+
+							grass.setMatrixAt( slot, blockMatrix( cellX, cellZ ) );
+
+							const last = ranges[ ranges.length - 1 ];
+
+							if ( last !== undefined && last.start + last.count === slot * 16 ) last.count += 16;
+							else instanceMatrix.addUpdateRange( slot * 16, 16 );
+
+							changed ++;
+
+						}
+
+					}
+
+					if ( changed > side * side / 2 ) instanceMatrix.clearUpdateRanges();
+
+					instanceMatrix.needsUpdate = true;
+
+				};
+
+				const blades = cells * cells;
+
+				console.log( `grass: ${ side * side } blocks of ${ blades } blades ( ${ indices.length / 3 } triangles ) in ${ GRASS_RADIUS * 2 } m around the camera, ${ formatCount( side * side * blades ) } blades at most` );
+
+			}
+
+			function createForest() {
+
+				if ( forest !== null ) {
+
+					scene.remove( forest );
+					forest.dispose();
+
+				}
+
+				const count = parameters.trees;
+				const random = seededRandom( 13 );
+
+				// a band of altitude above the valley floor, on the gentler slopes, in groves of a few hundred metres with open
+				// meadows between them, the trees in clumps within the groves, and a clearing where the camera starts
+
+				const minY = terrain.minY, span = terrain.maxY - terrain.minY;
+				const noise = new ImprovedNoise();
+				const patches = ( x, z ) => THREE.MathUtils.smoothstep( noise.noise( x * 0.0045, z * 0.0045, 7.3 ), - 0.02, 0.22 ) * ( 0.35 + 0.65 * THREE.MathUtils.smoothstep( noise.noise( x * 0.03, z * 0.03, 1.7 ), - 0.25, 0.3 ) );
+				const half = TERRAIN_SIZE * 0.47;
+
+				// stands of similar trees: regional fields for the size and the tone, a few hundred metres across
+				const region = ( x, z, seed ) => noise.noise( x * 0.004, z * 0.004, seed ) * 0.5 + 0.5;
+
+				// tints of the trees, multiplied with the needles and the bark: mild, so the bark keeps its colour. Yellow-green,
+				// green, blue-green, a few dry ones
+				const palette = [ new THREE.Color( 1.1, 1.05, 0.82 ), new THREE.Color( 1, 1, 0.95 ), new THREE.Color( 0.85, 0.95, 1.02 ) ];
+				const dry = new THREE.Color( 1.25, 1.05, 0.7 );
+
+				const matrix = new THREE.Matrix4();
+				const position = new THREE.Vector3();
+				const quaternion = new THREE.Quaternion();
+				const scale = new THREE.Vector3();
+				const up = new THREE.Vector3( 0, 1, 0 );
+				const tint = new THREE.Color();
+
+				forest = new THREE.InstancedMesh( geometry, materials, count );
+				trunks = new Map();
+				forest.castShadow = true;
+				forest.receiveShadow = true;
+
+				let placed = 0;
+
+				for ( let attempt = 0; placed < count && attempt < count * 20; attempt ++ ) {
+
+					const x = ( random() * 2 - 1 ) * half;
+					const z = ( random() * 2 - 1 ) * half;
+					const y = terrain.sampleHeight( x, z );
+					const altitude = ( y - minY ) / span;
+
+					if ( altitude < 0.08 || altitude > 0.55 || terrain.sampleSlope( x, z ) < 0.65 ) continue;
+					if ( Math.hypot( x - meadow.x, z - meadow.y ) < 35 ) continue; // the meadow where the camera starts
+					if ( random() >= patches( x, z ) * ( 1 - THREE.MathUtils.smoothstep( altitude, 0.41, 0.55 ) ) ) continue;
+
+					const i = placed ++;
+
+					position.set( x, y - 0.3, z ); // the base a little in the ground, on slopes too
+					quaternion.setFromAxisAngle( up, random() * Math.PI * 2 );
+
+					// size: mostly small and medium, rare giants, taller stands in places. The width varies on its own, slender
+					// and bushy trees
+
+					const stand = region( x, z, 3.1 );
+					const height = ( 0.55 + random() * random() * 1.0 ) * ( 0.75 + stand * 0.5 );
+					const width = height * ( 0.75 + random() * 0.55 );
+
+					scale.set( width, height, width * ( 0.9 + random() * 0.2 ) );
+
+					forest.setMatrixAt( i, matrix.compose( position, quaternion, scale ) );
+
+					const key = Math.floor( x / TRUNK_CELL ) + ',' + Math.floor( z / TRUNK_CELL );
+
+					if ( trunks.has( key ) === false ) trunks.set( key, [] );
+					trunks.get( key ).push( x, z, trunkRadius * width );
+
+					// tone: the stand picks a mix of the palette, each tree a little brighter or darker, and a few dry or autumn
+					// ones
+
+					const tone = region( x, z, 11.7 ) * 2;
+					const toneIndex = Math.min( Math.floor( tone ), 1 );
+
+					tint.copy( palette[ toneIndex ] ).lerp( palette[ toneIndex + 1 ], tone - toneIndex );
+					if ( random() < 0.07 ) tint.lerp( dry, 0.5 + random() * 0.5 );
+					tint.multiplyScalar( 0.82 + random() * 0.32 );
+
+					forest.setColorAt( i, tint );
+
+				}
+
+				forest.count = placed;
+				forest.computeBoundingSphere();
+				scene.add( forest );
+
+				updateImpostors();
+
+			}
+
+			// the statue of the meshlet examples, Lucy of 100k triangles, standing 3 m high, in weathered marble: lighter on
+			// the folds that face up, darker and greener down in the creases and toward the base
+
+			async function loadStatue() {
+
+				statueGeometry = await new PLYLoader().loadAsync( 'models/ply/binary/Lucy100k.ply' );
+				statueGeometry.computeVertexNormals();
+				statueGeometry.computeBoundingBox();
+
+				const box = statueGeometry.boundingBox;
+				const size = box.getSize( new THREE.Vector3() );
+
+				statueGeometry.translate( - ( box.min.x + box.max.x ) / 2, - box.min.y, - ( box.min.z + box.max.z ) / 2 );
+				statueGeometry.scale( 3 / size.y, 3 / size.y, 3 / size.y );
+				statueGeometry.computeBoundingBox();
+				statueGeometry.computeBoundingSphere();
+
+				const material = new THREE.MeshStandardNodeMaterial( { roughness: 0.6, metalness: 0 } );
+				const p = positionGeometry;
+				const veins = smoothstep( 0.55, 0.9, mx_noise_float( p.mul( vec3( 2.1, 0.7, 2.1 ) ) ).abs().oneMinus() );
+				const stains = smoothstep( - 0.2, 0.6, mx_noise_float( p.mul( 1.3 ).add( 5.1 ) ) );
+				const foot = smoothstep( 0.9, 0, p.y );
+
+				let stone = mix( color( 0xe4ded2 ), color( 0xb9b3a6 ), veins.mul( 0.6 ) );
+				stone = mix( stone, color( 0x6f735c ), stains.mul( 0.35 ).add( foot.mul( 0.4 ) ).clamp() );
+
+				material.colorNode = stone.mul( normalWorld.y.mul( 0.12 ).add( 0.94 ) );
+
+				const statue = new THREE.Mesh( statueGeometry, material );
+
+				statueImpostor = new ImpostorAtlas( statue );
+				statueImpostor.tileWidth = 96;
+				statueImpostor.screenRadius = parameters.impostorRadius;
+				statueImpostor.shadowScreenRadius = parameters.shadowImpostorRadius;
+
+				statues = new THREE.InstancedMesh( statueGeometry, material, 1 );
+
+			}
+
+			// the statues scattered over the meadows around the start, each on a pedestal: on gentle grass, away from each
+			// other, a few near the camera. Turned at random, of a few sizes, in white, grey or sandy marble
+
+			function createStatues() {
+
+				const material = statues.material;
+
+				if ( statues.parent !== null ) {
+
+					scene.remove( statues, pedestals );
+					statues.dispose();
+					pedestals.dispose();
+
+				}
+
+				const count = parameters.statues;
+				const random = seededRandom( 101 );
+				const minY = terrain.minY, span = terrain.maxY - terrain.minY;
+				const half = TERRAIN_SIZE * 0.47;
+				const radius = Math.min( 120 * Math.sqrt( Math.max( count, 20 ) ), half );
+
+				// apart from each other: 18 m, less when there are many, checked in a grid of cells of that size
+				const spacing = Math.min( 18, 0.35 * Math.sqrt( ( 2 * radius ) ** 2 / Math.max( count, 1 ) ) );
+				const cells = new Map();
+				const cellOf = ( x, z ) => Math.floor( x / spacing ) + ',' + Math.floor( z / spacing );
+				const crowded = ( x, z ) => {
+
+					const cx = Math.floor( x / spacing ), cz = Math.floor( z / spacing );
+
+					for ( let j = cz - 1; j <= cz + 1; j ++ ) {
+
+						for ( let i = cx - 1; i <= cx + 1; i ++ ) {
+
+							for ( const [ px, pz ] of cells.get( i + ',' + j ) || [] ) if ( Math.hypot( px - x, pz - z ) < spacing ) return true;
+
+						}
+
+					}
+
+					return false;
+
+				};
+
+				const tints = [ new THREE.Color( 1, 1, 1 ), new THREE.Color( 0.82, 0.83, 0.85 ), new THREE.Color( 1.02, 0.9, 0.74 ), new THREE.Color( 0.68, 0.7, 0.66 ) ];
+
+				const matrix = new THREE.Matrix4();
+				const position = new THREE.Vector3();
+				const quaternion = new THREE.Quaternion();
+				const scale = new THREE.Vector3();
+				const up = new THREE.Vector3( 0, 1, 0 );
+				const tint = new THREE.Color();
+				const placed = [];
+
+				statues = new THREE.InstancedMesh( statueGeometry, material, Math.max( count, 1 ) );
+				statues.castShadow = statues.receiveShadow = true;
+
+				const pedestalGeometry = new THREE.BoxGeometry( 1.3, 1.8, 1.3 );
+				pedestalGeometry.translate( 0, 0.9, 0 );
+
+				const pedestalMaterial = new THREE.MeshStandardNodeMaterial( { roughness: 0.85, metalness: 0 } );
+				pedestalMaterial.colorNode = mix( color( 0x8d877b ), color( 0x5f5d52 ), smoothstep( - 0.4, 0.6, mx_noise_float( positionWorld.mul( 1.7 ) ) ) );
+
+				pedestals = new THREE.InstancedMesh( pedestalGeometry, pedestalMaterial, Math.max( count, 1 ) );
+				pedestals.castShadow = pedestals.receiveShadow = true;
+
+				plinths = new Map();
+
+				for ( let attempt = 0; placed.length < count && attempt < count * 60; attempt ++ ) {
+
+					// the first ones near the start
+					const reach = placed.length < Math.min( 6, count ) ? 25 + random() * 70 : Math.sqrt( random() ) * radius;
+					const angle = random() * Math.PI * 2;
+					const x = meadow.x + Math.cos( angle ) * reach, z = meadow.y + Math.sin( angle ) * reach;
+
+					if ( Math.abs( x ) > half || Math.abs( z ) > half ) continue;
+
+					const y = terrain.sampleHeight( x, z );
+
+					if ( terrain.sampleSlope( x, z ) < 0.85 || ( y - minY ) / span > 0.42 ) continue;
+					if ( crowded( x, z ) ) continue;
+
+					// the top of the pedestal above the highest corner, its foot sunk under the lowest one
+					let low = Infinity, high = - Infinity;
+
+					for ( const [ cx, cz ] of [[ - 0.65, - 0.65 ], [ 0.65, - 0.65 ], [ - 0.65, 0.65 ], [ 0.65, 0.65 ]] ) {
+
+						const h = terrain.sampleHeight( x + cx, z + cz );
+						low = Math.min( low, h );
+						high = Math.max( high, h );
+
+					}
+
+					const i = placed.length;
+					const size = 0.85 + random() * 0.45;
+					const pedestalHeight = high - low + 1.5 + 0.3; // above the grass
+
+					quaternion.setFromAxisAngle( up, random() * Math.PI * 2 );
+
+					position.set( x, low - 0.3, z );
+					scale.set( 1, pedestalHeight / 1.8, 1 );
+					pedestals.setMatrixAt( i, matrix.compose( position, quaternion, scale ) );
+
+					position.set( x, low - 0.3 + pedestalHeight, z );
+					scale.setScalar( size );
+					statues.setMatrixAt( i, matrix.compose( position, quaternion, scale ) );
+
+					tint.copy( tints[ Math.floor( random() * tints.length ) ] ).multiplyScalar( 0.9 + random() * 0.15 );
+					statues.setColorAt( i, tint );
+
+					placed.push( [ x, z ] );
+
+					const cell = cellOf( x, z );
+					if ( cells.has( cell ) === false ) cells.set( cell, [] );
+					cells.get( cell ).push( [ x, z ] );
+
+					const key = Math.floor( x / TRUNK_CELL ) + ',' + Math.floor( z / TRUNK_CELL );
+
+					if ( plinths.has( key ) === false ) plinths.set( key, [] );
+					plinths.get( key ).push( x, z, 0.85 );
+
+				}
+
+				statues.count = pedestals.count = placed.length;
+				statues.computeBoundingSphere();
+				pedestals.computeBoundingSphere();
+
+				if ( placed.length > 0 ) scene.add( statues, pedestals );
+
+				console.log( `statues: ${ placed.length } in ${ radius.toFixed( 0 ) } m` );
+
+				updateImpostors();
+
+			}
+
+			// the undergrowth: bushes of ez-tree at the edges of the groves and scattered on the meadows, and rocks,
+			// more on the steeper ground, half buried. Both instanced, drawn by the pipelines like the trees
+
+			function createRockGeometry() {
+
+				let rock = new THREE.IcosahedronGeometry( 1, 5 );
+				rock.deleteAttribute( 'normal' );
+				rock.deleteAttribute( 'uv' );
+				rock = mergeVertices( rock );
+
+				const noise = new ImprovedNoise();
+				const position = rock.getAttribute( 'position' );
+				const vertex = new THREE.Vector3();
+
+				for ( let i = 0; i < position.count; i ++ ) {
+
+					vertex.fromBufferAttribute( position, i ).normalize();
+
+					const bumps = noise.noise( vertex.x * 1.6 + 3, vertex.y * 1.6, vertex.z * 1.6 ) * 0.4 + noise.noise( vertex.x * 4.3 + 9, vertex.y * 4.3, vertex.z * 4.3 ) * 0.12;
+
+					vertex.multiplyScalar( 1 + bumps );
+					vertex.y *= 0.68;
+					if ( vertex.y < - 0.25 ) vertex.y = - 0.25 + ( vertex.y + 0.25 ) * 0.3; // a flat base
+
+					position.setXYZ( i, vertex.x, vertex.y, vertex.z );
+
+				}
+
+				rock.computeVertexNormals();
+				rock.computeBoundingSphere();
+
+				return rock;
+
+			}
+
+			function createUndergrowth() {
+
+				for ( const mesh of [ shrubs, rocks ] ) {
+
+					if ( mesh === null ) continue;
+
+					scene.remove( mesh );
+					mesh.dispose();
+
+				}
+
+				const random = seededRandom( 77 );
+				const half = TERRAIN_SIZE * 0.47;
+				const noise = new ImprovedNoise();
+				const groves = ( x, z ) => THREE.MathUtils.smoothstep( noise.noise( x * 0.0045, z * 0.0045, 7.3 ), - 0.02, 0.22 );
+
+				const matrix = new THREE.Matrix4();
+				const position = new THREE.Vector3();
+				const quaternion = new THREE.Quaternion();
+				const scale = new THREE.Vector3();
+				const euler = new THREE.Euler();
+				const tint = new THREE.Color();
+
+				// bushes: most at the edges of the groves, some on the open meadows
+
+				if ( shrubKind !== null ) {
+
+					const count = parameters.trees;
+					const bushTints = [ new THREE.Color( 1.35, 1.2, 0.55 ), new THREE.Color( 1.6, 1.45, 0.5 ), new THREE.Color( 1.7, 0.95, 0.45 ), new THREE.Color( 0.75, 1.0, 1.05 ) ];
+
+					shrubs = new THREE.InstancedMesh( shrubKind.geometry, shrubKind.materials, count );
+					shrubs.castShadow = shrubs.receiveShadow = true;
+
+					let placed = 0;
+
+					for ( let attempt = 0; placed < count && attempt < count * 20; attempt ++ ) {
+
+						const x = ( random() * 2 - 1 ) * half, z = ( random() * 2 - 1 ) * half;
+
+						if ( terrain.sampleSlope( x, z ) < 0.72 ) continue;
+
+						const grove = groves( x, z );
+						const edge = 1 - Math.abs( grove - 0.5 ) * 2;
+
+						if ( random() >= 0.3 + 0.7 * edge ) continue;
+
+						const size = 1 + random() * random() * 1.6;
+
+						position.set( x, terrain.sampleHeight( x, z ) - 0.1, z );
+						quaternion.setFromEuler( euler.set( 0, random() * Math.PI * 2, 0 ) );
+						scale.set( size * ( 0.8 + random() * 0.5 ), size, size * ( 0.8 + random() * 0.5 ) );
+						shrubs.setMatrixAt( placed, matrix.compose( position, quaternion, scale ) );
+
+						// olive, yellow-green, rusty and blue-green bushes, standing out from the grass
+						tint.copy( bushTints[ Math.floor( random() * bushTints.length ) ] ).multiplyScalar( 0.85 + random() * 0.3 );
+						shrubs.setColorAt( placed, tint );
+
+						placed ++;
+
+					}
+
+					shrubs.count = placed;
+					shrubs.computeBoundingSphere();
+					shrubs.visible = parameters.undergrowth;
+					scene.add( shrubs );
+
+				}
+
+				// rocks: grey and weathered, moss on their tops
+
+				if ( rockGeometry === null ) rockGeometry = createRockGeometry();
+
+				const rockMaterial = new THREE.MeshStandardNodeMaterial( { roughness: 0.92, metalness: 0 } );
+				const p = positionGeometry;
+				const grain = mx_noise_float( p.mul( 6 ) ).mul( 0.5 ).add( 0.5 );
+				const stone = mix( color( 0x77716a ), color( 0x9b958a ), grain ).mul( mx_noise_float( p.mul( 1.5 ).add( 3 ) ).mul( 0.15 ).add( 1 ) );
+				const moss = smoothstep( 0.5, 0.85, normalWorld.y.add( mx_noise_float( p.mul( 2.2 ) ).mul( 0.3 ) ) );
+
+				rockMaterial.colorNode = mix( stone, color( 0x45532a ), moss.mul( 0.75 ) );
+
+				const rockCount = Math.round( parameters.trees * 0.15 );
+
+				rocks = new THREE.InstancedMesh( rockGeometry, rockMaterial, rockCount );
+				rocks.castShadow = rocks.receiveShadow = true;
+
+				let placed = 0;
+
+				for ( let attempt = 0; placed < rockCount && attempt < rockCount * 20; attempt ++ ) {
+
+					const x = ( random() * 2 - 1 ) * half, z = ( random() * 2 - 1 ) * half;
+					const slope = terrain.sampleSlope( x, z );
+
+					if ( random() >= 0.35 + ( 1 - slope ) * 4 ) continue;
+
+					const size = 0.8 + random() * random() * 3.5;
+
+					quaternion.setFromEuler( euler.set( ( random() - 0.5 ) * 0.5, random() * Math.PI * 2, ( random() - 0.5 ) * 0.5 ) );
+					scale.set( size * ( 0.7 + random() * 0.6 ), size * ( 0.6 + random() * 0.5 ), size * ( 0.7 + random() * 0.6 ) );
+					position.set( x, terrain.sampleHeight( x, z ) - scale.y * 0.25, z );
+					rocks.setMatrixAt( placed, matrix.compose( position, quaternion, scale ) );
+
+					tint.setScalar( 0.8 + random() * 0.35 );
+					rocks.setColorAt( placed, tint );
+
+					placed ++;
+
+				}
+
+				rocks.count = placed;
+				rocks.computeBoundingSphere();
+				rocks.visible = parameters.undergrowth;
+				scene.add( rocks );
+
+				console.log( `undergrowth: ${ shrubs !== null ? shrubs.count : 0 } shrubs, ${ rocks.count } rocks` );
+
+				updateImpostors();
+
+			}
+
+			function updateImpostors() {
+
+				for ( const name of [ 'Meshlet', 'Visibility Buffer' ] ) {
+
+					if ( forest !== null ) pipelines[ name ].setImpostor( forest, parameters.impostors ? impostor : null );
+					if ( shrubs !== null ) pipelines[ name ].setImpostor( shrubs, parameters.impostors ? shrubImpostor : null );
+					if ( statues !== null ) pipelines[ name ].setImpostor( statues, parameters.impostors ? statueImpostor : null );
+
+				}
+
+			}
+
+			async function prepare() {
+
+				renderer.setAnimationLoop( null );
+				status.textContent = 'Preparing the forest...';
+
+				try {
+
+					renderer.drawingPipeline = pipelines[ parameters.pipeline ];
+					await renderer.compileAsync( scene, camera );
+					status.textContent = '';
+
+				} catch ( error ) {
+
+					status.textContent = error.message;
+					console.error( error );
+
+				} finally {
+
+					renderer.setAnimationLoop( animate );
+
+				}
+
+			}
+
+			function createGUI() {
+
+				const meshletPipelines = [ pipelines[ 'Meshlet' ], pipelines[ 'Visibility Buffer' ] ];
+				const gui = renderer.inspector.createParameters( 'Settings' );
+
+				if ( phone ) gui.close();
+
+				gui.add( parameters, 'pipeline', Object.keys( pipelines ) ).name( 'Pipeline' ).onChange( prepare );
+
+				gui.add( parameters, 'trees', { '2,000': 2000, '8,000': 8000, '32,000': 32000, '72,000': 72000 } ).name( 'Trees' ).onChange( () => {
+
+					createForest();
+					createUndergrowth();
+					prepare();
+
+				} );
+
+				gui.add( parameters, 'statues', { 'None': 0, '2,000': 2000, '8,000': 8000, '16,000': 16000 } ).name( 'Statues' ).onChange( async () => {
+
+					if ( statueGeometry === undefined ) await loadStatue();
+
+					createStatues();
+					prepare();
+
+				} );
+
+				gui.add( parameters, 'hour', 6, 18, 0.1 ).name( 'Hour' ).onChange( updateSun );
+
+				gui.add( parameters, 'grading', [ 'Natural', ...Object.keys( grading.luts ), 'None' ] ).name( 'Color grading' ).onChange( updateGrading );
+				gui.add( parameters, 'gradingStrength', 0, 1, 0.05 ).name( 'Grading strength' ).onChange( updateGrading );
+
+				gui.add( parameters, 'walk' ).name( 'Walk' ).onChange( () => playerVelocity.set( 0, 0, 0 ) );
+
+				gui.add( parameters, 'leafTranslucency', 0, 2, 0.05 ).name( 'Leaf translucency' ).onChange( ( value ) => leafLight.value = value );
+
+				gui.add( parameters, 'grass' ).name( 'Grass' ).onChange( ( value ) => grass.visible = value );
+
+				gui.add( parameters, 'undergrowth' ).name( 'Shrubs and rocks' ).onChange( ( value ) => {
+
+					for ( const mesh of [ shrubs, rocks ] ) if ( mesh !== null ) mesh.visible = value;
+
+				} );
+
+				gui.add( parameters, 'impostors' ).name( 'Impostors' ).onChange( updateImpostors );
+
+				gui.add( parameters, 'lodThreshold', 1, 16, 0.5 ).name( 'LOD threshold (px)' ).onChange( ( value ) => {
+
+					for ( const pipeline of meshletPipelines ) pipeline.lodThreshold = value;
+
+				} );
+
+				gui.add( parameters, 'impostorRadius', 4, 512, 1 ).name( 'Impostor radius (px)' ).onChange( value => {
+
+					impostor.screenRadius = value;
+					if ( statueImpostor !== undefined ) statueImpostor.screenRadius = value;
+					if ( shrubImpostor !== null ) shrubImpostor.screenRadius = value;
+
+				} );
+
+				gui.add( parameters, 'impostorTransition', 0, 1, 0.05 ).name( 'Impostor transition' ).onChange( value => {
+
+					for ( const pipeline of meshletPipelines ) pipeline.impostorTransition = value;
+
+				} );
+
+				gui.add( parameters, 'wind' ).name( 'Wind' ).onChange( () => {
+
+					updateWind();
+					prepare();
+
+				} );
+
+				gui.add( parameters, 'meshlets' ).name( 'Show meshlets' ).onChange( value => {
+
+					for ( const pipeline of meshletPipelines ) pipeline.debug = value;
+
+				} );
+
+				// the quality of the shadows on their own: the resolution and the reach of the cascades, coarser levels of detail
+				// and more impostors for the casters ( in shadow map texels, the larger the cheaper )
+
+				// the fog: the haze of the air, the mist of the valleys and the glow of the sun through it
+
+				const fogFolder = gui.addFolder( 'Fog' ).close();
+
+				fogFolder.add( parameters, 'fog' ).name( 'Enabled' ).onChange( updateFog );
+				fogFolder.add( parameters, 'haze', 0, 4, 0.05 ).name( 'Haze' ).onChange( updateFog );
+				fogFolder.add( parameters, 'mist', 0, 4, 0.05 ).name( 'Valley mist' ).onChange( updateFog );
+				fogFolder.add( parameters, 'mistHeight', 5, 150, 1 ).name( 'Mist height (m)' ).onChange( updateFog );
+				fogFolder.add( parameters, 'sunGlow', 0, 3, 0.05 ).name( 'Sun glow' ).onChange( updateFog );
+
+				const shadowFolder = gui.addFolder( 'Shadows' ).close();
+
+				shadowFolder.add( parameters, 'shadows' ).name( 'Enabled' ).onChange( ( value ) => {
+
+					// the lighting of every material changes: compiled again before the next frame
+					sunLight.castShadow = value;
+					prepare();
+
+				} );
+
+				shadowFolder.add( parameters, 'shadowMapSize', { '1024': 1024, '2048': 2048, '4096': 4096 } ).name( 'Map size' ).onChange( ( value ) => {
+
+					sunLight.shadow.mapSize.setScalar( value );
+					for ( const light of csm.lights ) light.shadow.mapSize.setScalar( value );
+
+				} );
+
+				shadowFolder.add( parameters, 'shadowDistance', 250, 6000, 50 ).name( 'Distance (m)' ).onChange( ( value ) => {
+
+					csm.maxFar = value;
+					csm.updateFrustums();
+
+				} );
+
+				shadowFolder.add( parameters, 'shadowLodThreshold', 1, 64, 1 ).name( 'LOD threshold (texels)' ).onChange( ( value ) => {
+
+					for ( const pipeline of meshletPipelines ) pipeline.shadowLodThreshold = value;
+
+				} );
+
+				shadowFolder.add( parameters, 'shadowImpostorRadius', 0, 128, 1 ).name( 'Impostor radius (texels)' ).onChange( ( value ) => {
+
+					impostor.shadowScreenRadius = value;
+					if ( statueImpostor !== undefined ) statueImpostor.shadowScreenRadius = value;
+					if ( shrubImpostor !== null ) shrubImpostor.shadowScreenRadius = value;
+
+				} );
+
+			}
+
+			// the sun of the hour ( ?hour=6..18 ): rising in the east, highest at noon, setting in the west, warmer and
+			// dimmer near the horizon. The cascades follow the direction of the light
+
+			function updateSun() {
+
+				const day = ( parameters.hour - 6 ) / 12; // 0 sunrise .. 1 sunset
+				const elevation = Math.max( Math.sin( day * Math.PI ) * 1.1, 0.03 );
+				const azimuth = Math.PI * ( 0.5 + day );
+
+				sunLight.position.set( Math.cos( azimuth ) * Math.cos( elevation ), Math.sin( elevation ), Math.sin( azimuth ) * Math.cos( elevation ) * - 0.6 ).normalize().multiplyScalar( 200 );
+
+				const transmittance = Math.sqrt( Math.sin( elevation ) );
+
+				// the sky: a deep blue in the day; with a low sun paler and warmer, more haze lit around the sun
+				const high = THREE.MathUtils.smoothstep( elevation, 0.15, 0.7 );
+
+				for ( const mesh of [ sky, skyEnvironment ] ) {
+
+					mesh.rayleigh.value = THREE.MathUtils.lerp( 0.9, 1.6, high );
+					mesh.mieCoefficient.value = THREE.MathUtils.lerp( 0.006, 0.0025, high );
+
+				}
+
+				skySaturation.value = THREE.MathUtils.lerp( 0.85, 1.2, high );
+				sunLight.color.set( 0xff8a3d ).lerp( new THREE.Color( 0xfff0d8 ), transmittance );
+				sunLight.intensity = 11 * transmittance + 0.3;
+
+				// the light scattered forward by the air, stronger and warmer when the sun is low
+				sunDirection.value.copy( sunLight.position ).normalize();
+				// near the horizon the sky already holds the glow of the sun, which the fog takes with the colour of the sky: the
+				// glow of its own fades out as the sun sets
+				sunGlow.value.copy( sunLight.color ).multiplyScalar( 2.6 * ( 1.4 - transmittance ) * THREE.MathUtils.smoothstep( elevation, 0.05, 0.3 ) );
+
+				// the eye adapts to the dimmer light of a low sun
+				renderer.toneMappingExposure = 0.62 * ( 1 + 0.75 * ( 1 - transmittance ) );
+
+				// the sky and its light
+
+				sky.sunPosition.value.copy( sunLight.position ).normalize();
+				skyEnvironment.sunPosition.value.copy( sky.sunPosition.value );
+
+				environmentTarget = pmremGenerator.fromScene( environmentScene, 0, 0.1, 100, { renderTarget: environmentTarget } );
+				scene.environment = environmentTarget.texture;
+
+			}
+
+			// the player of games_fps: its capsule on the heights of the terrain ( an octree of the terrain would take minutes
+			// to build ) and around the trunks of the trees
+
+			const _delta = new THREE.Vector3();
+			const _normal = new THREE.Vector3();
+
+			function placePlayer( x, ground, z ) {
+
+				playerCollider.start.set( x, ground + PLAYER_RADIUS, z );
+				playerCollider.end.set( x, ground + EYE_HEIGHT, z );
+				playerVelocity.set( 0, 0, 0 );
+
+				camera.position.copy( playerCollider.end );
+
+			}
+
+			function initControls() {
+
+				document.addEventListener( 'keydown', ( event ) => keyStates[ event.code ] = true );
+				document.addEventListener( 'keyup', ( event ) => keyStates[ event.code ] = false );
+
+				renderer.domElement.addEventListener( 'pointerdown', ( event ) => {
+
+					if ( event.pointerType === 'mouse' ) {
+
+						renderer.domElement.requestPointerLock();
+						return;
+
+					}
+
+					touches.set( event.pointerId, { x: event.clientX, y: event.clientY } );
+
+					if ( touches.size === 2 ) pinchDistance = getPinchDistance();
+
+					renderer.domElement.setPointerCapture( event.pointerId );
+
+				} );
+
+				renderer.domElement.addEventListener( 'pointermove', ( event ) => {
+
+					const touch = touches.get( event.pointerId );
+
+					if ( touch === undefined ) return;
+
+					if ( touches.size === 1 ) {
+
+						camera.rotation.y -= ( event.clientX - touch.x ) / 250;
+						camera.rotation.x = THREE.MathUtils.clamp( camera.rotation.x - ( event.clientY - touch.y ) / 250, - Math.PI / 2, Math.PI / 2 );
+
+					}
+
+					touch.x = event.clientX;
+					touch.y = event.clientY;
+
+					if ( touches.size === 2 ) {
+
+						// spreading the fingers pushes forward, pinching them pushes back: a push of 2 m/s per pixel floating,
+						// 0.3 walking, the damping of updatePlayer() turns it into a glide
+
+						const spread = getPinchDistance();
+
+						playerVelocity.add( getForwardVector().multiplyScalar( ( spread - pinchDistance ) * ( parameters.walk ? 0.3 : 2 ) ) );
+
+						pinchDistance = spread;
+
+					}
+
+				} );
+
+				const onPointerUp = ( event ) => {
+
+					touches.delete( event.pointerId );
+
+					if ( touches.size === 2 ) pinchDistance = getPinchDistance();
+
+				};
+
+				renderer.domElement.addEventListener( 'pointerup', onPointerUp );
+				renderer.domElement.addEventListener( 'pointercancel', onPointerUp );
+				renderer.domElement.style.touchAction = 'none';
+
+				document.body.addEventListener( 'mousemove', ( event ) => {
+
+					if ( document.pointerLockElement !== renderer.domElement ) return;
+
+					camera.rotation.y -= event.movementX / 500;
+					camera.rotation.x = THREE.MathUtils.clamp( camera.rotation.x - event.movementY / 500, - Math.PI / 2, Math.PI / 2 );
+
+				} );
+
+			}
+
+			function getPinchDistance() {
+
+				const [ a, b ] = touches.values();
+
+				return Math.hypot( a.x - b.x, a.y - b.y );
+
+			}
+
+			function getForwardVector() {
+
+				camera.getWorldDirection( playerDirection );
+				if ( parameters.walk ) playerDirection.y = 0;
+
+				return playerDirection.normalize();
+
+			}
+
+			function getSideVector() {
+
+				camera.getWorldDirection( playerDirection );
+				playerDirection.y = 0;
+
+				return playerDirection.normalize().cross( camera.up );
+
+			}
+
+			function controls( deltaTime ) {
+
+				const fly = parameters.walk === false;
+
+				// a little control in the air; about 4.5 m/s walking, twice running ( shift )
+				let speedDelta = deltaTime * ( fly ? 160 : playerOnFloor ? 18 : 6 );
+
+				if ( keyStates[ 'ShiftLeft' ] || keyStates[ 'ShiftRight' ] ) speedDelta *= fly ? 3 : 2;
+
+				if ( keyStates[ 'KeyW' ] || keyStates[ 'ArrowUp' ] ) playerVelocity.add( getForwardVector().multiplyScalar( speedDelta ) );
+				if ( keyStates[ 'KeyS' ] || keyStates[ 'ArrowDown' ] ) playerVelocity.add( getForwardVector().multiplyScalar( - speedDelta ) );
+				if ( keyStates[ 'KeyA' ] || keyStates[ 'ArrowLeft' ] ) playerVelocity.add( getSideVector().multiplyScalar( - speedDelta ) );
+				if ( keyStates[ 'KeyD' ] || keyStates[ 'ArrowRight' ] ) playerVelocity.add( getSideVector().multiplyScalar( speedDelta ) );
+
+				if ( fly ) {
+
+					if ( keyStates[ 'Space' ] ) playerVelocity.y += speedDelta;
+					if ( keyStates[ 'KeyC' ] ) playerVelocity.y -= speedDelta;
+
+				} else if ( playerOnFloor && keyStates[ 'Space' ] ) {
+
+					playerVelocity.y = 8;
+
+				}
+
+			}
+
+			function updatePlayer( deltaTime ) {
+
+				let damping = Math.exp( - 4 * deltaTime ) - 1;
+
+				if ( parameters.walk && playerOnFloor === false ) {
+
+					playerVelocity.y -= GRAVITY * deltaTime;
+
+					// small air resistance
+					damping *= 0.1;
+
+				}
+
+				playerVelocity.addScaledVector( playerVelocity, damping );
+
+				playerCollider.translate( _delta.copy( playerVelocity ).multiplyScalar( deltaTime ) );
+
+				playerCollisions();
+
+				camera.position.copy( playerCollider.end );
+
+			}
+
+			function playerCollisions() {
+
+				const { start, radius } = playerCollider;
+
+				// the ground: the lower sphere of the capsule on the heights. Walking down a slope keeps the feet on it, on
+				// the steep slopes the player slides
+
+				const ground = terrain.sampleHeight( start.x, start.z );
+				const gap = start.y - radius - ground;
+				const snap = parameters.walk && playerOnFloor && playerVelocity.y <= 0 ? 0.3 : 0;
+
+				playerOnFloor = false;
+
+				if ( gap < snap ) {
+
+					playerCollider.translate( _delta.set( 0, - gap, 0 ) );
+
+					const e = 0.5;
+					_normal.set( terrain.sampleHeight( start.x - e, start.z ) - terrain.sampleHeight( start.x + e, start.z ), 2 * e, terrain.sampleHeight( start.x, start.z - e ) - terrain.sampleHeight( start.x, start.z + e ) ).normalize();
+
+					playerOnFloor = parameters.walk && _normal.y > 0.6;
+
+					if ( playerOnFloor ) playerVelocity.y = Math.max( playerVelocity.y, 0 );
+					else playerVelocity.addScaledVector( _normal, - Math.min( _normal.dot( playerVelocity ), 0 ) );
+
+				}
+
+				// the trunks and the pedestals, when walking: circles around the axis of the capsule, below the crowns
+
+				if ( parameters.walk === false || start.y - ground > 6 ) return;
+
+				const cellX = Math.floor( start.x / TRUNK_CELL ), cellZ = Math.floor( start.z / TRUNK_CELL );
+
+				for ( let z = cellZ - 1; z <= cellZ + 1; z ++ ) {
+
+					for ( let x = cellX - 1; x <= cellX + 1; x ++ ) {
+
+						for ( const grid of [ trunks, plinths ] ) collideCircles( grid.get( x + ',' + z ) );
+
+					}
+
+				}
+
+			}
+
+			function collideCircles( list ) {
+
+				if ( list === undefined ) return;
+
+				const { start, radius } = playerCollider;
+
+				for ( let i = 0; i < list.length; i += 3 ) {
+
+					const dx = start.x - list[ i ], dz = start.z - list[ i + 1 ];
+					const distanceSq = dx * dx + dz * dz, min = list[ i + 2 ] + radius;
+
+					if ( distanceSq >= min * min || distanceSq < 1e-8 ) continue;
+
+					const d = Math.sqrt( distanceSq );
+
+					_normal.set( dx / d, 0, dz / d );
+					playerCollider.translate( _delta.copy( _normal ).multiplyScalar( min - d ) );
+					playerVelocity.addScaledVector( _normal, - Math.min( _normal.dot( playerVelocity ), 0 ) );
+
+				}
+
+			}
+
+			// the color grading, after the tone mapping: 'Natural' is a soft grade of its own ( cool shadows and warm
+			// highlights, a gentle contrast curve, a little vibrance and a vignette ), the others are the LUTs of examples/luts
+			// applied over it at the grading strength
+
+			async function setupGrading() {
+
+				const files = { 'Cinematic': 'Presetpro-Cinematic.3dl', 'Bourbon': 'Bourbon 64.CUBE', 'Clayton': 'Clayton 33.CUBE', 'Remy': 'Remy 24.CUBE' };
+				const luts = {};
+
+				await Promise.all( Object.entries( files ).map( async ( [ name, file ] ) => {
+
+					const loader = file.endsWith( '.3dl' ) ? new LUT3dlLoader() : new LUTCubeLoader();
+					luts[ name ] = ( await loader.loadAsync( 'luts/' + file ) ).texture3D;
+
+				} ) );
+
+				const amount = uniform( 1 ); // the strength of the own grade
+				const lutIntensity = uniform( 0 );
+
+				renderPipeline = new THREE.RenderPipeline( renderer );
+				renderPipeline.outputColorTransform = false; // the grade works on the tone mapped colors
+
+				const display = renderOutput( pass( scene, camera ) );
+
+				const graded = Fn( () => {
+
+					const color = display.rgb.toVar();
+
+					// split toning: the shadows a little cooler, the highlights warmer
+					const tone = mix( vec3( - 0.012, 0.004, 0.022 ), vec3( 0.024, 0.01, - 0.02 ), smoothstep( 0.15, 0.75, luminance( color ) ) );
+					color.addAssign( tone.mul( amount ) );
+
+					// a gentle S curve and a little vibrance
+					color.assign( mix( color, color.mul( color ).mul( color.mul( - 2 ).add( 3 ) ), amount.mul( 0.22 ) ).clamp() );
+					color.assign( vibrance( color, amount.mul( 0.22 ) ) );
+
+					// the vignette
+					const corner = length( screenUV.sub( 0.5 ).mul( vec2( 1, 0.75 ) ) );
+					color.mulAssign( mix( 1, smoothstep( 0.75, 0.3, corner ).mul( 0.22 ).add( 0.78 ), amount ) );
+
+					return vec4( color, display.a );
+
+				} )();
+
+				const first = Object.values( luts )[ 0 ];
+				const lut = lut3D( graded, texture3D( first ), first.image.width, lutIntensity );
+
+				renderPipeline.outputNode = lut;
+
+				grading = { luts, amount, lutIntensity, lut };
+				updateGrading();
+
+			}
+
+			function updateGrading() {
+
+				const { luts, amount, lutIntensity, lut } = grading;
+				const name = parameters.grading;
+				const strength = parameters.gradingStrength;
+
+				amount.value = name === 'None' ? 0 : strength;
+				lutIntensity.value = luts[ name ] !== undefined ? strength : 0;
+
+				if ( luts[ name ] !== undefined ) {
+
+					lut.lutNode.value = luts[ name ];
+					lut.size.value = luts[ name ].image.width;
+
+				}
+
+			}
+
+			function updateFog() {
+
+				fogAmount.value = parameters.fog ? 1 : 0;
+				hazeDensity.value = 0.00018 * parameters.haze;
+				mistDensity.value = 0.0018 * parameters.mist;
+				mistHeight.value = parameters.mistHeight;
+				glowStrength.value = parameters.sunGlow;
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				csm.updateFrustums();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function formatCount( value ) {
+
+				if ( value >= 1e9 ) return ( value / 1e9 ).toFixed( 1 ) + 'B';
+				if ( value >= 1e6 ) return ( value / 1e6 ).toFixed( 1 ) + 'M';
+				if ( value >= 1e3 ) return ( value / 1e3 ).toFixed( 0 ) + 'k';
+
+				return value.toString();
+
+			}
+
+			function animate( time ) {
+
+				timer.update( time );
+
+				const deltaTime = Math.min( 0.05, timer.getDelta() ) / STEPS_PER_FRAME;
+
+				for ( let i = 0; i < STEPS_PER_FRAME; i ++ ) {
+
+					controls( deltaTime );
+					updatePlayer( deltaTime );
+
+				}
+
+				sky.position.copy( camera.position );
+				updateGrass( camera.position );
+				grassCenter.value.copy( camera.position );
+
+				renderPipeline.render();
+
+				let text = `${ formatCount( parameters.trees ) } trees, ${ formatCount( parameters.trees * geometry.index.count / 3 ) } triangles`;
+
+				if ( renderer.drawingPipeline !== pipelines[ 'Standard (slow)' ] ) {
+
+					const info = renderer.drawingPipeline.info;
+
+					text += ` | ${ formatCount( info.triangles ) } drawn in ${ formatCount( info.clusters ) } clusters, ${ formatCount( info.impostors ) } impostors`;
+
+				}
+
+				stats.textContent = text;
+
+			}
+
+		</script>
+	</body>
+</html>

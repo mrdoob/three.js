@@ -8,7 +8,8 @@ import {
  */
 
 /**
- * Luminosity high pass shader.
+ * Luminosity high pass shader. The output is clamped to the half float range,
+ * so the shader is supposed to render into a half float render target.
  *
  * @constant
  * @type {ShaderMaterial~Shader}
@@ -51,7 +52,7 @@ const LuminosityHighPassShader = {
 
 		void main() {
 
-			vec4 texel = texture2D( tDiffuse, vUv );
+			vec4 texel = clamp( texture2D( tDiffuse, vUv ), 0.0, 65504.0 ); // clamp to the half float range to prevent NaN, negative and infinite values from propagating
 
 			float v = luminance( texel.xyz );
 
