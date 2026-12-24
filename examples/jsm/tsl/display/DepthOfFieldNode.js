@@ -374,7 +374,7 @@ class DepthOfFieldNode extends Node {
 
 		} );
 
-		const fields = CoC().toConst();
+		const fields = CoC();
 
 		this._CoCMaterial.contextNode = sharedContext;
 		this._CoCMaterial.fragmentNode = outputStruct( fields.x, fields.y );

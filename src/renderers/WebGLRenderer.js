@@ -3081,8 +3081,8 @@ class WebGLRenderer {
 
 			} else {
 
-				_currentViewport.copy( _viewport ).multiplyScalar( _pixelRatio ).floor();
-				_currentScissor.copy( _scissor ).multiplyScalar( _pixelRatio ).floor();
+				_currentViewport.copy( _viewport ).multiplyScalar( _pixelRatio ).round();
+				_currentScissor.copy( _scissor ).multiplyScalar( _pixelRatio ).round();
 				_currentScissorTest = _scissorTest;
 
 			}

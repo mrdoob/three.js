@@ -1,22 +1,10 @@
-import {
-	CubeReflectionMapping,
-	CubeRefractionMapping,
-	LinearMipmapLinearFilter,
-	NoBlending,
-	HalfFloatType,
-	BackSide,
-	LinearSRGBColorSpace
-} from '../constants.js';
+import { CubeReflectionMapping, CubeRefractionMapping } from '../constants.js';
 
-import { Mesh } from '../objects/Mesh.js';
-import { BoxGeometry } from '../geometries/BoxGeometry.js';
 import { CubeCamera } from '../cameras/CubeCamera.js';
-import { ShaderMaterial } from '../materials/ShaderMaterial.js';
 import { Color } from '../math/Color.js';
 import { floorPowerOfTwo } from '../math/MathUtils.js';
 import { Vector3 } from '../math/Vector3.js';
-import { ShaderChunk } from '../renderers/shaders/ShaderChunk.js';
-import { WebGLCubeRenderTarget } from '../renderers/WebGLCubeRenderTarget.js';
+import { CubeMapGenerator, createCubeRenderTarget, createCubeMaterial } from './CubeMapGenerator.js';
 
 // Smaller inputs are upsampled so that every PMREM has enough mip levels.
 const MIN_SIZE = 256;
@@ -64,11 +52,7 @@ class PMREMGenerator {
 		this._cubeSize = 0;
 		this._sourceTarget = null;
 
-		this._cubeCamera = new CubeCamera( 1, 10, null );
-		this._boxMesh = new Mesh( new BoxGeometry( 5, 5, 5 ), null );
-
-		this._cubemapMaterial = null;
-		this._equirectMaterial = null;
+		this._cubeMapGenerator = new CubeMapGenerator( renderer, 'PMREM' );
 
 		this._blurMaterial = null;
 		this._ggxMaterial = null;
@@ -183,12 +167,7 @@ class PMREMGenerator {
 	 */
 	compileCubemapShader() {
 
-		if ( this._cubemapMaterial === null ) {
-
-			this._cubemapMaterial = _getCubemapMaterial();
-			this._compileMaterial( this._cubemapMaterial );
-
-		}
+		this._cubeMapGenerator.compileCubemapShader();
 
 	}
 
@@ -198,12 +177,7 @@ class PMREMGenerator {
 	 */
 	compileEquirectangularShader() {
 
-		if ( this._equirectMaterial === null ) {
-
-			this._equirectMaterial = _getEquirectMaterial();
-			this._compileMaterial( this._equirectMaterial );
-
-		}
+		this._cubeMapGenerator.compileEquirectangularShader();
 
 	}
 
@@ -215,13 +189,11 @@ class PMREMGenerator {
 
 		if ( this._sourceTarget !== null ) this._sourceTarget.dispose();
 
-		if ( this._cubemapMaterial !== null ) this._cubemapMaterial.dispose();
-		if ( this._equirectMaterial !== null ) this._equirectMaterial.dispose();
 		if ( this._blurMaterial !== null ) this._blurMaterial.dispose();
 		if ( this._ggxMaterial !== null ) this._ggxMaterial.dispose();
 		if ( this._integrationMaterial !== null ) this._integrationMaterial.dispose();
 
-		this._boxMesh.geometry.dispose();
+		this._cubeMapGenerator.dispose();
 
 	}
 
@@ -261,7 +233,7 @@ class PMREMGenerator {
 
 		const pmremTarget = renderTarget || this._allocateTarget();
 
-		this._textureToCubemap( texture );
+		this._cubeMapGenerator.fromTexture( texture, this._getSourceTarget() );
 		this._applyPMREM( pmremTarget );
 
 		return pmremTarget;
@@ -272,7 +244,7 @@ class PMREMGenerator {
 
 		const size = this._cubeSize;
 
-		const pmremTarget = _createRenderTarget( size, false, false );
+		const pmremTarget = createCubeRenderTarget( size, false, false );
 
 		// Allocate only the prefiltered mip levels without automatic mipmap generation.
 
@@ -300,81 +272,11 @@ class PMREMGenerator {
 
 			if ( sourceTarget !== null ) sourceTarget.dispose();
 
-			this._sourceTarget = _createRenderTarget( size, true, depthBuffer );
+			this._sourceTarget = createCubeRenderTarget( size, true, depthBuffer );
 
 		}
 
 		return this._sourceTarget;
-
-	}
-
-	_compileMaterial( material ) {
-
-		this._boxMesh.material = material;
-		this._renderer.compile( this._boxMesh, this._cubeCamera.children[ 0 ] );
-
-	}
-
-	/**
-	 * Renders the box mesh with the given material into all six faces of a cube render target.
-	 *
-	 * @private
-	 * @param {WebGLCubeRenderTarget} target - The render target.
-	 * @param {number} lod - The mip level to render into.
-	 * @param {ShaderMaterial} material - The material.
-	 */
-	_renderCube( target, lod, material ) {
-
-		const boxMesh = this._boxMesh;
-		const cubeCamera = this._cubeCamera;
-
-		boxMesh.material = material;
-
-		cubeCamera.renderTarget = target;
-		cubeCamera.activeMipmapLevel = lod;
-
-		// WebGLRenderer uses the target viewport without scaling it to the active mip.
-
-		const size = target.width >> lod;
-
-		target.viewport.set( 0, 0, size, size );
-
-		cubeCamera.update( this._renderer, boxMesh );
-
-		target.viewport.set( 0, 0, target.width, target.height );
-
-	}
-
-	_textureToCubemap( texture ) {
-
-		let material;
-
-		if ( texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping ) {
-
-			if ( this._cubemapMaterial === null ) {
-
-				this._cubemapMaterial = _getCubemapMaterial();
-
-			}
-
-			material = this._cubemapMaterial;
-			material.uniforms.flipEnvMap.value = ( texture.isRenderTargetTexture === false ) ? - 1 : 1;
-
-		} else {
-
-			if ( this._equirectMaterial === null ) {
-
-				this._equirectMaterial = _getEquirectMaterial();
-
-			}
-
-			material = this._equirectMaterial;
-
-		}
-
-		material.uniforms.envMap.value = texture;
-
-		this._renderCube( this._getSourceTarget(), 0, material );
 
 	}
 
@@ -414,7 +316,7 @@ class PMREMGenerator {
 
 				integrationUniforms.roughness.value = roughness;
 
-				this._renderCube( pmremTarget, lod, this._integrationMaterial );
+				this._cubeMapGenerator.render( pmremTarget, lod, this._integrationMaterial );
 
 			} else {
 
@@ -426,7 +328,7 @@ class PMREMGenerator {
 				ggxUniforms.roughness.value = roughness;
 				ggxUniforms.lodBias.value = lodBias;
 
-				this._renderCube( pmremTarget, lod, this._ggxMaterial );
+				this._cubeMapGenerator.render( pmremTarget, lod, this._ggxMaterial );
 
 			}
 
@@ -460,50 +362,18 @@ class PMREMGenerator {
 		uniforms.sigma.value = Math.min( sigma, Math.PI ) / Math.SQRT2;
 
 		uniforms.envMap.value = sourceTarget.texture;
-		this._renderCube( pmremTarget, 0, material );
+		this._cubeMapGenerator.render( pmremTarget, 0, material );
 
 		uniforms.envMap.value = pmremTarget.texture;
-		this._renderCube( sourceTarget, 0, material );
+		this._cubeMapGenerator.render( sourceTarget, 0, material );
 
 	}
 
 }
 
-function _createRenderTarget( size, generateMipmaps, depthBuffer ) {
-
-	return new WebGLCubeRenderTarget( size, {
-		minFilter: LinearMipmapLinearFilter,
-		generateMipmaps: generateMipmaps,
-		type: HalfFloatType,
-		colorSpace: LinearSRGBColorSpace,
-		depthBuffer: depthBuffer
-	} );
-
-}
-
-function _getMaterial( name, uniforms, fragmentShader ) {
-
-	return new ShaderMaterial( {
-
-		name: name,
-
-		uniforms: uniforms,
-
-		vertexShader: ShaderChunk.cube_vert,
-		fragmentShader: fragmentShader,
-
-		side: BackSide,
-		blending: NoBlending,
-		depthTest: false,
-		depthWrite: false
-
-	} );
-
-}
-
 function _getGGXMaterial() {
 
-	return _getMaterial( 'PMREMGGXConvolution', {
+	return createCubeMaterial( 'PMREMGGXConvolution', {
 		'envMap': { value: null },
 		'roughness': { value: 0 },
 		'lodBias': { value: 0 }
@@ -597,7 +467,7 @@ function _getGGXMaterial() {
 
 function _getIntegrationMaterial() {
 
-	return _getMaterial( 'PMREMGGXIntegration', {
+	return createCubeMaterial( 'PMREMGGXIntegration', {
 		'envMap': { value: null },
 		'roughness': { value: 0 },
 		'sourceLod': { value: 0 },
@@ -661,7 +531,7 @@ function _getIntegrationMaterial() {
 
 function _getBlurMaterial() {
 
-	return _getMaterial( 'PMREMSphericalGaussianBlur', {
+	return createCubeMaterial( 'PMREMSphericalGaussianBlur', {
 		'envMap': { value: null },
 		'sigma': { value: 0 }
 	}, /* glsl */`
@@ -710,57 +580,6 @@ function _getBlurMaterial() {
 			}
 
 			gl_FragColor = vec4( accumColor / accumWeight, 1.0 );
-
-		}
-	` );
-
-}
-
-function _getEquirectMaterial() {
-
-	return _getMaterial( 'PMREMEquirectangularToCubemap', {
-		'envMap': { value: null }
-	}, /* glsl */`
-
-		varying vec3 vWorldDirection;
-
-		uniform sampler2D envMap;
-
-		#include <common>
-
-		void main() {
-
-			// Average four subpixel samples to preserve small, bright features.
-			vec3 direction = normalize( vWorldDirection );
-			vec3 dx = dFdx( direction ) * 0.25;
-			vec3 dy = dFdy( direction ) * 0.25;
-
-			vec3 color = textureLod( envMap, equirectUv( normalize( direction - dx - dy ) ), 0.0 ).rgb;
-			color += textureLod( envMap, equirectUv( normalize( direction + dx - dy ) ), 0.0 ).rgb;
-			color += textureLod( envMap, equirectUv( normalize( direction - dx + dy ) ), 0.0 ).rgb;
-			color += textureLod( envMap, equirectUv( normalize( direction + dx + dy ) ), 0.0 ).rgb;
-			gl_FragColor = vec4( color * 0.25, 1.0 );
-
-		}
-	` );
-
-}
-
-function _getCubemapMaterial() {
-
-	return _getMaterial( 'PMREMCubemapToCubemap', {
-		'envMap': { value: null },
-		'flipEnvMap': { value: - 1 }
-	}, /* glsl */`
-
-		varying vec3 vWorldDirection;
-
-		uniform samplerCube envMap;
-		uniform float flipEnvMap;
-
-		void main() {
-
-			gl_FragColor = vec4( textureLod( envMap, vec3( flipEnvMap * vWorldDirection.x, vWorldDirection.yz ), 0.0 ).rgb, 1.0 );
 
 		}
 	` );

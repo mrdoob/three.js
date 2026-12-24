@@ -4,13 +4,13 @@
 
 A loader for Rhinoceros 3D files and objects.
 
-Rhinoceros is a 3D modeler used to create, edit, analyze, document, render, animate, and translate NURBS curves, surfaces, breps, extrusions, point clouds, as well as polygon meshes and SubD objects. `rhino3dm.js` is compiled to WebAssembly from the open source geometry library `openNURBS`. The loader currently uses `rhino3dm.js 8.32.1`.
+Rhinoceros is a 3D modeler used to create, edit, analyze, document, render, animate, and translate NURBS curves, surfaces, breps, extrusions, point clouds, as well as polygon meshes and SubD objects. `rhino3dm.js` is compiled to WebAssembly from the open source geometry library `openNURBS`. The loader currently uses `rhino3dm.js 9.2.0`; it needs 9.2 or later, whose API is generated from RhinoCommon.
 
 ## Code Example
 
 ```js
 const loader = new Rhino3dmLoader();
-loader.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@8.32.1/' );
+loader.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0/' );
 const object = await loader.loadAsync( 'models/3dm/Rhino_Logo.3dm' );
 scene.add( object );
 ```
@@ -37,7 +37,7 @@ The loading manager.
 
 ### ._geometryFromData()
 
-Builds a BufferGeometry from a worker payload. Meshes decoded via the fast path arrive as transferable typed arrays (`format: 'buffers'`) and are assembled directly; everything else falls back to the three.js BufferGeometry JSON produced by `toThreejsJSON()` (older rhino3dm, point clouds, curves, …).
+Builds a BufferGeometry from a worker payload: meshes, point clouds, curves and points arrive as transferable typed arrays (`format: 'buffers'`).
 
 ### .debug()
 

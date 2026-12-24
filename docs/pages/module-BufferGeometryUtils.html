@@ -74,7 +74,8 @@ Required for normal map conventions in some formats, including glTF.</p>
 							<p>Calculates the morphed attributes of a morphed/skinned BufferGeometry.</p>
 <p>Helpful for Raytracing or Decals (i.e. a <code>DecalGeometry</code> applied to a morphed Object with a <code>BufferGeometry</code>
 will use the original <code>BufferGeometry</code>, not the morphed/skinned one, generating an incorrect result.
-Using this function to create a shadow <code>Object3</code>D the <code>DecalGeometry</code> can be correctly generated).</p>
+Using this function to create a shadow <code>Object3</code>D the <code>DecalGeometry</code> can be correctly generated).
+If the geometry has no normal attribute, both returned normal attributes are <code>undefined</code>.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -341,7 +342,7 @@ across calls to preserve shared interleaved buffers for the same mapping.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The remapped attribute.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="~toCreasedNormals" translate="no">.<a href="#~toCreasedNormals">toCreasedNormals</a><span class="signature">( geometry : <span class="param-type"><a href="BufferGeometry.html">BufferGeometry</a></span>, creaseAngle : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="BufferGeometry.html">BufferGeometry</a></span> <span class="type-signature">(inner) </span></h3>
+					<h3 class="name name-method" id="~toCreasedNormals" translate="no">.<a href="#~toCreasedNormals">toCreasedNormals</a><span class="signature">( geometry : <span class="param-type"><a href="BufferGeometry.html">BufferGeometry</a></span>, creaseAngle : <span class="param-type">number</span>, tolerance : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="BufferGeometry.html">BufferGeometry</a></span> <span class="type-signature">(inner) </span></h3>
 					<div class="method">
 						<div class="description">
 							<p>Modifies the supplied geometry if it is non-indexed, otherwise creates a new,
@@ -365,6 +366,15 @@ faces that meet at an angle greater than the crease angle.</p>
 									<td class="description last">
 										<p>The crease angle in radians.</p>
 										<p>Default is <code>Math.PI/3</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">tolerance</strong>
+									</td>
+									<td class="description last">
+										<p>The tolerance value.</p>
+										<p>Default is <code>1e-4</code>.</p>
 									</td>
 								</tr>
 							</tbody>

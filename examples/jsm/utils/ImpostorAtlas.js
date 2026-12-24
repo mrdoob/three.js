@@ -25,10 +25,12 @@ import {
 } from 'three/webgpu';
 
 import {
-	Fn, If, atan, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dFdx, dFdy, diffuseColor, dot, float, floor, fract, int,
+	Fn, If, atan, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dFdx, dFdy, diffuseColor, float, floor, fract, int,
 	ivec2, length, max, min, mix, mod, modelWorldMatrixInverse, mrt, normalLocal, normalWorld, normalize, positionPrevious, screenCoordinate, select,
 	smoothstep, step, texture, textureLoad, transformNormalToView, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, vertexIndex
 } from 'three/tsl';
+
+import { impostorBlendLinear } from '../tsl/utils/ImpostorUtils.js';
 
 // the texels around the silhouettes are filled with the nearest colors up to this distance, so the mipmaps don't
 // blend the background into the edges
@@ -49,6 +51,12 @@ const CARD_VERTICES = 6;
 const _emptyTexture = /*@__PURE__*/ new DataTexture( new Uint8Array( 4 ), 1, 1 );
 _emptyTexture.needsUpdate = true;
 
+// the varyings of the card: the views nearest to the camera ( x: the view, y: its blend with the next view, z: the row,
+// w: the height on the card ) and the coordinate on the card
+
+const _vTile = /*@__PURE__*/ varyingProperty( 'vec4', 'vImpostorTile' );
+const _vQuad = /*@__PURE__*/ varyingProperty( 'vec2', 'vImpostorUv' );
+
 /**
  * The views of an object baked into atlases, drawn by impostors: `azimuths` views around the y axis of the object for
  * each elevation, one column per azimuth and one row per elevation. Each atlas is one output of the bake, written in one
@@ -65,12 +73,13 @@ _emptyTexture.needsUpdate = true;
  * The atlas is shared: by the {@link Impostor} meshes drawing it, alone or as levels of LOD objects, and by the meshlet
  * drawing pipelines, which draw it in place of meshes once they are small on the screen, see
  * `MeshletDrawingPipeline.setImpostor()`. It is baked before it is drawn while {@link ImpostorAtlas#needsUpdate} is
- * set, the first time and after a change of the object, or by {@link ImpostorAtlas#bake}. Its material reads the views with {@link ImpostorAtlas#sample}, which blends the two nearest
- * azimuths and dithers between the two nearest elevations, on a card that turns about the y axis of the object toward
+ * set, the first time and after a change of the object, or by {@link ImpostorAtlas#bake}. Its material reads the views with {@link ImpostorAtlas#sample}, which blends the views
+ * nearest to the camera with {@link ImpostorAtlas#impostorBlendNode}, on a card that turns about the y axis of the object toward
  * the camera and tilts with the elevation of the view.
  *
  * The layout of the views ( {@link ImpostorAtlas#azimuths}, {@link ImpostorAtlas#elevations},
- * {@link ImpostorAtlas#maxElevation} ) is set before the atlas is used, the other options before a bake.
+ * {@link ImpostorAtlas#maxElevation} ) and {@link ImpostorAtlas#impostorBlendNode} are set before the atlas is used, the
+ * other options before a bake.
  *
  * ```js
  * const atlas = new ImpostorAtlas( tree );
@@ -135,6 +144,17 @@ class ImpostorAtlas {
 		 * @default 0.8
 		 */
 		this.maxElevation = 0.8;
+
+		/**
+		 * The TSL function that blends the views nearest to the camera into the value of an output, see
+		 * {@link ImpostorAtlas#sample}: `impostorBlendLinear()` or `impostorBlendDither()` of
+		 * {@link module:ImpostorUtils}, or a custom function with their inputs, which reads the views with
+		 * {@link ImpostorAtlas#sampleRow}. Set before the impostor is used.
+		 *
+		 * @type {Function}
+		 * @default impostorBlendLinear
+		 */
+		this.impostorBlendNode = impostorBlendLinear;
 
 		/**
 		 * The width of a view in texels, the height follows the aspect of the object.
@@ -369,9 +389,6 @@ class ImpostorAtlas {
 		const toCamera = select( perspective, modelWorldMatrixInverse.mul( vec4( cameraPosition, 1.0 ) ).xyz.sub( center ), modelWorldMatrixInverse.mul( vec4( viewBackward, 0.0 ) ).xyz );
 		const forward = normalize( toCamera );
 
-		const vTile = varyingProperty( 'vec4', 'vImpostorTile' );
-		const vQuad = varyingProperty( 'vec2', 'vImpostorUv' );
-
 		const positionNode = Fn( ( builder ) => {
 
 			// the corners of the two triangles of the card: x from -1 to 1, y from 0 to 1
@@ -401,8 +418,8 @@ class ImpostorAtlas {
 			const top = max( shiftA.add( halfHeights.element( rowA ) ), shiftB.add( halfHeights.element( rowB ) ) );
 			const height = mix( bottom, top, y );
 
-			vTile.assign( vec4( mod( floor( turn ), azimuths ), fract( turn ), row, height.add( anchor ) ) );
-			vQuad.assign( vec2( x.mul( 0.5 ).add( 0.5 ), y ) );
+			_vTile.assign( vec4( mod( floor( turn ), azimuths ), fract( turn ), row, height.add( anchor ) ) );
+			_vQuad.assign( vec2( x.mul( 0.5 ).add( 0.5 ), y ) );
 
 			// the card seen by the camera stands in front of the object, half its width toward the camera, scaled about the
 			// camera so it covers the same pixels: through the middle of the object, the bottom of the views, the front of
@@ -452,31 +469,39 @@ class ImpostorAtlas {
 	}
 
 	/**
-	 * Returns the value of an output of the bake for the current fragment of the impostor: the two views nearest to
-	 * the azimuth of the camera are blended, weighted by their coverage, the elevation row is dithered per pixel.
-	 * The `albedo` output returns the blended coverage in its alpha. Only valid in the materials of impostors.
+	 * Returns the value of an output of the bake for the current fragment of the impostor: the views nearest to the
+	 * camera, blended by {@link ImpostorAtlas#impostorBlendNode}. The `albedo` output returns the blended coverage in its
+	 * alpha. Only valid in the materials of impostors.
 	 *
 	 * @param {string} [name='albedo'] - The name of the output.
 	 * @return {Node<vec4>} The value.
 	 */
 	sample( name = 'albedo' ) {
 
-		const rows = this._getElevations().length;
+		return this.impostorBlendNode( { atlas: this, name, row: _vTile.z, blend: _vTile.y } );
 
-		const tile = varyingProperty( 'vec4', 'vImpostorTile' );
-		const quad = varyingProperty( 'vec2', 'vImpostorUv' );
+	}
+
+	/**
+	 * Returns the two views of a row nearest to the azimuth of the camera, for the current fragment of the impostor:
+	 * the values of an output and the coverage of the views. They are blended by the blend functions, see
+	 * {@link ImpostorAtlas#impostorBlendNode}. Only valid in the materials of impostors.
+	 *
+	 * @param {string} name - The name of the output.
+	 * @param {Node<float>} row - The row of views.
+	 * @return {{valueA: Node<vec4>, valueB: Node<vec4>, alphaA: Node<float>, alphaB: Node<float>}} The two views.
+	 */
+	sampleRow( name, row ) {
+
+		const rows = this._getElevations().length;
 		const grid = vec2( this.azimuths, rows );
 
-		// one elevation row per pixel, the nearer of the two rows is more likely
-
-		const pixel = floor( screenCoordinate.xy ).add( vec2( 23, 47 ) );
-		const noise = fract( fract( dot( pixel, vec2( 0.06711056, 0.00583715 ) ) ).mul( 52.9829189 ) );
-		const row = min( floor( tile.z ).add( step( noise, fract( tile.z ) ) ), rows - 1 );
+		row = min( row, rows - 1 );
 
 		// the index of the view, rounded: the interpolation of the varying can return 6.9999 for 7, and the next view
 		// would be the eighth column, past the views, instead of the first
 
-		const view = floor( tile.x.add( 0.5 ) );
+		const view = floor( _vTile.x.add( 0.5 ) );
 
 		// the height in the view of the row: the height on the quad above the anchor, at the size of the view in the
 		// world ( see _getRowAnchors() ). The views are stored from the top, the first row of texels of a view is its top,
@@ -485,50 +510,35 @@ class ImpostorAtlas {
 		const { halfHeights, anchors, tileSize } = this._getFrame();
 
 		const halfHeight = halfHeights.element( int( row ) );
-		const height = tile.w.sub( anchors.element( int( row ) ) );
+		const height = _vTile.w.sub( anchors.element( int( row ) ) );
 		const y = float( 0.5 ).sub( height.div( halfHeight.mul( 2 ) ) );
 		const inside = step( 0, y ).mul( step( y, 1 ) );
 
 		// the texels at the borders of a view, half a texel inside
 
 		const border = vec2( 0.5 ).div( tileSize );
-		const inView = clamp( vec2( quad.x, y ), border, vec2( 1 ).sub( border ) );
+		const inView = clamp( vec2( _vQuad.x, y ), border, vec2( 1 ).sub( border ) );
 		const uvA = vec2( view, row ).add( inView ).div( grid );
 		const uvB = vec2( mod( view.add( 1 ), this.azimuths ), row ).add( inView ).div( grid );
 
 		// the derivatives in the view, the views change between neighbor fragments
 
 		const toView = vec2( 1, float( - 0.5 ).div( halfHeight ) ).div( grid );
-		const gx = vec2( dFdx( quad.x ), dFdx( tile.w ) ).mul( toView );
-		const gy = vec2( dFdy( quad.x ), dFdy( tile.w ) ).mul( toView );
+		const gx = vec2( dFdx( _vQuad.x ), dFdx( _vTile.w ) ).mul( toView );
+		const gy = vec2( dFdy( _vQuad.x ), dFdy( _vTile.w ) ).mul( toView );
 
 		const albedoMap = this._getMap( 'albedo' );
+		const map = this._getMap( name );
 
 		const albedoA = albedoMap.sample( uvA ).grad( gx, gy );
 		const albedoB = albedoMap.sample( uvB ).grad( gx, gy );
-		const alphaA = albedoA.a.mul( inside ), alphaB = albedoB.a.mul( inside );
 
-		const blend = tile.y;
-		const weightA = alphaA.mul( float( 1 ).sub( blend ) );
-		const weightB = alphaB.mul( blend );
-		const sum = max( weightA.add( weightB ), 1e-4 );
-
-		if ( name === 'albedo' ) {
-
-			// the parts seen by one view only stay solid while the views blend
-
-			const color = albedoA.rgb.mul( weightA ).add( albedoB.rgb.mul( weightB ) ).div( sum );
-
-			return vec4( color, mix( weightA.add( weightB ), max( alphaA, alphaB ), 0.5 ) );
-
-		}
-
-		const map = this._getMap( name );
-
-		const valueA = map.sample( uvA ).grad( gx, gy );
-		const valueB = map.sample( uvB ).grad( gx, gy );
-
-		return valueA.mul( weightA ).add( valueB.mul( weightB ) ).div( sum );
+		return {
+			valueA: map === albedoMap ? albedoA : map.sample( uvA ).grad( gx, gy ),
+			valueB: map === albedoMap ? albedoB : map.sample( uvB ).grad( gx, gy ),
+			alphaA: albedoA.a.mul( inside ),
+			alphaB: albedoB.a.mul( inside )
+		};
 
 	}
 

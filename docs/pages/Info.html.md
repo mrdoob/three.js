@@ -12,13 +12,13 @@ Constructs a new info component.
 
 ### .autoReset : boolean
 
-Whether frame related metrics should automatically be resetted or not. This property should be set to `false` by apps which manage their own animation loop. They must then call `renderer.info.reset()` once per frame manually.
+Whether frame related metrics should automatically be reset at the start of each animation frame or not. The renderer runs its internal animation loop once `render()` or `compute()` has been called, even when the app manages its own animation loop. When set to `false`, the app must call `renderer.info.reset()` manually.
 
 Default is `true`.
 
 ### .calls : number (readonly)
 
-The number of render calls since the app has been started.
+The number of render and compute calls since the app has been started.
 
 Default is `0`.
 
@@ -36,10 +36,9 @@ number
 
 The number of compute calls of the current frame.
 
-**timestamp**  
-number
+### .currentCall : Object (readonly)
 
-The timestamp of the frame when using `renderer.computeAsync()`.
+The render or compute call in progress, `null` outside of them. The calls are the entries of the `creator` of [Info#resources](Info.html#resources).
 
 ### .frame : number (readonly)
 
@@ -180,12 +179,43 @@ number
 
 The number of rendered line primitives of the current frame.
 
-**timestamp**  
-number
+### .resources : Set.<{type: string, name: string, size: number, creator: ?Array.<Object>}> (readonly)
 
-The timestamp of the frame.
+The tracked GPU resources. `creator` is the stack of the render and compute calls the resource was created in, see [Info#beginRender](Info.html#beginRender) and [Info#beginCompute](Info.html#beginCompute), or `null` outside of them.
 
 ## Methods
+
+### .beginCompute( computeNode : Node | Array.<Node> )
+
+Called when a compute call begins.
+
+**computeNode**
+
+The compute node(s).
+
+### .beginRender( scene : Object3D, camera : Camera, renderTarget : RenderTarget, activeCubeFace : number, activeMipmapLevel : number )
+
+Called when a render call begins.
+
+**scene**
+
+The scene or 3D object to render.
+
+**camera**
+
+The camera.
+
+**renderTarget**
+
+The render target.
+
+**activeCubeFace**
+
+The active cube face.
+
+**activeMipmapLevel**
+
+The active mipmap level.
 
 ### .createAttribute( attribute : BufferAttribute )
 
@@ -235,11 +265,15 @@ Tracks a storage attribute memory explicitly.
 
 The storage attribute to track.
 
-### .createTexture( texture : Texture )
+### .createTexture( texture : Texture, options : Object )
 
 Tracks texture memory explicitly, updating counts and byte tracking.
 
 **texture**
+
+**options**
+
+The texture's size and level information.
 
 ### .createUniformBuffer( uniformBuffer : UniformBuffer )
 
@@ -289,6 +323,14 @@ The uniform buffer to track.
 
 Performs a complete reset of the object.
 
+### .finishCompute()
+
+Called when a compute call ends.
+
+### .finishRender()
+
+Called when a render call ends.
+
 ### .reset()
 
 Resets frame related metrics.
@@ -308,6 +350,16 @@ The vertex or index count.
 **instanceCount**
 
 The instance count.
+
+### .updateTexture( texture : Texture, options : Object )
+
+Updates the tracked memory of a texture when its allocation changes.
+
+**texture**
+
+**options**
+
+The texture's size and level information.
 
 ## Source
 

@@ -429,29 +429,14 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		// check if it's necessary to remove the WebGLTexture object
 
-		const source = texture.source;
-		const webglTextures = _sources.get( source );
+		const webglTexture = textureProperties.__webglTextures[ textureProperties.__cacheKey ];
+		webglTexture.usedTimes --;
 
-		if ( webglTextures ) {
+		// the WebGLTexture object is not used anymore, remove it
 
-			const webglTexture = webglTextures[ textureProperties.__cacheKey ];
-			webglTexture.usedTimes --;
+		if ( webglTexture.usedTimes === 0 ) {
 
-			// the WebGLTexture object is not used anymore, remove it
-
-			if ( webglTexture.usedTimes === 0 ) {
-
-				deleteTexture( texture );
-
-			}
-
-			// remove the weak map entry if no WebGLTexture uses the source anymore
-
-			if ( Object.keys( webglTextures ).length === 0 ) {
-
-				_sources.delete( source );
-
-			}
+			deleteTexture( texture );
 
 		}
 
@@ -464,8 +449,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 		const textureProperties = properties.get( texture );
 		_gl.deleteTexture( textureProperties.__webglTexture );
 
-		const source = texture.source;
-		const webglTextures = _sources.get( source );
+		const webglTextures = textureProperties.__webglTextures;
 		delete webglTextures[ textureProperties.__cacheKey ];
 
 		info.memory.textures --;
@@ -610,6 +594,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 		array.push( texture.flipY );
 		array.push( texture.unpackAlignment );
 		array.push( texture.colorSpace );
+		array.push( texture.compareFunction || 0 );
 
 		return array.join();
 
@@ -812,7 +797,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		const textureCacheKey = getTextureCacheKey( texture );
 
-		if ( textureCacheKey !== textureProperties.__cacheKey ) {
+		if ( textureCacheKey !== textureProperties.__cacheKey || source.uuid !== textureProperties.__sourceUuid ) {
 
 			// if not, create a new instance of WebGLTexture
 
@@ -836,14 +821,14 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			webglTextures[ textureCacheKey ].usedTimes ++;
 
-			// every time the texture cache key changes, it's necessary to check if an instance of
+			// every time the texture cache key or source changes, it's necessary to check if an instance of
 			// WebGLTexture can be deleted in order to avoid a memory leak.
 
-			const webglTexture = webglTextures[ textureProperties.__cacheKey ];
+			if ( textureProperties.__webglTextures !== undefined ) {
 
-			if ( webglTexture !== undefined ) {
+				const webglTexture = textureProperties.__webglTextures[ textureProperties.__cacheKey ];
 
-				webglTextures[ textureProperties.__cacheKey ].usedTimes --;
+				webglTexture.usedTimes --;
 
 				if ( webglTexture.usedTimes === 0 ) {
 
@@ -853,8 +838,10 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			}
 
-			// store references to cache key and WebGLTexture object
+			// store references to source UUID, WebGLTexture objects of the source, cache key and WebGLTexture object
 
+			textureProperties.__sourceUuid = source.uuid;
+			textureProperties.__webglTextures = webglTextures;
 			textureProperties.__cacheKey = textureCacheKey;
 			textureProperties.__webglTexture = webglTextures[ textureCacheKey ].texture;
 
@@ -1332,16 +1319,13 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			} else if ( texture.isHTMLTexture ) {
 
-				if ( 'texElementImage2D' in _gl ) {
+				if ( typeof _gl.texElementSubImage2D === 'function' ) {
 
 					const canvas = _gl.canvas;
 
-					// Ensure the canvas supports HTML-in-Canvas and the element is a child.
-					if ( ! canvas.hasAttribute( 'layoutsubtree' ) ) {
-
-						canvas.setAttribute( 'layoutsubtree', 'true' );
-
-					}
+					// Ensure the canvas supports HTML-in-Canvas and the element is a drawable child.
+					if ( canvas.getAttribute( 'content' ) !== 'drawable' ) canvas.setAttribute( 'content', 'drawable' );
+					if ( ! image.hasAttribute( 'drawable' ) ) image.setAttribute( 'drawable', '' );
 
 					if ( image.parentNode !== canvas ) {
 
@@ -1371,24 +1355,41 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 					}
 
-					if ( _gl.texElementImage2D.length === 3 ) {
+					// The snapshot is copied into existing storage, sized to the element snapshot.
 
-						// Chrome 150+
+					let size;
 
-						_gl.texElementImage2D( _gl.TEXTURE_2D, _gl.RGBA8, image );
+					try {
 
-					} else {
+						size = canvas.getElementImageDefaultSize( image );
 
-						// Chrome 138 - 149
+					} catch ( e ) {
 
-						const level = 0;
-						const internalFormat = _gl.RGBA;
-						const srcFormat = _gl.RGBA;
-						const srcType = _gl.UNSIGNED_BYTE;
+						if ( e.name !== 'InvalidStateError' ) throw e;
 
-						_gl.texElementImage2D( _gl.TEXTURE_2D, level, internalFormat, srcFormat, srcType, image );
+						// No paint record yet. The texture stays marked for upload and is retried next frame.
+						canvas.requestPaint();
+						return;
 
 					}
+
+					// Default sizes are fractional, whereas the copy is rounded up.
+					const width = Math.ceil( size.width );
+					const height = Math.ceil( size.height );
+
+					if ( width === 0 || height === 0 ) return;
+
+					// Allocate only on first upload or when the size changes; re-allocating resets the contents.
+					if ( allocateMemory || textureProperties.__width !== width || textureProperties.__height !== height ) {
+
+						state.texImage2D( _gl.TEXTURE_2D, 0, _gl.RGBA8, width, height, 0, _gl.RGBA, _gl.UNSIGNED_BYTE, null );
+						textureProperties.__width = width;
+						textureProperties.__height = height;
+
+					}
+
+					// The destination size makes the copy fill the texture regardless of the canvas size.
+					_gl.texElementSubImage2D( _gl.TEXTURE_2D, 0, 0, 0, image, { width, height } );
 
 					_gl.texParameteri( _gl.TEXTURE_2D, _gl.TEXTURE_MIN_FILTER, _gl.LINEAR );
 					_gl.texParameteri( _gl.TEXTURE_2D, _gl.TEXTURE_WRAP_S, _gl.CLAMP_TO_EDGE );

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>LoadingScreen - Three.js Docs</title>
+	<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+	<script src="../scripts/highlight.min.js"></script>
+	<link type="text/css" rel="stylesheet" href="../styles/highlight-three.css">
+	<link type="text/css" rel="stylesheet" href="../styles/page.css">
+</head>
+<body>
+	<h1 translate="no">LoadingScreen</h1>
+		<section>
+			<header>
+				<div class="class-description"><p>A loading screen for the startup of an app. When shown, it follows the files loaded by the default
+loading manager and the GPU resources created by the renderer until its first frame. Then it fades
+out and removes itself.</p></div>
+				<h2>Code Example</h2>
+				<div translate="no"><pre><code class="language-js">const renderer = new THREE.WebGPURenderer();
+const loadingScreen = new LoadingScreen( renderer );
+loadingScreen.show();
+</code></pre></div>
+			</header>
+			<article>
+				<h2 class="subsection-title">Import</h2>
+				<p><span translate="no">LoadingScreen</span> is an addon, and must be imported explicitly, see <a href="https://threejs.org/manual/#installation#addons" target="_blank" rel="noopener">Installation#Addons</a>.</p>
+				<pre><code class="language-js">import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';</code></pre>
+				<div class="container-overview">
+					<h2>Constructor</h2>
+					<h3 class="name name-method" id="LoadingScreen" translate="no">new <a href="#LoadingScreen">LoadingScreen</a><span class="signature">( renderer : <span class="param-type"><a href="Renderer.html">Renderer</a></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Constructs a new loading screen.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">renderer</strong>
+									</td>
+									<td class="description last">
+										<p>The renderer whose first frame ends the loading.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+				<h2 class="subsection-title">Properties</h2>
+				<div class="member">
+					<h3 class="name" id="domElement" translate="no">.<a href="#domElement">domElement</a><span class="type-signature"> : HTMLDivElement</span> </h3>
+					<div class="description">
+						<p>The DOM element of the loading screen.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="renderer" translate="no">.<a href="#renderer">renderer</a><span class="type-signature"> : <a href="Renderer.html">Renderer</a></span> </h3>
+					<div class="description">
+						<p>The renderer whose first frame ends the loading.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="visible" translate="no">.<a href="#visible">visible</a><span class="type-signature"> : boolean</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>Whether the loading screen is shown, until it starts to fade out.</p>
+						<p>Default is <code>false</code>.</p>
+					</div>
+				</div>
+				<h2 class="subsection-title">Methods</h2>
+					<h3 class="name name-method" id="dispose" translate="no">.<a href="#dispose">dispose</a><span class="signature">()</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Removes the loading screen. It is called automatically when the loading screen has faded out.</p>
+						</div>
+					</div>
+					<h3 class="name name-method" id="show" translate="no">.<a href="#show">show</a><span class="signature">()</span><span class="type-signature"> : <a href="LoadingScreen.html">LoadingScreen</a></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Shows the loading screen until the files are loaded and the renderer has drawn its first frame.
+It is meant to be called once, when the app starts.</p>
+						</div>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> A reference to this loading screen.</dt>
+						</dl>
+					</div>
+				<h2 class="subsection-title">Source</h2>
+				<p>
+					<a href="https://github.com/mrdoob/three.js/blob/master/examples/jsm/misc/LoadingScreen.js" translate="no" target="_blank" rel="noopener">examples/jsm/misc/LoadingScreen.js</a>
+				</p>
+			</article>
+		</section>
+<script src="../scripts/linenumber.js"></script>
+<script src="../scripts/page.js"></script>
+</body>
+</html>

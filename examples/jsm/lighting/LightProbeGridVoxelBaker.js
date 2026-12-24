@@ -5,6 +5,7 @@ import {
 	CubeRenderTarget,
 	Data3DTexture,
 	DataTexture,
+	DataUtils,
 	HalfFloatType,
 	Matrix4,
 	NearestFilter,
@@ -55,6 +56,7 @@ import { ATLAS_PADDING, evaluateGridIrradiance } from '../tsl/lighting/LightProb
 
 const IMAGE_SAMPLE_SIZE = 64;
 const DILATION_PASSES = 12;
+const MAX_HALF_FLOAT = 65504;
 
 const _srgbLUT = /*@__PURE__*/ new Float32Array( 256 );
 
@@ -74,11 +76,39 @@ const _uvb = /*@__PURE__*/ new Vector2();
 const _uvc = /*@__PURE__*/ new Vector2();
 const _uv = /*@__PURE__*/ new Vector2();
 const _albedo = /*@__PURE__*/ new Color();
+const _emissive = /*@__PURE__*/ new Color();
 const _texColor = /*@__PURE__*/ new Color();
 const _viewport = /*@__PURE__*/ new Vector4();
 const _lightPos = /*@__PURE__*/ new Vector3();
 const _targetPos = /*@__PURE__*/ new Vector3();
 const _lightDir = /*@__PURE__*/ new Vector3();
+
+function hasColor( color ) {
+
+	return color.r > 0 || color.g > 0 || color.b > 0;
+
+}
+
+function toHalfFloat( value ) {
+
+	return DataUtils.toHalfFloat( Math.min( MAX_HALF_FLOAT, Math.max( 0, value ) ) );
+
+}
+
+function createVoxelTexture( data, width, height, depth, type ) {
+
+	const tex = new Data3DTexture( data, width, height, depth );
+	tex.format = RGBAFormat;
+	tex.type = type;
+	tex.minFilter = NearestFilter;
+	tex.magFilter = NearestFilter;
+	tex.wrapS = ClampToEdgeWrapping;
+	tex.wrapT = ClampToEdgeWrapping;
+	tex.wrapR = ClampToEdgeWrapping;
+	tex.unpackAlignment = 1;
+	return tex;
+
+}
 
 function getImageSampler( tex, cache ) {
 
@@ -158,17 +188,26 @@ function getMaterialInfo( material, cache, imageCache ) {
 
 	if ( cache.has( material ) ) return cache.get( material );
 
+	const unlit = material.isMeshBasicMaterial === true || material.isMeshBasicNodeMaterial === true;
+	const emissiveIntensity = material.emissiveIntensity !== undefined ? material.emissiveIntensity : 1;
+	const emissive = ( ! unlit && material.emissive && emissiveIntensity > 0 && hasColor( material.emissive ) ) ? material.emissive : null;
+
 	const info = {
+		unlit,
 		opacity: material.transparent === true ? material.opacity : 1,
 		alphaTest: material.alphaTest || 0,
 		// The renderer ignores the map's alpha on opaque materials
 		mapAlpha: material.transparent === true || material.alphaTest > 0,
 		color: material.color ? material.color : null,
+		emissive,
+		emissiveIntensity,
 		// glTF sets metalness = 1 as a multiplier whenever a metalnessMap is attached;
 		// only attenuate diffuse reflectance by scalar metalness when no metalnessMap is used.
 		metalness: ( material.metalnessMap || material.metalness === undefined ) ? 0 : material.metalness,
 		map: null,
-		mapSampler: null
+		mapSampler: null,
+		emissiveMap: null,
+		emissiveMapSampler: null
 	};
 
 	if ( material.map && material.map.isTexture ) {
@@ -178,7 +217,15 @@ function getMaterialInfo( material, cache, imageCache ) {
 
 	}
 
+	if ( emissive !== null && material.emissiveMap && material.emissiveMap.isTexture ) {
+
+		info.emissiveMapSampler = getImageSampler( material.emissiveMap, imageCache );
+		if ( info.emissiveMapSampler !== null ) info.emissiveMap = material.emissiveMap;
+
+	}
+
 	if ( info.map !== null && info.map.matrixAutoUpdate === true ) info.map.updateMatrix();
+	if ( info.emissiveMap !== null && info.emissiveMap.matrixAutoUpdate === true ) info.emissiveMap.updateMatrix();
 
 	cache.set( material, info );
 	return info;
@@ -265,21 +312,21 @@ function floodFillAir( voxels, dims, lo, voxelSize, seeds ) {
  * result directly into the target `LightProbeGrid`'s 3D SH atlas with zero CPU readback.
  *
  * Currently supports a single `DirectionalLight` or `SunLight`, sky illumination from a
- * `SkyMesh` or the scene's background, and diffuse surfaces using `material.color`,
- * `material.map`, `alphaTest`, `opacity`, and scalar `metalness`.
+ * `SkyMesh` or the scene's background, emissive surfaces (`emissive`, `emissiveIntensity`,
+ * `emissiveMap`, and unlit `MeshBasicMaterial` / `MeshBasicNodeMaterial`), and diffuse surfaces
+ * using `material.color`, `material.map`, `alphaTest`, `opacity`, and scalar `metalness`.
  *
  * Current limitations (use {@link LightProbeGrid#bake} when these are needed):
  * - No support for `PointLight`, `SpotLight`, `RectAreaLight`, `HemisphereLight`, or multiple directional lights.
- * - No emissive material support (`emissive`, `emissiveMap`, `emissiveNode`).
- * - Procedural TSL `colorNode` shaders and `metalnessMap` are not evaluated by `voxelizeScene()`.
+ * - Procedural TSL `colorNode` and `emissiveNode` shaders and `metalnessMap` are not evaluated by `voxelizeScene()`.
  * - `voxelizeScene()` ignores vertex colors, instance colors and `geometry.drawRange`, voxelizes
  * skinned and morphed meshes in their rest pose, and does not support `BatchedMesh`.
  * - A voxel that a triangle passes through is solid, so geometry thinner than a voxel (window
  * tracery, railings, foliage) blocks light as a wall of voxels would. Leave it out with the
  * `exclude` option of `voxelizeScene()` where that matters.
  *
- * The sky capture, the rays' radiance and the SH coefficients are kept in half floats, so
- * values beyond 65504 cannot be stored.
+ * The sky capture, emissive voxels, the rays' radiance and the SH coefficients are kept in
+ * half floats, so values beyond 65504 cannot be stored.
  *
  * @three_import import { LightProbeGridVoxelBaker } from 'three/addons/lighting/LightProbeGridVoxelBaker.js';
  */
@@ -407,15 +454,14 @@ class LightProbeGridVoxelBaker {
 		 * @type {Data3DTexture}
 		 * @readonly
 		 */
-		this.voxelTexture = new Data3DTexture( this.voxels, vx, vy, vz );
-		this.voxelTexture.format = RGBAFormat;
-		this.voxelTexture.type = UnsignedByteType;
-		this.voxelTexture.minFilter = NearestFilter;
-		this.voxelTexture.magFilter = NearestFilter;
-		this.voxelTexture.wrapS = ClampToEdgeWrapping;
-		this.voxelTexture.wrapT = ClampToEdgeWrapping;
-		this.voxelTexture.wrapR = ClampToEdgeWrapping;
-		this.voxelTexture.unpackAlignment = 1;
+		this.voxelTexture = createVoxelTexture( this.voxels, vx, vy, vz, UnsignedByteType );
+
+		// Placeholder 1x1x1 HDR 3D texture; full-size emissive grid is allocated lazily when needed
+		this._emptyEmissiveTexture = createVoxelTexture( new Uint16Array( 4 ), 1, 1, 1, HalfFloatType );
+		this._emptyEmissiveTexture.needsUpdate = true;
+
+		this._emissive = null;
+		this._emissiveTexture = null;
 
 		// Valid open-air probe mask, read by the trace, project and dilation passes
 		this._validRGBA = new Uint8Array( totalProbes * 4 );
@@ -440,6 +486,7 @@ class LightProbeGridVoxelBaker {
 			layer: uniform( 0, 'int' ),
 			seed: uniform( 0, 'int' ),
 			bounce: uniform( 0 ),
+			hasEmissive: uniform( 0 ),
 			castShadows: uniform( 1 ),
 			toSun: uniform( new Vector3( 0, 1, 0 ) ),
 			sun: uniform( new Color( 1, 1, 1 ) ),
@@ -450,6 +497,8 @@ class LightProbeGridVoxelBaker {
 
 		const u = this._uniforms;
 		const voxelTexNode = texture3D( this.voxelTexture );
+		const emissiveTexNode = texture3D( this._emptyEmissiveTexture );
+		this._emissiveTexNode = emissiveTexNode;
 		const gridAtlas = texture3D( grid.texture );
 		const validTexNode = texture( this._validTexture );
 
@@ -488,6 +537,7 @@ class LightProbeGridVoxelBaker {
 		} );
 
 		const sampleVoxel = ( cell ) => voxelTexNode.sample( cell.add( 0.5 ).div( u.vDims ) ).level( 0 );
+		const sampleEmissive = ( cell ) => emissiveTexNode.sample( cell.add( 0.5 ).div( u.vDims ) ).level( 0 ).rgb;
 		const voxelOcc = ( cell ) => sampleVoxel( cell ).a;
 
 		// Steps a ray through the voxel grid, one cell at a time, until it reaches a solid voxel or
@@ -605,8 +655,15 @@ class LightProbeGridVoxelBaker {
 				const sunVis = select( ndl.greaterThan( 0 ), traceSun( shadowStart, u.toSun ), float( 0 ) );
 				const direct = u.sun.mul( ndl ).mul( sunVis );
 				const indirect = select( u.bounce.greaterThan( 0.5 ), evaluateBounceIrradiance( hitPos, hitNormal ), vec3( 0 ) );
+				const emitted = vec3( 0 ).toVar();
 
-				radiance.assign( hitAlbedo.mul( hitAlbedo ).mul( 1 / Math.PI ).mul( direct.add( indirect ) ) );
+				If( u.hasEmissive.greaterThan( 0.5 ), () => {
+
+					emitted.assign( sampleEmissive( cell ) );
+
+				} );
+
+				radiance.assign( emitted.add( hitAlbedo.mul( hitAlbedo ).mul( 1 / Math.PI ).mul( direct.add( indirect ) ) ) );
 
 			} ).Else( () => {
 
@@ -939,9 +996,20 @@ class LightProbeGridVoxelBaker {
 
 	}
 
+	_ensureEmissiveTexture() {
+
+		if ( this._emissiveTexture !== null ) return;
+
+		const { x: vx, y: vy, z: vz } = this._uniforms.vDims.value;
+		this._emissive = new Uint16Array( vx * vy * vz * 4 );
+		this._emissiveTexture = createVoxelTexture( this._emissive, vx, vy, vz, HalfFloatType );
+		this._emissiveTexNode.value = this._emissiveTexture;
+
+	}
+
 	/**
 	 * Voxelizes all visible meshes under `root` on the CPU via triangle rasterization,
-	 * sampling per-triangle material colors and diffuse maps into the RGBA8 3D voxel texture.
+	 * sampling per-triangle material colors, emissive colors and maps into the 3D voxel textures.
 	 *
 	 * Every visible mesh under `root` becomes solid, helpers included, so pass the
 	 * geometry's own subtree or list the others in `exclude`.
@@ -970,12 +1038,17 @@ class LightProbeGridVoxelBaker {
 		const sumG = new Uint32Array( voxelCount );
 		const sumB = new Uint32Array( voxelCount );
 		const counts = new Uint32Array( voxelCount );
+		let sumER = null;
+		let sumEG = null;
+		let sumEB = null;
 
 		const materialCache = new Map();
 		const imageCache = new Map();
 		let triangleCount = 0;
 
-		const rasterizeTriangle = ( ax, ay, az, bx, by, bz, cx, cy, cz, r8, g8, b8 ) => {
+		const rasterizeTriangle = ( ax, ay, az, bx, by, bz, cx, cy, cz, r8, g8, b8, er, eg, eb ) => {
+
+			const hasTriEmissive = er > 0 || eg > 0 || eb > 0;
 
 			let dAB = ( bx - ax ) * ( bx - ax ) + ( by - ay ) * ( by - ay ) + ( bz - az ) * ( bz - az );
 			const dBC = ( cx - bx ) * ( cx - bx ) + ( cy - by ) * ( cy - by ) + ( cz - bz ) * ( cz - bz );
@@ -1038,6 +1111,14 @@ class LightProbeGridVoxelBaker {
 					sumB[ idx ] += b8;
 					counts[ idx ] ++;
 
+					if ( hasTriEmissive ) {
+
+						sumER[ idx ] += er;
+						sumEG[ idx ] += eg;
+						sumEB[ idx ] += eb;
+
+					}
+
 				}
 
 			}
@@ -1071,6 +1152,7 @@ class LightProbeGridVoxelBaker {
 				if ( info.opacity < minOpacity ) continue;
 
 				const uvAttr = info.map !== null ? geometry.getAttribute( info.map.channel > 0 ? 'uv' + info.map.channel : 'uv' ) : null;
+				const emissiveUVAttr = info.emissiveMap !== null ? geometry.getAttribute( info.emissiveMap.channel > 0 ? 'uv' + info.emissiveMap.channel : 'uv' ) : null;
 				// Metals have no diffuse albedo, but only diffuse bounces are traced:
 				// keep part of it to stand in for the light they reflect specularly
 				const diffuseScale = 1 - info.metalness * 0.7;
@@ -1110,11 +1192,50 @@ class LightProbeGridVoxelBaker {
 					if ( info.alphaTest > 0 && alpha < info.alphaTest ) continue;
 					if ( alpha < minOpacity ) continue;
 
+					if ( info.unlit ) {
+
+						_emissive.copy( _albedo );
+						_albedo.setRGB( 0, 0, 0 );
+
+					} else if ( info.emissive !== null ) {
+
+						_emissive.copy( info.emissive ).multiplyScalar( info.emissiveIntensity );
+
+						if ( emissiveUVAttr !== null && emissiveUVAttr !== undefined ) {
+
+							_uva.fromBufferAttribute( emissiveUVAttr, ia );
+							_uvb.fromBufferAttribute( emissiveUVAttr, ib );
+							_uvc.fromBufferAttribute( emissiveUVAttr, ic );
+							_uva.add( _uvb ).add( _uvc ).multiplyScalar( 1 / 3 );
+
+							sampleTexture( info.emissiveMap, info.emissiveMapSampler, _uva, _texColor );
+							_emissive.multiply( _texColor );
+
+						}
+
+					} else {
+
+						_emissive.setRGB( 0, 0, 0 );
+
+					}
+
+					const er = Math.max( 0, _emissive.r );
+					const eg = Math.max( 0, _emissive.g );
+					const eb = Math.max( 0, _emissive.b );
+
+					if ( ( er > 0 || eg > 0 || eb > 0 ) && sumER === null ) {
+
+						sumER = new Float32Array( voxelCount );
+						sumEG = new Float32Array( voxelCount );
+						sumEB = new Float32Array( voxelCount );
+
+					}
+
 					const r8 = Math.min( 255, Math.max( 0, Math.round( _albedo.r * diffuseScale * 255 ) ) );
 					const g8 = Math.min( 255, Math.max( 0, Math.round( _albedo.g * diffuseScale * 255 ) ) );
 					const b8 = Math.min( 255, Math.max( 0, Math.round( _albedo.b * diffuseScale * 255 ) ) );
 
-					rasterizeTriangle( _va.x, _va.y, _va.z, _vb.x, _vb.y, _vb.z, _vc.x, _vc.y, _vc.z, r8, g8, b8 );
+					rasterizeTriangle( _va.x, _va.y, _va.z, _vb.x, _vb.y, _vb.z, _vc.x, _vc.y, _vc.z, r8, g8, b8, er, eg, eb );
 					triangleCount ++;
 
 				}
@@ -1171,6 +1292,37 @@ class LightProbeGridVoxelBaker {
 
 		}
 
+		let hasEmissive = false;
+
+		if ( sumER !== null ) {
+
+			this._ensureEmissiveTexture();
+			const emissive = this._emissive;
+			emissive.fill( 0 );
+
+			for ( let i = 0; i < voxelCount; i ++ ) {
+
+				const c = counts[ i ];
+
+				if ( c > 0 && ( sumER[ i ] > 0 || sumEG[ i ] > 0 || sumEB[ i ] > 0 ) ) {
+
+					const off = i * 4;
+					const invC = 1 / c;
+					emissive[ off ] = toHalfFloat( sumER[ i ] * invC );
+					emissive[ off + 1 ] = toHalfFloat( sumEG[ i ] * invC );
+					emissive[ off + 2 ] = toHalfFloat( sumEB[ i ] * invC );
+					hasEmissive = true;
+
+				}
+
+			}
+
+			if ( hasEmissive ) this._emissiveTexture.needsUpdate = true;
+
+		}
+
+		this._uniforms.hasEmissive.value = hasEmissive ? 1 : 0;
+
 		this.updateProbeValidity();
 		this.voxelTexture.needsUpdate = true;
 		this.stats.triangles = triangleCount;
@@ -1178,9 +1330,9 @@ class LightProbeGridVoxelBaker {
 	}
 
 	/**
-	 * Fast-path CPU voxelizer for axis-aligned box arrays `{ x, y, z, w, h, d, color }`.
+	 * Fast-path CPU voxelizer for axis-aligned box arrays `{ x, y, z, w, h, d, color, emissive }`.
 	 *
-	 * @param {Array<Object>} boxes - Boxes with center `(x, y, z)`, extents `(w, h, d)`, and linear `Color` `color`.
+	 * @param {Array<Object>} boxes - Boxes with center `(x, y, z)`, extents `(w, h, d)`, linear `Color` `color`, and optional linear `Color` `emissive`.
 	 */
 	voxelizeBoxes( boxes ) {
 
@@ -1193,12 +1345,28 @@ class LightProbeGridVoxelBaker {
 
 		voxels.fill( 0 );
 
+		const hasEmissive = boxes.some( ( b ) => b.emissive !== undefined && b.emissive !== null && hasColor( b.emissive ) );
+		let emissive = null;
+
+		if ( hasEmissive ) {
+
+			this._ensureEmissiveTexture();
+			emissive = this._emissive;
+			emissive.fill( 0 );
+
+		}
+
 		for ( let i = 0; i < boxes.length; i ++ ) {
 
 			const b = boxes[ i ];
 			const r8 = Math.min( 255, Math.max( 0, Math.round( Math.sqrt( Math.max( 0, b.color.r ) ) * 255 ) ) );
 			const g8 = Math.min( 255, Math.max( 0, Math.round( Math.sqrt( Math.max( 0, b.color.g ) ) * 255 ) ) );
 			const b8 = Math.min( 255, Math.max( 0, Math.round( Math.sqrt( Math.max( 0, b.color.b ) ) * 255 ) ) );
+
+			const hasBoxEmissive = emissive !== null && b.emissive !== undefined && b.emissive !== null;
+			const er16 = hasBoxEmissive ? toHalfFloat( b.emissive.r ) : 0;
+			const eg16 = hasBoxEmissive ? toHalfFloat( b.emissive.g ) : 0;
+			const eb16 = hasBoxEmissive ? toHalfFloat( b.emissive.b ) : 0;
 
 			const x0 = Math.max( 0, Math.floor( ( b.x - b.w / 2 - loX ) / voxelSize ) );
 			const x1 = Math.min( vx - 1, Math.floor( ( b.x + b.w / 2 - loX ) / voxelSize ) );
@@ -1223,6 +1391,15 @@ class LightProbeGridVoxelBaker {
 						voxels[ off + 2 ] = b8;
 						voxels[ off + 3 ] = 255;
 
+						if ( emissive !== null ) {
+
+							emissive[ off ] = er16;
+							emissive[ off + 1 ] = eg16;
+							emissive[ off + 2 ] = eb16;
+							emissive[ off + 3 ] = 0;
+
+						}
+
 					}
 
 				}
@@ -1230,6 +1407,9 @@ class LightProbeGridVoxelBaker {
 			}
 
 		}
+
+		if ( hasEmissive ) this._emissiveTexture.needsUpdate = true;
+		this._uniforms.hasEmissive.value = hasEmissive ? 1 : 0;
 
 		this.updateProbeValidity();
 		this.voxelTexture.needsUpdate = true;
@@ -1555,6 +1735,8 @@ class LightProbeGridVoxelBaker {
 	dispose() {
 
 		this.voxelTexture.dispose();
+		this._emptyEmissiveTexture.dispose();
+		if ( this._emissiveTexture !== null ) this._emissiveTexture.dispose();
 		this._validTexture.dispose();
 		this._traceRT.dispose();
 		this._shA.dispose();
