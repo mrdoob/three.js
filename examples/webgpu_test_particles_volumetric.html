@@ -486,7 +486,7 @@
 
 				smokePass = volumetricParticlesPass( scene, camera );
 				smokePass.depthNode = scenePass.getTextureNode( 'depth' );
-				smokePass.setResolutionScale( 0.5 );
+				smokePass.setResolutionScale( 0.25 );
 
 				sun.colorNode = smokePass.getTransmittance(); // the volumes shadow the floor
 
