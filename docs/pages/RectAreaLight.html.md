@@ -36,7 +36,7 @@ Default is `0xffffff`.
 
 **intensity**
 
-The light's strength/intensity.
+The light's strength/intensity measured in nits (cd/m²).
 
 Default is `1`.
 

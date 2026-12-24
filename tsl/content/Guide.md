@@ -5046,8 +5046,8 @@ Effects are encapsulated into reusable nodes from `three/addons/tsl/display/` th
 - **prePass**: `PassNode` - The pre-pass providing the depth and a `velocity` output with `vec3( velocity, velocityViewZ )`.
 :::
 
-::: api clampHalfFloat( color ) : vec4 - Clamps a color to the finite range of half float render targets, so NaN, negative and infinite values can't enter them, e.g. the history of temporal effects.
-- **color**: `vec4` - The color to clamp.
+::: api safeHalfFloat( color ) : vec4 - Sanitizes a color so it is safe for half float render targets, e.g. the history of temporal effects. NaN and negative values become `0`, values above the half float range, including infinity, become `65504`.
+- **color**: `vec4` - The color to sanitize.
 :::
 
 ```tsl bloomExample

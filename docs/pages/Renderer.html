@@ -128,6 +128,13 @@ the color space is always the working color space.</p>
 					</div>
 				</div>
 				<div class="member">
+					<h3 class="name" id="currentDithering" translate="no">.<a href="#currentDithering">currentDithering</a><span class="type-signature"> : boolean</span> </h3>
+					<div class="description">
+						<p>The current dithering setting of the renderer. When not producing screen output,
+dithering is always disabled.</p>
+					</div>
+				</div>
+				<div class="member">
 					<h3 class="name" id="currentSamples" translate="no">.<a href="#currentSamples">currentSamples</a><span class="type-signature"> : number</span> </h3>
 					<div class="description">
 						<p>The current number of samples used for multi-sample anti-aliasing (MSAA).</p>
@@ -157,11 +164,17 @@ the tone mapping is always <code>NoToneMapping</code>.</p>
 					</div>
 				</div>
 				<div class="member">
+					<h3 class="name" id="dithering" translate="no">.<a href="#dithering">dithering</a><span class="type-signature"> : boolean</span> </h3>
+					<div class="description">
+						<p>Whether to apply dithering to the output to remove the appearance of banding.</p>
+						<p>Default is <code>false</code>.</p>
+					</div>
+				</div>
+				<div class="member">
 					<h3 class="name" id="domElement" translate="no">.<a href="#domElement">domElement</a><span class="type-signature"> : HTMLCanvasElement | OffscreenCanvas</span> </h3>
 					<div class="description">
 						<p>A reference to the canvas element the renderer is drawing to.
-This value of this property will automatically be created by
-the renderer.</p>
+If no <code>canvas</code> is passed to the constructor, the renderer creates one.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -170,6 +183,15 @@ the renderer.</p>
 						<p>Decides which objects of a scene are rendered and how they are submitted
 to the render list. Assigning a drawing pipeline binds it to this renderer.
 The default is a <a href="StandardDrawingPipeline.html">StandardDrawingPipeline</a>. This property is experimental.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="frameAutoUpdate" translate="no">.<a href="#frameAutoUpdate">frameAutoUpdate</a><span class="type-signature"> : boolean</span> </h3>
+					<div class="description">
+						<p>Whether the renderer should automatically update the frame in its internal
+animation loop or not. If set to <code>false</code>, the app must call <a href="Renderer.html#updateFrame">Renderer#updateFrame</a>
+once per frame, e.g. when rendering offline or rendering multiple subframes per animation frame.</p>
+						<p>Default is <code>true</code>.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -245,7 +267,7 @@ on initialization when a reversed depth buffer is in use.</p>
 				<div class="member">
 					<h3 class="name" id="needsFrameBufferTarget" translate="no">.<a href="#needsFrameBufferTarget">needsFrameBufferTarget</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
-						<p>Returns <code>true</code> if a framebuffer target is needed to perform tone mapping or color space conversion.
+						<p>Returns <code>true</code> if a framebuffer target is needed to perform tone mapping, color space conversion or dithering.
 If this is the case, the renderer allocates an internal render target for that purpose.</p>
 					</div>
 				</div>
@@ -508,6 +530,7 @@ e.g. manually determining each object's rendering order.</p>
 									</td>
 									<td class="description last">
 										<p>If the first argument is a 3D object, this parameter must represent the scene the 3D object is going to be added.</p>
+										<p>Default is <code>null</code>.</p>
 									</td>
 								</tr>
 								<tr>
@@ -630,10 +653,18 @@ if the renderer has been initialized.</p>
 										<strong translate="no">dispatchSize</strong>
 									</td>
 									<td class="description last">
-										<ul>
-<li>A single number representing count, or</li>
-<li>An array [x, y, z] representing dispatch size, or</li>
-<li>A IndirectStorageBufferAttribute for indirect dispatch size.</li>
+										<p>An argument that defines the number of compute invocations executed in a compute call
+and the size of the dispatched workgroup grid in which they are executed.
+It can only be used with compute nodes created via <code>computeKernel()</code>. Nodes created
+via <code>compute()</code> with a count or dispatch size throw an error.
+Depending on the type of the argument, the dispatch size of a compute call will be determined in different ways.</p>
+<ul>
+<li>A number will dispatch a workgroup grid sized to fit <code>dispatchSize</code> invocations.</li>
+<li>An array [x, y, z] will directly define the size of the workgroup grid.
+The compute call will execute x * y * z * workgroupSize invocations. WebGPU backend only.</li>
+<li>A IndirectStorageBufferAttribute will run an indirect compute dispatch.
+In an indirect dispatch, the [x, y, z] dimensions of the workgroup grid are defined by the first three values
+stored in the IndirectStorageBufferAttribute. WebGPU backend only.</li>
 </ul>
 										<p>Default is <code>null</code>.</p>
 									</td>
@@ -664,10 +695,18 @@ if the renderer has been initialized.</p>
 										<strong translate="no">dispatchSize</strong>
 									</td>
 									<td class="description last">
-										<ul>
-<li>A single number representing count, or</li>
-<li>An array [x, y, z] representing dispatch size, or</li>
-<li>A IndirectStorageBufferAttribute for indirect dispatch size.</li>
+										<p>An argument that defines the number of compute invocations executed in a compute call
+and the size of the dispatched workgroup grid in which they are executed.
+It can only be used with compute nodes created via <code>computeKernel()</code>. Nodes created
+via <code>compute()</code> with a count or dispatch size throw an error.
+Depending on the type of the argument, the dispatch size of a compute call will be determined in different ways.</p>
+<ul>
+<li>A number will dispatch a workgroup grid sized to fit <code>dispatchSize</code> invocations.</li>
+<li>An array [x, y, z] will directly define the size of the workgroup grid.
+The compute call will execute x * y * z * workgroupSize invocations. WebGPU backend only.</li>
+<li>A IndirectStorageBufferAttribute will run an indirect compute dispatch.
+In an indirect dispatch, the [x, y, z] dimensions of the workgroup grid are defined by the first three values
+stored in the IndirectStorageBufferAttribute. WebGPU backend only.</li>
 </ul>
 										<p>Default is <code>null</code>.</p>
 									</td>
@@ -767,12 +806,15 @@ if the renderer has been initialized.</p>
 							</tbody>
 						</table>
 					</div>
-					<h3 class="name name-method" id="dispose" translate="no">.<a href="#dispose">dispose</a><span class="signature">()</span> <span class="type-signature">(async) </span></h3>
+					<h3 class="name name-method" id="dispose" translate="no">.<a href="#dispose">dispose</a><span class="signature">()</span><span class="type-signature"> : Promise</span> <span class="type-signature">(async) </span></h3>
 					<div class="method">
 						<div class="description">
 							<p>Frees all internal resources of the renderer. Call this method if the renderer
 is no longer in use by your app.</p>
 						</div>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> A Promise that resolves when all resources have been freed.</dt>
+						</dl>
 					</div>
 					<h3 class="name name-method" id="getActiveCubeFace" translate="no">.<a href="#getActiveCubeFace">getActiveCubeFace</a><span class="signature">()</span><span class="type-signature"> : number</span> </h3>
 					<div class="method">
@@ -806,6 +848,9 @@ is no longer in use by your app.</p>
 						<div class="description">
 							<p>Can be used to transfer buffer data from a storage buffer attribute
 from the GPU to the CPU in context of compute shaders.</p>
+<p>When a <a href="ReadbackBuffer.html">ReadbackBuffer</a> is used, the data is available in its <code>buffer</code> property
+until <a href="ReadbackBuffer.html#release">ReadbackBuffer#release</a> is called. The readback buffer must be released
+before it can be used again.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -850,6 +895,15 @@ from the GPU to the CPU in context of compute shaders.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> A promise that resolves with the buffer data when the data are ready.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="getBackgroundBlurGenerator" translate="no">.<a href="#getBackgroundBlurGenerator">getBackgroundBlurGenerator</a><span class="signature">()</span><span class="type-signature"> : <a href="BackgroundBlurGenerator.html">BackgroundBlurGenerator</a></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the background blur generator of this renderer. It is disposed together with the renderer.</p>
+						</div>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The background blur generator.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="getCanvasTarget" translate="no">.<a href="#getCanvasTarget">getCanvasTarget</a><span class="signature">()</span><span class="type-signature"> : <a href="CanvasTarget.html">CanvasTarget</a></span> </h3>
 					<div class="method">
 						<div class="description">
@@ -892,7 +946,8 @@ from the GPU to the CPU in context of compute shaders.</p>
 					<h3 class="name name-method" id="getClearDepth" translate="no">.<a href="#getClearDepth">getClearDepth</a><span class="signature">()</span><span class="type-signature"> : number</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Returns the clear depth.</p>
+							<p>Returns the depth value the depth buffer is cleared with. With a reversed depth
+buffer, this is <code>1</code> minus the value defined via <a href="Renderer.html#setClearDepth">Renderer#setClearDepth</a>.</p>
 						</div>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The clear depth.</dt>
@@ -961,7 +1016,8 @@ from the GPU to the CPU in context of compute shaders.</p>
 					<h3 class="name name-method" id="getMaxAnisotropy" translate="no">.<a href="#getMaxAnisotropy">getMaxAnisotropy</a><span class="signature">()</span><span class="type-signature"> : number</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Returns the maximum available anisotropy for texture filtering.</p>
+							<p>Returns the maximum available anisotropy for texture filtering. The renderer
+must be initialized via <a href="Renderer.html#init">Renderer#init</a> before.</p>
 						</div>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The maximum available anisotropy.</dt>
@@ -983,6 +1039,15 @@ from the GPU to the CPU in context of compute shaders.</p>
 						</div>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The current output render target. Returns <code>null</code> if no output target is set.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="getPMREMGenerator" translate="no">.<a href="#getPMREMGenerator">getPMREMGenerator</a><span class="signature">()</span><span class="type-signature"> : <a href="PMREMGenerator.html">PMREMGenerator</a></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the PMREM generator of this renderer. It is disposed together with the renderer.</p>
+						</div>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The PMREM generator.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getPixelRatio" translate="no">.<a href="#getPixelRatio">getPixelRatio</a><span class="signature">()</span><span class="type-signature"> : number</span> </h3>
@@ -1087,7 +1152,8 @@ from the GPU to the CPU in context of compute shaders.</p>
 					<h3 class="name name-method" id="hasCompatibility" translate="no">.<a href="#hasCompatibility">hasCompatibility</a><span class="signature">( name : <span class="param-type">string</span> )</span><span class="type-signature"> : boolean</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Checks if the given compatibility is supported by the selected backend.</p>
+							<p>Checks if the given compatibility is supported by the selected backend. The renderer
+must be initialized via <a href="Renderer.html#init">Renderer#init</a> before, otherwise this method throws.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -1108,8 +1174,8 @@ from the GPU to the CPU in context of compute shaders.</p>
 					<h3 class="name name-method" id="hasFeature" translate="no">.<a href="#hasFeature">hasFeature</a><span class="signature">( name : <span class="param-type">string</span> )</span><span class="type-signature"> : boolean</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Checks if the given feature is supported by the selected backend. If the
-renderer has not been initialized, this method always returns <code>false</code>.</p>
+							<p>Checks if the given feature is supported by the selected backend. The renderer
+must be initialized via <a href="Renderer.html#init">Renderer#init</a> before, otherwise this method throws.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -1232,12 +1298,15 @@ renderer has not been initialized, this method always returns <code>false</code>
 							<dt class="tag-returns"><strong>Returns:</strong> A Promise that resolves when the texture has been initialized.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="isOccluded" translate="no">.<a href="#isOccluded">isOccluded</a><span class="signature">( object : <span class="param-type"><a href="Object3D.html">Object3D</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<h3 class="name name-method" id="isOccluded" translate="no">.<a href="#isOccluded">isOccluded</a><span class="signature">( object : <span class="param-type"><a href="Object3D.html">Object3D</a></span> )</span><span class="type-signature"> : boolean | null | undefined</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>This method performs an occlusion query for the given 3D object.
-It returns <code>true</code> if the given 3D object is fully occluded by other
-3D objects in the scene.</p>
+							<p>Returns <code>true</code> if the given 3D object was fully occluded by other 3D objects
+in a previous render. The object must have <code>occlusionTest</code> set to <code>true</code>.
+Occlusion query results are resolved asynchronously so they lag behind by a
+few frames. This method must be called during a render call (e.g. in a node
+update or <code>onBeforeRender()</code>), otherwise it returns <code>null</code>. It returns <code>undefined</code>
+until the first occlusion query results are available.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -1283,7 +1352,9 @@ It returns <code>true</code> if the given 3D object is fully occluded by other
 										<strong translate="no">y</strong>
 									</td>
 									<td class="description last">
-										<p>The <code>y</code> coordinate of the copy region's origin.</p>
+										<p>The <code>y</code> coordinate of the copy region's origin. It is measured from the top
+with the WebGPU backend and from the bottom with the WebGL backend. The row order of the
+returned data follows the same convention.</p>
 									</td>
 								</tr>
 								<tr>
@@ -1483,6 +1554,15 @@ of the object.</p>
 other libraries that change the state. A no-op for the WebGPU backend.</p>
 						</div>
 					</div>
+					<h3 class="name name-method" id="resolveTimestampsAsync" translate="no">.<a href="#resolveTimestampsAsync">resolveTimestampsAsync</a><span class="signature">()</span><span class="type-signature"> : Promise.&lt;null></span> <span class="type-signature">(async) </span></h3>
+					<div class="method">
+						<dl class="details">
+							<dt class="important tag-deprecated"><strong>Deprecated:</strong> since r188. Use <a href="GPUTimer.html">GPUTimer</a> instead.</dt>
+						</dl>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> A Promise that resolves with <code>null</code>.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="setAnimationLoop" translate="no">.<a href="#setAnimationLoop">setAnimationLoop</a><span class="signature">( callback : <span class="param-type"><a href="global.html#onAnimationCallback">onAnimationCallback</a></span> )</span><span class="type-signature"> : Promise</span> <span class="type-signature">(async) </span></h3>
 					<div class="method">
 						<div class="description">
@@ -1543,7 +1623,7 @@ or the offscreen canvas the renderer draws into.</p>
 							</tbody>
 						</table>
 					</div>
-					<h3 class="name name-method" id="setClearColor" translate="no">.<a href="#setClearColor">setClearColor</a><span class="signature">( color : <span class="param-type"><a href="Color.html">Color</a></span>, alpha : <span class="param-type">number</span> )</span> </h3>
+					<h3 class="name name-method" id="setClearColor" translate="no">.<a href="#setClearColor">setClearColor</a><span class="signature">( color : <span class="param-type">number | <a href="Color.html">Color</a> | string</span>, alpha : <span class="param-type">number</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Defines the clear color and optionally the clear alpha.</p>
@@ -1573,7 +1653,8 @@ or the offscreen canvas the renderer draws into.</p>
 					<h3 class="name name-method" id="setClearDepth" translate="no">.<a href="#setClearDepth">setClearDepth</a><span class="signature">( depth : <span class="param-type">number</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Defines the clear depth.</p>
+							<p>Defines the clear depth in the conventional range where <code>1</code> represents the far plane.
+The value is inverted automatically when a reversed depth buffer is in use.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -1786,7 +1867,8 @@ Use <code>null</code> as the first argument to reset the state.</p>
 					<h3 class="name name-method" id="setScissor" translate="no">.<a href="#setScissor">setScissor</a><span class="signature">( x : <span class="param-type">number | <a href="Vector4.html">Vector4</a></span>, y : <span class="param-type">number</span>, width : <span class="param-type">number</span>, height : <span class="param-type">number</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Defines the scissor rectangle.</p>
+							<p>Defines the scissor rectangle. Only affects rendering to the canvas. When a render
+target is set, its own <a href="RenderTarget.html#scissor">RenderTarget#scissor</a> is used.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -1829,7 +1911,8 @@ Instead of passing four arguments, the method also works with a single four-dime
 					<h3 class="name name-method" id="setScissorTest" translate="no">.<a href="#setScissorTest">setScissorTest</a><span class="signature">( boolean : <span class="param-type">boolean</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Defines the scissor test.</p>
+							<p>Defines the scissor test. For render calls, it only affects rendering to the canvas.
+When a render target is set, its own <a href="RenderTarget.html#scissorTest">RenderTarget#scissorTest</a> is used.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -1901,7 +1984,8 @@ Pass <code>null</code> to use the default sort.</p>
 					<h3 class="name name-method" id="setViewport" translate="no">.<a href="#setViewport">setViewport</a><span class="signature">( x : <span class="param-type">number | <a href="Vector4.html">Vector4</a></span>, y : <span class="param-type">number</span>, width : <span class="param-type">number</span>, height : <span class="param-type">number</span>, minDepth : <span class="param-type">number</span>, maxDepth : <span class="param-type">number</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Defines the viewport.</p>
+							<p>Defines the viewport. Only affects rendering to the canvas. When a render
+target is set, its own <a href="RenderTarget.html#viewport">RenderTarget#viewport</a> is used.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -1953,6 +2037,25 @@ Pass <code>null</code> to use the default sort.</p>
 									<td class="description last">
 										<p>The maximum depth value of the viewport. WebGPU only.</p>
 										<p>Default is <code>1</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<h3 class="name name-method" id="updateFrame" translate="no">.<a href="#updateFrame">updateFrame</a><span class="signature">( deltaTime : <span class="param-type">number</span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Finishes the current frame and starts a new one. Call this method once per frame
+when <a href="Renderer.html#frameAutoUpdate">Renderer#frameAutoUpdate</a> is set to <code>false</code>.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">deltaTime</strong>
+									</td>
+									<td class="description last">
+										<p>The delta time in seconds. If not defined, the elapsed time since the last frame update is used.</p>
 									</td>
 								</tr>
 							</tbody>
@@ -2052,8 +2155,8 @@ the CPU waits for the GPU to complete its operation (e.g. a compute task).</p>
 <span class="param-type">number</span>
 				</td>
 			<td class="description last">
-				<p>When <code>antialias</code> is <code>true</code>, <code>4</code> samples are used by default. This parameter can set to any other integer value than 0
-to overwrite the default.</p>
+				<p>The number of MSAA samples. When <code>antialias</code> is <code>true</code>, <code>4</code> samples are used by default. A value other than <code>0</code>
+overwrites the default and enables MSAA even without <code>antialias</code>. The WebGPU backend only supports <code>4</code> samples.</p>
 						<p>Default is <code>0</code>.</p>
 			</td>
 		</tr>

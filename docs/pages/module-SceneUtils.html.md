@@ -44,6 +44,16 @@ An array of materials.
 
 **Returns:** A group representing a multi-material object.
 
+### .isInstancedAttribute( attribute : BufferAttribute | InterleavedBufferAttribute ) : boolean (inner)
+
+Returns `true` if the given attribute holds per-instance data. Besides instanced buffer attributes, this also covers interleaved buffer attributes whose data is stored in an instanced interleaved buffer.
+
+**attribute**
+
+The attribute to test.
+
+**Returns:** Whether the attribute holds per-instance data.
+
 ### .reduceVertices( object : Object3D, func : function, initialValue : any ) : any (inner)
 
 Executes a reducer function for each vertex of the given 3D object. `reduceVertices()` returns a single value: the function's accumulated result.

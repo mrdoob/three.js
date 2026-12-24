@@ -473,7 +473,7 @@ class XRManager extends EventDispatcher {
 	/**
 	 * Returns the foveation value.
 	 *
-	 * @return {number|undefined} The foveation value.
+	 * @return {number} The foveation value.
 	 */
 	getFoveation() {
 
@@ -769,7 +769,8 @@ class XRManager extends EventDispatcher {
 
 		const webgpuBinding = this.getWebGPUBinding();
 		const projectionLayerInit = {
-			colorFormat: webgpuBinding.getPreferredColorFormat()
+			colorFormat: webgpuBinding.getPreferredColorFormat(),
+			scaleFactor: this.getFramebufferScaleFactor()
 		};
 
 		// Request depth unless the runtime reports that it does not use it.
@@ -1293,7 +1294,6 @@ class XRManager extends EventDispatcher {
 
 				const attributes = gl.getContextAttributes();
 				await renderer.backend.makeXRCompatible();
-				this.setFoveation( this.getFoveation() );
 
 				if ( renderer.depth ) {
 
@@ -1306,7 +1306,7 @@ class XRManager extends EventDispatcher {
 				const projectionlayerInit = {
 					colorFormat: gl.RGBA8,
 					depthFormat: glDepthFormat,
-					scaleFactor: this._framebufferScaleFactor,
+					scaleFactor: this.getFramebufferScaleFactor(),
 					clearOnAccess: false
 				};
 
@@ -1381,7 +1381,6 @@ class XRManager extends EventDispatcher {
 
 				// fallback to XRWebGLLayer
 				await renderer.backend.makeXRCompatible();
-				this.setFoveation( this.getFoveation() );
 
 				const layerInit = {
 					antialias: renderer.currentSamples > 0,
@@ -1416,6 +1415,8 @@ class XRManager extends EventDispatcher {
 			}
 
 			//
+
+			this.setFoveation( this.getFoveation() );
 
 			renderer._animation.setAnimationLoop( this._onAnimationFrame );
 			renderer._animation.setContext( session );

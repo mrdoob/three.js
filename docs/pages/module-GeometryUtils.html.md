@@ -44,7 +44,7 @@ Default is `10`.
 
 Number of subdivisions.
 
-Default is `10`.
+Default is `1`.
 
 **v0**
 

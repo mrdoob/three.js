@@ -63,6 +63,16 @@ render loop by yourself.</p>
 						<p>This array holds the LOD levels.</p>
 					</div>
 				</div>
+				<div class="member">
+					<h3 class="name" id="transition" translate="no">.<a href="#transition">transition</a><span class="type-signature"> : boolean</span> </h3>
+					<div class="description">
+						<p>Whether adjacent levels crossfade instead of switching at once. The <code>hysteresis</code> of a level
+becomes the band before its distance over which it fades in while the previous level fades out:
+both levels are visible in the band, their materials blend them with <a href="TSL.html#lodTransition">lodTransition</a> or
+<a href="TSL.html#lodDither">lodDither</a>.</p>
+						<p>Default is <code>false</code>.</p>
+					</div>
+				</div>
 				<h2 class="subsection-title">Methods</h2>
 					<h3 class="name name-method" id="addLevel" translate="no">.<a href="#addLevel">addLevel</a><span class="signature">( object : <span class="param-type"><a href="Object3D.html">Object3D</a></span>, distance : <span class="param-type">number</span>, hysteresis : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="LOD.html">LOD</a></span> </h3>
 					<div class="method">
@@ -94,7 +104,8 @@ the further away the distance, the lower the detail on the mesh.</p>
 										<strong translate="no">hysteresis</strong>
 									</td>
 									<td class="description last">
-										<p>Threshold used to avoid flickering at LOD boundaries, as a fraction of distance.</p>
+										<p>Threshold used to avoid flickering at LOD boundaries, as a fraction of distance.
+With <a href="LOD.html#transition">LOD#transition</a>, the band before the distance over which this level crossfades with the previous one.</p>
 										<p>Default is <code>0</code>.</p>
 									</td>
 								</tr>
@@ -116,8 +127,10 @@ the further away the distance, the lower the detail on the mesh.</p>
 					<h3 class="name name-method" id="getObjectForDistance" translate="no">.<a href="#getObjectForDistance">getObjectForDistance</a><span class="signature">( distance : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="Object3D.html">Object3D</a></span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Returns a reference to the first 3D object that is greater than
-the given distance.</p>
+							<p>Returns a reference to the 3D object of the level that is active at the
+given distance, i.e. the last level whose distance (reduced by <code>distance * hysteresis</code>
+if its object is visible) is less than or equal to the given distance, or the
+first level if there is none.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -132,7 +145,17 @@ the given distance.</p>
 							</tbody>
 						</table>
 						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The found 3D object. <code>null</code> if no 3D object has been found.</dt>
+							<dt class="tag-returns"><strong>Returns:</strong> The found 3D object. <code>null</code> if no levels are defined.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="getTransitionProgress" translate="no">.<a href="#getTransitionProgress">getTransitionProgress</a><span class="signature">()</span><span class="type-signature"> : number</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the progress of the crossfade from the current level to the next one, from <code>0</code>
+to <code>1</code>. <code>0</code> when the current level is drawn alone, see <a href="LOD.html#transition">LOD#transition</a>.</p>
+						</div>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The progress of the transition.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="raycast" translate="no">.<a href="#raycast">raycast</a><span class="signature">( raycaster : <span class="param-type"><a href="Raycaster.html">Raycaster</a></span>, intersects : <span class="param-type">Array.&lt;Object></span> )</span> </h3>
@@ -167,7 +190,7 @@ the given distance.</p>
 					<h3 class="name name-method" id="removeLevel" translate="no">.<a href="#removeLevel">removeLevel</a><span class="signature">( distance : <span class="param-type">number</span> )</span><span class="type-signature"> : boolean</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Removes an existing level, based on the distance from the camera.
+							<p>Removes the level whose distance value equals the given distance.
 Returns <code>true</code> when the level has been removed. Otherwise <code>false</code>.</p>
 						</div>
 						<table class="params">

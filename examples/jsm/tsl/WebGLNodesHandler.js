@@ -25,7 +25,6 @@ import {
 	GLSLNodeBuilder,
 	BasicNodeLibrary,
 	WebGLCapabilities,
-	PMREMNode,
 } from 'three/webgpu';
 
 // Limitations
@@ -80,10 +79,6 @@ class WebGLNodeBuilder extends GLSLNodeBuilder {
 				// no need to rerender shadows since WebGLRenderer is handling it
 
 			};
-
-		} else if ( node instanceof PMREMNode && node._generator === null ) {
-
-			node._generator = new PMREMGenerator( this.renderer._renderer );
 
 		}
 
@@ -206,6 +201,7 @@ class RendererProxy {
 		this.library = new BasicNodeLibrary();
 		this.lighting = new Lighting();
 		this.backend = backend;
+		this._pmremGenerator = null;
 
 		const self = this;
 		return new Proxy( renderer, {
@@ -229,6 +225,14 @@ class RendererProxy {
 	hasInitialized() {
 
 		return true;
+
+	}
+
+	getPMREMGenerator() {
+
+		if ( this._pmremGenerator === null ) this._pmremGenerator = new PMREMGenerator( this._renderer );
+
+		return this._pmremGenerator;
 
 	}
 

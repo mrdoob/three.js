@@ -16,16 +16,10 @@
 				<div class="class-description"><p>Light probes are an alternative way of adding light to a 3D scene. Unlike
 classical light sources (e.g. directional, point or spot lights), light
 probes do not emit light. Instead they store information about light
-passing through 3D space. During rendering, the light that hits a 3D
-object is approximated by using the data from the light probe.</p>
-<p>Light probes are usually created from (radiance) environment maps. The
-class <a href="LightProbeGenerator.html">LightProbeGenerator</a> can be used to create light probes from
-cube textures or render targets. However, light estimation data could also
-be provided in other forms e.g. by WebXR. This enables the rendering of
-augmented reality content that reacts to real world lighting.</p>
-<p>The current probe implementation in three.js supports so-called diffuse
-light probes. This type of light probe is functionally equivalent to an
-irradiance environment map.</p></div>
+passing through 3D space.</p>
+<p>Note: Light probes are no longer evaluated by <code>WebGLRenderer</code> or <code>WebGPURenderer</code>,
+so adding one to a scene has no effect. Use <a href="LightProbeGrid.html">LightProbeGrid</a> or
+<a href="Scene.html#environment">Scene#environment</a> instead.</p></div>
 			</header>
 			<article>
 				<div class="container-overview">
@@ -56,6 +50,9 @@ irradiance environment map.</p></div>
 								</tr>
 							</tbody>
 						</table>
+						<dl class="details">
+							<dt class="important tag-deprecated"><strong>Deprecated:</strong> since r188.</dt>
+						</dl>
 					</div>
 				</div>
 				<h2 class="subsection-title">Properties</h2>

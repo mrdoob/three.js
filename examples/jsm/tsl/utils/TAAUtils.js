@@ -63,7 +63,7 @@ export const flickerReduction = Fn( ( [ currentColor, historyColor, currentWeigh
 
 /**
  * Samples the 3×3 neighborhood of the given texel position in the depth buffer and returns
- * the closest depth, its texel position and the farthest depth. Reversed and logarithmic depth
+ * the closest and farthest depth with their texel positions. Reversed and logarithmic depth
  * values are converted to perspective depth.
  *
  * @tsl
@@ -72,13 +72,14 @@ export const flickerReduction = Fn( ( [ currentColor, historyColor, currentWeigh
  * @param {TextureNode} depthNode - The depth buffer.
  * @param {Node<vec2>} positionTexel - The texel position.
  * @param {Node<vec2>} cameraNearFar - The camera's near and far.
- * @return {Node<struct>} A struct with the members `closestDepth`, `closestPositionTexel` and `farthestDepth`.
+ * @return {Node<struct>} A struct with the members `closestDepth`, `closestPositionTexel`, `farthestDepth` and `farthestPositionTexel`.
  */
 export const sampleCurrentDepth = Fn( ( [ depthNode, positionTexel, cameraNearFar ], builder ) => {
 
 	const closestDepth = float( 2 ).toVar();
 	const closestPositionTexel = vec2( 0 ).toVar();
 	const farthestDepth = float( - 1 ).toVar();
+	const farthestPositionTexel = vec2( 0 ).toVar();
 	const maxTexel = vec2( depthNode.size() ).sub( 1 ).toConst();
 
 	for ( let x = - 1; x <= 1; ++ x ) {
@@ -101,6 +102,7 @@ export const sampleCurrentDepth = Fn( ( [ depthNode, positionTexel, cameraNearFa
 			If( depth.greaterThan( farthestDepth ), () => {
 
 				farthestDepth.assign( depth );
+				farthestPositionTexel.assign( neighbor );
 
 			} );
 
@@ -108,12 +110,13 @@ export const sampleCurrentDepth = Fn( ( [ depthNode, positionTexel, cameraNearFa
 
 	}
 
-	return currentDepthStruct( closestDepth, closestPositionTexel, farthestDepth );
+	return currentDepthStruct( closestDepth, closestPositionTexel, farthestDepth, farthestPositionTexel );
 
 } );
 
 const currentDepthStruct = struct( {
 	closestDepth: 'float',
 	closestPositionTexel: 'vec2',
-	farthestDepth: 'float'
+	farthestDepth: 'float',
+	farthestPositionTexel: 'vec2'
 } );

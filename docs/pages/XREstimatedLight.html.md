@@ -44,9 +44,9 @@ Will be set to a cube map in the SessionLightProbe if environment estimation is 
 
 Default is `null`.
 
-### .lightProbe : LightProbe
+### .lightProbe : LightProbeGridWebGL
 
-The light probe that represents the estimated light.
+A 1x1x1 light probe grid that represents the estimated spherical harmonics irradiance.
 
 ## Methods
 
