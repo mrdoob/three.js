@@ -82,6 +82,7 @@ export const slowList = [
 	'webgl_loader_gltf_progressive_lod', // Progressive loading.
 	'webgl_loader_imagebitmap', // Schedules loading up to 1.9 seconds after startup.
 	'webgl_performance', // Async shader compilation before the model is added.
+	'webgpu_compute_reduce', // The first GPU timing starts after one second and is read back in the rendered frame.
 	'webgpu_meshlets_instanced', // Async preparation and shader compilation.
 	'webgpu_meshlets_meshes' // Async preparation and shader compilation.
 ];
