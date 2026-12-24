@@ -2969,7 +2969,7 @@ const previousValue = atomicAdd( counter.element( 0 ), 1 );
 
 ### Functions
 
-All atomic functions take a pointer to an atomic variable, such as an element of an atomic storage buffer, a member of an atomic struct or an element of an atomic `workgroupArray()`. `atomicLoad()` returns the stored value, `atomicStore()` returns nothing, and the other functions return the value stored before the operation.
+All atomic functions take a pointer to an atomic variable, such as an element of an atomic storage buffer, a member of an atomic struct or an element of an atomic `workgroupArray()`. `atomicLoad()` returns the stored value, `atomicStore()` returns nothing, `atomicCompareExchangeWeak()` returns a struct, and the other functions return the value stored before the operation.
 
 ::: api atomicLoad( pointer ) : Node - Loads the value stored in the atomic variable. :::
 
@@ -2997,6 +2997,25 @@ const previousOwner = atomicExchange( owners.element( cellIndex ), instanceIndex
 ```
 
 > AI: `atomicExchange()` was added in r188. Use it instead of an `atomicLoad()` followed by an `atomicStore()`, since another invocation can modify the value between the two calls.
+
+::: api atomicCompareExchangeWeak( pointer, compare, value ) : Node - Stores a value in the atomic variable if its current value equals `compare`. Returns a struct with the members `old_value` and `exchanged`. :::
+
+```js
+// Claim an empty slot: only one invocation can replace 0 with its key
+const result = atomicCompareExchangeWeak( keys.element( slot ), 0, key );
+
+If( result.get( 'exchanged' ), () => {
+
+	// this invocation owns the slot
+
+} ).ElseIf( result.get( 'old_value' ).notEqual( 0 ), () => {
+
+	// the slot was already taken, `old_value` is the key of its owner
+
+} );
+```
+
+> AI: `atomicCompareExchangeWeak()` was added in r188. As in WGSL, the exchange can fail spuriously: if `exchanged` is `false` and `old_value` equals `compare`, retry. Read the members with `get()`, the struct itself can not be stored with `toVar()`.
 
 </page>
 

@@ -1,10 +1,10 @@
 import {
-	Fn, instanceIndex, instancedArray,
+	Fn, If, Loop, Break, instanceIndex, instancedArray,
 	atomicAdd, atomicSub, atomicMax, atomicMin, atomicAnd, atomicOr, atomicXor,
-	atomicLoad, atomicStore,
+	atomicLoad, atomicStore, atomicCompareExchangeWeak,
 	uint, shiftLeft, bitNot
 } from 'three/tsl';
-import { rawComputeTest, readUintBuffer } from './gpu-raw-test-utils.js';
+import { rawComputeTest, readIntBuffer, readUintBuffer } from './gpu-raw-test-utils.js';
 
 // Coverage for every `atomicFunc()`-family op (AtomicFunctionNode.js) on a
 // *storage* buffer (`instancedArray(...).toAtomic()`) -- as opposed to
@@ -196,6 +196,74 @@ export default QUnit.module( 'Nodes', () => {
 
 				const data = await readUintBuffer( renderer, counter );
 				assert.strictEqual( data[ 0 ] >>> 0, 0xffffffff, 'expected 0xffffffff (every one of the 32 bits toggled from 0 to 1 exactly once)' );
+
+			} );
+
+			rawComputeTest( 'atomicCompareExchangeWeak: only one invocation claims an empty slot across workgroups', {}, async ( { assert, renderer } ) => {
+
+				const dispatchCount = 2 * WORKGROUP_SIZE;
+				const slot = makeCounter();
+				const previous = instancedArray( dispatchCount, 'uint' );
+				const exchanged = instancedArray( dispatchCount, 'uint' );
+
+				const kernel = Fn( () => {
+
+					const key = instanceIndex.add( uint( 1 ) );
+
+					// Retry only spurious failures, with a bound to avoid hanging the GPU.
+					Loop( 16, () => {
+
+						const result = atomicCompareExchangeWeak( slot.element( 0 ), 0, key );
+						const oldValue = result.get( 'old_value' );
+						const success = result.get( 'exchanged' );
+
+						previous.element( instanceIndex ).assign( oldValue );
+						exchanged.element( instanceIndex ).assign( uint( success ) );
+
+						If( success.or( oldValue.notEqual( 0 ) ), () => {
+
+							Break();
+
+						} );
+
+					} );
+
+				} )().compute( dispatchCount, [ WORKGROUP_SIZE ] );
+
+				await renderer.computeAsync( kernel );
+
+				const [ owner ] = await readUintBuffer( renderer, slot );
+				const values = await readUintBuffer( renderer, previous );
+				const flags = await readUintBuffer( renderer, exchanged );
+
+				assert.ok( owner >= 1 && owner <= dispatchCount, 'the slot contains a valid key' );
+				assert.ok( flags.every( ( flag, i ) => flag === ( i + 1 === owner ? 1 : 0 ) ), 'only the owner exchanged' );
+				assert.ok( values.every( ( value, i ) => value === ( i + 1 === owner ? 0 : owner ) ), 'only the owner saw an empty slot' );
+
+			} );
+
+			rawComputeTest( 'atomicCompareExchangeWeak: signed mismatch returns the old value and leaves storage unchanged', {}, async ( { assert, renderer } ) => {
+
+				const slot = instancedArray( 1, 'int' ).toAtomic();
+				const output = instancedArray( 2, 'int' );
+
+				const kernel = Fn( () => {
+
+					atomicStore( slot.element( 0 ), - 7 );
+					const result = atomicCompareExchangeWeak( slot.element( 0 ), - 3, 42 );
+
+					output.element( 0 ).assign( result.get( 'old_value' ) );
+					output.element( 1 ).assign( result.get( 'exchanged' ).select( 1, - 1 ) );
+
+				} )().compute( 1 );
+
+				await renderer.computeAsync( kernel );
+
+				const data = await readIntBuffer( renderer, output );
+				const [ value ] = await readIntBuffer( renderer, slot );
+				assert.strictEqual( data[ 0 ], - 7, 'old_value preserves the negative integer' );
+				assert.strictEqual( data[ 1 ], - 1, 'exchanged is false' );
+				assert.strictEqual( value, - 7, 'the replacement was not stored' );
 
 			} );
 
