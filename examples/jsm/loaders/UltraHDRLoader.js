@@ -115,13 +115,7 @@ class UltraHDRLoader extends Loader {
 		const metadata = {
 			version: null,
 			baseRenditionIsHDR: null,
-			gainMapMin: null,
-			gainMapMax: null,
-			gamma: null,
-			offsetSDR: null,
-			offsetHDR: null,
-			hdrCapacityMin: null,
-			hdrCapacityMax: null,
+			channels: [],
 		};
 		const textDecoder = new TextDecoder();
 
@@ -290,105 +284,42 @@ class UltraHDRLoader extends Loader {
 		const flags = view.getUint8( offset );
 		offset += 1;
 
-		const backwardDirection = ( flags & 0x4 ) !== 0;
-		const useCommonDenominator = ( flags & 0x8 ) !== 0;
+		const channelCount = ( flags & 0x80 ) !== 0 ? 3 : 1;
+		const useCommonDenominator = ( flags & 0x08 ) !== 0;
+		const commonDenominator = useCommonDenominator ? view.getUint32( offset ) : null;
+		if ( useCommonDenominator ) offset += 4;
 
-		let gainMapMin, gainMapMax, gamma, offsetSDR, offsetHDR, hdrCapacityMin, hdrCapacityMax;
+		// Skip both headroom values. Full HDR recovery is independent of the display.
+		offset += useCommonDenominator ? 8 : 16;
 
-		// Both headroom values are already in log2 units.
-		if ( useCommonDenominator ) {
+		function readFraction( signed ) {
 
-			// Read common denominator (4 bytes, unsigned)
-			const commonDenominator = view.getUint32( offset, false );
+			const numerator = signed ? view.getInt32( offset ) : view.getUint32( offset );
 			offset += 4;
 
-			// Read baseHdrHeadroom (4 bytes, unsigned)
-			const baseHdrHeadroomN = view.getUint32( offset, false );
-			offset += 4;
-			hdrCapacityMin = baseHdrHeadroomN / commonDenominator;
+			if ( useCommonDenominator ) return numerator / commonDenominator;
 
-			// Read alternateHdrHeadroom (4 bytes, unsigned)
-			const alternateHdrHeadroomN = view.getUint32( offset, false );
+			const denominator = view.getUint32( offset );
 			offset += 4;
-			hdrCapacityMax = alternateHdrHeadroomN / commonDenominator;
-
-			// Read first channel (or only channel) parameters
-			const gainMapMinN = view.getInt32( offset, false );
-			offset += 4;
-			gainMapMin = gainMapMinN / commonDenominator;
-
-			const gainMapMaxN = view.getInt32( offset, false );
-			offset += 4;
-			gainMapMax = gainMapMaxN / commonDenominator;
-
-			const gammaN = view.getUint32( offset, false );
-			offset += 4;
-			gamma = gammaN / commonDenominator;
-
-			const offsetSDRN = view.getInt32( offset, false );
-			offset += 4;
-			offsetSDR = offsetSDRN / commonDenominator;
-
-			const offsetHDRN = view.getInt32( offset, false );
-			offsetHDR = offsetHDRN / commonDenominator;
-
-		} else {
-
-			// Read baseHdrHeadroom numerator and denominator
-			const baseHdrHeadroomN = view.getUint32( offset, false );
-			offset += 4;
-			const baseHdrHeadroomD = view.getUint32( offset, false );
-			offset += 4;
-			hdrCapacityMin = baseHdrHeadroomN / baseHdrHeadroomD;
-
-			// Read alternateHdrHeadroom numerator and denominator
-			const alternateHdrHeadroomN = view.getUint32( offset, false );
-			offset += 4;
-			const alternateHdrHeadroomD = view.getUint32( offset, false );
-			offset += 4;
-			hdrCapacityMax = alternateHdrHeadroomN / alternateHdrHeadroomD;
-
-			// Read first channel parameters
-			const gainMapMinN = view.getInt32( offset, false );
-			offset += 4;
-			const gainMapMinD = view.getUint32( offset, false );
-			offset += 4;
-			gainMapMin = gainMapMinN / gainMapMinD;
-
-			const gainMapMaxN = view.getInt32( offset, false );
-			offset += 4;
-			const gainMapMaxD = view.getUint32( offset, false );
-			offset += 4;
-			gainMapMax = gainMapMaxN / gainMapMaxD;
-
-			const gammaN = view.getUint32( offset, false );
-			offset += 4;
-			const gammaD = view.getUint32( offset, false );
-			offset += 4;
-			gamma = gammaN / gammaD;
-
-			const offsetSDRN = view.getInt32( offset, false );
-			offset += 4;
-			const offsetSDRD = view.getUint32( offset, false );
-			offset += 4;
-			offsetSDR = offsetSDRN / offsetSDRD;
-
-			const offsetHDRN = view.getInt32( offset, false );
-			offset += 4;
-			const offsetHDRD = view.getUint32( offset, false );
-			offsetHDR = offsetHDRN / offsetHDRD;
+			return numerator / denominator;
 
 		}
 
-		metadata.version = '1.0'; // ISO standard doesn't encode version string, use default
-		metadata.baseRenditionIsHDR = backwardDirection;
-		metadata.gainMapMin = gainMapMin;
-		metadata.gainMapMax = gainMapMax;
-		metadata.gamma = gamma;
-		metadata.offsetSDR = offsetSDR;
-		metadata.offsetHDR = offsetHDR;
-		metadata.hdrCapacityMin = hdrCapacityMin;
-		metadata.hdrCapacityMax = hdrCapacityMax;
+		metadata.version = '1.0';
+		metadata.baseRenditionIsHDR = ( flags & 0x04 ) !== 0;
+		metadata.channels = [];
+
+		for ( let i = 0; i < channelCount; i ++ ) {
+
+			metadata.channels.push( {
+				gainMapMin: readFraction( true ),
+				gainMapMax: readFraction( true ),
+				gamma: readFraction( false ),
+				offsetSDR: readFraction( true ),
+				offsetHDR: readFraction( true )
+			} );
+
+		}
 
 	}
 
@@ -501,27 +432,33 @@ class UltraHDRLoader extends Loader {
 			metadata.version = gainmapNode.getAttribute( 'hdrgm:Version' );
 			metadata.baseRenditionIsHDR =
 				gainmapNode.getAttribute( 'hdrgm:BaseRenditionIsHDR' ) === 'True';
-			metadata.gainMapMin = parseFloat(
-				gainmapNode.getAttribute( 'hdrgm:GainMapMin' ) || 0.0
-			);
-			metadata.gainMapMax = parseFloat(
-				gainmapNode.getAttribute( 'hdrgm:GainMapMax' ) || 1.0
-			);
-			metadata.gamma = parseFloat(
-				gainmapNode.getAttribute( 'hdrgm:Gamma' ) || 1.0
-			);
-			metadata.offsetSDR = parseFloat(
-				gainmapNode.getAttribute( 'hdrgm:OffsetSDR' ) ?? 1 / 64
-			);
-			metadata.offsetHDR = parseFloat(
-				gainmapNode.getAttribute( 'hdrgm:OffsetHDR' ) ?? 1 / 64
-			);
-			metadata.hdrCapacityMin = parseFloat(
-				gainmapNode.getAttribute( 'hdrgm:HDRCapacityMin' ) || 0.0
-			);
-			metadata.hdrCapacityMax = parseFloat(
-				gainmapNode.getAttribute( 'hdrgm:HDRCapacityMax' ) || 1.0
-			);
+
+			// Each property can independently be a scalar or an ordered RGB sequence.
+			function readValues( name, defaultValue ) {
+
+				const [ element ] = gainmapNode.getElementsByTagName( name );
+				const items = element?.getElementsByTagName( 'rdf:li' );
+
+				if ( items?.length === 3 ) return Array.from( items, item => parseFloat( item.textContent ) );
+
+				const value = parseFloat( gainmapNode.getAttribute( name ) ?? element?.textContent ?? defaultValue );
+				return [ value, value, value ];
+
+			}
+
+			const gainMapMin = readValues( 'hdrgm:GainMapMin', 0 );
+			const gainMapMax = readValues( 'hdrgm:GainMapMax', 1 );
+			const gamma = readValues( 'hdrgm:Gamma', 1 );
+			const offsetSDR = readValues( 'hdrgm:OffsetSDR', 1 / 64 );
+			const offsetHDR = readValues( 'hdrgm:OffsetHDR', 1 / 64 );
+
+			metadata.channels = gainMapMin.map( ( min, i ) => ( {
+				gainMapMin: min,
+				gainMapMax: gainMapMax[ i ],
+				gamma: gamma[ i ],
+				offsetSDR: offsetSDR[ i ],
+				offsetHDR: offsetHDR[ i ]
+			} ) );
 
 		}
 
@@ -592,49 +529,66 @@ class UltraHDRLoader extends Loader {
 				// Recover the full HDR texture independently of the display (weight factor 1).
 				// https://developer.android.com/media/platform/hdr-image-format#use_the_gain_map_to_create_adapted_HDR_rendition
 				const gain = new Float64Array( 256 );
-				const { gainMapMin, gainMapMax, gamma, offsetSDR, offsetHDR } = metadata;
-
-				for ( let i = 0; i < 256; i ++ ) {
-
-					const recovery = Math.pow( i / 255, 1 / gamma );
-					gain[ i ] = Math.pow( 2, gainMapMin + ( gainMapMax - gainMapMin ) * recovery );
-
-				}
-
 				const sdrData = sdrImageData.data;
 				const gainmapData = gainmapImageData.data;
 				const dataLength = sdrData.length;
 				const isHalfFloat = this.type === HalfFloatType;
 				const toHalfFloat = DataUtils.toHalfFloat;
 
-				// Each (SDR, gain) byte pair always produces the same output value.
-				const values = isHalfFloat ? new Uint16Array( 65536 ) : new Float32Array( 65536 );
+				// Reuse the same table for channels with identical metadata.
+				const tables = [];
 
-				for ( let i = 0; i < 256; i ++ ) {
+				for ( const channel of metadata.channels ) {
 
-					const sdr = SRGB_TO_LINEAR[ i ] + offsetSDR;
+					const { gainMapMin, gainMapMax, gamma, offsetSDR, offsetHDR } = channel;
+					const index = metadata.channels.findIndex( c =>
+						c.gainMapMin === gainMapMin && c.gainMapMax === gainMapMax &&
+						c.gamma === gamma && c.offsetSDR === offsetSDR && c.offsetHDR === offsetHDR
+					);
 
-					for ( let j = 0; j < 256; j ++ ) {
+					if ( tables[ index ] ) {
 
-						const hdr = Math.min( Math.max( sdr * gain[ j ] - offsetHDR, 0 ), 65504 );
-						values[ i * 256 + j ] = isHalfFloat ? toHalfFloat( hdr ) : hdr;
+						tables.push( tables[ index ] );
+						continue;
 
 					}
 
+					for ( let i = 0; i < 256; i ++ ) {
+
+						const recovery = Math.pow( i / 255, 1 / gamma );
+						gain[ i ] = Math.pow( 2, gainMapMin + ( gainMapMax - gainMapMin ) * recovery );
+
+					}
+
+					// Each (SDR, gain) byte pair always produces the same output value.
+					const values = isHalfFloat ? new Uint16Array( 65536 ) : new Float32Array( 65536 );
+
+					for ( let i = 0; i < 256; i ++ ) {
+
+						const sdr = SRGB_TO_LINEAR[ i ] + offsetSDR;
+
+						for ( let j = 0; j < 256; j ++ ) {
+
+							const hdr = Math.min( Math.max( sdr * gain[ j ] - offsetHDR, 0 ), 65504 );
+							values[ i * 256 + j ] = isHalfFloat ? toHalfFloat( hdr ) : hdr;
+
+						}
+
+					}
+
+					tables.push( values );
+
 				}
 
+				const [ red, green = red, blue = red ] = tables;
 				const hdrBuffer = isHalfFloat ? new Uint16Array( dataLength ) : new Float32Array( dataLength );
 				const alpha = isHalfFloat ? toHalfFloat( 1 ) : 1;
 
 				for ( let i = 0; i < dataLength; i += 4 ) {
 
-					for ( let c = 0; c < 3; c ++ ) {
-
-						const idx = i + c;
-						hdrBuffer[ idx ] = values[ sdrData[ idx ] * 256 + gainmapData[ idx ] ];
-
-					}
-
+					hdrBuffer[ i ] = red[ sdrData[ i ] * 256 + gainmapData[ i ] ];
+					hdrBuffer[ i + 1 ] = green[ sdrData[ i + 1 ] * 256 + gainmapData[ i + 1 ] ];
+					hdrBuffer[ i + 2 ] = blue[ sdrData[ i + 2 ] * 256 + gainmapData[ i + 2 ] ];
 					hdrBuffer[ i + 3 ] = alpha;
 
 				}

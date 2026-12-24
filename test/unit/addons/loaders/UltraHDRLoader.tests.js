@@ -22,7 +22,7 @@ function segment( marker, ...parts ) {
 
 }
 
-async function makeImage( gainMap, color, xmp ) {
+async function makeImage( gainMap, color, { xmp, gains = [ 2 ], commonDenominator = false } = {} ) {
 
 	const base = await jpeg( 16, 11, color );
 	const exif = segment( 0xe1, 'Exif\0\0' );
@@ -30,18 +30,18 @@ async function makeImage( gainMap, color, xmp ) {
 	const version = new Uint8Array( 4 );
 	const primaryISO = segment( 0xe2, namespace, version );
 
-	// One channel, headroom and gain from 0 to 2 stops, gamma 1, zero offsets.
-	const values = new DataView( new ArrayBuffer( 7 * 8 ) );
-	[ 0, 2, 0, 2, 1, 0, 0 ].forEach( ( value, i ) => {
-
-		values.setInt32( i * 8, value );
-		values.setUint32( i * 8 + 4, 1 );
-
-	} );
+	// ISO headroom followed by min, max, gamma and both offsets per channel.
+	const flags = 0x40 | ( gains.length === 3 ? 0x80 : 0 ) | ( commonDenominator ? 0x08 : 0 );
+	const fields = [ 0, Math.max( ...gains ), ...gains.flatMap( max => [ 0, max, 1, 0, 0 ] ) ];
+	const words = commonDenominator
+		? [ 10, ...fields.map( value => value * 10 ) ]
+		: fields.flatMap( ( value, i ) => [ value * ( i + 1 ), i + 1 ] );
+	const values = new DataView( new ArrayBuffer( words.length * 4 ) );
+	words.forEach( ( word, i ) => values.setInt32( i * 4, word ) );
 
 	const descriptor = xmp
 		? segment( 0xe1, 'http://ns.adobe.com/xap/1.0/\0', xmp )
-		: segment( 0xe2, namespace, version, new Uint8Array( [ 0x40 ] ), values );
+		: segment( 0xe2, namespace, version, new Uint8Array( [ flags ] ), values );
 	const gain = new Blob( [ gainMap.slice( 0, 2 ), descriptor, gainMap.slice( 2 ) ] );
 
 	// Big-endian MP Index IFD with two MP entries.
@@ -89,7 +89,7 @@ export default QUnit.module( 'Addons', () => {
 				const xmp = `<rdf:Description xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 					xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0"
 					hdrgm:GainMapMax="2" hdrgm:HDRCapacityMax="2" hdrgm:OffsetHDR="0"/>`;
-				const image = await makeImage( await jpeg( 4, 3 ), '#808080', xmp );
+				const image = await makeImage( await jpeg( 4, 3 ), '#808080', { xmp } );
 				const buffer = await image.arrayBuffer();
 				const loader = new UltraHDRLoader().setDataType( FloatType );
 				const result = await new Promise( ( resolve, reject ) => loader.parse( buffer, resolve, reject ) );
@@ -97,6 +97,37 @@ export default QUnit.module( 'Addons', () => {
 				// Linear mid-gray is about 0.216. Allow for JPEG rounding.
 				assert.ok( Math.abs( result.data[ 0 ] - ( 0.216 + 1 / 64 ) * 4 ) < 0.02 );
 				assert.strictEqual( result.data[ 3 ], 1 );
+
+			} );
+
+			QUnit.test( 'applies XMP gain sequences alongside scalar offsets', async ( assert ) => {
+
+				const xmp = `<rdf:Description xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+					xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0"
+					hdrgm:HDRCapacityMax="3" hdrgm:OffsetSDR="0" hdrgm:OffsetHDR="0">
+					<hdrgm:GainMapMax><rdf:Seq><rdf:li>3</rdf:li><rdf:li>1</rdf:li><rdf:li>2</rdf:li></rdf:Seq></hdrgm:GainMapMax>
+				</rdf:Description>`;
+				const image = await makeImage( await jpeg( 4, 3 ), 'white', { xmp } );
+				const buffer = await image.arrayBuffer();
+				const loader = new UltraHDRLoader().setDataType( FloatType );
+				const result = await new Promise( ( resolve, reject ) => loader.parse( buffer, resolve, reject ) );
+
+				assert.deepEqual( Array.from( result.data.slice( 0, 4 ) ), [ 8, 2, 4, 1 ] );
+
+			} );
+
+			QUnit.test( 'applies per-channel ISO gains with shared or individual denominators', async ( assert ) => {
+
+				for ( const commonDenominator of [ false, true ] ) {
+
+					const image = await makeImage( await jpeg( 4, 3 ), 'white', { gains: [ 1, 2, 3 ], commonDenominator } );
+					const buffer = await image.arrayBuffer();
+					const loader = new UltraHDRLoader().setDataType( FloatType );
+					const result = await new Promise( ( resolve, reject ) => loader.parse( buffer, resolve, reject ) );
+
+					assert.deepEqual( Array.from( result.data.slice( 0, 4 ) ), [ 2, 4, 8, 1 ] );
+
+				}
 
 			} );
 
