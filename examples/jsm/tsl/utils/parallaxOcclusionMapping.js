@@ -20,11 +20,11 @@ import { Break, Discard, Fn, If, Loop, float, int, mix, parallaxDirection, selec
  * @param {Object} [options] - The options.
  * @param {Node<int>} [options.layers=int(32)] - Maximum number of layers at grazing angles.
  * @param {boolean} [options.binaryRefine=true] - Whether to refine the hit with a binary search. Interpolating instead saves five samples but is less smooth on steep slopes.
- * @param {boolean} [options.silhouette=false] - Clip rays leaving the unit UV square before a hit.
+ * @param {boolean} [options.silhouette=true] - Clip rays leaving the unit UV square before a hit. Set to false for tiled surfaces.
  * @param {Node<vec2>} [options.curvature] - For convex silhouettes, normal rotation in radians per UV unit along each tangent axis. The returned ray depth can exceed one.
  * @return {Node<vec3>} Displaced UV and normalized depth.
  */
-export const parallaxOcclusionMapping = /*#__PURE__*/ Fn( ( [ heightMap, uv, scale, { layers = int( 32 ), binaryRefine = true, silhouette = false, curvature = null } = {} ] ) => {
+export const parallaxOcclusionMapping = /*#__PURE__*/ Fn( ( [ heightMap, uv, scale, { layers = int( 32 ), binaryRefine = true, silhouette = true, curvature = null } = {} ] ) => {
 
 	// Pick the mip level before the loop since neighboring fragments can exit at different layers.
 
