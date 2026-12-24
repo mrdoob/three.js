@@ -98,9 +98,10 @@
 
 			const size = 4;
 			const height = uniform( 0.2 );
-			const scale = height.div( size );
+			const uvScale = uniform( 1 );
+			const scale = height.div( size ).mul( uvScale );
 			const layers = uniform( 32, 'int' );
-			const coords = uv();
+			const coords = uv().mul( uvScale );
 
 			// Use the same material maps and height-derived normals for all techniques.
 
@@ -129,13 +130,13 @@
 
 			}
 
-			const offset = parallaxUV( coords, vec2( heightMap.r.oneMinus().mul( scale ) ) ).xy;
+			const offset = parallaxUV( coords, vec2( heightMap.sample( coords ).r.oneMinus().mul( scale ) ) ).xy;
 			const displacement = createMaterial( coords );
 			displacement.displacementMap = heightMap.value;
 
-			function createOcclusionMaterials( binaryRefine, silhouette ) {
+			function createOcclusionMaterials( binaryRefine, bounds ) {
 
-				const hit = parallaxOcclusionMapping( heightMap, coords, scale, { layers, binaryRefine, silhouette } ).toVar();
+				const hit = parallaxOcclusionMapping( heightMap, coords, scale, { layers, binaryRefine, bounds } ).toVar();
 
 				// Move the depth test along the view ray to the hit inside the wall.
 
@@ -158,13 +159,15 @@
 			};
 
 			const pom = {
-				interpolated: createOcclusionMaterials( false, false ),
-				refined: createOcclusionMaterials( true, false )
+				interpolated: createOcclusionMaterials( false, null ),
+				refined: createOcclusionMaterials( true, null )
 			};
 
+			const bounds = vec4( 0, 0, uvScale, uvScale );
+
 			const spom = {
-				interpolated: createOcclusionMaterials( false, true ),
-				refined: createOcclusionMaterials( true, true )
+				interpolated: createOcclusionMaterials( false, bounds ),
+				refined: createOcclusionMaterials( true, bounds )
 			};
 
 			let grid;
@@ -221,6 +224,7 @@
 			gui.add( settings, 'binaryRefine' ).name( 'Binary refine' ).onChange( updateMaterial );
 			gui.add( settings, 'silhouette' ).name( 'Silhouette (SPOM)' ).onChange( updateMaterial );
 			gui.add( height, 'value', 0, 0.4, 0.001 ).name( 'Height' ).onChange( updateHeight );
+			gui.add( uvScale, 'value', 0.25, 4, 0.01 ).name( 'UV scale' ).onChange( ( value ) => displacement.displacementMap.repeat.setScalar( value ) );
 			gui.add( settings, 'animate' ).name( 'Animate' );
 
 			window.addEventListener( 'resize', function () {
