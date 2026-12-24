@@ -744,6 +744,9 @@ class ObjectLoader extends Loader {
 				if ( data.center !== undefined ) texture.center.fromArray( data.center );
 				if ( data.rotation !== undefined ) texture.rotation = data.rotation;
 
+				if ( data.matrixAutoUpdate !== undefined ) texture.matrixAutoUpdate = data.matrixAutoUpdate;
+				if ( data.matrix !== undefined ) texture.matrix.fromArray( data.matrix );
+
 				if ( data.wrap !== undefined ) {
 
 					texture.wrapS = parseConstant( data.wrap[ 0 ], TEXTURE_WRAPPING );

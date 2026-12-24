@@ -4,6 +4,11 @@ import { Loader } from '../../../../src/loaders/Loader.js';
 import { Object3D } from '../../../../src/core/Object3D.js';
 import { Sprite } from '../../../../src/objects/Sprite.js';
 import { Vector3 } from '../../../../src/math/Vector3.js';
+import { DataTexture } from '../../../../src/textures/DataTexture.js';
+import { Mesh } from '../../../../src/objects/Mesh.js';
+import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
+import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
+import { RGBAFormat } from '../../../../src/constants.js';
 import { eps } from '../../utils/math-constants.js';
 
 export default QUnit.module( 'Loaders', () => {
@@ -54,6 +59,22 @@ export default QUnit.module( 'Loaders', () => {
 			const loaded = new ObjectLoader().parse( sprite.toJSON() );
 
 			assert.ok( loaded.center.equals( sprite.center ), 'Center is restored' );
+
+		} );
+
+		QUnit.test( 'parse (Texture matrix)', ( assert ) => {
+
+			const texture = new DataTexture( new Uint8Array( [ 255, 0, 0, 255 ] ), 1, 1, RGBAFormat );
+			texture.matrixAutoUpdate = false;
+			texture.matrix.set( 2, 0, 0.25, 0, 2, 0.5, 0, 0, 1 );
+
+			const mesh = new Mesh( new BoxGeometry(), new MeshBasicMaterial( { map: texture } ) );
+			const json = JSON.parse( JSON.stringify( mesh.toJSON() ) );
+
+			const loaded = new ObjectLoader().parse( json );
+
+			assert.strictEqual( loaded.material.map.matrixAutoUpdate, false, 'matrixAutoUpdate is restored' );
+			assert.deepEqual( loaded.material.map.matrix.toArray(), texture.matrix.toArray(), 'matrix is restored' );
 
 		} );
 
