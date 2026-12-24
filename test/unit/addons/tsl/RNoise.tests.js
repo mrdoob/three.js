@@ -1,3 +1,5 @@
+import { assert, describe, test } from 'vitest';
+
 import { float, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { rSequence, R1_STEPS, R2_STEPS, R3_STEPS, R4_STEPS } from '../../../../examples/jsm/tsl/utils/RNoise.js';
 import { gpuTest } from '../../src/nodes/tsl/gpu-test-utils.js';
@@ -29,13 +31,13 @@ function referenceSample( index, step ) {
 
 }
 
-export default QUnit.module( 'Addons', () => {
+describe( 'Addons', () => {
 
-	QUnit.module( 'TSL', () => {
+	describe( 'TSL', () => {
 
-		QUnit.module( 'RNoise', () => {
+		describe( 'RNoise', () => {
 
-			QUnit.test( 'R1 through R4 steps are rounded generalized golden-ratio powers', ( assert ) => {
+			test( 'R1 through R4 steps are rounded generalized golden-ratio powers', () => {
 
 				for ( let dimensions = 1; dimensions <= 4; dimensions ++ ) {
 

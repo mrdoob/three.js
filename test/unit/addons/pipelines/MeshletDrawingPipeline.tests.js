@@ -1,3 +1,5 @@
+import { assert, describe, test } from 'vitest';
+
 import { Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, PerspectiveCamera, TorusKnotGeometry } from 'three/webgpu';
 import { MeshletDrawingPipeline } from '../../../../examples/jsm/pipelines/MeshletDrawingPipeline.js';
 import { ready as clusterProcessingReady } from '../../../../examples/jsm/utils/MeshletGeometryUtils.js';
@@ -37,13 +39,13 @@ function createFixture() {
 
 }
 
-export default QUnit.module( 'Addons', () => {
+describe( 'Addons', () => {
 
-	QUnit.module( 'Pipelines', () => {
+	describe( 'Pipelines', () => {
 
-		QUnit.module( 'MeshletDrawingPipeline', () => {
+		describe( 'MeshletDrawingPipeline', () => {
 
-			QUnit.test( 'nested renders retain the parent geometry pool buffers', ( assert ) => {
+			test( 'nested renders retain the parent geometry pool buffers', () => {
 
 				for ( const depth of [ 1, 2 ] ) {
 
@@ -67,7 +69,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'outer renders and standalone precompilation reclaim unused geometry', ( assert ) => {
+			test( 'outer renders and standalone precompilation reclaim unused geometry', () => {
 
 				for ( const depth of [ 0, - 1 ] ) {
 
@@ -82,7 +84,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'lodTransition separates opaque and dithered draw queues', async ( assert ) => {
+			test( 'lodTransition separates opaque and dithered draw queues', async () => {
 
 				await clusterProcessingReady;
 

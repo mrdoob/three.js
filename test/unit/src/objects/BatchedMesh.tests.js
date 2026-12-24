@@ -1,15 +1,17 @@
+import { assert, describe, test } from 'vitest';
+
 import { BatchedMesh } from '../../../../src/objects/BatchedMesh.js';
 import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
 import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
 import { PerspectiveCamera } from '../../../../src/cameras/PerspectiveCamera.js';
 
-export default QUnit.module( 'Objects', () => {
+describe( 'Objects', () => {
 
-	QUnit.module( 'BatchedMesh', () => {
+	describe( 'BatchedMesh', () => {
 
 		// PUBLIC
 
-		QUnit.test( 'setInstanceCount', ( assert ) => {
+		test( 'setInstanceCount', () => {
 
 			const box = new BoxGeometry( 1, 1, 1 );
 			const material = new MeshBasicMaterial( { color: 0x00ff00 } );
@@ -36,7 +38,7 @@ export default QUnit.module( 'Objects', () => {
 
 		} );
 
-		QUnit.test( 'addInstance reuses the smallest deleted id', ( assert ) => {
+		test( 'addInstance reuses the smallest deleted id', () => {
 
 			const material = new MeshBasicMaterial();
 			const batchedMesh = new BatchedMesh( 8, 1000, 2000, material );
@@ -52,7 +54,7 @@ export default QUnit.module( 'Objects', () => {
 
 		} );
 
-		QUnit.test( 'addGeometry reuses the smallest deleted id', ( assert ) => {
+		test( 'addGeometry reuses the smallest deleted id', () => {
 
 			const material = new MeshBasicMaterial();
 			const batchedMesh = new BatchedMesh( 1, 5000, 10000, material );
@@ -66,7 +68,7 @@ export default QUnit.module( 'Objects', () => {
 
 		} );
 
-		QUnit.test( 'setGeometrySize', ( assert ) => {
+		test( 'setGeometrySize', () => {
 
 			const material = new MeshBasicMaterial();
 			const camera = new PerspectiveCamera();

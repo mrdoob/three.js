@@ -1,3 +1,5 @@
+import { describe } from 'vitest';
+
 import {
 	cross, dot, float, hash, length, normalize, orthonormalBasis, select, sqrt, vec3, vec4
 } from 'three/tsl';
@@ -15,11 +17,11 @@ function assertOrthonormal( assert, normal, message ) {
 
 }
 
-export default QUnit.module( 'Nodes', () => {
+describe( 'Nodes', () => {
 
-	QUnit.module( 'TSL', () => {
+	describe( 'TSL', () => {
 
-		QUnit.module( 'orthonormalBasis()', () => {
+		describe( 'orthonormalBasis()', () => {
 
 			gpuTest( 'orthonormalBasis() matches the expected frame on the axes and in both hemispheres', ( { assert } ) => {
 

@@ -1,14 +1,16 @@
+import { assert, describe, test } from 'vitest';
+
 import { Texture } from 'three/webgpu';
 import { texture } from 'three/tsl';
 import { denoise } from '../../../../examples/jsm/tsl/display/DenoiseNode.js';
 
-export default QUnit.module( 'Addons', () => {
+describe( 'Addons', () => {
 
-	QUnit.module( 'TSL', () => {
+	describe( 'TSL', () => {
 
-		QUnit.module( 'DenoiseNode', () => {
+		describe( 'DenoiseNode', () => {
 
-			QUnit.test( 'Keeps the coverage of a texture in alpha', assert => {
+			test( 'Keeps the coverage of a texture in alpha', () => {
 
 				const guides = { position: texture( new Texture() ), normal: texture( new Texture() ) };
 
