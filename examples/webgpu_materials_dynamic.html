@@ -45,6 +45,7 @@
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+			import { unifyMaterials } from 'three/addons/utils/unifyMaterials.js';
 
 			let camera, scene, renderer, controls, geometry, group;
 			let standardFeatures, physicalFeatures;
@@ -64,7 +65,7 @@
 
 			const params = {
 				material: 'Physical',
-				dynamic: true,
+				dynamic: 'unifyMaterials()',
 				reload: () => needsReload = true,
 				total: 256,
 				autoUpdate: true,
@@ -114,7 +115,7 @@
 				const gui = renderer.inspector.createParameters( 'Settings' );
 
 				gui.add( params, 'material', [ 'Physical', 'Standard' ] ).name( 'Material type' ).onChange( params.reload );
-				gui.add( params, 'dynamic' ).name( 'Dynamic' ).onChange( params.reload );
+				gui.add( params, 'dynamic', [ 'Off', 'Manual list', 'unifyMaterials()' ] ).name( 'Dynamic' ).onChange( params.reload );
 				gui.add( params, 'reload' ).name( 'Reload all' );
 				gui.add( params, 'total', 16, 2048, 16 ).name( 'Total materials' );
 
@@ -199,7 +200,7 @@
 
 				const material = physical ? new THREE.MeshPhysicalMaterial() : new THREE.MeshStandardMaterial();
 
-				if ( params.dynamic ) material.dynamic = physical ? physicalDynamic : standardDynamic;
+				if ( params.dynamic === 'Manual list' ) material.dynamic = physical ? physicalDynamic : standardDynamic;
 
 				material.color.setHSL( random(), Math.cbrt( random() ), 0.5 ); // mostly saturated
 				material.roughness = random();
@@ -249,6 +250,8 @@
 					meshes.push( mesh );
 
 				}
+
+				if ( params.dynamic === 'unifyMaterials()' ) unifyMaterials( meshes.map( mesh => mesh.material ) );
 
 				// arrange the spheres in a square grid with a constant size
 
@@ -308,6 +311,8 @@
 
 				}
 
+				if ( params.dynamic === 'unifyMaterials()' ) unifyMaterials( meshes.map( mesh => mesh.material ) );
+
 				await renderUpdate( replaced.length + difference );
 
 			}
@@ -327,7 +332,7 @@
 				compiling = false;
 				lastUpdate = performance.now();
 
-				document.getElementById( 'stats' ).textContent = `Updated ${ updated } materials in ${ elapsed.toFixed( 0 ) } ms, ${ renderer.info.memory.programs } active shader programs (scene total)`;
+				document.getElementById( 'stats' ).textContent = `Updated ${ updated } materials in ${ elapsed.toFixed( 0 ) } ms, ${ renderer.info.memory.programs } active shader programs (scene total), dynamic: ${ meshes[ 0 ].material.dynamic?.join( ', ' ) || 'none' }`;
 
 			}
 
