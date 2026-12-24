@@ -6,9 +6,9 @@ This class represents a set of built in WGSL shader functions that sync synchron
 
 ## Constructor
 
-### new SubgroupFunctionNode( method : string, aNode : Node, bNode : Node )
+### new SubgroupFunctionNode( method : string, aNode : Node, bNode : Node.<(uint|int)> )
 
-Constructs a new function node.
+Constructs a new subgroup function node.
 
 **method**
 

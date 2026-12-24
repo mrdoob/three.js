@@ -249,11 +249,15 @@ class InstancedMesh extends Mesh {
 	 */
 	getMorphAt( index, object ) {
 
+		if ( object.morphTargetInfluences === undefined ) object.morphTargetInfluences = [];
+
 		const objectInfluences = object.morphTargetInfluences;
 
 		const array = this.morphTexture.source.data.data;
 
-		const len = objectInfluences.length + 1; // All influences + the baseInfluenceSum
+		const len = this.morphTexture.source.data.width; // All influences + the baseInfluenceSum
+
+		objectInfluences.length = len - 1;
 
 		const dataIndex = index * len + 1; // Skip the baseInfluenceSum at the beginning
 
@@ -297,6 +301,8 @@ class InstancedMesh extends Mesh {
 			// the mesh represents this single instance
 
 			_mesh.matrixWorld = _instanceWorldMatrix;
+
+			if ( this.morphTexture !== null ) this.getMorphAt( instanceId, _mesh );
 
 			_mesh.raycast( raycaster, _instanceIntersects );
 

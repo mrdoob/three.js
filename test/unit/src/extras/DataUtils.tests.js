@@ -35,6 +35,9 @@ export default QUnit.module( 'Extras', () => {
 			assert.ok( DataUtils.fromHalfFloat( 64511 ) === - 65504, 'Passed!' );
 			assert.ok( DataUtils.fromHalfFloat( 16968 ) === 3.140625, 'Passed!' );
 			assert.ok( DataUtils.fromHalfFloat( 49736 ) === - 3.140625, 'Passed!' );
+			assert.ok( DataUtils.fromHalfFloat( 0x0001 ) === 2 ** - 24, 'Passed!' );
+			assert.ok( DataUtils.fromHalfFloat( 0x03ff ) === 1023 * 2 ** - 24, 'Passed!' );
+			assert.ok( DataUtils.fromHalfFloat( 0x0400 ) === 2 ** - 14, 'Passed!' );
 
 		} );
 

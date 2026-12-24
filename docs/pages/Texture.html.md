@@ -4,7 +4,7 @@
 
 Base class for all textures.
 
-Note: After the initial use of a texture, its dimensions, format, and type cannot be changed. Instead, call [Texture#dispose](Texture.html#dispose) on the texture and instantiate a new one.
+Note: After the initial use of a texture, its dimensions, format, and type cannot be changed. Instead, call [Texture#dispose](Texture.html#dispose) on the texture and instantiate a new one. Changing sampling or upload parameters like wrap modes, filters, anisotropy or `flipY` after the initial use requires setting [Texture#needsUpdate](Texture.html#needsUpdate) to `true`.
 
 ## Constructor
 
@@ -100,13 +100,13 @@ Default is `NoColorSpace`.
 
 ### .depth
 
-The depth of the texture in pixels.
+The depth of the texture in pixels, read from `image.depth`. Returns `0` if the image has no depth, e.g. for cube textures and image, canvas or video sources.
 
 ### .flipY : boolean
 
 If set to `true`, the texture is flipped along the vertical axis when uploaded to the GPU.
 
-Note that this property has no effect when using `ImageBitmap`. You need to configure the flip on bitmap creation instead.
+Note that with `WebGLRenderer` and the WebGL backend of `WebGPURenderer` this property has no effect when using `ImageBitmap`. You need to configure the flip on bitmap creation instead. The WebGPU backend applies this property to `ImageBitmap` as well.
 
 Default is `true`.
 
@@ -126,7 +126,7 @@ Default is `true`.
 
 ### .height
 
-The height of the texture in pixels.
+The height of the texture in pixels. Returns `0` for cube textures (whose `image` is an array) and when no image is set.
 
 ### .id : number (readonly)
 
@@ -214,7 +214,7 @@ The name of the texture.
 
 ### .needsPMREMUpdate : boolean
 
-Setting this property to `true` indicates the engine the PMREM must be regenerated.
+Setting this property to `true` indicates the engine the PMREM must be regenerated. Note that `WebGLRenderer` only honors this property for render target textures.
 
 Default is `false`.
 
@@ -244,7 +244,7 @@ Default is `null`.
 
 ### .pmremVersion : number (readonly)
 
-Indicates whether this texture should be processed by `PMREMGenerator` or not (only relevant for render target textures).
+Counts how many times [Texture#needsPMREMUpdate](Texture.html#needsPMREMUpdate) was set to `true`. Used by the renderer to detect when the PMREM of this texture must be regenerated.
 
 Default is `0`.
 
@@ -252,7 +252,7 @@ Default is `0`.
 
 If set to `true`, the alpha channel, if present, is multiplied into the color channels when the texture is uploaded to the GPU.
 
-Note that this property has no effect when using `ImageBitmap`. You need to configure premultiply alpha on bitmap creation instead.
+Note that with `WebGLRenderer` and the WebGL backend of `WebGPURenderer` this property has no effect when using `ImageBitmap`. You need to configure premultiply alpha on bitmap creation instead. The WebGPU backend applies this property to `ImageBitmap` as well.
 
 Default is `false`.
 
@@ -292,7 +292,7 @@ Default is `4`.
 
 ### .updateRanges : Array.<Object>
 
-This can be used to only update a subregion or specific rows of the texture (for example, just the first 3 rows). Use the `addUpdateRange()` function to add ranges to this array.
+This can be used to only update parts of a data texture (for example, just a few rows). Use the `addUpdateRange()` function to add ranges to this array.
 
 ### .userData : Object
 
@@ -310,7 +310,7 @@ Default is `0`.
 
 ### .width
 
-The width of the texture in pixels.
+The width of the texture in pixels. Returns `0` for cube textures (whose `image` is an array) and when no image is set.
 
 ### .wrapS : RepeatWrapping | ClampToEdgeWrapping | MirroredRepeatWrapping
 
@@ -320,7 +320,7 @@ Default is `ClampToEdgeWrapping`.
 
 ### .wrapT : RepeatWrapping | ClampToEdgeWrapping | MirroredRepeatWrapping
 
-This defines how the texture is wrapped horizontally and corresponds to _V_ in UV mapping.
+This defines how the texture is wrapped vertically and corresponds to _V_ in UV mapping.
 
 Default is `ClampToEdgeWrapping`.
 
@@ -350,13 +350,15 @@ Default is `UVMapping`.
 
 Adds a range of data in the data texture to be updated on the GPU.
 
+Update ranges assume four components per texel, so they currently only work with `RGBAFormat`. Each range must stay within a single row of the texture. To update several rows, add one range per row. Update ranges are only supported in `WebGLRenderer`.
+
 **start**
 
-Position at which to start update.
+Index of the first array element to update.
 
 **count**
 
-The number of components to update.
+The number of array elements to update.
 
 ### .clearUpdateRanges()
 

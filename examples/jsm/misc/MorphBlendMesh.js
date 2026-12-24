@@ -29,7 +29,7 @@ class MorphBlendMesh extends Mesh {
 		 *
 		 * @type {Object<string,Object>}
 		 */
-		this.animationsMap = {};
+		this.animationsMap = Object.create( null );
 
 		/**
 		 * A list of animations.
@@ -106,7 +106,7 @@ class MorphBlendMesh extends Mesh {
 
 		let firstAnimation;
 
-		const frameRanges = {};
+		const frameRanges = new Map();
 
 		let i = 0;
 
@@ -118,9 +118,9 @@ class MorphBlendMesh extends Mesh {
 
 				const name = chunks[ 1 ];
 
-				if ( ! frameRanges[ name ] ) frameRanges[ name ] = { start: Infinity, end: - Infinity };
+				if ( frameRanges.has( name ) === false ) frameRanges.set( name, { start: Infinity, end: - Infinity } );
 
-				const range = frameRanges[ name ];
+				const range = frameRanges.get( name );
 
 				if ( i < range.start ) range.start = i;
 				if ( i > range.end ) range.end = i;
@@ -133,9 +133,8 @@ class MorphBlendMesh extends Mesh {
 
 		}
 
-		for ( const name in frameRanges ) {
+		for ( const [ name, range ] of frameRanges ) {
 
-			const range = frameRanges[ name ];
 			this.createAnimation( name, range.start, range.end, fps );
 
 		}

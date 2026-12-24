@@ -58,6 +58,7 @@ class CubeRenderTarget extends RenderTarget {
 		// as a cube texture (this is detected when isRenderTargetTexture is set to true for cube textures).
 
 		this.texture.isRenderTargetTexture = true;
+		this.texture.renderTarget = this;
 
 	}
 

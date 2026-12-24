@@ -60,16 +60,21 @@ such as SSGI (ambient occlusion / indirect diffuse) and SSR (specular reflection
 					<h3 class="name" id="accumulate" translate="no">.<a href="#accumulate">accumulate</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
 						<p>When <code>true</code>, apply temporal blending after spatial denoising. When <code>false</code>, output spatially
-filtered colour only (alpha is passed through from the input temporal pass).</p>
+filtered colour only (the frame weight is passed through from the input temporal pass).</p>
 					</div>
 				</div>
 				<div class="member">
 					<h3 class="name" id="alphaSource" translate="no">.<a href="#alphaSource">alphaSource</a><span class="type-signature"> : <a href="global.html#DenoiseAlphaSource">DenoiseAlphaSource</a></span> </h3>
 					<div class="description">
-						<p>Which channel of the raw texture drives alpha-based edge stopping.
-<code>'raylength'</code> — alpha encodes SSR ray length; <code>'ao'</code> — alpha encodes AO factor;
-<code>'none'</code> — skip alpha-based edge stopping.</p>
-						<p>Default is <code>'raylength'</code>.</p>
+						<p>What the alpha of the raw texture holds for alpha-based edge stopping.
+<code>'ao'</code> — alpha encodes AO factor; <code>'none'</code> — skip alpha-based edge stopping.</p>
+						<p>Default is <code>'none'</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="frameWeightNode" translate="no">.<a href="#frameWeightNode">frameWeightNode</a><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;float></span> </h3>
+					<div class="description">
+						<p>The frame weight of the input, <code>1 / frame count</code>, e.g. <a href="TemporalReprojectNode.html#getFrameWeightNode">TemporalReprojectNode#getFrameWeightNode</a>.</p>
 					</div>
 				</div>
 				<div class="member">

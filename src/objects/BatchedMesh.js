@@ -1449,6 +1449,15 @@ class BatchedMesh extends Mesh {
 		const matrixWorld = this.matrixWorld;
 		const batchGeometry = this.geometry;
 
+		// test with bounding sphere first
+
+		if ( this.boundingSphere === null ) this.computeBoundingSphere();
+
+		_sphere.copy( this.boundingSphere );
+		_sphere.applyMatrix4( matrixWorld );
+
+		if ( raycaster.ray.intersectsSphere( _sphere ) === false ) return;
+
 		// iterate over each geometry
 		_mesh.material = this.material;
 		_mesh.geometry.index = batchGeometry.index;

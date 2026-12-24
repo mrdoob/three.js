@@ -18,6 +18,7 @@ let _rendererState;
  * // pre-pass for normals and depth
  *
  * const prePass = pass( scene, camera );
+ * prePass.transparent = false;
  * prePass.setMRT( mrt( {
  * 	output: normalView
  * } ) );

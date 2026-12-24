@@ -9,11 +9,12 @@
 	<link type="text/css" rel="stylesheet" href="../styles/page.css">
 </head>
 <body>
+		<p class="inheritance" translate="no"><a href="EventDispatcher.html">EventDispatcher</a> → <a href="Object3D.html">Object3D</a> → <a href="Mesh.html">Mesh</a> → </p>
 	<h1 translate="no">MarchingCubes</h1>
 		<section>
 			<header>
 				<div class="class-description"><p>A marching cubes implementation.</p>
-<p>Port of: <a href="http://webglsamples.org/blob/blob.html" target="_blank" rel="noopener">http://webglsamples.org/blob/blob.html</a></p></div>
+<p>Based on: <a href="http://webglsamples.org/blob/blob.html" target="_blank" rel="noopener">http://webglsamples.org/blob/blob.html</a></p></div>
 			</header>
 			<article>
 				<h2 class="subsection-title">Import</h2>
@@ -49,7 +50,7 @@
 										<strong translate="no">enableUvs</strong>
 									</td>
 									<td class="description last">
-										<p>Whether texture coordinates should be animated or not.</p>
+										<p>Whether texture coordinates should be generated or not.</p>
 										<p>Default is <code>false</code>.</p>
 									</td>
 								</tr>
@@ -58,7 +59,7 @@
 										<strong translate="no">enableColors</strong>
 									</td>
 									<td class="description last">
-										<p>Whether colors should be animated or not.</p>
+										<p>Whether vertex colors should be generated or not.</p>
 										<p>Default is <code>false</code>.</p>
 									</td>
 								</tr>
@@ -67,7 +68,7 @@
 										<strong translate="no">maxPolyCount</strong>
 									</td>
 									<td class="description last">
-										<p>The maximum size of the geometry buffers.</p>
+										<p>The maximum number of triangles in the geometry buffers.</p>
 										<p>Default is <code>10000</code>.</p>
 									</td>
 								</tr>
@@ -79,14 +80,14 @@
 				<div class="member">
 					<h3 class="name" id="enableColors" translate="no">.<a href="#enableColors">enableColors</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
-						<p>Whether colors should be animated or not.</p>
+						<p>Whether vertex colors should be generated or not.</p>
 						<p>Default is <code>false</code>.</p>
 					</div>
 				</div>
 				<div class="member">
 					<h3 class="name" id="enableUvs" translate="no">.<a href="#enableUvs">enableUvs</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
-						<p>Whether texture coordinates should be animated or not.</p>
+						<p>Whether texture coordinates should be generated or not.</p>
 						<p>Default is <code>false</code>.</p>
 					</div>
 				</div>
@@ -95,6 +96,13 @@
 					<div class="description">
 						<p>This flag can be used for type testing.</p>
 						<p>Default is <code>true</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="isolation" translate="no">.<a href="#isolation">isolation</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>The isosurface threshold.</p>
+						<p>Default is <code>80</code>.</p>
 					</div>
 				</div>
 				<h2 class="subsection-title">Methods</h2>
@@ -238,7 +246,7 @@ a fixed distance, determined by strength and subtract.</p>
 					<h3 class="name name-method" id="blur" translate="no">.<a href="#blur">blur</a><span class="signature">( intensity : <span class="param-type">number</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Applies a blur with the given intensity.</p>
+							<p>Applies a symmetric 3x3x3 box blur blended with the original field by the given intensity.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -290,6 +298,24 @@ a fixed distance, determined by strength and subtract.</p>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The value.</dt>
 						</dl>
+					</div>
+					<h3 class="name name-method" id="init" translate="no">.<a href="#init">init</a><span class="signature">( resolution : <span class="param-type">number</span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Initializes or resizes the scalar field and working slices for the given resolution.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">resolution</strong>
+									</td>
+									<td class="description last">
+										<p>The voxel grid resolution along each axis.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
 					</div>
 					<h3 class="name name-method" id="reset" translate="no">.<a href="#reset">reset</a><span class="signature">()</span> </h3>
 					<div class="method">

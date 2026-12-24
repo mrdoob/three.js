@@ -1,4 +1,4 @@
-import { Fn, float, texture, uniform, vec2 } from 'three/tsl';
+import { Fn, float, glslFn, texture, uniform, vec2, wgslFn } from 'three/tsl';
 import { DataTexture } from '../../../../../src/textures/DataTexture.js';
 import { gpuTest } from './gpu-test-utils.js';
 
@@ -23,6 +23,17 @@ const sampleLookup = Fn( ( [ p ] ) => texture( lookup, p ).level( 0 ).x ).setLay
 	type: 'float',
 	inputs: [ { name: 'p', type: 'vec2' } ]
 } );
+
+const doubleWGSL = wgslFn( 'fn doubleValue( x : f32 ) -> f32 { return x * 2.0; }' );
+const doubleGLSL = glslFn( 'float doubleValue( float x ) { return x * 2.0; }' );
+
+const callNative = Fn( ( [ x ], builder ) => {
+
+	const double = builder.renderer.backend.isWebGPUBackend === true ? doubleWGSL : doubleGLSL;
+
+	return double( { x } ).add( 1 );
+
+}, { x: 'float', return: 'float' } );
 
 export default QUnit.module( 'Nodes', () => {
 
@@ -57,6 +68,18 @@ export default QUnit.module( 'Nodes', () => {
 
 				assert.closeAbs( scaleByUniforms( float( 0 ) ), float( 0.5 ), 1e-6, 'the uniforms come first in this shader' );
 				assert.closeAbs( sampleLookup( vec2( 0.5 ) ), float( 0.2 ), 1e-3, 'red channel of the texel' );
+
+			} );
+
+			gpuTest( 'A layout function calls a native function', ( { assert } ) => {
+
+				assert.closeAbs( callNative( float( 2 ) ), float( 5 ), 1e-6, '2 * 2 + 1' );
+
+			} );
+
+			gpuTest( 'A layout function calls a native function in another shader', ( { assert } ) => {
+
+				assert.closeAbs( callNative( float( 3 ) ), float( 7 ), 1e-6, '3 * 2 + 1' );
 
 			} );
 

@@ -15,9 +15,14 @@
 			<header>
 				<div class="class-description"><p>An alternative render pipeline that applies output processing directly in
 material shaders. This avoids the intermediate framebuffer and output pass
-used by <a href="Renderer.html">Renderer</a>, but changes blending and is not compatible with
-materials that sample the framebuffer, such as transmissive materials.
-With the WebGL backend, <code>antialias</code> has no effect.</p>
+used by <a href="Renderer.html">Renderer</a>.</p>
+<p>Limitations:</p>
+<ul>
+<li>Blending of transparent materials is incorrect since it happens after output processing.</li>
+<li>Materials that sample the framebuffer, such as transmissive materials, are not supported.</li>
+<li>With the WebGL backend, <code>antialias</code> has no effect.</li>
+<li><a href="Renderer.html#compileAsync">Renderer#compileAsync</a> does not compile the pipelines used by this module.</li>
+</ul>
 <p>Note: This module can only be used with <code>WebGPURenderer</code>.</p></div>
 				<h2>Code Example</h2>
 				<div translate="no"><pre><code class="language-js">const renderPipeline = new DirectRenderPipeline( renderer );
@@ -48,6 +53,7 @@ renderPipeline.render( scene, camera );
 									</td>
 									<td class="description last">
 										<p>An optional output node.</p>
+										<p>Default is <code>output</code>.</p>
 									</td>
 								</tr>
 							</tbody>

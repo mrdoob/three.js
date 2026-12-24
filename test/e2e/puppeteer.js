@@ -38,6 +38,7 @@ const exceptionList = [
 	'webgpu_tsl_editor',
 	'webgpu_tsl_graph',
 	'webgpu_tsl_noise_smoothing',
+	'webgpu_tsl_test',
 	'webxr_vr_video',
 	'webgpu_rendertarget_2d-array_3d',
 	'webgpu_volume_fire',
@@ -45,13 +46,13 @@ const exceptionList = [
 	// Need more time to render
 	'css3d_mixed',
 	'webgl_loader_3dtiles',
-	'webgl_shadowmap_progressive',
+	'webgpu_baking_lightmap',
+	'webgpu_baking_shadowmap',
+	'webgpu_baking_vertex',
 	'webgpu_materials_matcap',
 	'webgpu_meshlets_city',
 	'webgpu_meshlets_impostors',
 	'webgpu_meshlets_materials',
-	'webgpu_shadowmap_progressive',
-	'webgpu_lightmap_baking',
 	'webgpu_postprocessing_ssr_animation',
 	'webgpu_postprocessing_ssr_mirror',
 	'webgpu_postprocessing_ssr_stochastic',
@@ -60,8 +61,10 @@ const exceptionList = [
 
 	// Incremental light probe baking
 	'webgl_lightprobes_sponza',
+	'webgpu_baking_lightprobes',
 	'webgpu_generator_city', // Sub-pixel coverage of thin high-contrast geometry edges differs across rasterizers #33817
 	'webgpu_lightprobes_sponza',
+	'webgpu_demo_hall',
 
 	// Video hangs the CI?
 	'css3d_youtube',

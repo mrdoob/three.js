@@ -214,6 +214,7 @@ class AfterImageNode extends Node {
 		const materialComposed = this._materialComposed || ( this._materialComposed = new NodeMaterial() );
 		materialComposed.name = 'AfterImage';
 		materialComposed.fragmentNode = afterImg();
+		materialComposed.needsUpdate = true;
 		//
 
 		const properties = builder.getNodeProperties( this );
