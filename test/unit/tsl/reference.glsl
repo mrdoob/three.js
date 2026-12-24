@@ -573,6 +573,29 @@ if ( ( nodeVar0 < 0.0 ) ) {
 
 nodeVar0
 
+// else if atomic condition
+
+float nodeVar0;
+nodeVar0 = 0.0;
+
+if ( ( nodeVarying0.x < 0.5 ) ) {
+
+	nodeVar0 = 1.0;
+
+} else {
+
+	uint nodeConst0 = atomicAdd( &nodeVarying1, 1u );
+
+	if ( ( nodeConst0 == 0u ) ) {
+
+		nodeVar0 = 2.0;
+
+	}
+
+}
+
+nodeVar0
+
 // switch case
 
 float nodeVar0 = 0.0;
@@ -660,6 +683,436 @@ while ( ( nodeVar0 < 3 ) ) {
 }
 
 nodeVar0
+
+// dead code removes unused variable
+
+float result;
+result = 2.0;
+
+result
+
+// dead code removes chain of unused variables
+
+0.0
+
+// dead code removes unused branch
+
+float result;
+result = 0.0;
+
+result
+
+// dead code removes assignment in a branch
+
+float result;
+result = 0.0;
+
+if ( ( nodeVarying0.x > 0.5 ) ) {
+
+	result = 1.0;
+
+}
+
+result
+
+// dead code removes assignment in the if branch
+
+float result;
+result = 0.0;
+
+if ( !( ( nodeVarying0.x > 0.5 ) ) ) {
+
+	result = 2.0;
+
+}
+
+result
+
+// dead code removes unused loop
+
+float result;
+result = 0.0;
+
+result
+
+// dead code removes assignment in a loop
+
+float sum;
+sum = 0.0;
+
+for ( int i = 0; i < 4; i ++ ) {
+
+	sum = ( sum + float( i ) );
+
+}
+
+sum
+
+// dead code removes call of pure function
+
+1.0
+
+// dead code keeps loop bound
+
+int count;
+int sum;
+count = 1;
+sum = 0;
+count = 3;
+
+for ( int i = 0; i < count; i ++ ) {
+
+	sum = ( sum + 1 );
+
+}
+
+sum
+
+// dead code keeps loop condition
+
+bool done;
+int sum;
+done = false;
+sum = 0;
+
+while ( ( ! done ) ) {
+
+	sum = ( sum + 1 );
+
+	if ( ( sum > 2 ) ) {
+
+		done = true;
+
+	}
+
+}
+
+sum
+
+// dead code keeps loop carried value in a branch
+
+int sum;
+int carried;
+int next;
+sum = 0;
+carried = 7;
+next = 0;
+
+for ( int i = 0; i < 3; i ++ ) {
+
+	sum = ( sum + carried );
+	next = 2;
+
+	if ( ( i < 2 ) ) {
+
+		carried = next;
+		sum = ( sum + 1 );
+
+	}
+
+}
+
+sum
+
+// dead code keeps texture gradient
+
+vec2 grad;
+vec2 nodeVar0;
+vec2 nodeVar1;
+bool nodeVar2;
+vec2 nodeVar3;
+vec4 nodeVar4;
+grad = vec2( 1.0, 1.0 );
+
+if ( ( nodeVarying0.y > 0.5 ) ) {
+
+	grad = vec2( 0.0 );
+
+}
+
+nodeVar0 = nodeVarying0;
+nodeVar2 = bool( nodeUniform1 );
+
+if ( nodeVar2 ) {
+
+	nodeVar3 = nodeVar0;
+	nodeVar1 = vec2( nodeVar3.x, 1.0 - nodeVar3.y );
+
+} else {
+
+	nodeVar1 = nodeVar0;
+
+}
+
+nodeVar4 = textureGrad( nodeUniform0, nodeVar1, grad, grad );
+
+nodeVar4
+
+// dead code keeps assignment with side effects
+
+int result;
+int unused;
+result = 0;
+unused = 0;
+result = ( result + 2 );
+unused = 1;
+
+result
+
+// dead code keeps condition with side effects
+
+int result;
+result = 0;
+result = ( result + 4 );
+
+result
+
+// inline call assigns caller variable
+
+vec4 res;
+res = vec4( 1.0, 0.0, 0.0, 1.0 );
+res.y = ( res.y + 1.0 );
+
+res
+
+// inline call without return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call declared without return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call with unread return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call with assigned return value
+
+float res;
+float value;
+res = nodeVarying0.x;
+value = 0.0;
+res = ( res + 1.0 );
+value = ( res * 2.0 );
+
+( value + res )
+
+// inline call of pure function assigned
+
+float res;
+float value;
+res = nodeVarying0.x;
+value = 0.0;
+value = ( res * 2.0 );
+
+value
+
+// inline call twice
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+res = ( res + 1.0 );
+
+res
+
+// inline call in loop
+
+float res;
+res = nodeVarying0.x;
+
+for ( int i = 0; i < 3; i ++ ) {
+
+	res = ( res + 1.0 );
+
+}
+
+res
+
+// inline call in conditional
+
+float res;
+res = nodeVarying0.x;
+
+if ( ( res > 0.5 ) ) {
+
+	res = ( res + 1.0 );
+
+}
+
+res
+
+// inline call inside inline call
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call without return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call with return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call writes storage
+
+nodeVarying0 = 1.0;
+
+1.0
+
+// inline call used by compute
+
+1.0
+
+// dead code removes inline call of pure function
+
+float res;
+res = nodeVarying0.x;
+
+res
+
+// dead code removes inline call that assigns unread variable
+
+float res;
+res = nodeVarying0.x;
+
+res
+
+// layout call without return value
+
+void fn0 ( float value ) {
+
+	nodeVarying0 = value;
+
+	return ;
+
+}
+
+fn0( nodeVarying1.x );
+
+1.0
+
+// layout call without return value in loop
+
+void fn0 ( float value ) {
+
+	nodeVarying0 = ( nodeVarying0 + value );
+
+	return ;
+
+}
+
+for ( int i = 0; i < 2; i ++ ) {
+
+	fn0( float( i ) );
+
+}
+
+1.0
+
+// layout call with unread return value
+
+float fn0 (  ) {
+
+	nodeVarying0 = 1.0;
+
+	return 0.0;
+
+}
+
+fn0(  );
+
+1.0
+
+// dead code removes layout call of pure function
+
+1.0
+
+// dead code removes layout call of pure function assigned to unread variable
+
+1.0
+
+// native call without return value
+
+void increment ( inout float value ) { value = value + 1.0; }
+
+float res;
+res = nodeVarying0.x;
+
+increment( res );
+
+res
+
+// native call without return value in loop
+
+void increment ( inout float value ) { value = value + 1.0; }
+
+float res;
+res = nodeVarying0.x;
+
+for ( int i = 0; i < 2; i ++ ) {
+
+	increment( res );
+
+}
+
+res
+
+// native call with unread return value
+
+float twice ( float value ) { return value * 2.0; }
+
+float res;
+res = nodeVarying0.x;
+
+twice( res );
+
+res
+
+// native call assigned
+
+float twice ( float value ) { return value * 2.0; }
+
+float res;
+float value;
+res = nodeVarying0.x;
+value = 0.0;
+value = twice( res );
+
+value
 
 // function inline reuse
 
@@ -1597,3 +2050,609 @@ float fn0 ( vec3 value ) {
 }
 
 fn0( vec3( 1.0, 0.24620132669705552, 0.0 ) )
+
+// layout texture input
+
+vec3 fn0 ( sampler2D map, bool map_flipY, vec2 coord ) {
+
+	vec2 nodeVar0;
+	vec2 nodeVar1;
+	vec2 nodeVar2;
+	vec4 nodeVar3;
+
+	nodeVar0 = coord;
+
+	if ( map_flipY ) {
+
+		nodeVar2 = nodeVar0;
+		nodeVar1 = vec2( nodeVar2.x, 1.0 - nodeVar2.y );
+
+	} else {
+
+		nodeVar1 = nodeVar0;
+
+	}
+
+	nodeVar3 = texture( map, nodeVar1 );
+
+	return nodeVar3.xyz;
+
+}
+
+bool nodeVar0;
+bool nodeVar1;
+nodeVar0 = bool( nodeUniform1 );
+nodeVar1 = bool( nodeUniform3 );
+
+( fn0( nodeUniform0, nodeVar0, nodeVarying0 ) + fn0( nodeUniform2, nodeVar1, nodeVarying0.yx ) )
+
+// layout nested texture input
+
+vec3 fn0 ( sampler2D map, bool map_flipY, vec2 coord ) {
+
+	vec2 nodeVar0;
+	vec2 nodeVar1;
+	vec2 nodeVar2;
+	vec4 nodeVar3;
+
+	nodeVar0 = coord;
+
+	if ( map_flipY ) {
+
+		nodeVar2 = nodeVar0;
+		nodeVar1 = vec2( nodeVar2.x, 1.0 - nodeVar2.y );
+
+	} else {
+
+		nodeVar1 = nodeVar0;
+
+	}
+
+	nodeVar3 = texture( map, nodeVar1 );
+
+	return nodeVar3.xyz;
+
+}
+
+vec3 fn1 ( sampler2D map, bool map_flipY, vec2 coord ) {
+
+	return ( ( fn0( map, map_flipY, coord ) + fn0( map, map_flipY, ( coord + vec2( 0.01 ) ) ) ) * vec3( 0.5 ) );
+
+}
+
+bool nodeVar0;
+nodeVar0 = bool( nodeUniform1 );
+
+fn1( nodeUniform0, nodeVar0, nodeVarying0 )
+
+// layout cube and volume texture inputs
+
+vec3 fn0 ( samplerCube map, vec3 direction ) {
+
+	vec4 nodeVar0;
+
+	nodeVar0 = texture( map, vec3( ( - direction.x ), direction.yz ) );
+
+	return nodeVar0.xyz;
+
+}
+
+vec3 fn1 ( sampler3D map, bool map_flipY, vec3 coord ) {
+
+	vec3 nodeVar0;
+	vec3 nodeVar1;
+	vec3 nodeVar2;
+	vec4 nodeVar3;
+
+	nodeVar0 = coord;
+
+	if ( map_flipY ) {
+
+		nodeVar2 = nodeVar0;
+		nodeVar1 = vec3( nodeVar2.x, 1.0 - nodeVar2.y, nodeVar2.z );
+
+	} else {
+
+		nodeVar1 = nodeVar0;
+
+	}
+
+	nodeVar3 = texture( map, nodeVar1 );
+
+	return nodeVar3.xyz;
+
+}
+
+bool nodeVar0;
+nodeVar0 = bool( nodeUniform2 );
+
+( fn0( nodeUniform0, vec3( nodeVarying0, 1.0 ) ) + fn1( nodeUniform1, nodeVar0, vec3( nodeVarying0, 0.5 ) ) )
+
+// layout nearest texture input
+
+vec3 fn0 ( sampler2D map, bool map_flipY, vec2 coord ) {
+
+	vec2 nodeVar0;
+	vec2 nodeVar1;
+	vec2 nodeVar2;
+	vec4 nodeVar3;
+
+	nodeVar0 = coord;
+
+	if ( map_flipY ) {
+
+		nodeVar2 = nodeVar0;
+		nodeVar1 = vec2( nodeVar2.x, 1.0 - nodeVar2.y );
+
+	} else {
+
+		nodeVar1 = nodeVar0;
+
+	}
+
+	nodeVar3 = texture( map, nodeVar1 );
+
+	return nodeVar3.xyz;
+
+}
+
+bool nodeVar0;
+nodeVar0 = bool( nodeUniform1 );
+
+fn0( nodeUniform0, nodeVar0, nodeVarying0 )
+
+// global variable assigned in layout
+
+float value;
+
+float fn0 (  ) {
+
+	value = 4.0;
+
+	return 0.0;
+
+}
+
+value = 0.0;
+
+( fn0(  ) + value )
+
+// global variable created outside of function
+
+float value;
+
+float fn0 ( float amount ) {
+
+	value = ( value + amount );
+
+	return value;
+
+}
+
+float result;
+value = 3.0;
+result = fn0( 5.0 );
+
+( result + value )
+
+// global variable without stack
+
+float value;
+
+float fn0 (  ) {
+
+	value = ( value + 1.0 );
+
+	return value;
+
+}
+
+value = 3.0;
+
+( fn0(  ) + value )
+
+// global variable keeps state between calls
+
+uint counter;
+
+uint fn0 (  ) {
+
+	counter = ( counter + 1u );
+
+	return counter;
+
+}
+
+counter = 0u;
+
+float( ( ( fn0(  ) + fn0(  ) ) + fn0(  ) ) )
+
+// global variable read before call
+
+float value;
+
+float fn0 (  ) {
+
+	value = ( value + 10.0 );
+
+	return value;
+
+}
+
+float double;
+float result;
+value = 1.0;
+double = ( value * 2.0 );
+result = fn0(  );
+
+( ( double + result ) + value )
+
+// global variable in nested layouts
+
+uint counter;
+
+uint fn0 (  ) {
+
+	counter = ( counter + 1u );
+
+	return counter;
+
+}
+
+uint fn1 (  ) {
+
+	return ( fn0(  ) + fn0(  ) );
+
+}
+
+counter = 0u;
+
+float( ( fn1(  ) + fn1(  ) ) )
+
+// global variable in loop of layout
+
+float step;
+
+float fn0 (  ) {
+
+	float total;
+
+	total = 0.0;
+
+	for ( int i = 0; i < 3; i ++ ) {
+
+		total = ( total + step );
+
+	}
+
+	return total;
+
+}
+
+step = nodeVarying0.x;
+
+fn0(  )
+
+// global variable declared in layout
+
+float value;
+
+float fn0 (  ) {
+
+	value = ( value + 1.0 );
+
+	return value;
+
+}
+
+float fn1 (  ) {
+
+	value = 5.0;
+
+	return fn0(  );
+
+}
+
+( fn1(  ) + fn1(  ) )
+
+// global variable unnamed
+
+float privateVar0;
+
+float fn0 (  ) {
+
+	float nodeVar0;
+
+	nodeVar0 = 2.0;
+
+	return ( privateVar0 + nodeVar0 );
+
+}
+
+privateVar0 = 7.0;
+
+fn0(  )
+
+// global variable in isolate
+
+float value;
+
+float fn0 (  ) {
+
+	return ( value * 2.0 );
+
+}
+
+value = nodeVarying0.x;
+
+( fn0(  ) + value )
+
+// private variable
+
+float state;
+
+state = 1.0;
+state = ( state + nodeVarying0.x );
+
+state
+
+// private variable declared in layout
+
+float value;
+
+float fn0 (  ) {
+
+	return value;
+
+}
+
+float fn1 (  ) {
+
+	value = 5.0;
+
+	return fn0(  );
+
+}
+
+( fn1(  ) + fn1(  ) )
+
+// private variable in loop
+
+float sum;
+
+sum = 0.0;
+
+for ( int i = 0; i < 4; i ++ ) {
+
+	sum = ( sum + float( i ) );
+
+}
+
+sum
+
+// private variable shared by layouts
+
+float value;
+
+void fn0 (  ) {
+
+	value = 2.0;
+
+	return ;
+
+}
+
+float fn1 (  ) {
+
+	return ( value * 3.0 );
+
+}
+
+value = 0.0;
+
+fn0(  );
+
+fn1(  )
+
+// private variable unnamed
+
+float privateVar0;
+
+float fn0 (  ) {
+
+	return privateVar0;
+
+}
+
+privateVar0 = 1.0;
+
+( fn0(  ) + privateVar0 )
+
+// layout without return value
+
+float value;
+
+float fn0 (  ) {
+
+	return value;
+
+}
+
+void fn1 ( float newValue ) {
+
+	value = newValue;
+
+	return ;
+
+}
+
+float before;
+value = 1.0;
+before = fn0(  );
+
+fn1( 7.0 );
+
+( before + fn0(  ) )
+
+// layout without return value in loop
+
+float total;
+
+void fn0 ( float value ) {
+
+	total = ( total + value );
+
+	return ;
+
+}
+
+total = 0.0;
+
+for ( int i = 0; i < 4; i ++ ) {
+
+	fn0( ( float( i ) + 1.0 ) );
+
+}
+
+total
+
+// layout random state
+
+uint randomState;
+
+float fn0 (  ) {
+
+	randomState = ( ( randomState * 1664525u ) + 1013904223u );
+
+	return ( float( ( randomState >> 24u ) ) / 255.0 );
+
+}
+
+float a;
+float b;
+randomState = 12345u;
+a = fn0(  );
+b = fn0(  );
+
+vec2( a, b )
+
+// deferred texture sample
+
+vec2 nodeVar0;
+vec2 nodeVar1;
+bool nodeVar2;
+vec2 nodeVar3;
+vec4 nodeVar4;
+nodeVar0 = ( nodeVarying0 * vec2( 2.0 ) );
+nodeVar2 = bool( nodeUniform1 );
+
+if ( nodeVar2 ) {
+
+	nodeVar3 = nodeVar0;
+	nodeVar1 = vec2( nodeVar3.x, 1.0 - nodeVar3.y );
+
+} else {
+
+	nodeVar1 = nodeVar0;
+
+}
+
+nodeVar4 = textureLod( nodeUniform0, nodeVar1, 2.0 );
+
+nodeVar4
+
+// deferred texture with statements
+
+vec2 nodeVar0;
+vec2 nodeVar1;
+vec2 nodeVar2;
+bool nodeVar3;
+vec2 nodeVar4;
+vec4 nodeVar5;
+vec2 nodeVar6;
+vec2 nodeVar7;
+vec2 nodeVar8;
+vec4 nodeVar9;
+nodeVar0 = nodeVarying0;
+nodeVar0 = ( nodeVar0 + vec2( 0.25 ) );
+nodeVar1 = ( nodeVarying0 * vec2( 2.0 ) );
+nodeVar3 = bool( nodeUniform1 );
+
+if ( nodeVar3 ) {
+
+	nodeVar4 = nodeVar1;
+	nodeVar2 = vec2( nodeVar4.x, 1.0 - nodeVar4.y );
+
+} else {
+
+	nodeVar2 = nodeVar1;
+
+}
+
+nodeVar5 = texture( nodeUniform0, nodeVar2 );
+nodeVar6 = nodeVar0;
+
+if ( nodeVar3 ) {
+
+	nodeVar8 = nodeVar6;
+	nodeVar7 = vec2( nodeVar8.x, 1.0 - nodeVar8.y );
+
+} else {
+
+	nodeVar7 = nodeVar6;
+
+}
+
+nodeVar9 = textureLod( nodeUniform0, nodeVar7, 1.0 );
+
+( ( nodeVar5 + nodeVar9 ) + vec4( vec2( textureSize( nodeUniform0, 0 ) ), 0.0, 1.0 ) )
+
+// deferred texture as parameter
+
+vec2 nodeVar0;
+vec2 nodeVar1;
+bool nodeVar2;
+vec2 nodeVar3;
+vec4 nodeVar4;
+nodeVar0 = ( nodeUniform1 * vec3( nodeVarying0, 1.0 ) ).xy;
+nodeVar2 = bool( nodeUniform2 );
+
+if ( nodeVar2 ) {
+
+	nodeVar3 = nodeVar0;
+	nodeVar1 = vec2( nodeVar3.x, 1.0 - nodeVar3.y );
+
+} else {
+
+	nodeVar1 = nodeVar0;
+
+}
+
+nodeVar4 = textureLod( nodeUniform0, nodeVar1, 2.0 );
+
+nodeVar4
+
+// uniform array element
+
+vec4( ( nodeUniform0[ 1 ].xyz * vec3( nodeUniform1[ 0u ].x ) ), 1.0 )
+
+// uniform array element of function
+
+float( nodeUniform0[ int( ( nodeVarying0.x * 3.0 ) ) ].x )
+
+// reference array element
+
+nodeUniform0[ 1 ].xyz
+
+// storage element of function
+
+( nodeVarying0 + nodeVarying0 )
+
+// array element assign
+
+vec3[ 2 ] nodeVar0;
+nodeVar0 = vec3[ 2 ]( vec3( 0.0, 0.0, 0.0 ), vec3( 0.0, 0.0, 0.0 ) );
+nodeVar0[ 1 ] = vec3( 1.0, 0.0, 0.0 );
+nodeVar0[ 1 ].y = 0.5;
+
+nodeVar0[ 1 ]

@@ -501,7 +501,7 @@ with <code>null</code> as the single argument.</p>
 										<strong translate="no">x</strong>
 									</td>
 									<td class="description last">
-										<p>The horizontal coordinate for the lower left corner of the box in logical pixel unit.
+										<p>The horizontal coordinate for the upper left corner of the box in logical pixel unit.
 Instead of passing four arguments, the method also works with a single four-dimensional vector.</p>
 									</td>
 								</tr>
@@ -510,7 +510,7 @@ Instead of passing four arguments, the method also works with a single four-dime
 										<strong translate="no">y</strong>
 									</td>
 									<td class="description last">
-										<p>The vertical coordinate for the lower left corner of the box in logical pixel unit.</p>
+										<p>The vertical coordinate for the upper left corner of the box in logical pixel unit.</p>
 									</td>
 								</tr>
 								<tr>
@@ -535,7 +535,7 @@ Instead of passing four arguments, the method also works with a single four-dime
 					<h3 class="name name-method" id="setSize" translate="no">.<a href="#setSize">setSize</a><span class="signature">( width : <span class="param-type">number</span>, height : <span class="param-type">number</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Sets the size of the pass's render target. Honors the pixel ratio.</p>
+							<p>Sets the size of the pass's render target in physical pixels. The size is multiplied by the resolution scale.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -572,7 +572,7 @@ with <code>null</code> as the single argument.</p>
 										<strong translate="no">x</strong>
 									</td>
 									<td class="description last">
-										<p>The horizontal coordinate for the lower left corner of the viewport origin in logical pixel unit.</p>
+										<p>The horizontal coordinate for the upper left corner of the viewport origin in logical pixel unit.</p>
 									</td>
 								</tr>
 								<tr>
@@ -580,7 +580,7 @@ with <code>null</code> as the single argument.</p>
 										<strong translate="no">y</strong>
 									</td>
 									<td class="description last">
-										<p>The vertical coordinate for the lower left corner of the viewport origin  in logical pixel unit.</p>
+										<p>The vertical coordinate for the upper left corner of the viewport origin in logical pixel unit.</p>
 									</td>
 								</tr>
 								<tr>

@@ -44,7 +44,7 @@ class CubeRenderTarget extends RenderTarget {
 		/**
 		 * Overwritten with a different texture type.
 		 *
-		 * @type {DataArrayTexture}
+		 * @type {CubeTexture}
 		 */
 		this.texture = new CubeTexture( images );
 		this._setTextureOptions( options );
@@ -58,6 +58,7 @@ class CubeRenderTarget extends RenderTarget {
 		// as a cube texture (this is detected when isRenderTargetTexture is set to true for cube textures).
 
 		this.texture.isRenderTargetTexture = true;
+		this.texture.renderTarget = this;
 
 	}
 

@@ -6,14 +6,15 @@ import { playwright } from '@vitest/browser-playwright';
 const source = file => fileURLToPath( new URL( `./src/${ file }`, import.meta.url ) );
 const browserTests = [
 	'test/unit/src/loaders/ImageBitmapLoader.tests.js',
-	'test/unit/src/loaders/ImageLoader.tests.js'
+	'test/unit/src/loaders/ImageLoader.tests.js',
+	'test/unit/src/nodes/display/ViewportDepthTextureNode.tests.js',
+	'test/unit/src/nodes/display/ViewportTextureNode.tests.js'
 ];
 const addonsBrowserTests = [
 	'test/unit/addons/loaders/GLTFLoader.tests.js',
 	'test/unit/addons/loaders/USDLoader.tests.js',
 	'test/unit/addons/loaders/FBXLoader.tests.js',
-	'test/unit/addons/loaders/MaterialXLoader.tests.js',
-	'test/unit/addons/postprocessing/GTAOPass.tests.js'
+	'test/unit/addons/loaders/MaterialXLoader.tests.js'
 ];
 const alias = {
 	'three/tsl': source( 'Three.TSL.js' ),
@@ -23,7 +24,9 @@ const alias = {
 const setupFiles = [ './test/unit/utils/console-wrapper.js' ];
 const gpuTests = [
 	'test/unit/src/nodes/tsl/!(TSLCore).tests.js',
-	'test/unit/src/nodes/lighting/EnvironmentNode.tests.js'
+	'test/unit/src/nodes/lighting/EnvironmentNode.tests.js',
+	'test/unit/src/renderers/webgpu/WebGPUBackend.tests.js',
+	'test/unit/addons/tsl/RNoise.tests.js'
 ];
 const maxWorkers = Math.max( 1, Math.floor( availableParallelism() * 0.75 ) );
 // Preserve the former unit runner's Vulkan/lavapipe setup on Ubuntu.
@@ -77,7 +80,7 @@ export default defineConfig( {
 					environment: 'node',
 					isolate: false,
 					include: [ 'test/unit/addons/**/*.tests.js' ],
-					exclude: addonsBrowserTests,
+					exclude: [ ...addonsBrowserTests, ...gpuTests ],
 					setupFiles
 				}
 			},

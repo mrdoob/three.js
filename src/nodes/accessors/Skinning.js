@@ -5,8 +5,7 @@ import { OnObjectUpdate } from '../utils/EventNode.js';
 import { normalLocal } from './Normal.js';
 import { positionLocal, positionPrevious } from './Position.js';
 import { tangentLocal } from './Tangent.js';
-import { reference, referenceBuffer } from './ReferenceNode.js';
-import { buffer } from './BufferNode.js';
+import { reference } from './ReferenceNode.js';
 import { storage } from './StorageBufferNode.js';
 import { texture } from './TextureNode.js';
 import { textureSize } from './TextureSizeNode.js';
@@ -14,9 +13,11 @@ import { instanceIndex } from '../core/IndexNode.js';
 
 import { InstancedBufferAttribute } from '../../core/InstancedBufferAttribute.js';
 import { DataTexture } from '../../textures/DataTexture.js';
+import { Matrix4 } from '../../math/Matrix4.js';
 import { RGBAFormat, FloatType } from '../../constants.js';
 
 const _skeletonsUpdated = /*@__PURE__*/ new WeakMap();
+const _bindMatrices = /*@__PURE__*/ new WeakMap();
 
 /**
  * Creates an accessor for bone matrices stored in a bone texture.
@@ -47,44 +48,30 @@ function getBoneTextureMatrices( boneTexture ) {
 }
 
 /**
- * Creates the bone matrices node. Skeletons that fit within the uniform buffer limit
- * use a uniform buffer, larger skeletons fall back to a bone texture.
+ * Creates the bone matrices node. The matrices live in the skeleton's bone texture,
+ * which is shared by every mesh and render pass using the skeleton and uploaded once
+ * per frame.
  *
- * @param {NodeBuilder} builder - The current node builder.
  * @param {Skeleton} skeleton - The skeleton.
  * @returns {Object} The bone matrices node.
  */
-function getBoneMatricesNode( builder, skeleton ) {
+function getBoneMatricesNode( skeleton ) {
 
-	let node;
+	if ( skeleton.boneTexture === null ) skeleton.computeBoneTexture();
 
-	const uniformBufferSize = skeleton.bones.length * 16 * 4;
+	const boneTexture = texture( skeleton.boneTexture );
 
-	if ( uniformBufferSize <= builder.getUniformBufferLimit() ) {
+	OnObjectUpdate( ( { object } ) => {
 
-		node = referenceBuffer( 'skeleton.boneMatrices', 'mat4', skeleton.bones.length );
-
-	} else {
+		const skeleton = object.skeleton;
 
 		if ( skeleton.boneTexture === null ) skeleton.computeBoneTexture();
 
-		const boneTexture = texture( skeleton.boneTexture );
+		boneTexture.value = skeleton.boneTexture;
 
-		OnObjectUpdate( ( { object } ) => {
+	} );
 
-			const skeleton = object.skeleton;
-
-			if ( skeleton.boneTexture === null ) skeleton.computeBoneTexture();
-
-			boneTexture.value = skeleton.boneTexture;
-
-		} );
-
-		node = getBoneTextureMatrices( boneTexture );
-
-	}
-
-	return node;
+	return getBoneTextureMatrices( boneTexture );
 
 }
 
@@ -189,35 +176,60 @@ function setupPreviousBoneData( skeleton ) {
 /**
  * Creates the bone matrices node of the previous frame.
  *
- * @param {NodeBuilder} builder - The current node builder.
  * @param {Skeleton} skeleton - The skeleton.
  * @returns {Object} The previous bone matrices node.
  */
-function getPreviousBoneMatricesNode( builder, skeleton ) {
-
-	let node;
+function getPreviousBoneMatricesNode( skeleton ) {
 
 	setupPreviousBoneData( skeleton );
 
-	const uniformBufferSize = skeleton.bones.length * 16 * 4;
+	const previousBoneTexture = texture( skeleton.previousBoneTexture );
 
-	if ( uniformBufferSize <= builder.getUniformBufferLimit() ) {
+	OnObjectUpdate( ( { object } ) => {
 
-		node = referenceBuffer( 'skeleton.previousBoneMatrices', 'mat4', skeleton.bones.length );
+		previousBoneTexture.value = object.skeleton.previousBoneTexture;
 
-	} else {
+	} );
 
-		const previousBoneTexture = texture( skeleton.previousBoneTexture );
+	return getBoneTextureMatrices( previousBoneTexture );
 
-		OnObjectUpdate( ( { object } ) => {
+}
 
-			previousBoneTexture.value = object.skeleton.previousBoneTexture;
+/**
+ * Creates the inverse bind matrix node of the previous frame.
+ *
+ * @returns {UniformNode<mat4>} The previous inverse bind matrix node.
+ */
+function getPreviousBindMatrixInverseNode() {
 
-		} );
+	const node = uniform( new Matrix4() );
 
-		node = getBoneTextureMatrices( previousBoneTexture );
+	OnObjectUpdate( ( { object, frameId } ) => {
 
-	}
+		let data = _bindMatrices.get( object );
+
+		if ( data === undefined ) {
+
+			data = {
+				frameId,
+				previousBindMatrixInverse: object.bindMatrixInverse.clone(),
+				currentBindMatrixInverse: object.bindMatrixInverse.clone()
+			};
+
+			_bindMatrices.set( object, data );
+
+		} else if ( data.frameId !== frameId ) {
+
+			data.frameId = frameId;
+
+			data.previousBindMatrixInverse.copy( data.currentBindMatrixInverse );
+			data.currentBindMatrixInverse.copy( object.bindMatrixInverse );
+
+		}
+
+		node.value.copy( data.previousBindMatrixInverse );
+
+	} );
 
 	return node;
 
@@ -237,7 +249,7 @@ export const skinning = /*@__PURE__*/ Fn( ( [ skinnedMesh ], builder ) => {
 	const skinWeightNode = attribute( 'skinWeight', 'vec4' );
 	const bindMatrixNode = reference( 'bindMatrix', 'mat4' );
 	const bindMatrixInverseNode = reference( 'bindMatrixInverse', 'mat4' );
-	const boneMatricesNode = getBoneMatricesNode( builder, skinnedMesh.skeleton );
+	const boneMatricesNode = getBoneMatricesNode( skinnedMesh.skeleton );
 	const needsPreviousData = builder.needsPreviousData();
 
 	OnObjectUpdate( ( { object, frameId } ) => {
@@ -270,8 +282,10 @@ export const skinning = /*@__PURE__*/ Fn( ( [ skinnedMesh ], builder ) => {
 
 	if ( needsPreviousData ) {
 
-		const previousBoneMatricesNode = getPreviousBoneMatricesNode( builder, skinnedMesh.skeleton );
-		const previousSkinnedPosition = getSkinnedPosition( previousBoneMatricesNode, positionPrevious, bindMatrixNode, bindMatrixInverseNode, skinIndexNode, skinWeightNode );
+		const previousBoneMatricesNode = getPreviousBoneMatricesNode( skinnedMesh.skeleton );
+		const previousBindMatrixInverseNode = getPreviousBindMatrixInverseNode();
+
+		const previousSkinnedPosition = getSkinnedPosition( previousBoneMatricesNode, positionPrevious, bindMatrixNode, previousBindMatrixInverseNode, skinIndexNode, skinWeightNode );
 
 		positionPrevious.assign( previousSkinnedPosition );
 
@@ -312,9 +326,12 @@ export const computeSkinning = /*@__PURE__*/ Fn( ( [ skinnedMesh, toPosition = n
 	const skinWeightNode = storage( new InstancedBufferAttribute( skinnedMesh.geometry.getAttribute( 'skinWeight' ).array, 4 ), 'vec4' ).setPBO( true ).toReadOnly().element( instanceIndex ).toVar();
 	const bindMatrixNode = uniform( skinnedMesh.bindMatrix, 'mat4' );
 	const bindMatrixInverseNode = uniform( skinnedMesh.bindMatrixInverse, 'mat4' );
-	const boneMatricesNode = buffer( skinnedMesh.skeleton.boneMatrices, 'mat4', skinnedMesh.skeleton.bones.length );
 
 	const skeleton = skinnedMesh.skeleton;
+
+	if ( skeleton.boneTexture === null ) skeleton.computeBoneTexture();
+
+	const boneMatricesNode = getBoneTextureMatrices( texture( skeleton.boneTexture ) );
 
 	OnObjectUpdate( ( { frameId } ) => {
 
@@ -344,7 +361,7 @@ export const computeSkinning = /*@__PURE__*/ Fn( ( [ skinnedMesh, toPosition = n
 
 		setupPreviousBoneData( skeleton );
 
-		const previousBoneMatricesNode = buffer( skeleton.previousBoneMatrices, 'mat4', skeleton.bones.length );
+		const previousBoneMatricesNode = getBoneTextureMatrices( texture( skeleton.previousBoneTexture ) );
 		const previousSkinnedPosition = getSkinnedPosition( previousBoneMatricesNode, positionPrevious, bindMatrixNode, bindMatrixInverseNode, skinIndexNode, skinWeightNode );
 
 		positionPrevious.assign( previousSkinnedPosition );

@@ -142,6 +142,10 @@ describe( 'Maths', () => {
 			a.set( zero3, 0 );
 			assert.ok( a.containsPoint( a.center ), 'Passed!' );
 
+			a.makeEmpty();
+			assert.ok( ! a.containsPoint( a.center ), 'Empty sphere contains no points' );
+			assert.ok( ! a.containsPoint( new Vector3( 0.5, 0, 0 ) ), 'Empty sphere contains no points' );
+
 		} );
 
 		test( 'distanceToPoint', () => {
@@ -161,6 +165,11 @@ describe( 'Maths', () => {
 
 			assert.ok( a.intersectsSphere( b ), 'Passed!' );
 			assert.ok( ! a.intersectsSphere( c ), 'Passed!' );
+
+			const d = new Sphere( zero3.clone(), 3 );
+			const e = new Sphere( new Vector3( 1, 0, 0 ), - 1 );
+			assert.ok( ! d.intersectsSphere( e ), 'Empty sphere intersects nothing' );
+			assert.ok( ! e.intersectsSphere( d ), 'Empty sphere intersects nothing' );
 
 		} );
 

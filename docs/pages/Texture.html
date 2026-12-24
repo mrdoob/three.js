@@ -15,7 +15,9 @@
 			<header>
 				<div class="class-description"><p>Base class for all textures.</p>
 <p>Note: After the initial use of a texture, its dimensions, format, and type
-cannot be changed. Instead, call <a href="Texture.html#dispose">Texture#dispose</a> on the texture and instantiate a new one.</p></div>
+cannot be changed. Instead, call <a href="Texture.html#dispose">Texture#dispose</a> on the texture and instantiate a new one.
+Changing sampling or upload parameters like wrap modes, filters, anisotropy or <code>flipY</code>
+after the initial use requires setting <a href="Texture.html#needsUpdate">Texture#needsUpdate</a> to <code>true</code>.</p></div>
 			</header>
 			<article>
 				<div class="container-overview">
@@ -158,7 +160,8 @@ to the center of the texture. Default is <code>(0, 0)</code>, the lower left.</p
 				<div class="member">
 					<h3 class="name" id="depth" translate="no">.<a href="#depth">depth</a> </h3>
 					<div class="description">
-						<p>The depth of the texture in pixels.</p>
+						<p>The depth of the texture in pixels, read from <code>image.depth</code>. Returns <code>0</code> if the
+image has no depth, e.g. for cube textures and image, canvas or video sources.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -166,8 +169,9 @@ to the center of the texture. Default is <code>(0, 0)</code>, the lower left.</p
 					<div class="description">
 						<p>If set to <code>true</code>, the texture is flipped along the vertical axis when
 uploaded to the GPU.</p>
-<p>Note that this property has no effect when using <code>ImageBitmap</code>. You need to
-configure the flip on bitmap creation instead.</p>
+<p>Note that with <code>WebGLRenderer</code> and the WebGL backend of <code>WebGPURenderer</code> this property
+has no effect when using <code>ImageBitmap</code>. You need to configure the flip on bitmap
+creation instead. The WebGPU backend applies this property to <code>ImageBitmap</code> as well.</p>
 						<p>Default is <code>true</code>.</p>
 					</div>
 				</div>
@@ -189,7 +193,8 @@ configure the flip on bitmap creation instead.</p>
 				<div class="member">
 					<h3 class="name" id="height" translate="no">.<a href="#height">height</a> </h3>
 					<div class="description">
-						<p>The height of the texture in pixels.</p>
+						<p>The height of the texture in pixels. Returns <code>0</code> for cube textures (whose
+<code>image</code> is an array) and when no image is set.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -306,7 +311,8 @@ pause the regeneration and write the mip levels yourself. Requires
 					<h3 class="name" id="needsPMREMUpdate" translate="no">.<a href="#needsPMREMUpdate">needsPMREMUpdate</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
 						<p>Setting this property to <code>true</code> indicates the engine the PMREM
-must be regenerated.</p>
+must be regenerated. Note that <code>WebGLRenderer</code> only honors this
+property for render target textures.</p>
 						<p>Default is <code>false</code>.</p>
 					</div>
 				</div>
@@ -346,8 +352,8 @@ in each direction U and V. Typical range is <code>0.0</code> to <code>1.0</code>
 				<div class="member">
 					<h3 class="name" id="pmremVersion" translate="no">.<a href="#pmremVersion">pmremVersion</a><span class="type-signature"> : number</span> <span class="type-signature">(readonly) </span></h3>
 					<div class="description">
-						<p>Indicates whether this texture should be processed by <code>PMREMGenerator</code> or not
-(only relevant for render target textures).</p>
+						<p>Counts how many times <a href="Texture.html#needsPMREMUpdate">Texture#needsPMREMUpdate</a> was set to <code>true</code>. Used
+by the renderer to detect when the PMREM of this texture must be regenerated.</p>
 						<p>Default is <code>0</code>.</p>
 					</div>
 				</div>
@@ -356,8 +362,9 @@ in each direction U and V. Typical range is <code>0.0</code> to <code>1.0</code>
 					<div class="description">
 						<p>If set to <code>true</code>, the alpha channel, if present, is multiplied into the
 color channels when the texture is uploaded to the GPU.</p>
-<p>Note that this property has no effect when using <code>ImageBitmap</code>. You need to
-configure premultiply alpha on bitmap creation instead.</p>
+<p>Note that with <code>WebGLRenderer</code> and the WebGL backend of <code>WebGPURenderer</code> this property
+has no effect when using <code>ImageBitmap</code>. You need to configure premultiply alpha on bitmap
+creation instead. The WebGPU backend applies this property to <code>ImageBitmap</code> as well.</p>
 						<p>Default is <code>false</code>.</p>
 					</div>
 				</div>
@@ -414,8 +421,8 @@ The allowable values are <code>1</code> (byte-alignment), <code>2</code> (rows a
 				<div class="member">
 					<h3 class="name" id="updateRanges" translate="no">.<a href="#updateRanges">updateRanges</a><span class="type-signature"> : Array.&lt;Object></span> </h3>
 					<div class="description">
-						<p>This can be used to only update a subregion or specific rows of the texture (for example, just the
-first 3 rows). Use the <code>addUpdateRange()</code> function to add ranges to this array.</p>
+						<p>This can be used to only update parts of a data texture (for example, just a few rows).
+Use the <code>addUpdateRange()</code> function to add ranges to this array.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -441,7 +448,8 @@ should not hold references to functions as these will not be cloned.</p>
 				<div class="member">
 					<h3 class="name" id="width" translate="no">.<a href="#width">width</a> </h3>
 					<div class="description">
-						<p>The width of the texture in pixels.</p>
+						<p>The width of the texture in pixels. Returns <code>0</code> for cube textures (whose
+<code>image</code> is an array) and when no image is set.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -455,7 +463,7 @@ should not hold references to functions as these will not be cloned.</p>
 				<div class="member">
 					<h3 class="name" id="wrapT" translate="no">.<a href="#wrapT">wrapT</a><span class="type-signature"> : <a href="global.html#RepeatWrapping">RepeatWrapping</a> | <a href="global.html#ClampToEdgeWrapping">ClampToEdgeWrapping</a> | <a href="global.html#MirroredRepeatWrapping">MirroredRepeatWrapping</a></span> </h3>
 					<div class="description">
-						<p>This defines how the texture is wrapped horizontally and corresponds to
+						<p>This defines how the texture is wrapped vertically and corresponds to
 <em>V</em> in UV mapping.</p>
 						<p>Default is <code>ClampToEdgeWrapping</code>.</p>
 					</div>
@@ -487,6 +495,9 @@ should not hold references to functions as these will not be cloned.</p>
 					<div class="method">
 						<div class="description">
 							<p>Adds a range of data in the data texture to be updated on the GPU.</p>
+<p>Update ranges assume four components per texel, so they currently only work with <code>RGBAFormat</code>.
+Each range must stay within a single row of the texture. To update several rows, add one
+range per row. Update ranges are only supported in <code>WebGLRenderer</code>.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -495,7 +506,7 @@ should not hold references to functions as these will not be cloned.</p>
 										<strong translate="no">start</strong>
 									</td>
 									<td class="description last">
-										<p>Position at which to start update.</p>
+										<p>Index of the first array element to update.</p>
 									</td>
 								</tr>
 								<tr>
@@ -503,7 +514,7 @@ should not hold references to functions as these will not be cloned.</p>
 										<strong translate="no">count</strong>
 									</td>
 									<td class="description last">
-										<p>The number of components to update.</p>
+										<p>The number of array elements to update.</p>
 									</td>
 								</tr>
 							</tbody>

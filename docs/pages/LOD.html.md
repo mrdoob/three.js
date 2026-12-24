@@ -44,6 +44,12 @@ Default is `true`.
 
 This array holds the LOD levels.
 
+### .transition : boolean
+
+Whether adjacent levels crossfade instead of switching at once. The `hysteresis` of a level becomes the band before its distance over which it fades in while the previous level fades out: both levels are visible in the band, their materials blend them with [lodTransition](TSL.html#lodTransition) or [lodDither](TSL.html#lodDither).
+
+Default is `false`.
+
 ## Methods
 
 ### .addLevel( object : Object3D, distance : number, hysteresis : number ) : LOD
@@ -62,7 +68,7 @@ Default is `0`.
 
 **hysteresis**
 
-Threshold used to avoid flickering at LOD boundaries, as a fraction of distance.
+Threshold used to avoid flickering at LOD boundaries, as a fraction of distance. With [LOD#transition](LOD.html#transition), the band before the distance over which this level crossfades with the previous one.
 
 Default is `0`.
 
@@ -76,13 +82,19 @@ Returns the currently active LOD level index.
 
 ### .getObjectForDistance( distance : number ) : Object3D
 
-Returns a reference to the first 3D object that is greater than the given distance.
+Returns a reference to the 3D object of the level that is active at the given distance, i.e. the last level whose distance (reduced by `distance * hysteresis` if its object is visible) is less than or equal to the given distance, or the first level if there is none.
 
 **distance**
 
 The LOD distance.
 
-**Returns:** The found 3D object. `null` if no 3D object has been found.
+**Returns:** The found 3D object. `null` if no levels are defined.
+
+### .getTransitionProgress() : number
+
+Returns the progress of the crossfade from the current level to the next one, from `0` to `1`. `0` when the current level is drawn alone, see [LOD#transition](LOD.html#transition).
+
+**Returns:** The progress of the transition.
 
 ### .raycast( raycaster : Raycaster, intersects : Array.<Object> )
 
@@ -100,7 +112,7 @@ The target array that holds the intersection points.
 
 ### .removeLevel( distance : number ) : boolean
 
-Removes an existing level, based on the distance from the camera. Returns `true` when the level has been removed. Otherwise `false`.
+Removes the level whose distance value equals the given distance. Returns `true` when the level has been removed. Otherwise `false`.
 
 **distance**
 

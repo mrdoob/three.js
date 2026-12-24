@@ -1,6 +1,6 @@
 {
   "name": "three",
-  "version": "0.187.0",
+  "version": "0.188.0",
   "description": "JavaScript 3D library",
   "type": "module",
   "main": "./build/three.cjs",
@@ -96,8 +96,8 @@
   "devDependencies": {
     "@eslint/js": "^9.0.0",
     "@playwright/test": "^1.64.1",
-    "@rollup/plugin-node-resolve": "^16.0.0",
-    "@rollup/plugin-terser": "^1.0.0",
+    "@rollup/plugin-node-resolve": "^16.1.0",
+    "@rollup/plugin-terser": "^1.1.0",
     "@vitest/browser-playwright": "^5.0.5",
     "eslint": "^10.8.0",
     "eslint-config-mdcs": "^5.0.0",
@@ -107,9 +107,8 @@
     "globals": "^17.0.0",
     "jpeg-js": "^0.4.4",
     "jsdoc": "^4.0.5",
-    "magic-string": "^1.0.0",
     "pngjs": "^7.0.0",
-    "rollup": "^4.6.0",
+    "rollup": "^5.1.0",
     "turndown": "^7.2.2",
     "vitest": "^5.0.5"
   },

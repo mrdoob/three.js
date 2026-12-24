@@ -1,6 +1,8 @@
-import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4, DepthTexture } from 'three/webgpu';
-import { float, Fn, max, texture, uniform, uv, vec2, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline } from 'three/tsl';
-import { clipAABB, computeHaltonOffsets, flickerReduction, sampleCurrentDepth, samplePreviousDepth } from '../utils/TAAUtils.js';
+import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
+import { float, Fn, max, texture, uniform, uv, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, safeHalfFloat } from 'three/tsl';
+import { clipAABB, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
+import { haltonSequence } from '../../math/Halton.js';
+import { Reprojection } from '../../utils/Reprojection.js';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -88,8 +90,8 @@ class TRAANode extends Node {
 		this.camera = camera;
 
 		/**
-		 * When the difference between the current and previous depth goes above this threshold,
-		 * the history is considered invalid.
+		 * The normalized depth difference above which history is rejected when
+		 * `useMotionDepthTest` is disabled.
 		 *
 		 * @type {number}
 		 * @default 0.0005
@@ -122,6 +124,17 @@ class TRAANode extends Node {
 		this.useSubpixelCorrection = true;
 
 		/**
+		 * Enables motion-aware disocclusion testing. Use it when objects flicker while they move
+		 * together with the camera, e.g. with a follow camera.
+		 *
+		 * Set before building the node and use `vec3( velocity, velocityViewZ )` as the velocity output.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.useMotionDepthTest = false;
+
+		/**
 		 * The jitter index selects the current camera offset value.
 		 *
 		 * @private
@@ -145,7 +158,7 @@ class TRAANode extends Node {
 		 * @type {?RenderTarget}
 		 */
 		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._historyRenderTarget.texture.name = 'TRAANode.history';
+		this._historyRenderTarget.texture.name = 'TRAA / History';
 
 		/**
 		 * The render target for the resolve.
@@ -154,16 +167,7 @@ class TRAANode extends Node {
 		 * @type {?RenderTarget}
 		 */
 		this._resolveRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._resolveRenderTarget.texture.name = 'TRAANode.resolve';
-
-		/**
-		 * The render target that holds the depth of the previous frame.
-		 *
-		 * @private
-		 * @type {RenderTarget}
-		 */
-		this._previousDepthRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, depthTexture: new DepthTexture(), count: 0 } );
-		this._previousDepthRenderTarget.depthTexture.name = 'TRAANode.previousDepth';
+		this._resolveRenderTarget.texture.name = 'TRAA / Resolve';
 
 		/**
 		 * Material used for the resolve step.
@@ -172,7 +176,7 @@ class TRAANode extends Node {
 		 * @type {NodeMaterial}
 		 */
 		this._resolveMaterial = new NodeMaterial();
-		this._resolveMaterial.name = 'TRAA.resolve';
+		this._resolveMaterial.name = 'TRAA / Resolve';
 
 		/**
 		 * The result of the effect is represented as a separate texture node.
@@ -208,46 +212,6 @@ class TRAANode extends Node {
 		this._cameraNearFar = uniform( new Vector2() );
 
 		/**
-		 * A uniform node holding the camera world matrix.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._cameraWorldMatrix = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the camera world matrix inverse.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._cameraWorldMatrixInverse = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the camera projection matrix inverse.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._cameraProjectionMatrixInverse = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the previous frame's view matrix.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._previousCameraWorldMatrix = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the previous frame's projection matrix inverse.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._previousCameraProjectionMatrixInverse = uniform( new Matrix4() );
-
-		/**
 		 * A texture node for the history.
 		 *
 		 * @private
@@ -256,12 +220,13 @@ class TRAANode extends Node {
 		this._historyTextureNode = texture( this._historyRenderTarget.texture );
 
 		/**
-		 * A texture node for the previous depth buffer.
+		 * Maps the current frame to the previous one.
 		 *
 		 * @private
-		 * @type {TextureNode}
+		 * @type {Reprojection}
 		 */
-		this._previousDepthNode = texture( this._previousDepthRenderTarget.depthTexture );
+		this._reprojection = new Reprojection( depthNode, velocityNode, camera );
+		this._reprojection.previousDepthNode.value.name = 'TRAA / Previous Depth';
 
 		/**
 		 * The node used to render the scene's velocity.
@@ -294,16 +259,6 @@ class TRAANode extends Node {
 
 		this._historyRenderTarget.setSize( width, height );
 		this._resolveRenderTarget.setSize( width, height );
-
-		const previousDepthTexture = this._previousDepthRenderTarget.depthTexture;
-
-		if ( previousDepthTexture.image.width !== width || previousDepthTexture.image.height !== height ) {
-
-			previousDepthTexture.image.width = width;
-			previousDepthTexture.image.height = height;
-			previousDepthTexture.needsUpdate = true;
-
-		}
 
 		this._invSize.value.set( 1 / width, 1 / height );
 
@@ -371,17 +326,7 @@ class TRAANode extends Node {
 
 		const { renderer } = frame;
 
-		// store previous frame matrices before updating current ones
-
-		this._previousCameraWorldMatrix.value.copy( this._cameraWorldMatrix.value );
-		this._previousCameraProjectionMatrixInverse.value.copy( this._cameraProjectionMatrixInverse.value );
-
-		// update camera matrices uniforms
-
 		this._cameraNearFar.value.set( this.camera.near, this.camera.far );
-		this._cameraWorldMatrix.value.copy( this.camera.matrixWorld );
-		this._cameraWorldMatrixInverse.value.copy( this.camera.matrixWorldInverse );
-		this._cameraProjectionMatrixInverse.value.copy( this.camera.projectionMatrixInverse );
 
 		// keep the TRAA in sync with the dimensions of the beauty node
 
@@ -394,7 +339,8 @@ class TRAANode extends Node {
 
 		//
 
-		const needsRestart = this._historyRenderTarget.width !== width || this._historyRenderTarget.height !== height;
+		const needsRestart = this._reprojection.needsHistoryReset() ||
+			this._historyRenderTarget.width !== width || this._historyRenderTarget.height !== height;
 		this.setSize( width, height );
 
 		// swap history and resolve
@@ -425,21 +371,9 @@ class TRAANode extends Node {
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
 
-		// Copy current depth to previous depth buffer
+		// store the depth and camera matrices for the next frame
 
-		const size = renderer.getDrawingBufferSize( _size );
-
-		// only allow the depth copy if the dimensions of the history render target match with the drawing
-		// render buffer and thus the depth texture of the scene. For some reasons, there are timing issues
-		// with WebGPU resulting in different size of the drawing buffer and the beauty render target when
-		// resizing the browser window. This does not happen with the WebGL backend
-
-		if ( this._historyRenderTarget.height === size.height && this._historyRenderTarget.width === size.width ) {
-
-			const currentDepth = this.depthNode.value;
-			renderer.copyTextureToTexture( currentDepth, this._previousDepthRenderTarget.depthTexture );
-
-		}
+		this._reprojection.update( renderer );
 
 		// restore
 
@@ -478,9 +412,6 @@ class TRAANode extends Node {
 
 		}
 
-		this._previousDepthRenderTarget.depthTexture.format = this.depthNode.value.format;
-		this._previousDepthRenderTarget.depthTexture.type = this.depthNode.value.type;
-
 		if ( builder.context.velocity !== undefined ) {
 
 			this._velocityNode = builder.context.velocity;
@@ -509,10 +440,14 @@ class TRAANode extends Node {
 			const moment1 = currentColor.toVar();
 			const moment2 = currentColor.pow2().toVar();
 
+			const maxTexel = ivec2( this.beautyNode.size() ).sub( 1 ).toConst();
+
 			for ( const [ x, y ] of offsets ) {
 
-				// Use max() to prevent NaN values from propagating.
-				const neighbor = this.beautyNode.offset( ivec2( x, y ) ).load( positionTexel ).max( 0 );
+				// Use safeHalfFloat() to prevent NaN, negative and infinite values from propagating.
+				// The load is clamped since it can read outside the image at the viewport edges.
+				const neighborTexel = ivec2( positionTexel ).add( ivec2( x, y ) ).clamp( ivec2( 0 ), maxTexel );
+				const neighbor = safeHalfFloat( this.beautyNode.load( neighborTexel ) );
 				moment1.addAssign( neighbor );
 				moment2.addAssign( neighbor.pow2() );
 
@@ -552,27 +487,36 @@ class TRAANode extends Node {
 			const closestDepth = currentDepth.get( 'closestDepth' );
 			const closestPositionTexel = currentDepth.get( 'closestPositionTexel' );
 			const farthestDepth = currentDepth.get( 'farthestDepth' );
+			const farthestPositionTexel = currentDepth.get( 'farthestPositionTexel' );
 
-			// convert the NDC offset to UV offset
+			const historyUV = this._reprojection.getHistoryUV( uvNode, closestPositionTexel ).toConst();
 
-			const offsetUV = this.velocityNode.load( closestPositionTexel ).xy.mul( vec2( 0.5, - 0.5 ) );
+			let isValidUV = historyUV.greaterThanEqual( 0 ).all().and( historyUV.lessThanEqual( 1 ).all() );
+			let isDisocclusion;
 
-			// sample the previous depth
+			if ( this.useMotionDepthTest ) {
 
-			const historyUV = uvNode.sub( offsetUV );
-			const previousDepth = samplePreviousDepth( this._previousDepthNode, historyUV, this._previousCameraProjectionMatrixInverse, this._previousCameraWorldMatrix, this._cameraWorldMatrixInverse, this._cameraNearFar, this.camera );
+				const depthTest = this._reprojection.getMotionDepthTest( historyUV, closestPositionTexel, farthestPositionTexel, this._cameraNearFar );
 
-			// history is considered valid when the UV is in range and there's no disocclusion except on edges
+				isDisocclusion = depthTest.isDisocclusion;
 
-			const isValidUV = historyUV.greaterThanEqual( 0 ).all().and( historyUV.lessThanEqual( 1 ).all() );
+				// A surface outside the previous camera's clip range has no history, even on edges.
+				isValidUV = isValidUV.and( depthTest.isInRange );
+
+			} else {
+
+				const previousDepth = this._reprojection.getPreviousDepth( historyUV, this._cameraNearFar );
+				isDisocclusion = closestDepth.sub( previousDepth ).greaterThan( this.depthThreshold );
+
+			}
+
 			const isEdge = farthestDepth.sub( closestDepth ).greaterThan( this.edgeDepthDiff );
-			const isDisocclusion = closestDepth.sub( previousDepth ).greaterThan( this.depthThreshold );
 			const hasValidHistory = isValidUV.and( isEdge.or( isDisocclusion.not() ) );
 
-			// sample the current and previous colors
+			// sample the current and previous colors, sanitized since a NaN or infinite value would never leave the history
 
-			const currentColor = this.beautyNode.sample( uvNode );
-			const historyColor = historyNode.sample( historyUV );
+			const currentColor = safeHalfFloat( this.beautyNode.sample( uvNode ) );
+			const historyColor = safeHalfFloat( historyNode.sample( historyUV ) );
 
 			// increase the weight towards the current frame under motion
 
@@ -582,7 +526,7 @@ class TRAANode extends Node {
 			if ( this.useSubpixelCorrection ) {
 
 				// Increase the minimum weight towards the current frame when the velocity is more subpixel.
-				currentWeight.addAssign( subpixelCorrection( offsetUV, textureSize ).mul( 0.25 ) );
+				currentWeight.addAssign( subpixelCorrection( uvNode.sub( historyUV ), textureSize ).mul( 0.25 ) );
 
 			}
 
@@ -604,7 +548,8 @@ class TRAANode extends Node {
 		// materials
 
 		this._resolveMaterial.contextNode = context( builder.getSharedContext() );
-		this._resolveMaterial.colorNode = resolve();
+		this._resolveMaterial.fragmentNode = resolve();
+		this._resolveMaterial.needsUpdate = true;
 
 		return this._textureNode;
 
@@ -620,7 +565,8 @@ class TRAANode extends Node {
 
 		this._historyRenderTarget.dispose();
 		this._resolveRenderTarget.dispose();
-		this._previousDepthRenderTarget.dispose();
+
+		this._reprojection.dispose();
 
 		this._resolveMaterial.dispose();
 
@@ -630,7 +576,7 @@ class TRAANode extends Node {
 
 export default TRAANode;
 
-const _haltonOffsets = /*@__PURE__*/ computeHaltonOffsets( 32 );
+const _haltonOffsets = /*@__PURE__*/ haltonSequence( 2, 3, 32 );
 
 /**
  * TSL function for creating a TRAA node for Temporal Reprojection Anti-Aliasing.

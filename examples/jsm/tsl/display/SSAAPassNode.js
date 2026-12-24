@@ -1,6 +1,7 @@
 import { AdditiveBlending, Color, Vector2, PassNode, QuadMesh, NodeMaterial } from 'three/webgpu';
-import { uniform, mrt, texture, getTextureIndex, unpremultiplyAlpha } from 'three/tsl';
+import { uniform, mrt, texture, unpremultiplyAlpha } from 'three/tsl';
 
+const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
 const _clearColor = /*@__PURE__*/ new Color();
 
@@ -78,12 +79,13 @@ class SSAAPassNode extends PassNode {
 		this._sampleRenderTarget = null;
 
 		/**
-		 * Reference to the internal quad mesh.
+		 * The material that accumulates the samples.
 		 *
 		 * @private
-		 * @type {QuadMesh}
+		 * @type {?NodeMaterial}
+		 * @default null
 		 */
-		this._quadMesh = new QuadMesh();
+		this._material = null;
 
 	}
 
@@ -140,8 +142,12 @@ class SSAAPassNode extends PassNode {
 
 		// render the scene multiple times, each slightly jitter offset from the last and accumulate the results.
 
+		const sceneName = scene.name;
+		const passName = this.name || 'SSAA';
+
 		for ( let i = 0; i < jitterOffsets.length; i ++ ) {
 
+			const sampleName = `${ passName } / ${ i + 1 }`;
 			const jitterOffset = jitterOffsets[ i ];
 
 			if ( camera.setViewOffset ) {
@@ -173,7 +179,9 @@ class SSAAPassNode extends PassNode {
 
 			renderer.setRenderTarget( this._sampleRenderTarget );
 			renderer.clear();
+			scene.name = `${ sampleName } / Sample`;
 			renderer.render( scene, camera );
+			scene.name = sceneName;
 
 			// accumulation
 
@@ -188,7 +196,9 @@ class SSAAPassNode extends PassNode {
 
 			}
 
-			this._quadMesh.render( renderer );
+			_quadMesh.material = this._material;
+			_quadMesh.name = `${ sampleName } / Accumulate`;
+			_quadMesh.render( renderer );
 
 		}
 
@@ -242,15 +252,9 @@ class SSAAPassNode extends PassNode {
 
 			const outputs = {};
 
-			for ( const name in passMRT.outputNodes ) {
+			for ( const sampleTarget of this._sampleRenderTarget.textures ) {
 
-				const index = getTextureIndex( this._sampleRenderTarget.textures, name );
-
-				if ( index >= 0 ) {
-
-					outputs[ name ] = texture( this._sampleRenderTarget.textures[ index ] ).mul( this.sampleWeight );
-
-				}
+				outputs[ sampleTarget.name ] = texture( sampleTarget ).mul( this.sampleWeight );
 
 			}
 
@@ -262,14 +266,15 @@ class SSAAPassNode extends PassNode {
 
 		}
 
-		this._quadMesh.material = new NodeMaterial();
-		this._quadMesh.material.fragmentNode = unpremultiplyAlpha( sampleTexture );
-		this._quadMesh.material.transparent = true;
-		this._quadMesh.material.depthTest = false;
-		this._quadMesh.material.depthWrite = false;
-		this._quadMesh.material.premultipliedAlpha = true;
-		this._quadMesh.material.blending = AdditiveBlending;
-		this._quadMesh.material.name = 'SSAA';
+		const material = this._material || ( this._material = new NodeMaterial() );
+		material.fragmentNode = unpremultiplyAlpha( sampleTexture );
+		material.transparent = true;
+		material.depthTest = false;
+		material.depthWrite = false;
+		material.premultipliedAlpha = true;
+		material.blending = AdditiveBlending;
+		material.name = 'SSAA';
+		material.needsUpdate = true;
 
 		return super.setup( builder );
 
@@ -286,6 +291,12 @@ class SSAAPassNode extends PassNode {
 		if ( this._sampleRenderTarget !== null ) {
 
 			this._sampleRenderTarget.dispose();
+
+		}
+
+		if ( this._material !== null ) {
+
+			this._material.dispose();
 
 		}
 

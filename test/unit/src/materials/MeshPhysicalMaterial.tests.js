@@ -73,6 +73,18 @@ describe( 'Materials', () => {
 
 		} );
 
+		test( 'fromJSON restores an infinite attenuationDistance', () => {
+
+			const source = new MeshPhysicalMaterial( { transmission: 1 } );
+			const json = JSON.parse( JSON.stringify( source.toJSON() ) );
+			const object = new MeshPhysicalMaterial( { attenuationDistance: 1 } );
+
+			object.fromJSON( json );
+
+			assert.strictEqual( object.attenuationDistance, Infinity, 'fromJSON() restores an attenuationDistance of Infinity.' );
+
+		} );
+
 		// PUBLIC
 		test( 'isMeshPhysicalMaterial', () => {
 

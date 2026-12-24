@@ -16,8 +16,7 @@ export { default as RenderPipeline } from './renderers/common/RenderPipeline.js'
 export { default as DirectRenderPipeline } from './renderers/common/DirectRenderPipeline.js';
 export { default as PostProcessing } from './renderers/common/PostProcessing.js';
 export { default as ReadbackBuffer } from './renderers/common/ReadbackBuffer.js';
-import * as RendererUtils from './renderers/common/RendererUtils.js';
-export { RendererUtils };
+export * as RendererUtils from './renderers/common/RendererUtils.js';
 export { default as CubeRenderTarget } from './renderers/common/CubeRenderTarget.js';
 export { default as StorageTexture } from './renderers/common/StorageTexture.js';
 export { default as Storage3DTexture } from './renderers/common/Storage3DTexture.js';
@@ -33,11 +32,11 @@ export { default as NodeMaterialLoader } from './loaders/nodes/NodeMaterialLoade
 export { default as InspectorBase } from './renderers/common/InspectorBase.js';
 export { default as CanvasTarget } from './renderers/common/CanvasTarget.js';
 export { default as BlendMode } from './renderers/common/BlendMode.js';
+export { default as GPUTimer } from './renderers/common/GPUTimer.js';
 export { default as GLSLNodeBuilder } from './renderers/webgl-fallback/nodes/GLSLNodeBuilder.js';
 export { default as BasicNodeLibrary } from './renderers/webgpu/nodes/BasicNodeLibrary.js';
 export { default as StandardNodeLibrary } from './renderers/webgpu/nodes/StandardNodeLibrary.js';
 export { default as WGSLNodeBuilder } from './renderers/webgpu/nodes/WGSLNodeBuilder.js';
 export { ClippingGroup } from './objects/ClippingGroup.js';
 export * from './nodes/Nodes.js';
-import * as TSL from './Three.TSL.js';
-export { TSL };
+export * as TSL from './Three.Nodes.js';

@@ -47,6 +47,11 @@
 	// or at positions its geometry alone knows nothing about
 	function getBoundingBox( object ) {
 
+		const geometry = object.geometry;
+
+		// Without its vertices, only the box the page kept, if any
+		if ( utils.hasVertexData( geometry ) === false ) return geometry.boundingBox;
+
 		if ( object.computeBoundingBox !== undefined ) {
 
 			object.computeBoundingBox();
@@ -54,7 +59,6 @@
 
 		}
 
-		const geometry = object.geometry;
 		if ( geometry.boundingBox === null ) geometry.computeBoundingBox();
 
 		return geometry.boundingBox;
@@ -218,7 +222,8 @@
 		if ( object.isLight ) return getLightShape( object, renderer );
 
 		const lines = [];
-		addBox( lines, getBoxCorners( getBoundingBox( object ), object.matrixWorld ) );
+		const box = getBoundingBox( object );
+		if ( box !== null ) addBox( lines, getBoxCorners( box, object.matrixWorld ) );
 
 		return { lines: lines, points: [] };
 

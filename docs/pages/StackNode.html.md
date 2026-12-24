@@ -40,6 +40,12 @@ The parent stack node.
 
 Default is `null`.
 
+### .unusedCalls : Set.<Node>
+
+The function calls of the code of this stack whose values are not used yet, e.g. `fn()`. A call is used when it is converted by `nodeObject()`, e.g. as parameter of another node. The call of a function that is not pure is a statement, otherwise it is dead code.
+
+Default is `null`.
+
 ## Methods
 
 ### .Case( …params : any ) : StackNode
@@ -141,6 +147,16 @@ The node of the stack that the node is added before.
 Default is `this._currentNode`.
 
 **Returns:** A reference to this stack node.
+
+### .isPure( builder : NodeBuilder ) : boolean
+
+Whether the nodes of this stack only declare variables and compute values, e.g. the body of a function which does not assign a value or call a function that is not pure. The output can be the call itself, e.g. of a function with layout.
+
+**builder**
+
+The current node builder.
+
+**Returns:** Whether the stack is pure.
 
 ## Source
 
