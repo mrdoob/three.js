@@ -133,9 +133,9 @@
 			const displacement = createMaterial( coords );
 			displacement.displacementMap = heightMap.value;
 
-			function createOcclusionMaterials( binaryRefine ) {
+			function createOcclusionMaterials( binaryRefine, silhouette ) {
 
-				const hit = parallaxOcclusionMapping( heightMap, coords, scale, { layers, binaryRefine } ).toVar();
+				const hit = parallaxOcclusionMapping( heightMap, coords, scale, { layers, binaryRefine, silhouette } ).toVar();
 
 				// Move the depth test along the view ray to the hit inside the wall.
 
@@ -157,8 +157,15 @@
 				'Displacement map': displacement
 			};
 
-			const interpolated = createOcclusionMaterials( false );
-			const refined = createOcclusionMaterials( true );
+			const pom = {
+				interpolated: createOcclusionMaterials( false, false ),
+				refined: createOcclusionMaterials( true, false )
+			};
+
+			const spom = {
+				interpolated: createOcclusionMaterials( false, true ),
+				refined: createOcclusionMaterials( true, true )
+			};
 
 			let grid;
 
@@ -191,6 +198,7 @@
 
 			function updateMaterial() {
 
+				const { refined, interpolated } = settings.silhouette ? spom : pom;
 				wall.material = materials[ settings.method ] || ( settings.binaryRefine ? refined : interpolated )[ settings.method ];
 
 				if ( wall.material === displacement && grid === undefined ) {
@@ -203,7 +211,7 @@
 
 			}
 
-			const settings = { method: 'Parallax occlusion + depth', binaryRefine: true, animate: true };
+			const settings = { method: 'Parallax occlusion + depth', binaryRefine: true, silhouette: false, animate: true };
 
 			updateMaterial();
 
@@ -211,6 +219,7 @@
 			gui.add( settings, 'method', [ 'Bump mapping', 'Parallax UV', 'Parallax occlusion', 'Parallax occlusion + depth', 'Displacement map' ] ).name( 'Method' ).onChange( updateMaterial );
 			gui.add( layers, 'value', 8, 64, 1 ).name( 'Max layers' );
 			gui.add( settings, 'binaryRefine' ).name( 'Binary refine' ).onChange( updateMaterial );
+			gui.add( settings, 'silhouette' ).name( 'Silhouette (SPOM)' ).onChange( updateMaterial );
 			gui.add( height, 'value', 0, 0.4, 0.001 ).name( 'Height' ).onChange( updateHeight );
 			gui.add( settings, 'animate' ).name( 'Animate' );
 
