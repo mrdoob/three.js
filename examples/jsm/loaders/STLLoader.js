@@ -9,6 +9,8 @@ import {
 	SRGBColorSpace
 } from 'three';
 
+const _isLittleEndian = new Uint16Array( new Uint8Array( [ 1, 0 ] ).buffer )[ 0 ] === 1;
+
 /**
  * A loader for the STL format, as created by Solidworks and other CAD programs.
  *
@@ -211,55 +213,84 @@ class STLLoader extends Loader {
 
 			const color = new Color();
 
-			for ( let face = 0; face < faces; face ++ ) {
+			if ( _isLittleEndian && ! hasColors ) {
 
-				const start = dataOffset + face * faceLength;
-				const normalX = reader.getFloat32( start, true );
-				const normalY = reader.getFloat32( start + 4, true );
-				const normalZ = reader.getFloat32( start + 8, true );
+				const dstV = new DataView( vertices.buffer );
+				const dstN = new DataView( normals.buffer );
 
-				if ( hasColors ) {
+				for ( let face = 0, s = dataOffset, d = 0; face < faces; face ++, s += faceLength, d += 36 ) {
 
-					const packedColor = reader.getUint16( start + 48, true );
+					const n01 = reader.getFloat64( s, true );
+					const n2 = reader.getUint32( s + 8, true );
 
-					if ( ( packedColor & 0x8000 ) === 0 ) {
+					dstN.setFloat64( d, n01, true );
+					dstN.setUint32( d + 8, n2, true );
+					dstN.setFloat64( d + 12, n01, true );
+					dstN.setUint32( d + 20, n2, true );
+					dstN.setFloat64( d + 24, n01, true );
+					dstN.setUint32( d + 32, n2, true );
 
-						// facet has its own unique color
-
-						r = ( packedColor & 0x1F ) / 31;
-						g = ( ( packedColor >> 5 ) & 0x1F ) / 31;
-						b = ( ( packedColor >> 10 ) & 0x1F ) / 31;
-
-					} else {
-
-						r = defaultR;
-						g = defaultG;
-						b = defaultB;
-
-					}
+					dstV.setFloat64( d, reader.getFloat64( s + 12, true ), true );
+					dstV.setFloat64( d + 8, reader.getFloat64( s + 20, true ), true );
+					dstV.setFloat64( d + 16, reader.getFloat64( s + 28, true ), true );
+					dstV.setFloat64( d + 24, reader.getFloat64( s + 36, true ), true );
+					dstV.setUint32( d + 32, reader.getUint32( s + 44, true ), true );
 
 				}
 
-				for ( let i = 1; i <= 3; i ++ ) {
+			} else {
 
-					const vertexstart = start + i * 12;
-					const componentIdx = ( face * 3 * 3 ) + ( ( i - 1 ) * 3 );
+				for ( let face = 0; face < faces; face ++ ) {
 
-					vertices[ componentIdx ] = reader.getFloat32( vertexstart, true );
-					vertices[ componentIdx + 1 ] = reader.getFloat32( vertexstart + 4, true );
-					vertices[ componentIdx + 2 ] = reader.getFloat32( vertexstart + 8, true );
-
-					normals[ componentIdx ] = normalX;
-					normals[ componentIdx + 1 ] = normalY;
-					normals[ componentIdx + 2 ] = normalZ;
+					const start = dataOffset + face * faceLength;
+					const normalX = reader.getFloat32( start, true );
+					const normalY = reader.getFloat32( start + 4, true );
+					const normalZ = reader.getFloat32( start + 8, true );
 
 					if ( hasColors ) {
 
-						color.setRGB( r, g, b, SRGBColorSpace );
+						const packedColor = reader.getUint16( start + 48, true );
 
-						colors[ componentIdx ] = color.r;
-						colors[ componentIdx + 1 ] = color.g;
-						colors[ componentIdx + 2 ] = color.b;
+						if ( ( packedColor & 0x8000 ) === 0 ) {
+
+							// facet has its own unique color
+
+							r = ( packedColor & 0x1F ) / 31;
+							g = ( ( packedColor >> 5 ) & 0x1F ) / 31;
+							b = ( ( packedColor >> 10 ) & 0x1F ) / 31;
+
+						} else {
+
+							r = defaultR;
+							g = defaultG;
+							b = defaultB;
+
+						}
+
+					}
+
+					for ( let i = 1; i <= 3; i ++ ) {
+
+						const vertexstart = start + i * 12;
+						const componentIdx = ( face * 3 * 3 ) + ( ( i - 1 ) * 3 );
+
+						vertices[ componentIdx ] = reader.getFloat32( vertexstart, true );
+						vertices[ componentIdx + 1 ] = reader.getFloat32( vertexstart + 4, true );
+						vertices[ componentIdx + 2 ] = reader.getFloat32( vertexstart + 8, true );
+
+						normals[ componentIdx ] = normalX;
+						normals[ componentIdx + 1 ] = normalY;
+						normals[ componentIdx + 2 ] = normalZ;
+
+						if ( hasColors ) {
+
+							color.setRGB( r, g, b, SRGBColorSpace );
+
+							colors[ componentIdx ] = color.r;
+							colors[ componentIdx + 1 ] = color.g;
+							colors[ componentIdx + 2 ] = color.b;
+
+						}
 
 					}
 
