@@ -429,29 +429,14 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		// check if it's necessary to remove the WebGLTexture object
 
-		const source = texture.source;
-		const webglTextures = _sources.get( source );
+		const webglTexture = textureProperties.__webglTextures[ textureProperties.__cacheKey ];
+		webglTexture.usedTimes --;
 
-		if ( webglTextures ) {
+		// the WebGLTexture object is not used anymore, remove it
 
-			const webglTexture = webglTextures[ textureProperties.__cacheKey ];
-			webglTexture.usedTimes --;
+		if ( webglTexture.usedTimes === 0 ) {
 
-			// the WebGLTexture object is not used anymore, remove it
-
-			if ( webglTexture.usedTimes === 0 ) {
-
-				deleteTexture( texture );
-
-			}
-
-			// remove the weak map entry if no WebGLTexture uses the source anymore
-
-			if ( Object.keys( webglTextures ).length === 0 ) {
-
-				_sources.delete( source );
-
-			}
+			deleteTexture( texture );
 
 		}
 
@@ -464,8 +449,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 		const textureProperties = properties.get( texture );
 		_gl.deleteTexture( textureProperties.__webglTexture );
 
-		const source = texture.source;
-		const webglTextures = _sources.get( source );
+		const webglTextures = textureProperties.__webglTextures;
 		delete webglTextures[ textureProperties.__cacheKey ];
 
 		info.memory.textures --;
@@ -610,6 +594,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 		array.push( texture.flipY );
 		array.push( texture.unpackAlignment );
 		array.push( texture.colorSpace );
+		array.push( texture.compareFunction || 0 );
 
 		return array.join();
 
@@ -812,7 +797,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		const textureCacheKey = getTextureCacheKey( texture );
 
-		if ( textureCacheKey !== textureProperties.__cacheKey ) {
+		if ( textureCacheKey !== textureProperties.__cacheKey || source.uuid !== textureProperties.__sourceUuid ) {
 
 			// if not, create a new instance of WebGLTexture
 
@@ -836,14 +821,14 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			webglTextures[ textureCacheKey ].usedTimes ++;
 
-			// every time the texture cache key changes, it's necessary to check if an instance of
+			// every time the texture cache key or source changes, it's necessary to check if an instance of
 			// WebGLTexture can be deleted in order to avoid a memory leak.
 
-			const webglTexture = webglTextures[ textureProperties.__cacheKey ];
+			if ( textureProperties.__webglTextures !== undefined ) {
 
-			if ( webglTexture !== undefined ) {
+				const webglTexture = textureProperties.__webglTextures[ textureProperties.__cacheKey ];
 
-				webglTextures[ textureProperties.__cacheKey ].usedTimes --;
+				webglTexture.usedTimes --;
 
 				if ( webglTexture.usedTimes === 0 ) {
 
@@ -853,8 +838,10 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			}
 
-			// store references to cache key and WebGLTexture object
+			// store references to source UUID, WebGLTexture objects of the source, cache key and WebGLTexture object
 
+			textureProperties.__sourceUuid = source.uuid;
+			textureProperties.__webglTextures = webglTextures;
 			textureProperties.__cacheKey = textureCacheKey;
 			textureProperties.__webglTexture = webglTextures[ textureCacheKey ].texture;
 
