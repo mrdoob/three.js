@@ -25,6 +25,7 @@ import { modelViewMatrix } from '../../nodes/accessors/ModelNode.js';
 import { vertexColor } from '../../nodes/accessors/VertexColorNode.js';
 import { premultiplyAlpha } from '../../nodes/display/PremultiplyAlphaFunctions.js';
 import { subBuild } from '../../nodes/core/SubBuildNode.js';
+import { mrt } from '../../nodes/core/MRTNode.js';
 
 /**
  * Base class for all node materials.
@@ -121,15 +122,27 @@ class NodeMaterial extends Material {
 		 * The lighting of node materials might be influenced by ambient occlusion.
 		 * The default AO is inferred from an ambient occlusion map assigned to `aoMap`
 		 * and the respective `aoMapIntensity`. This node property allows to overwrite
-		 * the default and define the ambient occlusion with a custom node instead.
+		 * the default and define the ambient occlusion with a custom node instead. A value
+		 * of `1` means no occlusion and `0` full occlusion.
 		 *
-		 * If you don't want to overwrite the diffuse color but modify the existing
-		 * values instead, use {@link materialAO}.
+		 * If you don't want to overwrite the ambient occlusion but modify the existing
+		 * value instead, use {@link materialAO}.
 		 *
 		 * @type {?Node<float>}
 		 * @default null
 		 */
 		this.aoNode = null;
+
+		/**
+		 * The lighting of node materials might be influenced by a light map. The default
+		 * light map is inferred from a light map assigned to `lightMap` and the respective
+		 * `lightMapIntensity`. This node property allows to overwrite the default and define
+		 * the light map with a custom node instead, e.g. the output of a denoiser.
+		 *
+		 * @type {?Node<vec3>}
+		 * @default null
+		 */
+		this.lightMapNode = null;
 
 		/**
 		 * The diffuse color of node materials is by default inferred from the
@@ -155,7 +168,8 @@ class NodeMaterial extends Material {
 		/**
 		 * The normals of node materials are by default inferred from the `normalMap`/`normalScale`
 		 * or `bumpMap`/`bumpScale` properties. This node property allows to overwrite the default
-		 * and define the normals with a node instead.
+		 * and define the normals with a node instead. The node must return a normal in view space,
+		 * e.g. `transformNormalToView( normal )` for a normal in local space.
 		 *
 		 * If you don't want to overwrite the normals but modify the existing values instead,
 		 * use {@link materialNormal}.
@@ -192,7 +206,8 @@ class NodeMaterial extends Material {
 		 * material.backdropNode = saturation( viewportSharedTexture().rgb, 0 );
 		 * ```
 		 *
-		 * Backdrop computations are part of the lighting so only lit materials can use this property.
+		 * If the material is lit, the backdrop is composed inside the lighting. Otherwise, it
+		 * replaces the outgoing light (mixed by `backdropAlphaNode` if set).
 		 *
 		 * @type {?Node<vec3>}
 		 * @default null
@@ -279,20 +294,21 @@ class NodeMaterial extends Material {
 		this.depthNode = null;
 
 		/**
-		 * Allows to overwrite the position used for shadow map rendering which
-		 * is by default {@link positionWorld}, the vertex position
+		 * Allows to overwrite the position used to look up shadow maps when this material
+		 * receives shadows. The default is {@link positionWorld}, the vertex position
 		 * in world space.
 		 *
-		 * @type {?Node<float>}
+		 * @type {?Node<vec3>}
 		 * @default null
 		 */
 		this.receivedShadowPositionNode = null;
 
 		/**
-		 * Allows to overwrite the geometry position used for shadow map projection which
-		 * is by default {@link positionLocal}, the vertex position in local space.
+		 * Allows to overwrite the local vertex position used when rendering this object
+		 * into shadow maps. The default is {@link NodeMaterial#positionNode} if set,
+		 * otherwise {@link positionLocal}, the vertex position in local space.
 		 *
-		 * @type {?Node<float>}
+		 * @type {?Node<vec3>}
 		 * @default null
 		 */
 		this.castShadowPositionNode = null;
@@ -316,7 +332,8 @@ class NodeMaterial extends Material {
 
 		/**
 		 * This node can be used to influence how an object using this node material
-		 * casts shadows. To apply a color to shadows, you can simply do:
+		 * casts shadows. To apply a color to shadows, enable `renderer.shadowMap.transmitted`
+		 * and do:
 		 *
 		 * ```js
 		 * material.castShadowNode = vec4( 1, 0, 0, 1 );
@@ -374,7 +391,7 @@ class NodeMaterial extends Material {
 		/**
 		 * This node property can be used if you need complete freedom in implementing
 		 * the vertex shader. Assigning a node will replace the built-in material logic
-		 * used in the vertex stage.
+		 * used in the vertex stage. The node must return the vertex position in clip space.
 		 *
 		 * @type {?Node<vec4>}
 		 * @default null
@@ -560,24 +577,21 @@ class NodeMaterial extends Material {
 
 			if ( renderTarget !== null ) {
 
-				const mrt = renderer.getMRT();
+				const rendererMRT = renderer.getMRT();
 				const materialMRT = this.mrtNode;
 
-				if ( mrt !== null ) {
+				const needsMRT = renderTarget.textures.length > 1 && resultNode.isOutputStructNode !== true;
+
+				if ( rendererMRT !== null || materialMRT !== null || needsMRT ) {
 
 					if ( isCustomOutput ) output.assign( resultNode );
 
-					resultNode = mrt;
+					let mrtNode = mrt( { [ renderTarget.texture.name ]: output } );
 
-					if ( materialMRT !== null ) {
+					if ( rendererMRT !== null ) mrtNode = mrtNode.merge( rendererMRT );
+					if ( materialMRT !== null ) mrtNode = mrtNode.merge( materialMRT );
 
-						resultNode = mrt.merge( materialMRT );
-
-					}
-
-				} else if ( materialMRT !== null ) {
-
-					resultNode = materialMRT;
+					resultNode = mrtNode;
 
 				}
 
@@ -625,7 +639,7 @@ class NodeMaterial extends Material {
 
 			const samples = builder.renderer.currentSamples;
 
-			if ( this.alphaToCoverage && samples > 1 ) {
+			if ( this.alphaToCoverage && samples > 0 ) {
 
 				// to be added to flow when the color/alpha value has been determined
 				result = clippingAlpha();
@@ -692,7 +706,7 @@ class NodeMaterial extends Material {
 
 			} else if ( renderer.logarithmicDepthBuffer === true ) {
 
-				if ( camera.isPerspectiveCamera ) {
+				if ( camera.isOrthographicCamera !== true ) {
 
 					depthNode = viewZToLogarithmicDepth( positionView.z, cameraNear, cameraFar );
 
@@ -731,7 +745,7 @@ class NodeMaterial extends Material {
 	 * Setups the position in clip space.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
-	 * @return {Node<vec4>} The position in view space.
+	 * @return {Node<vec4>} The position in clip space.
 	 */
 	setupModelViewProjection( /*builder*/ ) {
 
@@ -989,7 +1003,11 @@ class NodeMaterial extends Material {
 
 		let node = null;
 
-		if ( builder.material.lightMap ) {
+		if ( this.lightMapNode !== null ) {
+
+			node = new IrradianceNode( vec3( this.lightMapNode ) );
+
+		} else if ( builder.material.lightMap ) {
 
 			node = new IrradianceNode( materialLightMap );
 
@@ -1003,7 +1021,7 @@ class NodeMaterial extends Material {
 	 * Setups the lights node based on the scene, environment and material.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
-	 * @return {LightingNode<Array>} The lights node.
+	 * @return {Array<LightingNode>} The material lighting nodes.
 	 */
 	setupMaterialLightings( builder ) {
 
@@ -1031,18 +1049,6 @@ class NodeMaterial extends Material {
 
 		}
 
-		if ( builder.context.getGI ) {
-
-			const giNode = builder.context.getGI( null, builder );
-
-			if ( giNode !== null ) {
-
-				materialLightsNode.push( new IrradianceNode( giNode ) );
-
-			}
-
-		}
-
 		return materialLightsNode;
 
 	}
@@ -1063,9 +1069,11 @@ class NodeMaterial extends Material {
 
 		}
 
-		if ( builder.context.getAO ) {
+		const contextAONode = builder.context.ao;
 
-			aoNode = builder.context.getAO( aoNode, builder );
+		if ( contextAONode && builder.material.transparent !== true ) {
+
+			aoNode = aoNode !== null ? aoNode.mul( contextAONode ) : contextAONode;
 
 		}
 
@@ -1114,9 +1122,17 @@ class NodeMaterial extends Material {
 
 		let outgoingLightNode = this.setupOutgoingLight( builder );
 
-		if ( lightsNode && ( materialLightings.length > 0 || lightsNode.getScope().hasLights ) ) {
+		let lightingModel = null;
+		let needsLighting = false;
 
-			const lightingModel = this.setupLightingModel( builder ) || null;
+		if ( lightsNode ) {
+
+			lightingModel = this.setupLightingModel( builder ) || null;
+			needsLighting = materialLightings.length > 0 || ( lightingModel !== null ? lightingModel.isRequired( lightsNode ) : lightsNode.hasLights !== false );
+
+		}
+
+		if ( needsLighting ) {
 
 			outgoingLightNode = lightingContext( lightsNode, lightingModel, materialLightings, backdropNode, backdropAlphaNode );
 
@@ -1341,6 +1357,8 @@ class NodeMaterial extends Material {
 			const descriptors = Object.getOwnPropertyDescriptors( prototype );
 
 			for ( const property in descriptors ) {
+
+				if ( property === 'iridescenceThicknessRange' ) continue; // @deprecated r187
 
 				if ( descriptors[ property ].set !== undefined && source[ property ] !== undefined ) {
 

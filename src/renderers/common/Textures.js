@@ -63,6 +63,14 @@ class Textures extends DataMap {
 		this.info = info;
 
 		/**
+		 * Renderer component for managing bindings.
+		 *
+		 * @type {?Bindings}
+		 * @default null
+		 */
+		this.bindings = null;
+
+		/**
 		 * A set of HTMLTextures that need paint updates.
 		 *
 		 * @type {Set<HTMLTexture>}
@@ -176,12 +184,19 @@ class Textures extends DataMap {
 
 			textureNeedsUpdate = true;
 
-			if ( depthTexture && depthTexture.renderTarget === renderTarget ) {
+		}
+
+		if ( depthTexture && depthTexture.renderTarget === renderTarget ) {
+
+			const image = depthTexture.images ? depthTexture.images[ 0 ] : depthTexture.image;
+
+			if ( textureNeedsUpdate === true || image.width !== mipWidth || image.height !== mipHeight ) {
+
+				image.width = mipWidth;
+				image.height = mipHeight;
+				image.depth = useArrayDepth ? size.depth : 1;
 
 				depthTexture.needsUpdate = true;
-				depthTexture.image.width = mipWidth;
-				depthTexture.image.height = mipHeight;
-				depthTexture.image.depth = useArrayDepth ? size.depth : 1;
 
 			}
 
@@ -206,33 +221,6 @@ class Textures extends DataMap {
 			}
 
 			renderTargetData.sampleCount = sampleCount;
-
-		}
-
-		//
-
-
-		const options = { sampleCount };
-
-		// XR render targets require no texture updates
-
-		if ( renderTarget.isXRRenderTarget !== true ) {
-
-			for ( let i = 0; i < textures.length; i ++ ) {
-
-				const texture = textures[ i ];
-
-				if ( textureNeedsUpdate ) texture.needsUpdate = true;
-
-				this.updateTexture( texture, options );
-
-			}
-
-			if ( depthTexture ) {
-
-				this.updateTexture( depthTexture, options );
-
-			}
 
 		}
 
@@ -262,6 +250,30 @@ class Textures extends DataMap {
 
 		}
 
+		const options = { sampleCount };
+
+		// XR render targets require no texture updates
+
+		if ( renderTarget.isXRRenderTarget !== true ) {
+
+			for ( let i = 0; i < textures.length; i ++ ) {
+
+				const texture = textures[ i ];
+
+				if ( textureNeedsUpdate ) texture.needsUpdate = true;
+
+				this.updateTexture( texture, options );
+
+			}
+
+			if ( depthTexture ) {
+
+				this.updateTexture( depthTexture, options );
+
+			}
+
+		}
+
 	}
 
 	/**
@@ -278,10 +290,23 @@ class Textures extends DataMap {
 		const textureData = this.get( texture );
 		if ( textureData.initialized === true && textureData.version === texture.version ) return textureData.generation;
 
+		// render target textures are created with their render target
+
+		const renderTarget = ( texture.isRenderTargetTexture || texture.isDepthTexture ) ? texture.renderTarget : null;
+
+		if ( renderTarget !== null && this.get( renderTarget ).initialized !== true ) {
+
+			this.updateRenderTarget( renderTarget );
+
+			return textureData.generation;
+
+		}
+
 		const isRenderTarget = texture.isRenderTargetTexture || texture.isDepthTexture || texture.isFramebufferTexture;
+		const isRenderTargetUpdate = isRenderTarget && textureData.initialized === true;
 		const backend = this.backend;
 
-		if ( isRenderTarget && textureData.initialized === true ) {
+		if ( isRenderTargetUpdate ) {
 
 			// it's an update
 
@@ -315,11 +340,9 @@ class Textures extends DataMap {
 
 			if ( 'requestPaint' in canvas ) {
 
-				if ( ! canvas.hasAttribute( 'layoutsubtree' ) ) {
-
-					canvas.setAttribute( 'layoutsubtree', 'true' );
-
-				}
+				// HTML-in-Canvas requires content="drawable" on the canvas and the drawable attribute on drawn children.
+				if ( canvas.getAttribute( 'content' ) !== 'drawable' ) canvas.setAttribute( 'content', 'drawable' );
+				if ( ! texture.image.hasAttribute( 'drawable' ) ) texture.image.setAttribute( 'drawable', '' );
 
 				if ( texture.image.parentNode !== canvas ) {
 
@@ -379,6 +402,8 @@ class Textures extends DataMap {
 
 			backend.createTexture( texture, options );
 
+			if ( isRenderTargetUpdate ) this.info.updateTexture( texture, options );
+
 			textureData.generation = texture.version;
 
 		} else {
@@ -418,6 +443,8 @@ class Textures extends DataMap {
 					if ( textureData.isDefaultTexture === undefined || textureData.isDefaultTexture === true ) {
 
 						backend.createTexture( texture, options );
+
+						if ( textureData.isDefaultTexture === true ) this.info.updateTexture( texture, options );
 
 						textureData.isDefaultTexture = false;
 						textureData.generation = texture.version;
@@ -465,7 +492,7 @@ class Textures extends DataMap {
 
 			//
 
-			this.info.createTexture( texture );
+			this.info.createTexture( texture, options );
 
 			//
 
@@ -573,7 +600,8 @@ class Textures extends DataMap {
 
 		} else {
 
-			target.width = target.height = target.depth = 1;
+			target.width = target.height = 1;
+			target.depth = texture.isCubeTexture ? 6 : 1;
 
 		}
 
@@ -707,16 +735,18 @@ class Textures extends DataMap {
 
 			// delete cached bind groups so they don't point to destroyed textures
 
-			if ( textureData.bindGroups ) {
+			const bindGroups = textureData.bindGroups;
 
-				for ( const bindGroup of textureData.bindGroups ) {
+			if ( bindGroups ) {
+
+				for ( const bindGroup of bindGroups ) {
 
 					const bindingsData = this.backend.get( bindGroup );
 
 					bindingsData.groups = undefined;
 					bindingsData.versions = undefined;
 
-					// go through all bindings and if one points to the destroyed texture, trigger dispose as well
+					// destroy samplers and reset the bindings that point to the destroyed texture
 
 					for ( const binding of bindGroup.bindings ) {
 
@@ -732,6 +762,15 @@ class Textures extends DataMap {
 							binding.release();
 
 						}
+
+					}
+
+					// untrack the destroyed texture from the bind group
+
+					if ( this.bindings.has( bindGroup ) === true ) {
+
+						const bindGroupData = this.bindings.get( bindGroup );
+						bindGroupData.textures.delete( texture );
 
 					}
 

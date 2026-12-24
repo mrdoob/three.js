@@ -25,7 +25,6 @@ import {
 	GLSLNodeBuilder,
 	BasicNodeLibrary,
 	WebGLCapabilities,
-	PMREMNode,
 } from 'three/webgpu';
 
 // Limitations
@@ -80,10 +79,6 @@ class WebGLNodeBuilder extends GLSLNodeBuilder {
 				// no need to rerender shadows since WebGLRenderer is handling it
 
 			};
-
-		} else if ( node instanceof PMREMNode && node._generator === null ) {
-
-			node._generator = new PMREMGenerator( this.renderer._renderer );
 
 		}
 
@@ -206,6 +201,7 @@ class RendererProxy {
 		this.library = new BasicNodeLibrary();
 		this.lighting = new Lighting();
 		this.backend = backend;
+		this._pmremGenerator = null;
 
 		const self = this;
 		return new Proxy( renderer, {
@@ -232,6 +228,14 @@ class RendererProxy {
 
 	}
 
+	getPMREMGenerator() {
+
+		if ( this._pmremGenerator === null ) this._pmremGenerator = new PMREMGenerator( this._renderer );
+
+		return this._pmremGenerator;
+
+	}
+
 	getMRT() {
 
 		return null;
@@ -253,12 +257,6 @@ class RendererProxy {
 		}
 
 		return false;
-
-	}
-
-	getCacheKey() {
-
-		return this.toneMapping + this.outputColorSpace;
 
 	}
 
@@ -301,10 +299,10 @@ export class WebGLNodesHandler {
 
 		};
 
-		this.getOutputCallback = function ( outputNode ) {
+		this.getOutputCallback = function ( outputNode, parameters ) {
 
 			// apply tone mapping and color spaces to the output
-			const { outputColorSpace, toneMapping } = self.renderer;
+			const { outputColorSpace, toneMapping } = parameters;
 			outputNode = outputNode.toneMapping( toneMapping );
 			outputNode = workingToColorSpace( outputNode, outputColorSpace );
 
@@ -316,6 +314,7 @@ export class WebGLNodesHandler {
 
 			// update node frame references for update nodes
 			const { nodeFrame } = self;
+			nodeFrame.camera = camera;
 			nodeFrame.material = this;
 			nodeFrame.object = object;
 
@@ -350,12 +349,11 @@ export class WebGLNodesHandler {
 
 		this.customProgramCacheKeyCallback = function () {
 
-			const { renderStack, renderer, nodeFrame } = self;
+			const { renderStack, nodeFrame } = self;
 			const sceneHash = renderStack[ renderStack.length - 1 ].sceneContext.getCacheKey();
 			const materialHash = this.constructor.prototype.customProgramCacheKey.call( this );
-			const rendererHash = renderer.getCacheKey();
 
-			return materialHash + sceneHash + rendererHash + getObjectHash( nodeFrame.object );
+			return materialHash + sceneHash + getObjectHash( nodeFrame.object );
 
 		};
 
@@ -490,7 +488,7 @@ export class WebGLNodesHandler {
 		builder.fogNode = fogNode;
 		builder.environmentNode = environmentNode;
 		builder.lightsNode = lightsNode;
-		builder.context.getOutput = getOutputCallback;
+		builder.context.getOutput = outputNode => getOutputCallback( outputNode, parameters );
 		builder.build();
 
 		// update the shader parameters and geometry for program creation and rendering
@@ -539,6 +537,7 @@ export class WebGLNodesHandler {
 			fogColor: { value: new Color() },
 			fogNear: { value: 0 },
 			fogFar: { value: 0 },
+			fogDensity: { value: 0 },
 			envMapIntensity: { value: 0 },
 			...UniformsUtils.clone( UniformsLib.lights )
 		};
@@ -568,16 +567,19 @@ export class WebGLNodesHandler {
 		}
 
 		// init uniforms
-		const builderUniforms = [ ...builder.uniforms.vertex, ...builder.uniforms.fragment ];
-		for ( const uniform of builderUniforms ) {
+		for ( const shaderStage of [ 'vertex', 'fragment' ] ) {
 
-			if ( uniform.type === 'buffer' ) {
+			for ( const uniform of builder.uniforms[ shaderStage ] ) {
 
-				// buffer uniforms are all nested in groups
-				const group = new UniformsGroup();
-				group.name = builder.getUniformBufferName( uniform );
-				group.uniforms = [ uniform ];
-				uniformsGroups.push( group );
+				if ( uniform.type === 'buffer' ) {
+
+					// buffer uniforms are all nested in groups
+					const group = new UniformsGroup();
+					group.name = builder.getUniformBufferName( uniform, shaderStage );
+					group.uniforms = [ uniform ];
+					uniformsGroups.push( group );
+
+				}
 
 			}
 

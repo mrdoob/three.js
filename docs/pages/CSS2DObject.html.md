@@ -34,8 +34,6 @@ Default is `(0.5,0.5)`.
 
 The DOM element which defines the appearance of this 3D object.
 
-Default is `true`.
-
 ### .isCSS2DObject : boolean (readonly)
 
 This flag can be used for type testing.

@@ -128,10 +128,6 @@ Reflection mapping for cube textures.
 
 Refraction mapping for cube textures.
 
-### .CubeUVReflectionMapping : number (constant)
-
-Reflection mapping for PMREM textures.
-
 ### .CullFaceBack : number (constant)
 
 Culls back faces.
@@ -212,7 +208,7 @@ The contents are intended to be respecified repeatedly by reading data from the 
 
 ### .ENV_RAY_LENGTH : number (constant)
 
-Sentinel ray length the SSR pass writes for environment misses (no screen-space hit), set far above any real hit distance so a single magnitude test separates misses from hits and survives `.max( 0 )`.
+Sentinel ray length the SSR pass writes for misses (no screen-space hit), set far above any real hit distance so a single magnitude test separates misses from hits and survives `.max( 0 )`.
 
 ### .ENV_RAY_LENGTH_THRESHOLD : number (constant)
 
@@ -237,10 +233,6 @@ Reflection mapping for equirectangular textures.
 ### .EquirectangularRefractionMapping : number (constant)
 
 Refraction mapping for equirectangular textures.
-
-### .F_Schlick (constant)
-
-Fresnel reflectance for the Schlick approximation.
 
 ### .FloatType : number (constant)
 
@@ -322,7 +314,7 @@ Represents the different interpolation sampling modes.
 
 ### .InterpolationSamplingType : ConstantsInterpolationSamplingType (constant)
 
-Represents mouse buttons and interaction types in context of controls.
+Represents the different interpolation sampling types.
 
 ### .InvertStencilOp : number (constant)
 
@@ -712,6 +704,10 @@ Filters shadow maps using the Percentage-Closer Filtering (PCF) algorithm with b
 
 EAC R11 UNORM format.
 
+### .R1_STEPS (constant)
+
+Per-dimension steps (0.32 fixed point) of the R1, R2, R3 and R4 generalized golden ratio low-discrepancy sequences: `round( fract( 1 / phi_d ** k ) * 2 ** 32 )`, where `phi_d` is the real root of `x ** ( d + 1 ) = x + 1`. Multiply by a sample index as a `uint` and scale by `2 ** - 32` for the sample in \[0, 1). See [https://web.archive.org/web/20250301162105/https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/](https://web.archive.org/web/20250301162105/https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/).
+
 ### .RED_GREEN_RGTC2_Format : number (constant)
 
 RGTC2 Red Green format.
@@ -1089,6 +1085,10 @@ Zero slope ending for animations.
 
 Sets the stencil buffer value to `0`.
 
+### .applyIndirectCoverage (constant)
+
+Adds the RGB of an indirect source to the value, scaled down by the coverage in its alpha.
+
 ### .batchColor : VaryingNode.<vec4> (constant)
 
 TSL object representing a varying property for the batching color vector.
@@ -1101,59 +1101,59 @@ TSL object representing a varying property for the batch indirect index (instanc
 
 The NYC masonry palette every tower is dressed from ( hex colours ): limestone-dominant with terracotta accents. Shared by the single-tower example and [CityGenerator](CityGenerator.html)'s building material so both stay in sync.
 
-### .closestLineToLine (constant)
-
-Calculates the closest points on two 3D lines. Used for perspective-correct line rendering and coordinates interpolation.
-
 ### .depthAwareBlend (constant)
 
 Performs a depth-aware blend between a base scene and a secondary effect (like godrays). This function uses a Poisson disk sampling pattern to detect depth discontinuities in the neighborhood of the current pixel. If an edge is detected, it shifts the sampling coordinate for the blend node away from the edge to prevent light leaking/haloing.
-
-### .equirectUvToDir (constant)
-
-Equirectangular direction / UV / PDF helpers and MIS weighting shared by environment sampling code. Env-miss MIS integration lives in [ImportanceSampledEnvironment](ImportanceSampledEnvironment.html).
-
-Equirectangular parameterization helpers used with CDF importance sampling are adapted from [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer).
-
-See:
-
-*   [https://github.com/gkjohnson/three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer)
 
 ### .getBatchingColor (constant)
 
 TSL function that retrieves the batching color for a given instance ID from a colors texture.
 
+### .getIndirectDiffuseNode (constant)
+
+Returns the indirect diffuse source of the context, see `builtinIndirectDiffuseContext()`. Materials with `transparent` enabled are skipped.
+
 ### .getIndirectIndex (constant)
 
 TSL function that retrieves the indirect index for a given batch ID.
 
+### .getIndirectSpecularNode (constant)
+
+Returns the indirect specular source of the context, see `builtinIndirectSpecularContext()`. Materials with `transparent` enabled are skipped.
+
 ### .getMorph (constant)
 
-TSL function that retrieves and scales the morphed attribute (position or normal) texel value.
+TSL function that retrieves and scales the morphed attribute (position, normal or color) texel value.
 
 ### .getSpecularDominantFactor (constant)
 
 Specular dominant factor for parallax-corrected ray length. From REBLUR: A Hierarchical Recurrent Denoiser (NRD).
 
-### .ggxReflectionSample (constant)
+### .hierarchicalHashedWeyl (constant)
 
-Importance-samples the GGX/VNDF specular lobe for one pixel and returns the reflected ray direction plus the Monte-Carlo weight to apply to the gathered radiance, along with the GGX terms the SSR env-miss MIS fallback needs.
+Hierarchical Hashed Weyl (HHW): texture-free noise where each aligned 8×8 tile gets a scrambled three-level hierarchical rank pattern and a hashed phase, shifted by a Weyl sequence over time.
 
-### .ggxReflectionStruct (constant)
-
-Everything a single GGX reflection sample produces. `reflectDir` and `sampleWeight` drive the SSR ray-march and compositing; `pdf`, `NdotV`, `alpha` and `f0` are the GGX terms the env-miss MIS fallback needs so the caller never re-derives microfacet math.
+This algorithm is Houston Stratified Noise, described at [https://ben3d.ca/blog/houston-stratified-noise](https://ben3d.ca/blog/houston-stratified-noise).
 
 ### .instanceColor : VaryingNode.<vec3> (constant)
 
 TSL object representing a varying property for the instanced color vector.
 
-### .lineDistance : VaryingNode.<float> (constant)
+### .morphBase : PropertyNode.<float> (constant)
 
-Varying node representing the accumulated distance along the line. Crucial for correctly computing dashed line intervals in fragment stage.
+The morph target base influence. It is `1` when `morphTargetsRelative` is `true`, otherwise `1 - sum( influences )`.
+
+### .morphColorSum : PropertyNode.<vec4> (constant)
+
+The sum of the weighted color morph targets.
 
 ### .outgoingLight : Node.<vec3> (constant)
 
 A node representing the outgoing light.
+
+### .rSequence (constant)
+
+Returns the sample of the R1, R2, R3 or R4 sequence at an index, in \[0, 1) per dimension.
 
 ### .temporalReproject (constant)
 
@@ -1164,22 +1164,6 @@ A node representing the total diffuse light.
 ### .totalSpecular : Node.<vec3> (constant)
 
 A node representing the total specular light.
-
-### .trimSegmentAlpha (constant)
-
-Trims the line segment to avoid rendering behind the camera near plane. Computes an interpolation factor (alpha) to clamp the segment's coordinate.
-
-### .worldEnd : VaryingNode.<vec3> (constant)
-
-Varying node representing the world position of the segment end in view space. Used for distance and coordinate calculations across the fragment shader.
-
-### .worldPos : VaryingNode.<vec4> (constant)
-
-Varying node representing the interpolated world/view position of the current fragment. Used for line/ray distance checks under perspective projection.
-
-### .worldStart : VaryingNode.<vec3> (constant)
-
-Varying node representing the world position of the segment start in view space. Used for distance and coordinate calculations across the fragment shader.
 
 ## Methods
 
@@ -1243,9 +1227,9 @@ A reference to the shadow cube map.
 
 The normalized direction from light to fragment.
 
-**dp**
+**distance**
 
-The depth value to compare against.
+The distance from the light to the fragment.
 
 **shadow**
 
@@ -1289,6 +1273,14 @@ The base storey: a wall pierced by tall pointed-arch openings, built as a flat f
 
 A two-step projecting cornice / string-course band wrapping a face.
 
+### .addDeferredMethod( name : string )
+
+Adds a method to all nodes that is deferred to the node they resolve to during the build. Nodes that implement the method are not affected.
+
+**name**
+
+The method name.
+
 ### .addParapet()
 
 A low parapet wall capping the crown.
@@ -1309,7 +1301,7 @@ Bakes a list of instance groups into one non-indexed BufferGeometry. Each group 
 
 **ctx**
 
-Shared [sampleBilinearTap](TSL.html#sampleBilinearTap) inputs plus `reprojICoord`.
+Shared sampleBilinearTap inputs plus `reprojICoord`.
 
 **tapOffset**
 
@@ -1327,11 +1319,19 @@ Added to the coordinate hash so each pass gets an independent R² phase.
 
 Default is `0`.
 
-### .bindTemporalCameraUniforms( camera : Camera )
+### .bindHierarchicalHashedWeyl( resolution : UniformNode.<Vector2>, seed : number ) : function
 
-Current and previous-frame camera matrices for temporal reprojection passes.
+Returns a TSL function that samples four independently seeded dimensions of Hierarchical Hashed Weyl.
 
-**camera**
+**resolution**
+
+**seed**
+
+Seeds the dimensions so each pass gets independent noise.
+
+Default is `0`.
+
+**Returns:** Takes a uv and a frame or sample index, returns a `vec4` of samples in \[0,1).
 
 ### .buildData3DTexture( chunk : Object ) : Data3DTexture
 
@@ -1363,7 +1363,7 @@ A VOX chunk loaded via [VOXLoader](VOXLoader.html).
 
 ### .buildingColorNode( layout : Object, seed : number | Node.<uint> ) : Node.<vec3>
 
-The per-tower flat masonry colour: one palette entry per lot, picked by hashing the lot's grid cell from world position. Keyed off `positionWorld`, so it colours anything standing on the city grid identically, the towers and their [CityGenerator#buildProxy](CityGenerator.html#buildProxy) boxes alike.
+The per-tower flat masonry colour: one palette entry per lot, picked by hashing the lot's grid cell from world position. Keyed off `positionWorld`, so it colours every tower standing on the city grid consistently.
 
 **layout**
 
@@ -1376,6 +1376,20 @@ The city seed or a shared seed node.
 Default is `0`.
 
 **Returns:** The tower colour.
+
+### .canReferenceInstanceData( object : InstancedMesh, builder : NodeBuilder ) : boolean
+
+Returns `true` if the build can bind the instance data of the rendered mesh, so it can be shared between instanced meshes.
+
+**object**
+
+The instanced mesh.
+
+**builder**
+
+The current node builder.
+
+**Returns:** Whether the build can bind the instance data of the rendered mesh.
 
 ### .ceilPowerOfTwo( value : number ) : number
 
@@ -1465,6 +1479,42 @@ The target box.
 
 **Returns:** The bounding box.
 
+### .computeSolidVoxels( scene : Scene, options : Object, target : Uint8Array )
+
+Marks the sub-voxels inside closed meshes, so cones starting within an object are blocked. Only meshes with visible, opaque and single-sided materials whose geometry is closed and faces outwards are filled.
+
+**scene**
+
+The scene.
+
+**options**
+
+Options.
+
+**boundsMin**
+
+The minimum corner of the voxel grid.
+
+**voxelSize**
+
+The size of a voxel in world units.
+
+**gridSize**
+
+The number of voxels per axis.
+
+**layers**
+
+Objects must pass this layer test.
+
+**exclude**
+
+Objects to skip.
+
+**target**
+
+One byte per voxel that receives the 2x2x2 sub-voxel bits of the interiors.
+
 ### .contain( texture : Texture, aspect : number ) : Texture
 
 Scales the texture as large as possible within its surface without cropping or stretching the texture. The method preserves the original aspect ratio of the texture. Akin to CSS `object-fit: contain`
@@ -1475,7 +1525,7 @@ The texture.
 
 **aspect**
 
-The texture's aspect ratio.
+The aspect ratio (width / height) of the surface the texture is displayed on.
 
 **Returns:** The updated texture.
 
@@ -1503,17 +1553,17 @@ The texture.
 
 **aspect**
 
-The texture's aspect ratio.
+The aspect ratio (width / height) of the surface the texture is displayed on.
 
 **Returns:** The updated texture.
 
-### .createBatchingMatrixNode( matricesTexture : Texture, id : Node.<uint> ) : Node.<mat4>
+### .createBatchingMatrixNode( matricesTexture : TextureNode, id : Node.<uint> ) : Node.<mat4>
 
 Creates the node that reads a batching matrix from the given matrices texture.
 
 **matricesTexture**
 
-The matrices texture.
+The matrices texture node.
 
 **id**
 
@@ -1521,7 +1571,7 @@ The indirect instance ID.
 
 **Returns:** The matrix node.
 
-### .createBuildingMaterial( layout : Object, seed : number | Node.<uint> ) : MeshStandardNodeMaterial
+### .createBuildingMaterial( layout : Object, seed : number | Node.<uint>, options : Object ) : MeshStandardNodeMaterial
 
 The shared material every tower in a [CityGenerator](CityGenerator.html) is dressed with: the per-lot [buildingColorNode](global.html#buildingColorNode) resolved once per vertex on a skyscraper material.
 
@@ -1534,6 +1584,10 @@ The city layout.
 A fixed seed, or [CityGenerator#seedNode](CityGenerator.html#seedNode) for a changing city.
 
 Default is `0`.
+
+**options**
+
+The features of the material, see [createSkyscraperMaterial](global.html#createSkyscraperMaterial).
 
 **Returns:** The building material.
 
@@ -1647,9 +1701,37 @@ The matrix buffer attribute.
 
 The road surface: wet asphalt with lane lines and crosswalks aligned to a [CityGenerator](CityGenerator.html) layout. Apply it to a ground plane sized to the city.
 
-### .createSkyscraperMaterial()
+### .createSkyscraperMaterial( buildingBase : Node.<vec3>, options : Object ) : MeshStandardNodeMaterial
 
 The facade material: a single MeshStandardNodeMaterial that reads the baked per-vertex `partId` and reproduces every zone — procedural terracotta brickwork on the walls and piers, smooth dressed stone on the window frames and ornament, dark glazing, and grey AC units — all dressed with world-space weathering. One material covers the whole building ( and a whole city ), which is what makes it compute-rasterizer friendly. `buildingBase` is the tower's flat masonry colour as a TSL node: pass a `uniform( Color )` for a single tower, or a per-fragment palette pick for a city, so the same material dresses both.
+
+**buildingBase**
+
+The flat masonry colour of the tower.
+
+**options**
+
+The features of the material, cheaper materials leave some out.
+
+**interiors**
+
+Whether the windows show raymarched rooms, `'average'` shows the average colour and the light of each room without the raymarch, for distant towers. `false` shows dark glass.
+
+Default is `true`.
+
+**weathering**
+
+Whether the surfaces are weathered by noise ( tone, soot, grime, dust ).
+
+Default is `true`.
+
+**relief**
+
+Whether the brickwork and the AC louvers have a bump relief.
+
+Default is `true`.
+
+**Returns:** The facade material.
 
 ### .createTreeMaterial( parameters : Object ) : MeshStandardNodeMaterial
 
@@ -1711,7 +1793,7 @@ The value to denormalize.
 
 The typed array that defines the data type of the value.
 
-**Returns:** The denormalize (float) value in the range `[0,1]`.
+**Returns:** The denormalized (float) value in the range `[0,1]` or `[-1,1]`
 
 ### .enhanceLogMessage( params : Array.<any> ) : Array.<any>
 
@@ -1793,9 +1875,53 @@ Returns a single precision floating point value (FP32) from the given half preci
 
 **val**
 
-A half precision floating point value.
+A FP16 bit pattern, e.g. an element of a `Uint16Array`.
 
 **Returns:** The FP32 value.
+
+### .gather( trace : function, origin : Node.<vec3>, normal : Node.<vec3>, coneCount : Node.<uint> | number, tanHalfAngle : Node.<float>, maxDistance : Node.<float>, rotation : Node.<float> | number, elevation : Node.<float> | number, aoDistance : Node.<float> ) : Object
+
+Emits a diffuse gather: Traces stratified cosine-weighted cones around the normal and averages them.
+
+**trace**
+
+The cone tracing function, see [createConeTracer](global.html#createConeTracer).
+
+**origin**
+
+The origin of the cones.
+
+**normal**
+
+The normalized surface normal.
+
+**coneCount**
+
+The number of cones.
+
+**tanHalfAngle**
+
+The tangent of half the cone angle.
+
+**maxDistance**
+
+The maximum trace distance.
+
+**rotation**
+
+Rotation of the cones around the normal in `[0, 1)`.
+
+**elevation**
+
+Offset of the cones within their elevation strata in `[0, 1)`.
+
+**aoDistance**
+
+The AO falloff distance. AO is only computed if given.
+
+Default is `null`.
+
+**Returns:** The mean radiance and the mean AO of the cones.
 
 ### .generateMagicSquare( size : number ) : Array.<number>
 
@@ -1825,13 +1951,23 @@ Generate a [UUID](https://en.wikipedia.org/wiki/Universally_unique_identifier) (
 
 **Returns:** The UUID.
 
-### .getBoneMatricesNode( builder : NodeBuilder, skeleton : Skeleton ) : Object
+### .getBaseInfluence( geometry : BufferGeometry, influences : Array.<number> | Float32Array ) : number
 
-Creates the bone matrices node. Skeletons that fit within the uniform buffer limit use a uniform buffer, larger skeletons fall back to a bone texture.
+Computes the base morph influence for the given geometry and influence array.
 
-**builder**
+**geometry**
 
-The current node builder.
+The geometry.
+
+**influences**
+
+The morph target influences.
+
+**Returns:** The base morph influence.
+
+### .getBoneMatricesNode( skeleton : Skeleton ) : Object
+
+Creates the bone matrices node. The matrices live in the skeleton's bone texture, which is shared by every mesh and render pass using the skeleton and uploaded once per frame.
 
 **skeleton**
 
@@ -1889,7 +2025,7 @@ Gets the currently set custom console function.
 
 ### .getDistanceAttenuation( inputs : Object ) : Node.<float>
 
-Represents a `discard` shader operation in TSL.
+Calculates, at a given distance from a light, the falloff of the light's brightness.
 
 **inputs**
 
@@ -1951,6 +2087,20 @@ The GPU device which is used for feature detection.
 
 **Returns:** The GPU format.
 
+### .getIndirectTexture( batchMesh : BatchedMesh, callDepth : number ) : DataTexture
+
+Returns the indirect texture for the given call depth of the renderer. With the WebGPU backend, nested renders write their draw order into their own texture since the draws of the outer render are executed when its pass is submitted.
+
+**batchMesh**
+
+The batched mesh.
+
+**callDepth**
+
+The call depth of the renderer.
+
+**Returns:** The indirect texture.
+
 ### .getKeyframeOrder( times : Array.<number> ) : Array.<number>
 
 Returns an array by which times and values can be sorted.
@@ -1971,6 +2121,42 @@ An object where keys are member names and values are either types (as strings) o
 
 **Returns:** An array of member layouts.
 
+### .getNodeDefNames( category : string ) : Array.<string>
+
+Returns the names of the stdlib nodedefs that implement a node category.
+
+**category**
+
+The node category, e.g. `'multiply'`.
+
+**Returns:** The nodedef names, empty when the category is unknown.
+
+### .getNormalizationScale( array : TypedArray ) : number | undefined
+
+Returns the factor used by [normalize](TSL.html#normalize) and [denormalize](global.html#denormalize) for the given typed array, or `undefined` if the values are not scaled (float arrays) or the array type is not supported.
+
+**array**
+
+The typed array that defines the data type of the value.
+
+**Returns:** The normalization factor.
+
+### .getPreviousBindMatrixInverseNode() : UniformNode.<mat4>
+
+Creates the inverse bind matrix node of the previous frame.
+
+**Returns:** The previous inverse bind matrix node.
+
+### .getPreviousBoneMatricesNode( skeleton : Skeleton ) : Object
+
+Creates the bone matrices node of the previous frame.
+
+**skeleton**
+
+The skeleton.
+
+**Returns:** The previous bone matrices node.
+
 ### .getPreviousInstance( instancedMesh : InstancedMesh, instanceMatrix : InstancedBufferAttribute | StorageInstancedBufferAttribute, builder : NodeBuilder ) : Node
 
 Retrieves or initializes the previous frame instance matrix node for motion vectors. Uses a WeakMap to cache previous frame instance matrices and their TSL nodes.
@@ -1989,49 +2175,49 @@ The current node builder.
 
 **Returns:** The previous frame instance matrix node.
 
-### .getPreviousNode( batchMesh : BatchedMesh, id : Node.<uint> ) : Node.<mat4>
+### .getPreviousMatricesTexture( batchMesh : BatchedMesh ) : DataTexture
 
-Retrieves or initializes the previous frame batching matrix node for motion vectors. Uses a WeakMap to cache previous frame matrices textures and their TSL nodes.
+Returns the batching matrices texture of the previous frame for motion vectors. It is created on first use and again after the batched mesh released it.
 
 **batchMesh**
 
 The batched mesh.
 
-**id**
+**Returns:** The previous frame matrices texture.
 
-The indirect instance ID.
+### .getPreviousMatrix( object : InstancedMesh ) : InstancedBufferAttribute
 
-**Returns:** The previous frame batching matrix node.
+Returns the instance matrices of the previous frame of the given mesh, for motion vectors.
 
-### .getPreviousSkinnedPosition( builder : NodeBuilder, skinnedMesh : SkinnedMesh, bindMatrixNode : Node.<mat4>, bindMatrixInverseNode : Node.<mat4>, skinIndexNode : Node.<uvec4>, skinWeightNode : Node.<vec4> ) : Node.<vec3>
+**object**
 
-Retrieves or initializes the previous frame skinned position node for motion vectors. Uses a WeakMap to cache previous frame bone matrix arrays and their TSL buffer nodes.
+The instanced mesh.
 
-**builder**
+**Returns:** The matrices of the previous frame.
 
-The current node builder.
+### .getPreviousMorphInfluences( object : Mesh, frameId : number ) : Float32Array
 
-**skinnedMesh**
+Returns the previous-frame morph influences for the given mesh, advancing once per frame.
 
-The skinned mesh.
+**object**
 
-**bindMatrixNode**
+The mesh.
 
-The bind matrix node.
+**frameId**
 
-**bindMatrixInverseNode**
+The current frame id.
 
-The inverse bind matrix node.
+**Returns:** The morph target influences of the previous frame.
 
-**skinIndexNode**
+### .getPreviousMorphTexture( mesh : InstancedMesh ) : DataTexture
 
-The skin index attribute.
+Returns the morph texture of the previous frame for motion vectors. It is created on first use and again after the instanced mesh released it.
 
-**skinWeightNode**
+**mesh**
 
-The skin weight attribute.
+The instanced mesh.
 
-**Returns:** The skinned position from the previous frame.
+**Returns:** The morph texture of the previous frame.
 
 ### .getSkinnedNormalAndTangent( boneMatrices : Node, normal : Node.<vec3>, tangent : Node.<vec3>, bindMatrix : Node.<mat4>, bindMatrixInverse : Node.<mat4>, skinIndex : Node.<uvec4>, skinWeight : Node.<vec4> ) : Object
 
@@ -2107,20 +2293,6 @@ The vector length.
 
 **Returns:** The padded length.
 
-### .getTextureIndex( textures : Array.<Texture>, name : string ) : number
-
-Returns the MRT texture index for the given name.
-
-**textures**
-
-The textures of a MRT-configured render target.
-
-**name**
-
-The name of the MRT texture which index is requested.
-
-**Returns:** The texture index.
-
 ### .getUniforms( splineTexture : DataTexture ) : Object
 
 Create a new set of uniforms for describing the curve modifier.
@@ -2189,7 +2361,7 @@ The normalized ray direction.
 
 ### .inverseLerp( x : number, y : number, value : number ) : number
 
-Returns the percentage in the closed interval `[0, 1]` of the given value between the start and end point.
+Returns the interpolation factor of the given value between the start and end point. The result is not clamped, so values outside of the range produce factors outside of the closed interval `[0, 1]`.
 
 **x**
 
@@ -2323,13 +2495,29 @@ Normalizes the given value according to the given typed array.
 
 **value**
 
-The float value in the range `[0,1]` to normalize.
+The float value in the range `[0,1]` or `[-1,1]` to normalize.
 
 **array**
 
 The typed array that defines the data type of the value.
 
-**Returns:** The normalize value.
+**Returns:** The normalized value.
+
+### .onPreviousInstanceDispose( event : Object )
+
+Frees the GPU buffer of the previous frame instance matrices when the mesh is disposed. The matrices are kept since the node refers to them, rendering the mesh again re-creates the buffer.
+
+**event**
+
+The dispose event.
+
+### .onPreviousMatrixDispose( event : Object )
+
+Disposes the instance matrices of the previous frame when the mesh is disposed.
+
+**event**
+
+The dispose event.
 
 ### .pickBuildingColor()
 
@@ -2377,7 +2565,7 @@ The upper value boundary
 
 ### .randFloatSpread( range : number ) : number
 
-Returns a random integer from `<-range/2, range/2>` interval.
+Returns a random float from `<-range/2, range/2>` interval.
 
 **range**
 
@@ -2399,6 +2587,26 @@ The upper value boundary
 
 **Returns:** A random integer.
 
+### .rayTracedRadiosityIrradiance( radiosity : RayTracedRadiosity, options : Object ) : function
+
+Creates a world-space diffuse irradiance sampler for a prepared [RayTracedRadiosity](RayTracedRadiosity.html), for [LightMapper](LightMapper.html). Call `radiosity.update( renderer, scene )` before creating it. Every render call that uses the sampler continues the ray sequences, so the samples of a light mapper converge.
+
+**radiosity**
+
+The prepared radiosity solver.
+
+**options**
+
+The options.
+
+**analyticLights**
+
+Whether to also gather the direct light of the directional, point and spot lights, with shadow rays. Otherwise it is left to the materials.
+
+Default is `false`.
+
+**Returns:** The irradiance sampler.
+
 ### .replaceSunLights( scene : Scene ) : Array.<Object>
 
 Replaces every visible, shadow-casting `SunLight` in the scene with a directional light fitted to the shadow casters. SunLight shadow cascades are fitted to the active camera every render, which the frozen shadow maps of a bake cannot provide.
@@ -2408,6 +2616,16 @@ Replaces every visible, shadow-casting `SunLight` in the scene with a directiona
 The scene to bake.
 
 **Returns:** The replacements to pass to [restoreSunLights](global.html#restoreSunLights), or `null` if the scene has no such lights.
+
+### .resolveNodeDef( nodeX : MaterialXNode ) : Object
+
+Resolves the nodedef of a node instance like `Node::getNodeDef()` in MaterialX.
+
+**nodeX**
+
+The node instance.
+
+**Returns:** The resolved nodedef or `null`.
 
 ### .restoreSunLights( scene : Scene, replacements : Array.<Object> )
 
@@ -2487,22 +2705,6 @@ This allows external code to intercept and handle console.log, console.warn, and
 
 The function to handle console output. Should accept (type, message, ...params) where type is 'log', 'warn', or 'error'.
 
-### .setProjectionFromUnion( camera : ArrayCamera, cameraL : PerspectiveCamera, cameraR : PerspectiveCamera )
-
-Assumes 2 cameras that are parallel and share an X-axis, and that the cameras' projection and world matrices have already been set. And that near and far planes are identical for both cameras. Visualization of this technique: https://computergraphics.stackexchange.com/a/4765
-
-**camera**
-
-The camera to update.
-
-**cameraL**
-
-The left camera.
-
-**cameraR**
-
-The right camera.
-
 ### .setQuaternionFromProperEuler( q : Quaternion, a : number, b : number, c : number, order : 'XYX' | 'XZX' | 'YXY' | 'YZY' | 'ZXZ' | 'ZYZ' )
 
 Sets the given quaternion from the [Intrinsic Proper Euler Angles](https://en.wikipedia.org/wiki/Euler_angles) defined by the given angles and order.
@@ -2528,6 +2730,14 @@ The rotation applied to the third axis, in radians.
 **order**
 
 A string specifying the axes order.
+
+### .setupPreviousBoneData( skeleton : Skeleton )
+
+Creates the bone data of the previous frame if they do not exist yet.
+
+**skeleton**
+
+The skeleton.
 
 ### .setupWebGLXRFallback( renderer : WebGPURenderer, createFallbackRenderer : function, onFallback : function )
 
@@ -2611,7 +2821,7 @@ Creates a new clip, containing only the segment of the original clip between the
 
 **sourceClip**
 
-The values to sort.
+The source clip.
 
 **name**
 
@@ -2623,7 +2833,7 @@ The start frame.
 
 **endFrame**
 
-The end frame.
+The end frame (exclusive).
 
 **fps**
 
@@ -2635,13 +2845,135 @@ Default is `30`.
 
 ### .toHalfFloat( val : number ) : number
 
-Returns a half precision floating point value (FP16) from the given single precision floating point value (FP32).
+Returns a half precision floating point value (FP16) from the given single precision floating point value (FP32). The result is the FP16 bit pattern as an integer in the range `[0, 65535]`, e.g. for a `Uint16Array` used with `HalfFloatType`. Values are clamped to `[-65504, 65504]`.
 
 **val**
 
 A single precision floating point value.
 
-**Returns:** The FP16 value.
+**Returns:** The FP16 bit pattern.
+
+### .traceLinear( depthNode : TextureNode, origin : Node.<vec3>, end : Node.<vec3>, options : Object ) : Object
+
+Marches a screen-space ray through the depth one sample at a time, inside the calling TSL function.
+
+**depthNode**
+
+The depth of the scene being traced.
+
+**origin**
+
+Start UV and projected depth.
+
+**end**
+
+End UV and projected depth.
+
+**options**
+
+Traversal configuration.
+
+**steps**
+
+The number of samples.
+
+**parameter**
+
+Returns the ray parameter of a sample index.
+
+**near**
+
+The camera's near value.
+
+**far**
+
+The camera's far value.
+
+**acceptHit**
+
+TSL predicate accepting (UV, parameter, raw depth). With `refine` it also receives the parameter of the previous sample, to widen its tolerance to the step, and tests the refined hit without it.
+
+**refine**
+
+Whether a hit is bisected towards the sample before it, where the ray was in front.
+
+Default is `false`.
+
+**refineHit**
+
+TSL predicate (UV, parameter, raw depth): whether the ray can hit the surface it is behind at a bisection sample.
+
+**Returns:** Hit flag, UV, raw depth and parameter.
+
+### .transformInstance( builder : NodeBuilder, instanceMatrixNode : Node.<mat4>, previousMatrixNode : Node.<mat4> )
+
+Transforms the position, the previous position, the normal and the tangent with the given instance matrices.
+
+**builder**
+
+The current node builder.
+
+**instanceMatrixNode**
+
+The instance matrix.
+
+**previousMatrixNode**
+
+The instance matrix of the previous frame, if motion vectors are needed.
+
+### .unwrapUVs( root : Object3D, options : Object ) : Object
+
+Generates a unique UV atlas for the meshes in a hierarchy, measured in world space. Each mesh receives a new geometry. Skinned and morphed meshes are unwrapped in their current pose. InstancedMesh and BatchedMesh are skipped with a warning. Excluded faces collapse onto the UV of a neighboring chart vertex, or (0, 0) if isolated, and get a faceCharts entry of -1.
+
+**root**
+
+A mesh or hierarchy to unwrap.
+
+**options**
+
+Atlas and chart options.
+
+**attribute**
+
+Output attribute: uv, uv1, uv2, uv3.
+
+Default is `'uv1'`.
+
+**mode**
+
+'lightmap' or 'normal'. Normal tries LSCM.
+
+Default is `'lightmap'`.
+
+**resolution**
+
+Square atlas size in pixels, integer >= 4.
+
+Default is `1024`.
+
+**padding**
+
+Nonnegative gutter in pixels; 2 \* padding + 1 must be less than resolution.
+
+Default is `4`.
+
+**texelsPerUnit**
+
+Common world density; zero fits the atlas. Must be nonnegative.
+
+Default is `0`.
+
+**respectUVSeams**
+
+Cut discontinuities in existing uv (normal default).
+
+**useInputUVs**
+
+Preserve valid authored UV charts before trying LSCM.
+
+Default is `false`.
+
+**Returns:** Atlas size, density, chart bounds, mesh vertex/face mappings and warning counts (excluded faces, tiny faces under 0.01 atlas pixels squared and single-triangle charts, which signal fragmentation), or null if the charts do not fit. Meshes are left unchanged in that case. Charts that fail Float32 validation are split and repacked; single faces that still fail are excluded.
 
 ### .updateCamera( camera : Camera, parent : Object3D )
 
@@ -2753,12 +3085,12 @@ Flat interpolation.
 
 This type represents mouse buttons and interaction types in context of controls.
 
-**MIDDLE**  
+**LEFT**  
 number
 
 The left mouse button.
 
-**LEFT**  
+**MIDDLE**  
 number
 
 The middle mouse button.
@@ -2892,7 +3224,7 @@ Default is `null`.
 **normal**  
 [Node](Node.html).<vec3>
 
-View-space normals for geometric edge stopping.
+A sampleable node that returns unit view-space normals for geometric edge stopping.
 
 Default is `null`.
 
@@ -2917,6 +3249,13 @@ Unfiltered input (e.g. raw SSR/SSGI) for secondary sampling and temporal blend.
 
 Default is `null`.
 
+**hitDistance**  
+[Node](Node.html).<float>
+
+Hit distance of the raw input for ray-length edge stopping, a node with `sample( uv )`, e.g. [SSRNode#getHitDistanceNode](SSRNode.html#getHitDistanceNode).
+
+Default is `null`.
+
 **mode**  
 [DenoiseMode](global.html#DenoiseMode)
 
@@ -2927,7 +3266,7 @@ Default is `'diffuse'`.
 **accumulate**  
 boolean
 
-When `true`, temporally blend the spatially-denoised result (Karis-style) and write frame weight to alpha for feedback loops. When `false`, only spatial filtering is applied.
+When `true`, temporally blend the spatially-denoised result (Karis-style) and write the frame weight for feedback loops. When `false`, only spatial filtering is applied.
 
 Default is `true`.
 
@@ -2943,7 +3282,7 @@ Default is `false`.
 **metalnessNode**  
 [Node](Node.html).<float>
 
-Per-pixel metalness. Drives GGX reflection sampling and, with `reflectNonMetals=false`, the non-metal early-out.
+Per-pixel metalness. Only used when `stochastic=false` with `reflectNonMetals=false` for the non-metal early-out.
 
 Default is `null`.
 
@@ -2960,27 +3299,6 @@ boolean
 Only used when `stochastic=false`. When `false`, non-metallic surfaces are discarded for a noticeable performance gain; set `true` to also reflect dielectrics (e.g. marble, polished wood, plastic).
 
 Default is `false`.
-
-**environmentNode**  
-[Texture](Texture.html)
-
-Equirectangular HDR environment map with CPU-side `image.data` (e.g. from RGBELoader). Not compatible with PMREM / `scene.environment` cubemaps.
-
-Default is `null`.
-
-**envImportanceSampling**  
-boolean
-
-When `true`, precomputes env-luminance CDF tables and uses MIS for environment misses. Build-time only.
-
-Default is `false`.
-
-**diffuseNode**  
-[Node](Node.html)
-
-Scene diffuse / base color. Defaults to `vec3(1)` in the shader when omitted.
-
-Default is `null`.
 
 **binaryRefine**  
 boolean
@@ -3037,6 +3355,18 @@ boolean
 When `true`, history is stored in this pass (classic temporal resolve). When `false`, use [TemporalReprojectNode#setHistoryTexture](TemporalReprojectNode.html#setHistoryTexture) to read history from another pass (e.g. denoise output).
 
 Default is `false`.
+
+**normalDecode**  
+function
+
+Decodes a sample of the normal texture into a unit view-space normal. Defaults to [unpackRGBToNormal](TSL.html#unpackRGBToNormal).
+
+**hitDistance**  
+[TextureNode](TextureNode.html)
+
+Hit distance of the input at its resolution for the hit-point reprojection (specular mode only), e.g. [SSRNode#getHitDistanceNode](SSRNode.html#getHitDistanceNode).
+
+Default is `null`.
 
 ### .XRConfig
 

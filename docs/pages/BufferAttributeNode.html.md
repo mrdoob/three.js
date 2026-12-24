@@ -8,7 +8,7 @@ In earlier `three.js` versions it was only possible to define attribute data on 
 const geometry = new THREE.PlaneGeometry();
 const positionAttribute = geometry.getAttribute( 'position' );
 const colors = [];
-for ( let i = 0; i < position.count; i ++ ) {
+for ( let i = 0; i < positionAttribute.count; i ++ ) {
 	colors.push( 1, 0, 0 );
 }
 material.colorNode = bufferAttribute( new THREE.Float32BufferAttribute( colors, 3 ) );
@@ -22,7 +22,7 @@ material.positionNode = positionBuffer.toAttribute();
 
 ## Constructor
 
-### new BufferAttributeNode( value : BufferAttribute | InterleavedBuffer | TypedArray, bufferType : string, bufferStride : number, bufferOffset : number )
+### new BufferAttributeNode( value : BufferAttribute | InterleavedBufferAttribute | InterleavedBuffer | TypedArray, bufferType : string, bufferStride : number, bufferOffset : number )
 
 Constructs a new buffer attribute node.
 
@@ -126,7 +126,7 @@ The current node builder.
 
 **Returns:** The node type.
 
-### .getHash( builder : NodeBuilder ) : string
+### .getHash( builder : NodeBuilder ) : number
 
 This method is overwritten since the attribute data might be shared and thus the hash should be shared as well.
 
@@ -149,6 +149,16 @@ The current node builder.
 **Overrides:** [InputNode#getInputType](InputNode.html#getInputType)
 
 **Returns:** The input type.
+
+### .getObjectAttribute( object : Object3D ) : BufferAttribute | InterleavedBufferAttribute
+
+Returns the buffer attribute to bind when rendering the given object. Nodes that bind attributes of the rendered object, like [ReferenceAttributeNode](ReferenceAttributeNode.html), overwrite it.
+
+**object**
+
+The rendered object.
+
+**Returns:** The buffer attribute.
 
 ### .setInstanced( value : boolean ) : BufferAttributeNode
 

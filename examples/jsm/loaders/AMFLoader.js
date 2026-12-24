@@ -6,7 +6,8 @@ import {
 	Group,
 	Loader,
 	Mesh,
-	MeshPhongMaterial
+	MeshPhongMaterial,
+	SRGBColorSpace
 } from 'three';
 import { unzipSync } from '../libs/fflate.module.js';
 
@@ -209,7 +210,7 @@ class AMFLoader extends Loader {
 
 			loadedMaterial = new MeshPhongMaterial( {
 				flatShading: true,
-				color: new Color( color.r, color.g, color.b ),
+				color: new Color().setRGB( color.r, color.g, color.b, SRGBColorSpace ),
 				name: matName
 			} );
 
@@ -234,19 +235,19 @@ class AMFLoader extends Loader {
 
 				if ( matColor.nodeName === 'r' ) {
 
-					color.r = matColor.textContent;
+					color.r = parseFloat( matColor.textContent );
 
 				} else if ( matColor.nodeName === 'g' ) {
 
-					color.g = matColor.textContent;
+					color.g = parseFloat( matColor.textContent );
 
 				} else if ( matColor.nodeName === 'b' ) {
 
-					color.b = matColor.textContent;
+					color.b = parseFloat( matColor.textContent );
 
 				} else if ( matColor.nodeName === 'a' ) {
 
-					color.a = matColor.textContent;
+					color.a = parseFloat( matColor.textContent );
 
 				}
 
@@ -411,8 +412,8 @@ class AMFLoader extends Loader {
 		let amfName = '';
 		let amfAuthor = '';
 		const amfScale = loadDocumentScale( xmlData );
-		const amfMaterials = {};
-		const amfObjects = {};
+		const amfMaterials = new Map();
+		const amfObjects = new Map();
 		const childNodes = xmlData.documentElement.childNodes;
 
 		let i, j;
@@ -441,13 +442,13 @@ class AMFLoader extends Loader {
 
 				const loadedMaterial = loadMaterials( child );
 
-				amfMaterials[ loadedMaterial.id ] = loadedMaterial.material;
+				amfMaterials.set( loadedMaterial.id, loadedMaterial.material );
 
 			} else if ( child.nodeName === 'object' ) {
 
 				const loadedObject = loadObject( child );
 
-				amfObjects[ loadedObject.id ] = loadedObject.obj;
+				amfObjects.set( loadedObject.id, loadedObject.obj );
 
 			}
 
@@ -464,9 +465,8 @@ class AMFLoader extends Loader {
 		sceneObject.userData.author = amfAuthor;
 		sceneObject.userData.loader = 'AMF';
 
-		for ( const id in amfObjects ) {
+		for ( const part of amfObjects.values() ) {
 
-			const part = amfObjects[ id ];
 			const meshes = part.meshes;
 			const newObject = new Group();
 			newObject.name = part.name || '';
@@ -489,7 +489,7 @@ class AMFLoader extends Loader {
 					const color = mesh.color;
 
 					objDefaultMaterial = defaultMaterial.clone();
-					objDefaultMaterial.color = new Color( color.r, color.g, color.b );
+					objDefaultMaterial.color.setRGB( color.r, color.g, color.b, SRGBColorSpace );
 
 					if ( color.a !== 1.0 ) {
 
@@ -517,9 +517,9 @@ class AMFLoader extends Loader {
 
 					}
 
-					if ( amfMaterials[ volume.materialId ] !== undefined ) {
+					if ( amfMaterials.has( volume.materialId ) ) {
 
-						material = amfMaterials[ volume.materialId ];
+						material = amfMaterials.get( volume.materialId );
 
 					}
 

@@ -123,7 +123,7 @@ class Node extends EventDispatcher {
 
 		// private
 
-		this._beforeNodes = null;
+		this._inspectorNode = null;
 
 		/**
 		 * The cache key of this node.
@@ -186,6 +186,20 @@ class Node extends EventDispatcher {
 	isCacheable( /*builder*/ ) {
 
 		return true;
+
+	}
+
+	/**
+	 * Whether this node is dead code, e.g. an assignment to a variable that is never read.
+	 * Dead code is not analyzed, generated nor updated.
+	 * Nodes are not dead code by default, since they can have side effects.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether this node is dead code.
+	 */
+	isDeadCode( /*builder*/ ) {
+
+		return false;
 
 	}
 
@@ -611,14 +625,20 @@ class Node extends EventDispatcher {
 	 * Can be used to traverse through the node's hierarchy.
 	 *
 	 * @param {traverseCallback} callback - A callback that is executed per node.
+	 * @param {Set<Node>} [visited=new Set()] - The nodes already visited, to avoid circular references.
 	 */
-	traverse( callback ) {
+	traverse( callback, visited = new Set() ) {
+
+		// avoid circular references
+		if ( visited.has( this ) ) return;
+
+		visited.add( this );
 
 		callback( this );
 
 		for ( const childNode of this.getChildren() ) {
 
-			childNode.traverse( callback );
+			childNode.traverse( callback, visited );
 
 		}
 
@@ -745,27 +765,16 @@ class Node extends EventDispatcher {
 	}
 
 	/**
-	 * Returns the references to this node which is by default `this`.
-	 *
-	 * @return {Node} A reference to this node.
-	 */
-	getScope() {
-
-		return this;
-
-	}
-
-	/**
 	 * Returns the hash of the node which is used to identify the node. By default it's
 	 * the {@link Node#uuid} however derived node classes might have to overwrite this method
 	 * depending on their implementation.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
-	 * @return {string} The hash.
+	 * @return {number|string} The hash.
 	 */
 	getHash( /*builder*/ ) {
 
-		return String( this.id );
+		return this.id;
 
 	}
 
@@ -1099,13 +1108,20 @@ class Node extends EventDispatcher {
 
 	}
 
-	before( node ) {
+	/**
+	 * Registers the inspector node added with `toInspector()` in the builder, so it is updated every frame.
+	 * Nodes that override `build()` without always calling `super.build()` must call this method.
+	 *
+	 * @private
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	_setupInspector( builder ) {
 
-		if ( this._beforeNodes === null ) this._beforeNodes = [];
+		if ( this._inspectorNode !== null && builder.buildStage === 'setup' ) {
 
-		this._beforeNodes.push( node );
+			builder.addNode( this._inspectorNode );
 
-		return this;
+		}
 
 	}
 
@@ -1121,29 +1137,13 @@ class Node extends EventDispatcher {
 	 */
 	build( builder, output = null ) {
 
+		this._setupInspector( builder );
+
 		const refNode = this.getShared( builder );
 
 		if ( this !== refNode ) {
 
 			return refNode.build( builder, output );
-
-		}
-
-		//
-
-		if ( this._beforeNodes !== null ) {
-
-			const currentBeforeNodes = this._beforeNodes;
-
-			this._beforeNodes = null;
-
-			for ( const beforeNode of currentBeforeNodes ) {
-
-				beforeNode.build( builder, output );
-
-			}
-
-			this._beforeNodes = currentBeforeNodes;
 
 		}
 

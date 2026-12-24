@@ -63,20 +63,13 @@ export const getBitonicDisperseIndices = /*@__PURE__*/ Fn( ( [ index, swapSpan ]
 export class BitonicSort {
 
 	/**
-	 * Constructs a new light probe helper.
+	 * Constructs a Bitonic Sort helper class.
 	 *
-	 * @param {Renderer} renderer - The current scene's renderer.
 	 * @param {StorageBufferNode} dataBuffer - The data buffer to sort.
 	 * @param {Object} [options={}] - Options that modify the bitonic sort.
+	 * @param {number} [options.workgroupSize=64] - The workgroup size of the compute shaders executed during the sort.
 	 */
-	constructor( renderer, dataBuffer, options = {} ) {
-
-		/**
-		 * A reference to the renderer.
-		 *
-		 * @type {Renderer}
-		 */
-		this.renderer = renderer;
+	constructor( dataBuffer, { workgroupSize = 64 } = {} ) {
 
 		/**
 		 * A reference to the StorageBufferNode holding the data that will be sorted  .
@@ -105,7 +98,7 @@ export class BitonicSort {
 		 *
 		 * @type {StorageBufferNode}
 		*/
-		this.workgroupSize = options.workgroupSize ? Math.min( this.dispatchSize, options.workgroupSize ) : Math.min( this.dispatchSize, 64 );
+		this.workgroupSize = Math.min( this.dispatchSize, workgroupSize );
 
 		/**
 		 * A node representing a workgroup scoped buffer that holds locally sorted elements.
@@ -351,7 +344,7 @@ export class BitonicSort {
 			const idx = getBitonicDisperseIndices( instanceIndex, currentSwapSpan );
 			this._globalCompareAndSwapTSL( idx.x, idx.y, readBuffer, writeBuffer );
 
-		} )().compute( this.dispatchSize, [ this.workgroupSize ] );
+		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'Bitonic Sort / Global Disperse' );
 
 		return fnDef;
 
@@ -376,7 +369,7 @@ export class BitonicSort {
 			const idx = getBitonicFlipIndices( instanceIndex, currentSwapSpan );
 			this._globalCompareAndSwapTSL( idx.x, idx.y, readBuffer, writeBuffer );
 
-		} )().compute( this.dispatchSize, [ this.workgroupSize ] );
+		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'Bitonic Sort / Global Flip' );
 
 		return fnDef;
 
@@ -446,7 +439,7 @@ export class BitonicSort {
 			dataBuffer.element( localOffset.add( localID1 ) ).assign( localStorage.element( localID1 ) );
 			dataBuffer.element( localOffset.add( localID2 ) ).assign( localStorage.element( localID2 ) );
 
-		} )().compute( this.dispatchSize, [ this.workgroupSize ] );
+		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'Bitonic Sort / Local Sort' );
 
 		return fnDef;
 
@@ -498,7 +491,7 @@ export class BitonicSort {
 			readWriteBuffer.element( localOffset.add( localID1 ) ).assign( localStorage.element( localID1 ) );
 			readWriteBuffer.element( localOffset.add( localID2 ) ).assign( localStorage.element( localID2 ) );
 
-		} )().compute( this.dispatchSize, [ this.workgroupSize ] );
+		} )().compute( this.dispatchSize, [ this.workgroupSize ] ).setName( 'Bitonic Sort / Local Disperse' );
 
 		return fnDef;
 
@@ -524,7 +517,7 @@ export class BitonicSort {
 			currentSwapSpan.assign( 2 );
 			maxSwapSpan.assign( 2 );
 
-		} )().compute( 1 );
+		} )().compute( 1 ).setName( 'Bitonic Sort / Reset' );
 
 		return fnDef;
 
@@ -546,7 +539,7 @@ export class BitonicSort {
 
 			dataBuffer.element( instanceIndex ).assign( tempBuffer.element( instanceIndex ) );
 
-		} )().compute( this.count, [ this.workgroupSize ] );
+		} )().compute( this.count, [ this.workgroupSize ] ).setName( 'Bitonic Sort / Copy Result' );
 
 		return fnDef;
 
@@ -599,7 +592,7 @@ export class BitonicSort {
 
 			} );
 
-		} )().compute( 1 );
+		} )().compute( 1 ).setName( 'Bitonic Sort / Advance Step' );
 
 		return fnDef;
 
@@ -612,10 +605,24 @@ export class BitonicSort {
 	 */
 	computeStep( renderer ) {
 
+		renderer.compute( this._getStepNodes() );
+
+	}
+
+	/**
+	 * Get the compute shaders that execute the next step of the bitonic sort, and advance the sort past that step.
+	 *
+	 * @private
+	 * @returns {Array<ComputeNode>} The compute shaders of the step, in dispatch order.
+	 */
+	_getStepNodes() {
+
+		const computeNodes = [];
+
 		// Swap local only runs once
 		if ( this.currentDispatch === 0 ) {
 
-			renderer.compute( this.swapLocalFn );
+			computeNodes.push( this.swapLocalFn );
 
 			this.globalOpsRemaining = 1;
 			this.globalOpsInSpan = 1;
@@ -624,7 +631,7 @@ export class BitonicSort {
 
 			const swapType = this.globalOpsRemaining === this.globalOpsInSpan ? 'Flip' : 'Disperse';
 
-			renderer.compute( swapType === 'Flip' ? this.flipGlobalNodes[ this.readBufferName ] : this.disperseGlobalNodes[ this.readBufferName ] );
+			computeNodes.push( swapType === 'Flip' ? this.flipGlobalNodes[ this.readBufferName ] : this.disperseGlobalNodes[ this.readBufferName ] );
 
 			if ( this.readBufferName === 'Data' ) {
 
@@ -641,7 +648,7 @@ export class BitonicSort {
 		} else {
 
 			// Then run local disperses when we've finished all global swaps
-			renderer.compute( this.disperseLocalNodes[ this.readBufferName ] );
+			computeNodes.push( this.disperseLocalNodes[ this.readBufferName ] );
 
 			const nextSpanGlobalOps = this.globalOpsInSpan + 1;
 			this.globalOpsInSpan = nextSpanGlobalOps;
@@ -658,13 +665,13 @@ export class BitonicSort {
 			// to fulfill the requirement of an in-place sort.
 			if ( this.readBufferName === 'Temp' ) {
 
-				renderer.compute( this.alignFn );
+				computeNodes.push( this.alignFn );
 				this.readBufferName = 'Data';
 
 			}
 
 			// Just reset the algorithm information
-			renderer.compute( this.resetFn );
+			computeNodes.push( this.resetFn );
 
 			this.currentDispatch = 0;
 			this.globalOpsRemaining = 0;
@@ -673,9 +680,11 @@ export class BitonicSort {
 		} else {
 
 			// Otherwise, determine what next swap span is
-			renderer.compute( this.setAlgoFn );
+			computeNodes.push( this.setAlgoFn );
 
 		}
+
+		return computeNodes;
 
 	}
 
@@ -690,11 +699,16 @@ export class BitonicSort {
 		this.globalOpsInSpan = 0;
 		this.currentDispatch = 0;
 
+		const computeNodes = [];
+
 		for ( let i = 0; i < this.stepCount; i ++ ) {
 
-			this.computeStep( renderer );
+			computeNodes.push( ...this._getStepNodes() );
 
 		}
+
+		// Dispatch the whole sort at once, so it runs in one compute pass instead of one pass per shader
+		renderer.compute( computeNodes );
 
 	}
 

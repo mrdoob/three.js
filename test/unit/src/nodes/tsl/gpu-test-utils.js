@@ -286,12 +286,12 @@ function diffComponents( actual, expected, tolerance, kind ) {
 		if ( kind === Kind.CLOSE_REL ) {
 
 			delta = Math.abs( a - e ) / Math.max( Math.abs( a ), Math.abs( e ), 1e-12 );
-			bad = delta > tolerance;
+			bad = ! Number.isFinite( delta ) || delta > tolerance;
 
 		} else if ( kind === Kind.CLOSE_ABS ) {
 
 			delta = Math.abs( a - e );
-			bad = delta > tolerance;
+			bad = ! Number.isFinite( delta ) || delta > tolerance;
 
 		} else if ( kind === Kind.GT ) {
 

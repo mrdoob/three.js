@@ -8,7 +8,7 @@ import { uniform } from '../core/UniformNode.js';
 import { sub } from '../math/OperatorNode.js';
 import { renderGroup } from '../core/UniformGroupNode.js';
 
-const _objectData = new WeakMap();
+const _cameraData = new WeakMap();
 
 /**
  * A node for representing motion or velocity vectors. Foundation
@@ -29,7 +29,7 @@ class VelocityNode extends Node {
 	}
 
 	/**
-	 * Constructs a new vertex color node.
+	 * Constructs a new velocity node.
 	 */
 	constructor() {
 
@@ -50,14 +50,6 @@ class VelocityNode extends Node {
 		 * @default 'object'
 		 */
 		this.updateType = NodeUpdateType.OBJECT;
-
-		/**
-		 * Overwritten since velocity nodes save data after the update.
-		 *
-		 * @type {string}
-		 * @default 'object'
-		 */
-		this.updateAfterType = NodeUpdateType.OBJECT;
 
 		/**
 		 * Uniform node representing the previous model matrix in world space.
@@ -110,19 +102,15 @@ class VelocityNode extends Node {
 	 */
 	update( { frameId, camera, object } ) {
 
-		const previousModelMatrix = getPreviousMatrix( object );
-
-		this.previousModelWorldMatrix.value.copy( previousModelMatrix );
-
-		//
-
-		const cameraData = getData( camera );
+		const cameraData = getData( camera, _cameraData );
 
 		if ( cameraData.frameId !== frameId ) {
 
 			cameraData.frameId = frameId;
 
 			if ( cameraData.previousProjectionMatrix === undefined ) {
+
+				cameraData.objectData = new WeakMap();
 
 				cameraData.previousProjectionMatrix = new Matrix4();
 				cameraData.previousCameraViewMatrix = new Matrix4();
@@ -143,22 +131,38 @@ class VelocityNode extends Node {
 			cameraData.currentProjectionMatrix.copy( this.projectionMatrix || camera.projectionMatrix );
 			cameraData.currentCameraViewMatrix.copy( camera.matrixWorldInverse );
 
-			this.previousProjectionMatrix.value.copy( cameraData.previousProjectionMatrix );
-			this.previousCameraViewMatrix.value.copy( cameraData.previousCameraViewMatrix );
-			this.currentProjectionMatrix.value.copy( cameraData.currentProjectionMatrix );
+		}
+
+		this.previousProjectionMatrix.value.copy( cameraData.previousProjectionMatrix );
+		this.previousCameraViewMatrix.value.copy( cameraData.previousCameraViewMatrix );
+		this.currentProjectionMatrix.value.copy( cameraData.currentProjectionMatrix );
+
+		//
+
+		const objectData = getData( object, cameraData.objectData );
+
+		if ( objectData.frameId !== frameId ) {
+
+			objectData.frameId = frameId;
+
+			if ( objectData.previousModelWorldMatrix === undefined ) {
+
+				objectData.previousModelWorldMatrix = new Matrix4();
+				objectData.currentModelWorldMatrix = new Matrix4();
+
+				objectData.previousModelWorldMatrix.copy( object.matrixWorld );
+
+			} else {
+
+				objectData.previousModelWorldMatrix.copy( objectData.currentModelWorldMatrix );
+
+			}
+
+			objectData.currentModelWorldMatrix.copy( object.matrixWorld );
 
 		}
 
-	}
-
-	/**
-	 * Overwritten to updated velocity specific uniforms.
-	 *
-	 * @param {NodeFrame} frame - A reference to the current node frame.
-	 */
-	updateAfter( { object } ) {
-
-		getPreviousMatrix( object ).copy( object.matrixWorld );
+		this.previousModelWorldMatrix.value.copy( objectData.previousModelWorldMatrix );
 
 	}
 
@@ -186,44 +190,37 @@ class VelocityNode extends Node {
 
 }
 
-function getData( object ) {
+function getData( key, map ) {
 
-	let objectData = _objectData.get( object );
+	let data = map.get( key );
 
-	if ( objectData === undefined ) {
+	if ( data === undefined ) {
 
-		objectData = {};
-		_objectData.set( object, objectData );
-
-	}
-
-	return objectData;
-
-}
-
-function getPreviousMatrix( object, index = 0 ) {
-
-	const objectData = getData( object );
-
-	let matrix = objectData[ index ];
-
-	if ( matrix === undefined ) {
-
-		objectData[ index ] = matrix = new Matrix4();
-		objectData[ index ].copy( object.matrixWorld );
+		data = {};
+		map.set( key, data );
 
 	}
 
-	return matrix;
+	return data;
 
 }
 
 export default VelocityNode;
 
 /**
- * TSL object that represents the velocity of a render pass.
+ * TSL object that represents the velocity of a render pass. The value is the difference
+ * between the current and previous position in NDC space (`xy`, Y up), not a uv offset.
  *
  * @tsl
  * @type {VelocityNode}
  */
 export const velocity = /*@__PURE__*/ nodeImmutable( VelocityNode );
+
+/**
+ * TSL object that represents the change of the view-space depth since the previous frame.
+ * It depends on the uniforms of {@link velocity}, so it must be used together with it in the same material.
+ *
+ * @tsl
+ * @type {Node<float>}
+ */
+export const velocityViewZ = /*@__PURE__*/ modelViewMatrix.mul( positionLocal ).z.sub( velocity.previousCameraViewMatrix.mul( velocity.previousModelWorldMatrix ).mul( positionPrevious ).z ).toVarying();

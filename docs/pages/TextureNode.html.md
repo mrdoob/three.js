@@ -78,6 +78,12 @@ Represents the mip level that should be selected.
 
 Default is `null`.
 
+### .mergeable : boolean
+
+Whether the uniform may be merged with other uniforms at compile-time.
+
+Default is `true`.
+
 ### .offsetNode : Node.<(ivec2|ivec3)>
 
 Represents the optional texel offset applied to the unnormalized texture coordinate before sampling the texture.
@@ -96,19 +102,9 @@ Whether texture values should be sampled or fetched.
 
 Default is `true`.
 
-### .updateMatrix : boolean
+### .updateMatrix : boolean (readonly)
 
-Whether the uv transformation matrix should be automatically updated or not. Use `setUpdateMatrix()` if you want to change the value of the property.
-
-Default is `false`.
-
-### .updateType : string
-
-By default the `update()` method is not executed. Depending on whether a uv transformation matrix and/or flipY is applied, `update()` is executed per object.
-
-Default is `'none'`.
-
-**Overrides:** [UniformNode#updateType](UniformNode.html#updateType)
+Whether the UV transformation matrix should be applied. By default, it is used with the default UVs. Use [textureMatrix](TSL.html#textureMatrix) to apply the matrix to custom UVs.
 
 ### .uvNode : Node.<(vec2|vec3)>
 
@@ -159,6 +155,14 @@ Samples the texture by executing a compare operation.
 The node that defines the compare value.
 
 **Returns:** A texture node representing the texture sample.
+
+### .customCacheKey() : number
+
+Overwritten since the texture's type and filters influence the generated shader code.
+
+**Overrides:** [UniformNode#customCacheKey](UniformNode.html#customCacheKey)
+
+**Returns:** The custom cache key.
 
 ### .depth( depthNode : Node.<int> ) : TextureNode
 
@@ -328,9 +332,9 @@ The uv node to transform.
 
 **Returns:** The transformed uv node.
 
-### .getUniformHash( builder : NodeBuilder ) : string
+### .getUniformHash( builder : NodeBuilder ) : number | string
 
-Overwritten since the uniform hash is defined by the texture's UUID.
+Overwritten since the uniform hash is defined by the texture's UUID - if mergeable - and the hash of its reference node otherwise.
 
 **builder**
 
@@ -376,7 +380,7 @@ TSL function for creating a texture node that fetches/loads texels without inter
 
 **uvNode**
 
-The uv node.
+The integer texel coordinates (not normalized uvs).
 
 **Returns:** A texture node representing the texture load.
 
@@ -412,11 +416,13 @@ The sampler value to set.
 
 ### .setUpdateMatrix( value : boolean ) : TextureNode
 
-Defines whether the uv transformation matrix should automatically be updated or not.
+This method has no effect.
 
 **value**
 
-The update toggle.
+The previous UV matrix setting.
+
+**Deprecated:** Use [textureMatrix](TSL.html#textureMatrix) to transform explicit UVs instead.
 
 **Returns:** A reference to this node.
 
@@ -453,12 +459,6 @@ Returns the texture size of the requested level.
 The level to compute the size for.
 
 **Returns:** The texture size.
-
-### .update()
-
-The update is used to implement the update of the uv transformation matrix.
-
-**Overrides:** [UniformNode#update](UniformNode.html#update)
 
 ### .updateReference( state : any ) : Texture
 

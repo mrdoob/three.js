@@ -4,7 +4,7 @@
 
 A material used internally for implementing shadow mapping with point lights.
 
-Can also be used to customize the shadow casting of an object by assigning an instance of `MeshDistanceMaterial` to [Object3D#customDistanceMaterial](Object3D.html#customDistanceMaterial). The following examples demonstrates this approach in order to ensure transparent parts of objects do not cast shadows.
+Can also be used to customize the shadow casting of an object by assigning an instance of `MeshDistanceMaterial` to [Object3D#customDistanceMaterial](Object3D.html#customDistanceMaterial). This approach can be used to ensure transparent parts of objects do not cast shadows.
 
 ## Constructor
 
@@ -46,7 +46,7 @@ Default is `null`.
 
 How much the displacement map affects the mesh (where black is no displacement, and white is maximum displacement). Without a displacement map set, this value is not applied.
 
-Default is `0`.
+Default is `1`.
 
 ### .isMeshDistanceMaterial : boolean (readonly)
 

@@ -41,6 +41,16 @@ Whether to sort automatically in `onBeforeRender`.
 
 Default is `true`.
 
+**antialiased**
+
+Whether the splats were trained with antialiasing (Mip-Splatting), and scale their opacities to compensate. Defaults to `splatGeometry.userData.antialiased` if set by the loader, otherwise `true`.
+
+Default is `true`.
+
+**filterSize**
+
+The filter size of the 2D splat kernel. Defaults to 0.1 (Mip-Splatting) if `antialiased` is `true`, otherwise 0.3 (standard 3DGS). Provide this argument if your splat was trained with a different filter size.
+
 ## Properties
 
 ### .autoSort : boolean
@@ -82,6 +92,12 @@ Each splat is expanded by its own extent rather than treated as a point, so the 
 Computes the bounding sphere of the splats, updating [GaussianSplat#boundingSphere](GaussianSplat.html#boundingSphere).
 
 Each splat is expanded by its own extent rather than treated as a point, so the bounds cover what is drawn.
+
+### .dispose()
+
+Frees the GPU-related resources allocated by this instance. Call this method whenever the splat instance is no longer used in your app.
+
+**Overrides:** [Mesh#dispose](Mesh.html#dispose)
 
 ### .raycast( raycaster : Raycaster, intersects : Array.<Object> )
 

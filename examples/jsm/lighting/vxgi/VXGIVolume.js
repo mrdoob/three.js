@@ -1,8 +1,8 @@
 import { Box3, Vector3, Vector4, Matrix4, Layers, Storage3DTexture, StorageBufferAttribute, StorageTexture3DNode, RendererUtils, HalfFloatType, UnsignedByteType, RGBAFormat, LinearFilter, LinearMipmapLinearFilter, ClampToEdgeWrapping, MathUtils } from 'three/webgpu';
-import { Fn, If, Loop, uniform, uniformArray, storage, instanceIndex, textureStore, texture3D, texture, cubeTexture, float, int, uint, vec2, vec3, vec4, ivec3, uvec3, max, min, abs, dot, cross, normalize, floor, sign, select, countOneBits, atomicOr, smoothstep, hash, fract, sqrt, cos, sin, length, PI, getDistanceAttenuation, viewZToPerspectiveDepth, viewZToReversedPerspectiveDepth } from 'three/tsl';
+import { Fn, If, Loop, uniform, uniformArray, storage, instanceIndex, textureStore, texture3D, texture, cubeTexture, float, int, uint, vec2, vec3, vec4, ivec3, uvec3, max, min, abs, dot, cross, normalize, floor, sign, select, countOneBits, atomicOr, atomicMax, smoothstep, hash, length, PI, getDistanceAttenuation, viewZToPerspectiveDepth, viewZToReversedPerspectiveDepth } from 'three/tsl';
 
 import { collectSceneTriangles, computeSceneBounds, computeSolidVoxels, TRIANGLE_STRIDE } from './VXGISceneCollector.js';
-import { createConeTracer } from './VXGIConeTracer.js';
+import { createConeTracer, gather } from './VXGIConeTracer.js';
 
 const _box = /*@__PURE__*/ new Box3();
 const _size = /*@__PURE__*/ new Vector3();
@@ -10,6 +10,9 @@ const _position = /*@__PURE__*/ new Vector3();
 const _target = /*@__PURE__*/ new Vector3();
 
 const MAX_EDGE_SUBVOXELS = 16;
+const TRIANGLE_INDEX_BITS = 26;
+const TRIANGLE_INDEX_MASK = 2 ** TRIANGLE_INDEX_BITS - 1;
+const CLOSENESS_LEVELS = 63;
 const BOUNCE_CONE_COUNT = 8;
 
 // the six directions a ray can travel, as (axis, sign) pairs
@@ -462,7 +465,7 @@ class VXGIVolume {
 		if ( this._triangleAttribute !== null ) this._triangleAttribute.dispose();
 
 		this._triangleAttribute = new StorageBufferAttribute( count > 0 ? data : new Float32Array( TRIANGLE_STRIDE ), 4 );
-		this._trianglesNode = storage( this._triangleAttribute, 'vec4', this._triangleAttribute.count ).toReadOnly();
+		this._trianglesNode = storage( this._triangleAttribute, 'vec4' ).toReadOnly();
 
 		const solid = this._solidAttribute.array;
 
@@ -829,8 +832,8 @@ class VXGIVolume {
 
 	_createClearKernel() {
 
-		const occupancy = storage( this._occupancyAttribute, 'uint', this._voxelCount );
-		const triangleIds = storage( this._triangleIdAttribute, 'uint', this._voxelCount );
+		const occupancy = storage( this._occupancyAttribute, 'uint' );
+		const triangleIds = storage( this._triangleIdAttribute, 'uint' );
 		const voxelCount = this._voxelCountNode;
 
 		return Fn( () => {
@@ -842,14 +845,14 @@ class VXGIVolume {
 
 			} );
 
-		} )().compute( this._voxelCount ).setName( 'VXGI.Clear' );
+		} )().compute( this._voxelCount ).setName( 'VXGI / Clear' );
 
 	}
 
 	_createVoxelizeKernel() {
 
-		const occupancy = storage( this._occupancyAttribute, 'uint', this._voxelCount ).toAtomic();
-		const triangleIds = storage( this._triangleIdAttribute, 'uint', this._voxelCount );
+		const occupancy = storage( this._occupancyAttribute, 'uint' ).toAtomic();
+		const triangleIds = storage( this._triangleIdAttribute, 'uint' ).toAtomic();
 		const triangles = this._trianglesNode;
 		const triangleCount = this._triangleCountNode;
 		const boundsMin = this.boundsMinNode;
@@ -873,6 +876,7 @@ class VXGIVolume {
 
 				const n = cross( p1.sub( p0 ), p2.sub( p0 ) ).toConst();
 				const an = abs( n ).toConst();
+				const planeNormal = normalize( n ).toConst();
 
 				// project along the dominant axis: swizzle so the dominant axis becomes z
 
@@ -939,8 +943,14 @@ class VXGIVolume {
 							const bit = uint( s.x.bitAnd( 1 ) ).bitOr( uint( s.y.bitAnd( 1 ) ).shiftLeft( uint( 1 ) ) ).bitOr( uint( s.z.bitAnd( 1 ) ).shiftLeft( uint( 2 ) ) ).toConst();
 							const voxelIndex = voxel.x.add( gx.mul( voxel.y.add( gy.mul( voxel.z ) ) ) ).toConst();
 
+							const distance = abs( dot( planeNormal, vec3( voxel ).mul( 2 ).add( 1 ).sub( p0 ) ) ).toConst();
+							const closeness = uint( distance.div( Math.sqrt( 3 ) ).oneMinus().saturate().mul( CLOSENESS_LEVELS ) ).toConst();
+
 							atomicOr( occupancy.element( voxelIndex ), uint( 1 ).shiftLeft( bit ) );
-							triangleIds.element( voxelIndex ).assign( triangleIndex.add( 1 ) );
+
+							// the triangle closest to the voxel center wins, regardless of the processing order
+
+							atomicMax( triangleIds.element( voxelIndex ), closeness.shiftLeft( uint( TRIANGLE_INDEX_BITS ) ).bitOr( triangleIndex.add( 1 ) ) );
 
 						} );
 
@@ -950,14 +960,14 @@ class VXGIVolume {
 
 			} );
 
-		} )().compute( this._triangleCount ).setName( 'VXGI.Voxelize' );
+		} )().compute( this._triangleCount ).setName( 'VXGI / Voxelize' );
 
 	}
 
 	_createResolveKernel() {
 
-		const occupancy = storage( this._occupancyAttribute, 'uint', this._voxelCount ).toReadOnly();
-		const solid = storage( this._solidAttribute, 'uint', this._solidAttribute.count ).toReadOnly();
+		const occupancy = storage( this._occupancyAttribute, 'uint' ).toReadOnly();
+		const solid = storage( this._solidAttribute, 'uint' ).toReadOnly();
 		const opacityTexture = this.opacityTexture;
 		const voxelCount = this._voxelCountNode;
 		const size = this._getLevelSize( 0 );
@@ -990,7 +1000,7 @@ class VXGIVolume {
 
 			} );
 
-		} )().compute( this._voxelCount ).setName( 'VXGI.Resolve' );
+		} )().compute( this._voxelCount ).setName( 'VXGI / Resolve' );
 
 	}
 
@@ -1050,7 +1060,7 @@ class VXGIVolume {
 
 			} );
 
-		} )().compute( count ).setName( 'VXGI.OpacityMip' + level );
+		} )().compute( count ).setName( `VXGI / Opacity / Mip ${ level }` );
 
 	}
 
@@ -1089,7 +1099,7 @@ class VXGIVolume {
 
 			} );
 
-		} )().compute( count ).setName( 'VXGI.RadianceMip' + level );
+		} )().compute( count ).setName( `VXGI / Radiance / Mip ${ level }` );
 
 	}
 
@@ -1180,7 +1190,7 @@ class VXGIVolume {
 
 			} );
 
-		} )().compute( count ).setName( 'VXGI.Directional' + level );
+		} )().compute( count ).setName( `VXGI / Directional / Mip ${ level }` );
 
 	}
 
@@ -1193,7 +1203,7 @@ class VXGIVolume {
 
 		const triangles = this._trianglesNode;
 
-		const base = triangleId.sub( 1 ).mul( 5 ).toConst();
+		const base = triangleId.bitAnd( uint( TRIANGLE_INDEX_MASK ) ).sub( 1 ).mul( 5 ).toConst();
 		const a = triangles.element( base ).xyz.toConst();
 		const b = triangles.element( base.add( 1 ) ).xyz.toConst();
 		const c = triangles.element( base.add( 2 ) ).xyz.toConst();
@@ -1211,8 +1221,8 @@ class VXGIVolume {
 
 	_createInjectKernel( renderer, index ) {
 
-		const occupancy = storage( this._occupancyAttribute, 'uint', this._voxelCount ).toReadOnly();
-		const triangleIds = storage( this._triangleIdAttribute, 'uint', this._voxelCount ).toReadOnly();
+		const occupancy = storage( this._occupancyAttribute, 'uint' ).toReadOnly();
+		const triangleIds = storage( this._triangleIdAttribute, 'uint' ).toReadOnly();
 		const voxelCount = this._voxelCountNode;
 		const size = this._getLevelSize( 0 );
 		const voxelSize = this.voxelSizeNode;
@@ -1379,14 +1389,14 @@ class VXGIVolume {
 
 			} );
 
-		} )().compute( this._voxelCount ).setName( 'VXGI.Inject' );
+		} )().compute( this._voxelCount ).setName( 'VXGI / Inject' );
 
 	}
 
 	_createBounceKernel( index ) {
 
-		const occupancy = storage( this._occupancyAttribute, 'uint', this._voxelCount ).toReadOnly();
-		const triangleIds = storage( this._triangleIdAttribute, 'uint', this._voxelCount ).toReadOnly();
+		const occupancy = storage( this._occupancyAttribute, 'uint' ).toReadOnly();
+		const triangleIds = storage( this._triangleIdAttribute, 'uint' ).toReadOnly();
 		const voxelCount = this._voxelCountNode;
 		const size = this._getLevelSize( 0 );
 		const voxelSize = this.voxelSizeNode;
@@ -1416,35 +1426,12 @@ class VXGIVolume {
 
 					const direct = texture3D( directTexture, vec3( coords ).add( 0.5 ).div( vec3( size[ 0 ], size[ 1 ], size[ 2 ] ) ), float( 0 ) ).toConst();
 
-					// tangent frame
-
-					const up = select( abs( normal.y ).lessThan( 0.99 ), vec3( 0, 1, 0 ), vec3( 1, 0, 0 ) );
-					const tangent = normalize( cross( normal, up ) ).toConst();
-					const bitangent = cross( normal, tangent ).toConst();
-
 					const rotation = hash( instanceIndex ).toConst();
-					const gathered = vec3( 0 ).toVar();
+					const origin = position.add( normal.mul( voxelSize.mul( 1.5 ) ) ).toConst();
 
-					Loop( { start: 0, end: BOUNCE_CONE_COUNT, type: 'int', condition: '<', name: 'c' }, ( { c } ) => {
+					const { color } = gather( trace, origin, normal, BOUNCE_CONE_COUNT, tanHalfAngle, traceDistance, rotation, 0.5 );
 
-						// cosine-weighted directions, rotated per voxel
-
-						const u1 = float( c ).add( 0.5 ).div( BOUNCE_CONE_COUNT ).toConst();
-						const u2 = fract( float( c ).mul( 0.618034 ).add( rotation ) ).toConst();
-						const sinTheta = sqrt( u1 ).toConst();
-						const cosTheta = sqrt( u1.oneMinus() ).toConst();
-						const phi = u2.mul( PI.mul( 2 ) ).toConst();
-
-						const direction = normalize( tangent.mul( cos( phi ).mul( sinTheta ) ).add( bitangent.mul( sin( phi ).mul( sinTheta ) ) ).add( normal.mul( cosTheta ) ) ).toConst();
-						const origin = position.add( normal.mul( voxelSize.mul( 1.5 ) ) ).toConst();
-
-						const cone = trace( origin, direction, tanHalfAngle, traceDistance );
-
-						gathered.addAssign( cone.color );
-
-					} );
-
-					const bounce = albedo.mul( gathered.div( BOUNCE_CONE_COUNT ) );
+					const bounce = albedo.mul( color );
 
 					result.assign( vec4( direct.rgb.add( bounce.mul( direct.a ) ), direct.a ) );
 
@@ -1454,7 +1441,7 @@ class VXGIVolume {
 
 			} );
 
-		} )().compute( this._voxelCount ).setName( 'VXGI.Bounce' );
+		} )().compute( this._voxelCount ).setName( 'VXGI / Bounce' );
 
 	}
 

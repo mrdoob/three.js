@@ -42,27 +42,13 @@ A reference to the renderer.
 
 Default is `null`.
 
-### .timestampQueryPool : Object
+### .timestampQueryPool : TimestampQueryPool
 
-A reference to the timestamp query pool.
+The timestamp query pool of the GPU timers, created on first use.
 
-### .trackTimestamp : boolean
-
-Whether to track timestamps with a Timestamp Query API or not.
-
-Default is `false`.
+Default is `null`.
 
 ## Methods
-
-### ._getQueryPool( uid : string ) : TimestampQueryPool
-
-Returns the query pool for the given uid.
-
-**uid**
-
-The unique identifier.
-
-**Returns:** The query pool.
 
 ### .beginCompute( computeGroup : Node | Array.<Node> ) (abstract)
 
@@ -79,6 +65,12 @@ This method is executed at the beginning of a render call and can be used by the
 **renderContext**
 
 The render context.
+
+### .beginTimer() : Object
+
+Starts a GPU timer measurement. While a timer is active, the render and compute calls allocate timestamp queries.
+
+**Returns:** The timer, or `null` without timestamp queries.
 
 ### .compute( computeGroup : Node | Array.<Node>, computeNode : Node, bindings : Array.<BindGroup>, computePipeline : ComputePipeline ) (abstract)
 
@@ -244,6 +236,14 @@ Creates the GPU buffer of an indexed shader attribute.
 
 The indexed buffer attribute.
 
+### .createIndirectStorageAttribute( attribute : BufferAttribute ) (abstract)
+
+Creates the GPU buffer of an indirect storage attribute.
+
+**attribute**
+
+The buffer attribute.
+
 ### .createNodeBuilder( renderObject : RenderObject, renderer : Renderer ) : NodeBuilder (abstract)
 
 Returns a node builder for the given render object.
@@ -300,6 +300,12 @@ Optional configuration parameter.
 
 Default is `{}`.
 
+### .createTimestampQueryPool() : TimestampQueryPool (abstract)
+
+Creates the timestamp query pool of the GPU timers.
+
+**Returns:** The timestamp query pool.
+
 ### .createUniformBuffer( uniformBuffer : Buffer ) (abstract)
 
 Creates a uniform buffer.
@@ -324,6 +330,14 @@ Delete GPU data associated with a bind group.
 
 The bind group.
 
+### .deleteVertexState( renderObject : RenderObject ) (abstract)
+
+Deletes the vertex state for the given render object.
+
+**renderObject**
+
+The render object.
+
 ### .destroyAttribute( attribute : BufferAttribute ) (abstract)
 
 Destroys the GPU buffer of a shader attribute.
@@ -331,6 +345,22 @@ Destroys the GPU buffer of a shader attribute.
 **attribute**
 
 The buffer attribute to destroy.
+
+### .destroyCanvasTarget( canvasTarget : CanvasTarget ) (abstract)
+
+Frees the GPU resources of the given canvas target.
+
+**canvasTarget**
+
+The canvas target.
+
+### .destroyPipeline( pipeline : Pipeline ) (abstract)
+
+Destroys the given pipeline.
+
+**pipeline**
+
+The pipeline.
 
 ### .destroyProgram( program : ProgrammableStage ) (abstract)
 
@@ -386,6 +416,16 @@ The render object to draw.
 
 Holds a series of statistical information about the GPU memory and the rendering process.
 
+### .endTimer( timer : Object ) : Promise.<?{start: ?number, end: ?number, delta: number}> (async)
+
+Ends the given measurement and returns its GPU start and end times and their difference in milliseconds once its queries are read back, or `null` when the backend doesn't support timing.
+
+**timer**
+
+The value returned by [Backend#beginTimer](Backend.html#beginTimer).
+
+**Returns:** The GPU times in milliseconds.
+
 ### .finishCompute( computeGroup : Node | Array.<Node> ) (abstract)
 
 This method is executed at the end of a compute call and can be used by the backend to finalize work after compute tasks.
@@ -420,15 +460,41 @@ The object.
 
 **Returns:** The object's dictionary.
 
-### .getArrayBufferAsync( attribute : StorageBufferAttribute ) : Promise.<ArrayBuffer> (async)
+### .getArrayBufferAsync( attribute : BufferAttribute, target : ReadbackBuffer | ArrayBuffer, offset : number, count : number ) : Promise.<(ArrayBuffer|ReadbackBuffer)> (async)
 
 This method performs a readback operation by moving buffer data from a storage buffer attribute from the GPU to the CPU.
 
 **attribute**
 
-The storage buffer attribute.
+The storage buffer attribute to read from.
+
+**target**
+
+The readback buffer or array buffer that receives the data. If `null`, a new array buffer is returned.
+
+Default is `null`.
+
+**offset**
+
+The byte offset to start reading from. Must be a multiple of 4.
+
+Default is `0`.
+
+**count**
+
+The number of bytes to read. Must be a multiple of 4, or `-1` to read to the end of the buffer.
+
+Default is `-1`.
 
 **Returns:** A promise that resolves with the buffer data when the data are ready.
+
+### .getBufferAttribute( attribute : BufferAttribute | InterleavedBufferAttribute ) : BufferAttribute | InterleavedBuffer
+
+Utility method for handling interleaved buffer attributes correctly. To process them, their `InterleavedBuffer` is returned.
+
+**attribute**
+
+The attribute.
 
 ### .getClearColor() : Color4
 
@@ -454,6 +520,16 @@ Returns the drawing buffer size.
 
 **Returns:** The drawing buffer size.
 
+### .getOcclusionData( renderContext : RenderContext ) : Object
+
+Returns the occlusion query data of the given render context for its current camera.
+
+**renderContext**
+
+The render context.
+
+**Returns:** The occlusion query data.
+
 ### .getRenderCacheKey( renderObject : RenderObject ) : string (abstract)
 
 Returns a cache key that is used to identify render pipelines.
@@ -464,29 +540,9 @@ The render object.
 
 **Returns:** The cache key.
 
-### .getTimestamp( uid : string ) : number
-
-Returns the timestamp for the given uid.
-
-**uid**
-
-The unique identifier.
-
-**Returns:** The timestamp.
-
-### .getTimestampFrames( type : string ) : Array.<number>
-
-Returns all timestamp frames for the given type.
-
-**type**
-
-The type of the time stamp.
-
-**Returns:** The timestamp frames.
-
 ### .getTimestampUID( abstractRenderContext : RenderContext | ComputeNode ) : string
 
-Returns a unique identifier for the given render context that can be used to allocate resources like occlusion queries or timestamp queries.
+Returns the unique identifier of the given render or compute call.
 
 **abstractRenderContext**
 
@@ -534,16 +590,6 @@ The feature's name.
 
 **Returns:** A Promise that resolves with a bool that indicates whether the feature is supported or not.
 
-### .hasTimestampQuery( uid : string ) : boolean
-
-Returns `true` if a timestamp for the given uid is available.
-
-**uid**
-
-The unique identifier.
-
-**Returns:** Whether the timestamp is available or not.
-
 ### .init( renderer : Renderer ) : Promise (async)
 
 Initializes the backend so it is ready for usage. Concrete backends are supposed to implement their rendering context creation and related operations in this method.
@@ -590,17 +636,9 @@ The render object.
 
 Resets the backend's internal state. A no-op for backends without a state cache (e.g. WebGPU).
 
-### .resolveTimestampsAsync( type : string ) : Promise.<number> (async, abstract)
+### .resolveTimestamps()
 
-Resolves the time stamp for the given render context and type.
-
-**type**
-
-The type of the time stamp.
-
-Default is `'render'`.
-
-**Returns:** A Promise that resolves with the time stamp.
+Reads back the timestamp queries. The renderer calls this method once per frame.
 
 ### .set( object : Object, value : Object )
 
@@ -698,7 +736,7 @@ Default is `{}`.
 
 ### .updateTimeStampUID( abstractRenderContext : RenderContext | ComputeNode | Array.<ComputeNode> )
 
-Updates a unique identifier for the given render context that can be used to allocate resources like occlusion queries or timestamp queries.
+Updates a unique identifier for the given render or compute call. The inspector uses it to identify the call across frames.
 
 **abstractRenderContext**
 

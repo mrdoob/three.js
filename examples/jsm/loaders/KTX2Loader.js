@@ -150,6 +150,15 @@ class KTX2Loader extends Loader {
 
 		super( manager );
 
+		/**
+		 * This flag can be used for type testing.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 * @default true
+		 */
+		this.isKTX2Loader = true;
+
 		this.transcoderPath = '';
 		this.transcoderBinary = null;
 		this.transcoderPending = null;
@@ -1125,11 +1134,10 @@ async function createRawTexture( container ) {
 
 		if ( ! _zstd ) {
 
-			_zstd = new Promise( async ( resolve ) => {
+			_zstd = new Promise( ( resolve, reject ) => {
 
 				const zstd = new ZSTDDecoder();
-				await zstd.init();
-				resolve( zstd );
+				zstd.init().then( () => resolve( zstd ), reject );
 
 			} );
 

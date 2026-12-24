@@ -18,6 +18,12 @@ Default is `null`.
 
 ## Properties
 
+### .assignable : boolean
+
+Whether this node can be assigned. It is generated as an expression, unless it is assigned, in which case it is declared as a variable where it was created.
+
+Default is `false`.
+
 ### .global : boolean
 
 Whether this node is global or not. This property is relevant for the internal node caching system. All nodes which should be declared just once should set this flag to `true` (a typical example is [AttributeNode](AttributeNode.html)).
@@ -95,6 +101,8 @@ The UUID of the node.
 The version of the node. The version automatically is increased when [Node#needsUpdate](Node.html#needsUpdate) is set to `true`.
 
 Default is `0`.
+
+## Static Properties
 
 ### .captureStackTrace : boolean
 
@@ -214,13 +222,11 @@ Default is `null`.
 
 **Returns:** The cache key of the node.
 
-### .getChildren() : Node (generator)
+### .getChildren() : Array.<Node>
 
-Generator function that can be used to iterate over the child nodes.
+Returns the child nodes of this node.
 
-##### Yields:
-
-A child node.
+**Returns:** The child nodes.
 
 ### .getElementType( builder : NodeBuilder ) : string
 
@@ -232,7 +238,7 @@ The current node builder.
 
 **Returns:** The type of the node.
 
-### .getHash( builder : NodeBuilder ) : string
+### .getHash( builder : NodeBuilder ) : number | string
 
 Returns the hash of the node which is used to identify the node. By default it's the [Node#uuid](Node.html#uuid) however derived node classes might have to overwrite this method depending on their implementation.
 
@@ -271,12 +277,6 @@ The output of the node.
 Default is `null`.
 
 **Returns:** The type of the node.
-
-### .getScope() : Node
-
-Returns the references to this node which is by default `this`.
-
-**Returns:** A reference to this node.
 
 ### .getSerializeChildren() : Generator.<Object>
 
@@ -323,6 +323,46 @@ Returns the update type of [Node#update](Node.html#update).
 The current node frame.
 
 **Returns:** The update type.
+
+### .isAssign( builder : NodeBuilder ) : boolean
+
+Checks if this node is the target of an assignment.
+
+**builder**
+
+The node builder.
+
+**Returns:** Whether this node is assigned.
+
+### .isAssignable( builder : NodeBuilder ) : boolean
+
+Checks if this node is assignable without a forced declaration.
+
+**builder**
+
+The node builder.
+
+**Returns:** Whether this node is assignable without a forced declaration.
+
+### .isCacheable( builder : NodeBuilder ) : boolean
+
+Whether this node allows caching its result in a temporary variable. Caching is enabled by default. Override this method to disable it.
+
+**builder**
+
+The current node builder.
+
+**Returns:** Whether temporary caching is allowed.
+
+### .isDeadCode( builder : NodeBuilder ) : boolean
+
+Whether this node is dead code, e.g. an assignment to a variable that is never read. Dead code is not analyzed, generated nor updated. Nodes are not dead code by default, since they can have side effects.
+
+**builder**
+
+The current node builder.
+
+**Returns:** Whether this node is dead code.
 
 ### .isGlobal( builder : NodeBuilder ) : boolean
 
@@ -406,6 +446,12 @@ The current node builder.
 
 **Returns:** The output node.
 
+### .toAssignable() : Node
+
+Makes this node assignable and adds it to the current stack, so it can be declared where it was created if it is assigned later. Only use it with nodes that are not shared, see [Node#assignable](Node.html#assignable).
+
+**Returns:** A reference to this node.
+
 ### .toJSON( meta : Object ) : Object
 
 Serializes the node into the three.js JSON Object/Scene format.
@@ -416,13 +462,19 @@ An optional JSON object that already holds serialized data from other scene obje
 
 **Returns:** The serialized node.
 
-### .traverse( callback : traverseCallback )
+### .traverse( callback : traverseCallback, visited : Set.<Node> )
 
 Can be used to traverse through the node's hierarchy.
 
 **callback**
 
 A callback that is executed per node.
+
+**visited**
+
+The nodes already visited, to avoid circular references.
+
+Default is `new Set()`.
 
 ### .update( frame : NodeFrame ) : boolean (abstract)
 

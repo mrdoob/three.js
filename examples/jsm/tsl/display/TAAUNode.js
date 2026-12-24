@@ -1,9 +1,12 @@
-import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4, DepthTexture } from 'three/webgpu';
-import { exp, float, Fn, max, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, property, outputStruct, context, OnBeforeRenderPipeline, OnAfterRenderPipeline } from 'three/tsl';
-import { clipAABB, computeHaltonOffsets, flickerReduction, sampleCurrentDepth, samplePreviousDepth } from '../utils/TAAUtils.js';
+import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
+import { float, Fn, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, safeHalfFloat } from 'three/tsl';
+import { clipAABB, flickerReduction, sampleCurrentDepth } from '../utils/TAAUtils.js';
+import { haltonSequence } from '../../math/Halton.js';
+import { Reprojection } from '../../utils/Reprojection.js';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
+const _jitterMatrix = /*@__PURE__*/ new Matrix4();
 
 let _rendererState;
 
@@ -16,8 +19,8 @@ let _rendererState;
  * (beauty, depth, velocity) are expected to be rendered at a lower resolution
  * than the renderer's drawing buffer — typically by lowering the upstream
  * pass's resolution via {@link PassNode#setResolutionScale} — and the resolve
- * pass reconstructs an output-resolution image using a 9-tap Blackman-Harris
- * filter (Gaussian approximation) over the jittered input samples. The result
+ * pass reconstructs an output-resolution image using a 9-tap Lanczos2
+ * filter over the jittered input samples. The result
  * is an alternative to FSR2/3 that does anti-aliasing and upscaling in a
  * single pass.
  *
@@ -97,8 +100,8 @@ class TAAUNode extends Node {
 		this.camera = camera;
 
 		/**
-		 * When the difference between the current and previous depth goes above this threshold,
-		 * the history is considered invalid.
+		 * The normalized depth difference above which thin features are no longer locked and, when
+		 * `useMotionDepthTest` is disabled, history is rejected.
 		 *
 		 * @type {number}
 		 * @default 0.0005
@@ -133,6 +136,17 @@ class TAAUNode extends Node {
 		this.currentFrameWeight = 0.025;
 
 		/**
+		 * Enables motion-aware disocclusion testing. Use it when objects flicker while they move
+		 * together with the camera, e.g. with a follow camera.
+		 *
+		 * Set before building the node and use `vec3( velocity, velocityViewZ )` as the velocity output.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.useMotionDepthTest = false;
+
+		/**
 		 * The jitter index selects the current camera offset value.
 		 *
 		 * @private
@@ -158,9 +172,8 @@ class TAAUNode extends Node {
 		 * @private
 		 * @type {?RenderTarget}
 		 */
-		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, count: 2 } );
-		this._historyRenderTarget.textures[ 0 ].name = 'TAAUNode.history.color';
-		this._historyRenderTarget.textures[ 1 ].name = 'TAAUNode.history.lock';
+		this._historyRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
+		this._historyRenderTarget.texture.name = 'TAAU / History';
 
 		/**
 		 * The render target for the resolve. Sized to the renderer's drawing
@@ -170,22 +183,7 @@ class TAAUNode extends Node {
 		 * @type {?RenderTarget}
 		 */
 		this._resolveRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
-		this._resolveRenderTarget.texture.name = 'TAAUNode.resolve';
-
-		/**
-		 * Render target whose depth attachment holds the previous frame's
-		 * depth buffer. The depth texture must be owned by a render target
-		 * so that `copyTextureToTexture` can copy into it on the WebGL
-		 * backend, which uses a framebuffer blit and therefore needs the
-		 * destination depth texture to be attached to a framebuffer. This
-		 * render target is sized independently of the history target so it
-		 * can match the (lower-resolution) input depth texture.
-		 *
-		 * @private
-		 * @type {RenderTarget}
-		 */
-		this._previousDepthRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, depthTexture: new DepthTexture() } );
-		this._previousDepthRenderTarget.depthTexture.name = 'TAAUNode.previousDepth';
+		this._resolveRenderTarget.texture.name = 'TAAU / Resolve';
 
 		/**
 		 * Material used for the resolve step.
@@ -225,6 +223,15 @@ class TAAUNode extends Node {
 		this._originalProjectionMatrix = new Matrix4();
 
 		/**
+		 * Whether the jitter is currently applied to the camera.
+		 *
+		 * @private
+		 * @type {boolean}
+		 * @default false
+		 */
+		this._viewOffsetEnabled = false;
+
+		/**
 		 * A uniform node holding the camera's near and far.
 		 *
 		 * @private
@@ -233,52 +240,21 @@ class TAAUNode extends Node {
 		this._cameraNearFar = uniform( new Vector2() );
 
 		/**
-		 * A uniform node holding the camera world matrix.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._cameraWorldMatrix = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the camera world matrix inverse.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._cameraWorldMatrixInverse = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the camera projection matrix inverse.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._cameraProjectionMatrixInverse = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the previous frame's view matrix.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._previousCameraWorldMatrix = uniform( new Matrix4() );
-
-		/**
-		 * A uniform node holding the previous frame's projection matrix inverse.
-		 *
-		 * @private
-		 * @type {UniformNode<mat4>}
-		 */
-		this._previousCameraProjectionMatrixInverse = uniform( new Matrix4() );
-
-		/**
-		 * A texture node for the previous depth buffer.
+		 * A texture node for the history.
 		 *
 		 * @private
 		 * @type {TextureNode}
 		 */
-		this._previousDepthNode = texture( this._previousDepthRenderTarget.depthTexture );
+		this._historyTextureNode = texture( this._historyRenderTarget.texture );
+
+		/**
+		 * Maps the current frame to the previous one.
+		 *
+		 * @private
+		 * @type {Reprojection}
+		 */
+		this._reprojection = new Reprojection( depthNode, velocityNode, camera );
+		this._reprojection.previousDepthNode.value.name = 'TAAU / Previous Depth';
 
 	}
 
@@ -309,8 +285,8 @@ class TAAUNode extends Node {
 	}
 
 	/**
-	 * Defines the TAAU's current jitter as a view offset to the scene's
-	 * camera. The jitter is shrunk to one *output* pixel (rather than one
+	 * Applies the TAAU's current jitter to the projection matrix of the
+	 * scene's camera. The jitter is shrunk to one *output* pixel (rather than one
 	 * input pixel) so that the halton sequence gradually fills the output
 	 * sub-pixel grid over multiple frames.
 	 *
@@ -321,8 +297,8 @@ class TAAUNode extends Node {
 
 		// save original/unjittered projection matrix for velocity pass
 
-		this.camera.updateProjectionMatrix();
 		this._originalProjectionMatrix.copy( this.camera.projectionMatrix );
+		this._viewOffsetEnabled = true;
 
 		velocity.setProjectionMatrix( this._originalProjectionMatrix );
 
@@ -336,24 +312,29 @@ class TAAUNode extends Node {
 
 		this._jitterOffset.value.set( jitterX, jitterY );
 
-		this.camera.setViewOffset(
+		this.camera.projectionMatrix.premultiply( _jitterMatrix.makeTranslation(
 
-			inputWidth, inputHeight,
+			- 2 * jitterX / inputWidth,
+			2 * jitterY / inputHeight,
+			0
 
-			jitterX, jitterY,
+		) );
 
-			inputWidth, inputHeight
-
-		);
+		this.camera.projectionMatrixInverse.copy( this.camera.projectionMatrix ).invert();
 
 	}
 
 	/**
-	 * Clears the view offset from the scene's camera.
+	 * Restores the original projection matrix of the scene's camera.
 	 */
 	clearViewOffset() {
 
-		this.camera.clearViewOffset();
+		if ( this._viewOffsetEnabled === false ) return;
+
+		this._viewOffsetEnabled = false;
+
+		this.camera.projectionMatrix.copy( this._originalProjectionMatrix );
+		this.camera.projectionMatrixInverse.copy( this._originalProjectionMatrix ).invert();
 
 		velocity.setProjectionMatrix( null );
 
@@ -373,17 +354,7 @@ class TAAUNode extends Node {
 
 		const { renderer } = frame;
 
-		// store previous frame matrices before updating current ones
-
-		this._previousCameraWorldMatrix.value.copy( this._cameraWorldMatrix.value );
-		this._previousCameraProjectionMatrixInverse.value.copy( this._cameraProjectionMatrixInverse.value );
-
-		// update camera matrices uniforms
-
 		this._cameraNearFar.value.set( this.camera.near, this.camera.far );
-		this._cameraWorldMatrix.value.copy( this.camera.matrixWorld );
-		this._cameraWorldMatrixInverse.value.copy( this.camera.matrixWorldInverse );
-		this._cameraProjectionMatrixInverse.value.copy( this.camera.projectionMatrixInverse );
 
 		// the output dimensions are derived from the renderer's drawing buffer
 
@@ -398,19 +369,24 @@ class TAAUNode extends Node {
 		//
 
 		const needsRestart =
+			this._reprojection.needsHistoryReset() ||
 			this._historyRenderTarget.width !== outputWidth ||
 			this._historyRenderTarget.height !== outputHeight;
 
 		this.setSize( outputWidth, outputHeight );
 
+		// swap history and resolve
+
+		const historyRenderTarget = this._historyRenderTarget;
+		this._historyRenderTarget = this._resolveRenderTarget;
+		this._resolveRenderTarget = historyRenderTarget;
+
+		this._historyTextureNode.value = this._historyRenderTarget.texture;
+		this._textureNode.value = this._resolveRenderTarget.texture;
+
 		// every time the dimensions change we need fresh history data
 
 		if ( needsRestart === true ) {
-
-			// make sure render targets are initialized after the resize which triggers a dispose()
-
-			renderer.initRenderTarget( this._historyRenderTarget );
-			renderer.initRenderTarget( this._resolveRenderTarget );
 
 			// Seed the history with a bilinear upscale of the current beauty
 			// buffer. Without this the first frames after a resize fade in
@@ -420,7 +396,7 @@ class TAAUNode extends Node {
 
 			renderer.setRenderTarget( this._historyRenderTarget );
 			_quadMesh.material = this._seedMaterial;
-			_quadMesh.name = 'TAAU.seed';
+			_quadMesh.name = 'TAAU / Seed';
 			_quadMesh.render( renderer );
 			renderer.setRenderTarget( null );
 
@@ -434,34 +410,9 @@ class TAAUNode extends Node {
 		_quadMesh.render( renderer );
 		renderer.setRenderTarget( null );
 
-		// update history
+		// store the depth and camera matrices for the next frame
 
-		renderer.copyTextureToTexture( this._resolveRenderTarget.texture, this._historyRenderTarget.texture );
-
-		// Copy the current scene depth into the previous-depth texture. We
-		// keep the destination size locked to the source's actual dimensions
-		// so that any one-frame timing mismatch between the scene pass's depth
-		// attachment and the beauty render target's bookkeeping cannot
-		// produce a copy with mismatched extents (which WebGPU rejects for
-		// depth/stencil formats).
-
-		const currentDepth = this.depthNode.value;
-		const srcW = currentDepth.image !== null && currentDepth.image !== undefined ? currentDepth.image.width : 0;
-		const srcH = currentDepth.image !== null && currentDepth.image !== undefined ? currentDepth.image.height : 0;
-
-		if ( srcW > 0 && srcH > 0 ) {
-
-			if ( this._previousDepthRenderTarget.width !== srcW || this._previousDepthRenderTarget.height !== srcH ) {
-
-				this._previousDepthRenderTarget.setSize( srcW, srcH );
-				renderer.initRenderTarget( this._previousDepthRenderTarget );
-
-			}
-
-			const dstDepth = this._previousDepthRenderTarget.depthTexture;
-			renderer.copyTextureToTexture( currentDepth, dstDepth );
-
-		}
+		this._reprojection.update( renderer );
 
 		// restore
 
@@ -504,27 +455,15 @@ class TAAUNode extends Node {
 
 		}
 
-		this._previousDepthRenderTarget.depthTexture.format = this.depthNode.value.format;
-		this._previousDepthRenderTarget.depthTexture.type = this.depthNode.value.type;
-
-		const historyNode = texture( this._historyRenderTarget.textures[ 0 ] );
-		const lockNode = texture( this._historyRenderTarget.textures[ 1 ] );
+		const historyNode = this._historyTextureNode;
 
 		// --- TAAU resolve ---
 		//
 		// For each output pixel, we map its position into input-pixel space,
 		// find the closest jittered input sample, and reconstruct the current
 		// color as a weighted sum of the 3×3 neighborhood around that sample.
-		// Each tap's weight is a Gaussian approximation of a Blackman-Harris
-		// window evaluated at the distance between the tap's (jittered)
-		// sample center and the output pixel center. The same neighborhood
-		// also supplies the moments used for variance clipping of the
-		// reprojected history, so no second neighborhood read is needed.
-
-		const colorOutput = property( 'vec4' );
-		const lockOutput = property( 'vec4' );
-
-		const outputNode = outputStruct( colorOutput, lockOutput );
+		// The same samples supply the moments for variance clipping and the
+		// color bounds for deringing.
 
 		const resolve = Fn( () => {
 
@@ -548,32 +487,54 @@ class TAAUNode extends Node {
 			const closestDepth = currentDepth.get( 'closestDepth' );
 			const closestPositionTexel = currentDepth.get( 'closestPositionTexel' );
 			const farthestDepth = currentDepth.get( 'farthestDepth' );
+			const farthestPositionTexel = currentDepth.get( 'farthestPositionTexel' );
 
 			// reproject using the velocity sampled at the dilated depth tap
 
-			const offsetUV = this.velocityNode.load( closestPositionTexel ).xy.mul( vec2( 0.5, - 0.5 ) );
-			const historyUV = uvNode.sub( offsetUV );
-			const previousDepth = samplePreviousDepth( this._previousDepthNode, historyUV, this._previousCameraProjectionMatrixInverse, this._previousCameraWorldMatrix, this._cameraWorldMatrixInverse, this._cameraNearFar, this.camera );
+			const historyUV = this._reprojection.getHistoryUV( uvNode, closestPositionTexel ).toConst();
 
 			// history validity
 
-			const isValidUV = historyUV.greaterThanEqual( 0 ).all().and( historyUV.lessThanEqual( 1 ).all() );
+			let isValidUV = historyUV.greaterThanEqual( 0 ).all().and( historyUV.lessThanEqual( 1 ).all() );
+			let isDisocclusion, depthDelta;
+
+			if ( this.useMotionDepthTest ) {
+
+				const depthTest = this._reprojection.getMotionDepthTest( historyUV, closestPositionTexel, farthestPositionTexel, this._cameraNearFar );
+
+				isDisocclusion = depthTest.isDisocclusion;
+				depthDelta = depthTest.depthDelta;
+
+				// A surface outside the previous camera's clip range has no history, even on edges.
+				isValidUV = isValidUV.and( depthTest.isInRange );
+
+			} else {
+
+				const previousDepth = this._reprojection.getPreviousDepth( historyUV, this._cameraNearFar );
+				depthDelta = closestDepth.sub( previousDepth );
+				isDisocclusion = depthDelta.greaterThan( this.depthThreshold );
+
+			}
+
 			const isEdge = farthestDepth.sub( closestDepth ).greaterThan( this.edgeDepthDiff );
-			const isDisocclusion = closestDepth.sub( previousDepth ).greaterThan( this.depthThreshold );
 			const hasValidHistory = isValidUV.and( isEdge.or( isDisocclusion.not() ) );
 
-			// 9-tap Blackman-Harris (Gaussian approximation) reconstruction
-			// of the current frame color, plus moment accumulation for the
-			// variance clip of the history.
+			// 9-tap Lanczos2 reconstruction and moment accumulation.
 
+			let centerColor, sampleMin, sampleMax;
 			const sumColor = vec4( 0 ).toVar();
 			const sumWeight = float( 0 ).toVar();
 			const moment1 = vec4( 0 ).toVar();
 			const moment2 = vec4( 0 ).toVar();
 
+			// size the kernel in output pixels while the history is valid (FSR 2)
+
+			const kernelScale = hasValidHistory.select( vec2( historyNode.size() ).div( inputSizeF ).min( 1.99 ), vec2( 1 ) ).toConst();
+
 			const offsets = [
+				[ 0, 0 ],
 				[ - 1, - 1 ], [ 0, - 1 ], [ 1, - 1 ],
-				[ - 1, 0 ], [ 0, 0 ], [ 1, 0 ],
+				[ - 1, 0 ], [ 1, 0 ],
 				[ - 1, 1 ], [ 0, 1 ], [ 1, 1 ]
 			];
 
@@ -581,12 +542,29 @@ class TAAUNode extends Node {
 
 				const tap = closestTap.add( ivec2( x, y ) );
 				const tapCenter = vec2( tap ).add( vec2( 0.5 ).add( this._jitterOffset ) );
-				const delta = pIn.sub( tapCenter );
+				const delta = pIn.sub( tapCenter ).mul( kernelScale );
 				const d2 = delta.dot( delta );
-				const w = exp( d2.mul( - 2.29 ) );
 
-				// Use max() to prevent NaN values from propagating.
-				const c = this.beautyNode.load( tap ).max( 0 );
+				// FSR 2's Lanczos2ApproxSq, factored as (1 - d²) (1 - d² / 4)³.
+				const taper = d2.mul( 0.25 ).oneMinus().max( 0 );
+				const w = d2.oneMinus().mul( taper.pow2() ).mul( taper );
+
+				// Use safeHalfFloat() to prevent NaN, negative and infinite values from propagating.
+				// The tap keeps its position for the weight, the read is clamped to the image.
+				const c = safeHalfFloat( this.beautyNode.load( tap.clamp( ivec2( 0 ), ivec2( inputSize ).sub( 1 ) ) ) );
+
+				if ( x === 0 && y === 0 ) {
+
+					centerColor = c;
+					sampleMin = c;
+					sampleMax = c;
+
+				} else {
+
+					sampleMin = sampleMin.min( c );
+					sampleMax = sampleMax.max( c );
+
+				}
 
 				sumColor.addAssign( c.mul( w ) );
 				sumWeight.addAssign( w );
@@ -596,7 +574,12 @@ class TAAUNode extends Node {
 
 			}
 
-			const currentColor = sumColor.div( sumWeight.max( 1e-5 ) );
+			// Negative lobes can cancel the central lobe. Fall back to the closest
+			// sample for motion blending and bound ringing by the local color range.
+
+			const hasCoverage = sumWeight.greaterThan( 1e-5 );
+			const filtered = sumColor.div( sumWeight.max( 1e-5 ) ).clamp( sampleMin, sampleMax );
+			const currentColor = hasCoverage.select( filtered, centerColor );
 
 			// variance clipping using the moments we just gathered
 
@@ -608,7 +591,7 @@ class TAAUNode extends Node {
 			const minColor = mean.sub( variance );
 			const maxColor = mean.add( variance );
 
-			const historyColor = historyNode.sample( historyUV );
+			const historyColor = safeHalfFloat( historyNode.sample( historyUV ) );
 			const clippedHistoryColor = clipAABB( mean.clamp( minColor, maxColor ), historyColor, minColor, maxColor );
 
 			// Current weight. Under TAAU a single input frame covers less of
@@ -625,23 +608,19 @@ class TAAUNode extends Node {
 			// existing `isDisocclusion` is one-sided (only fires when
 			// the scene moves farther), but new geometry appearing
 			// closer also makes the history stale.
-			const isDepthChanged = closestDepth.sub( previousDepth ).abs().greaterThan( this.depthThreshold );
+			const isDepthChanged = depthDelta.abs().greaterThan( this.depthThreshold );
 			const canLock = isValidUV.and( isDepthChanged.not() );
-			const gatedThinFeature = canLock.select( thinFeature, float( 0 ) );
-
-			const decay = isDisocclusion.select( 0, 0.5 );
-			const lock = max( gatedThinFeature, lockNode.r.mul( decay ) ).saturate();
+			const lock = canLock.select( thinFeature, float( 0 ) );
 			const lockedHistoryColor = mix( clippedHistoryColor, historyColor, lock );
 
-			const currentWeight = float( this.currentFrameWeight ).toVar();
+			// Scale coverage by the pixel area ratio and reject nonpositive sums.
+
+			const sampleWeight = hasCoverage.select( sumWeight.mul( kernelScale.x.mul( kernelScale.y ) ), 0 );
+
+			const currentWeight = sampleWeight.mul( this.currentFrameWeight ).toVar();
 			currentWeight.assign( hasValidHistory.select( currentWeight.add( motionFactor ).saturate(), 1 ) );
 
-			const output = flickerReduction( currentColor, lockedHistoryColor, currentWeight );
-
-			colorOutput.assign( output );
-			lockOutput.assign( lock );
-
-			return vec4( 0 ); // temporary solution until TSL does not complain anymore
+			return flickerReduction( currentColor, lockedHistoryColor, currentWeight );
 
 		} );
 
@@ -650,20 +629,12 @@ class TAAUNode extends Node {
 		const sharedContext = context( builder.getSharedContext() );
 
 		this._resolveMaterial.contextNode = sharedContext;
-		this._resolveMaterial.colorNode = resolve();
-		this._resolveMaterial.outputNode = outputNode;
-
-		this._seedMaterial.colorNode = Fn( () => {
-
-			colorOutput.assign( this.beautyNode.sample( uv() ) );
-			lockOutput.assign( 0 );
-
-			return vec4( 0 );
-
-		} )();
+		this._resolveMaterial.fragmentNode = resolve();
+		this._resolveMaterial.needsUpdate = true;
 
 		this._seedMaterial.contextNode = sharedContext;
-		this._seedMaterial.outputNode = outputNode;
+		this._seedMaterial.fragmentNode = this.beautyNode.sample( uv() );
+		this._seedMaterial.needsUpdate = true;
 
 		return this._textureNode;
 
@@ -679,7 +650,8 @@ class TAAUNode extends Node {
 
 		this._historyRenderTarget.dispose();
 		this._resolveRenderTarget.dispose();
-		this._previousDepthRenderTarget.dispose();
+
+		this._reprojection.dispose();
 
 		this._resolveMaterial.dispose();
 		this._seedMaterial.dispose();
@@ -690,7 +662,7 @@ class TAAUNode extends Node {
 
 export default TAAUNode;
 
-const _haltonOffsets = /*@__PURE__*/ computeHaltonOffsets( 32 );
+const _haltonOffsets = /*@__PURE__*/ haltonSequence( 2, 3, 32 );
 
 /**
  * TSL function for creating a TAAU node for Temporal Anti-Aliasing Upscaling.

@@ -1,6 +1,6 @@
 {
   "name": "three",
-  "version": "0.186.0",
+  "version": "0.188.0",
   "description": "JavaScript 3D library",
   "type": "module",
   "main": "./build/three.cjs",
@@ -60,7 +60,7 @@
     "lint": "npm run lint-core",
     "lint-fix": "npm run lint-core -- --fix && npm run lint-addons -- --fix && npm run lint-examples -- --fix && npm run lint-editor -- --fix && npm run lint-manual -- --fix && npm run lint-test -- --fix && npm run lint-utils -- --fix && npm run lint-tsl -- --fix",
     "test-unit": "node test/unit/puppeteer.unit.js --testPage=UnitTests.html --mode=headless",
-    "benchmark-proxy-node-material": "node test/benchmarks/proxy-node-material.js",
+    "benchmark-node-material-instance": "node test/benchmarks/node-material-instance.js",
     "test-unit-headful": "node test/unit/puppeteer.unit.js --testPage=UnitTests.html --mode=headful",
     "test-unit-addons": "node test/unit/puppeteer.unit.js --testPage=UnitTestsAddons.html --mode=headless",
     "test-unit-addons-headful": "node test/unit/puppeteer.unit.js --testPage=UnitTestsAddons.html --mode=headful",
@@ -95,8 +95,8 @@
   "homepage": "https://threejs.org/",
   "devDependencies": {
     "@eslint/js": "^9.0.0",
-    "@rollup/plugin-node-resolve": "^16.0.0",
-    "@rollup/plugin-terser": "^1.0.0",
+    "@rollup/plugin-node-resolve": "^16.1.0",
+    "@rollup/plugin-terser": "^1.1.0",
     "eslint": "^10.8.0",
     "eslint-config-mdcs": "^5.0.0",
     "eslint-plugin-compat": "^7.0.0",
@@ -105,10 +105,9 @@
     "globals": "^17.0.0",
     "jpeg-js": "^0.4.4",
     "jsdoc": "^4.0.5",
-    "magic-string": "^1.0.0",
     "pngjs": "^7.0.0",
-    "puppeteer": "^25.0.0",
-    "rollup": "^4.6.0",
+    "puppeteer": "^26.0.0",
+    "rollup": "^5.1.0",
     "turndown": "^7.2.2"
   },
   "allowScripts": {

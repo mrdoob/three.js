@@ -4,7 +4,7 @@
 
 ## Constructor
 
-### new NodeVar( name : string, type : string, readOnly : boolean, count : number )
+### new NodeVar( name : string, type : string, readOnly : boolean, count : number, local : boolean, addressSpace : string )
 
 Constructs a new node variable.
 
@@ -28,7 +28,25 @@ The size.
 
 Default is `null`.
 
+**local**
+
+Whether the variable is declared locally in the flow.
+
+Default is `false`.
+
+**addressSpace**
+
+The address space of the variable.
+
+Default is `null`.
+
 ## Properties
+
+### .addressSpace : string
+
+The address space of the variable, e.g. `'private'`. A variable with an address space is declared in module scope. By default the builder defines where it is declared.
+
+Default is `null`.
 
 ### .count : number
 
@@ -39,6 +57,12 @@ The size.
 This flag can be used for type testing.
 
 Default is `true`.
+
+### .local : boolean
+
+Whether the variable is declared locally in the flow.
+
+Default is `false`.
 
 ### .name : string
 

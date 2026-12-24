@@ -185,6 +185,14 @@ All code generated in this stack will be stored in <code>.flow</code>.</p>
 					</div>
 				</div>
 				<div class="member">
+					<h3 class="name" id="flowBlock" translate="no">.<a href="#flowBlock">flowBlock</a><span class="type-signature"> : Object</span> </h3>
+					<div class="description">
+						<p>The block of generated code the builder is in, e.g. a loop body or a conditional branch.
+Every generated block is a new object linked to its parent, <code>null</code> outside of any block.</p>
+						<p>Default is <code>null</code>.</p>
+					</div>
+				</div>
+				<div class="member">
 					<h3 class="name" id="flowCode" translate="no">.<a href="#flowCode">flowCode</a><span class="type-signature"> : Object.&lt;string, string></span> </h3>
 					<div class="description">
 						<p>Nodes code from <code>.flowNodes</code>.</p>
@@ -232,6 +240,14 @@ to the builder's own cache.</p>
 					</div>
 				</div>
 				<div class="member">
+					<h3 class="name" id="globalVars" translate="no">.<a href="#globalVars">globalVars</a><span class="type-signature"> : Object.&lt;string, (Array.&lt;<a href="NodeVar.html">NodeVar</a>>|number)></span> </h3>
+					<div class="description">
+						<p>This dictionary holds the node variables of the main function. It also holds the variables
+with an address space, which are declared in module scope. <a href="NodeBuilder.html#vars">NodeBuilder#vars</a> refers
+to another dictionary while the code of a TSL function is built.</p>
+					</div>
+				</div>
+				<div class="member">
 					<h3 class="name" id="hardwareClipping" translate="no">.<a href="#hardwareClipping">hardwareClipping</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
 						<p>Whether the built material uses hardware clipping or not.</p>
@@ -239,9 +255,9 @@ to the builder's own cache.</p>
 					</div>
 				</div>
 				<div class="member">
-					<h3 class="name" id="hashNodes" translate="no">.<a href="#hashNodes">hashNodes</a><span class="type-signature"> : Object.&lt;number, <a href="Node.html">Node</a>></span> </h3>
+					<h3 class="name" id="hashNodes" translate="no">.<a href="#hashNodes">hashNodes</a><span class="type-signature"> : Map.&lt;number, <a href="Node.html">Node</a>></span> </h3>
 					<div class="description">
-						<p>A dictionary that assigns each node to a unique hash.</p>
+						<p>A map that assigns each node to a unique hash.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -268,6 +284,15 @@ for this 3D object.</p>
 					<h3 class="name" id="object" translate="no">.<a href="#object">object</a><span class="type-signature"> : <a href="Object3D.html">Object3D</a></span> </h3>
 					<div class="description">
 						<p>The 3D object.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="objectSpecific" translate="no">.<a href="#objectSpecific">objectSpecific</a><span class="type-signature"> : boolean</span> </h3>
+					<div class="description">
+						<p>Whether the build embeds data of the 3D object it is built for, like its buffers,
+instead of binding the data of the rendered object. Such builds can't be shared
+with other objects, so the renderer doesn't cache them.</p>
+						<p>Default is <code>false</code>.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -366,9 +391,10 @@ The structs are maintained in an array for each shader stage.</p>
 					</div>
 				</div>
 				<div class="member">
-					<h3 class="name" id="types" translate="no">.<a href="#types">types</a><span class="type-signature"> : Object</span> </h3>
+					<h3 class="name" id="types" translate="no">.<a href="#types">types</a><span class="type-signature"> : Map.&lt;string, <a href="StructTypeNode.html">StructTypeNode</a>></span> </h3>
 					<div class="description">
-						<p>This dictionary holds the types of the builder.</p>
+						<p>This map holds the types of the builder. It maps a struct name to its
+<a href="StructTypeNode.html">StructTypeNode</a>.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -432,6 +458,26 @@ This is used to check recursive calls in node-graph.</p>
 									</td>
 									<td class="description last">
 										<p>The node to add.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<h3 class="name name-method" id="addCode" translate="no">.<a href="#addCode">addCode</a><span class="signature">( codeNode : <span class="param-type"><a href="CodeNode.html">CodeNode</a></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Adds the code of the given node to the current shader stage, after the code of its includes.</p>
+<p>While a function is being built, the node is only added to the includes of the function. The function
+is built once and then shared by all builders, so its includes are added whenever the function is.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">codeNode</strong>
+									</td>
+									<td class="description last">
+										<p>The code node.</p>
 									</td>
 								</tr>
 							</tbody>
@@ -508,34 +554,6 @@ This is used to check recursive calls in node-graph.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> A reference to this node builder.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="addFlowCodeHierarchy" translate="no">.<a href="#addFlowCodeHierarchy">addFlowCodeHierarchy</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span>, nodeBlock : <span class="param-type"><a href="Node.html">Node</a></span> )</span> </h3>
-					<div class="method">
-						<div class="description">
-							<p>Adds a code flow based on the code-block hierarchy.
-This is used so that code-blocks like If,Else create their variables locally if the Node
-is only used inside one of these conditionals in the current shader stage.</p>
-						</div>
-						<table class="params">
-							<tbody>
-								<tr>
-									<td class="name">
-										<strong translate="no">node</strong>
-									</td>
-									<td class="description last">
-										<p>The node to add.</p>
-									</td>
-								</tr>
-								<tr>
-									<td class="name">
-										<strong translate="no">nodeBlock</strong>
-									</td>
-									<td class="description last">
-										<p>Node-based code-block. Usually 'ConditionalNode'.</p>
-									</td>
-								</tr>
-							</tbody>
-						</table>
-					</div>
 					<h3 class="name name-method" id="addFlowTab" translate="no">.<a href="#addFlowTab">addFlowTab</a><span class="signature">()</span><span class="type-signature"> : <a href="NodeBuilder.html">NodeBuilder</a></span> </h3>
 					<div class="method">
 						<div class="description">
@@ -584,7 +602,7 @@ Typically used in codes with If,Else.</p>
 										<strong translate="no">node</strong>
 									</td>
 									<td class="description last">
-										<p>Optional Node, can help the system understand if the Node is part of a code-block.</p>
+										<p>The node that generated the code.</p>
 										<p>Default is <code>null</code>.</p>
 									</td>
 								</tr>
@@ -593,40 +611,6 @@ Typically used in codes with If,Else.</p>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> A reference to this node builder.</dt>
 						</dl>
-					</div>
-					<h3 class="name name-method" id="addLineFlowCodeBlock" translate="no">.<a href="#addLineFlowCodeBlock">addLineFlowCodeBlock</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span>, code : <span class="param-type">string</span>, nodeBlock : <span class="param-type"><a href="Node.html">Node</a></span> )</span> </h3>
-					<div class="method">
-						<div class="description">
-							<p>Add a inline-code to the current flow code-block.</p>
-						</div>
-						<table class="params">
-							<tbody>
-								<tr>
-									<td class="name">
-										<strong translate="no">node</strong>
-									</td>
-									<td class="description last">
-										<p>The node to add.</p>
-									</td>
-								</tr>
-								<tr>
-									<td class="name">
-										<strong translate="no">code</strong>
-									</td>
-									<td class="description last">
-										<p>The code to add.</p>
-									</td>
-								</tr>
-								<tr>
-									<td class="name">
-										<strong translate="no">nodeBlock</strong>
-									</td>
-									<td class="description last">
-										<p>Current ConditionalNode</p>
-									</td>
-								</tr>
-							</tbody>
-						</table>
 					</div>
 					<h3 class="name name-method" id="addNode" translate="no">.<a href="#addNode">addNode</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span> )</span> </h3>
 					<div class="method">
@@ -641,6 +625,24 @@ Typically used in codes with If,Else.</p>
 									</td>
 									<td class="description last">
 										<p>The node to add.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<h3 class="name name-method" id="addSamplerNode" translate="no">.<a href="#addSamplerNode">addSamplerNode</a><span class="signature">( textureNode : <span class="param-type"><a href="TextureNode.html">TextureNode</a></span> )</span> <span class="type-signature">(abstract) </span></h3>
+					<div class="method">
+						<div class="description">
+							<p>Requests a sampler for the binding of the given texture node.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">textureNode</strong>
+									</td>
+									<td class="description last">
+										<p>The texture node.</p>
 									</td>
 								</tr>
 							</tbody>
@@ -700,16 +702,6 @@ This function should be called after 'setup()' in the 'build()' process to ensur
 						</div>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> A reference to this node builder.</dt>
-						</dl>
-					</div>
-					<h3 class="name name-method" id="buildAsync" translate="no">.<a href="#buildAsync">buildAsync</a><span class="signature">()</span><span class="type-signature"> : Promise.&lt;<a href="NodeBuilder.html">NodeBuilder</a>></span> <span class="type-signature">(async) </span></h3>
-					<div class="method">
-						<div class="description">
-							<p>Async version of build() that yields to main thread between shader stages.
-Use this in compileAsync() to prevent blocking the main thread.</p>
-						</div>
-						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> A promise that resolves to this node builder.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="buildCode" translate="no">.<a href="#buildCode">buildCode</a><span class="signature">()</span> <span class="type-signature">(abstract) </span></h3>
@@ -798,6 +790,16 @@ given value. E.g. <code>vec4</code> should be changed to the new component type
 							<dt class="tag-returns"><strong>Returns:</strong> The new type.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="createBlock" translate="no">.<a href="#createBlock">createBlock</a><span class="signature">()</span><span class="type-signature"> : Object</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Creates a block that repeats its code, e.g. a loop body, used in the current context.
+The block keeps its parent block, the context and its position in the active stack.</p>
+						</div>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The code block.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="createCubeRenderTarget" translate="no">.<a href="#createCubeRenderTarget">createCubeRenderTarget</a><span class="signature">( size : <span class="param-type">number</span>, options : <span class="param-type">Object</span> )</span><span class="type-signature"> : <a href="CubeRenderTarget.html">CubeRenderTarget</a></span> </h3>
 					<div class="method">
 						<div class="description">
@@ -865,6 +867,47 @@ dimensions and options.</p>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The render target.</dt>
 						</dl>
+					</div>
+					<h3 class="name name-method" id="declareBeforeBlock" translate="no">.<a href="#declareBeforeBlock">declareBeforeBlock</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span> )</span><span class="type-signature"> : <a href="StackNode.html">StackNode</a> | undefined</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Declares a node outside of the stacks of this build, e.g. created outside of a function, before the outermost
+block that would repeat it, e.g. a loop body or a TSL function that uses a global variable. Blocks set up in
+another build or with context overrides of the current one are kept, since the node could have another value in them.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">node</strong>
+									</td>
+									<td class="description last">
+										<p>The node to declare.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The stack where the node was declared.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="enableDualSourceBlending" translate="no">.<a href="#enableDualSourceBlending">enableDualSourceBlending</a><span class="signature">()</span> <span class="type-signature">(abstract) </span></h3>
+					<div class="method">
+						<div class="description">
+							<p>Enables dual source blending.</p>
+						</div>
+					</div>
+					<h3 class="name name-method" id="enableShaderF16" translate="no">.<a href="#enableShaderF16">enableShaderF16</a><span class="signature">()</span> <span class="type-signature">(abstract) </span></h3>
+					<div class="method">
+						<div class="description">
+							<p>Enables 16 bit floats.</p>
+						</div>
+					</div>
+					<h3 class="name name-method" id="enableSubGroups" translate="no">.<a href="#enableSubGroups">enableSubGroups</a><span class="signature">()</span> <span class="type-signature">(abstract) </span></h3>
+					<div class="method">
+						<div class="description">
+							<p>Enables subgroups.</p>
+						</div>
 					</div>
 					<h3 class="name name-method" id="flowBuildStage" translate="no">.<a href="#flowBuildStage">flowBuildStage</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span>, buildStage : <span class="param-type">string</span>, output : <span class="param-type"><a href="Node.html">Node</a> | string</span> )</span><span class="type-signature"> : <a href="Node.html">Node</a> | string</span> </h3>
 					<div class="method">
@@ -1012,7 +1055,9 @@ return the value in fragment-stage even if it is being executed in an input frag
 					<h3 class="name name-method" id="flowShaderNode" translate="no">.<a href="#flowShaderNode">flowShaderNode</a><span class="signature">( shaderNode : <span class="param-type">ShaderNodeInternal</span> )</span><span class="type-signature"> : Object</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Generates a code flow based on a TSL function: Fn().</p>
+							<p>Generates a code flow based on a TSL function: Fn(). The flow also has the parameters of the
+function code: the inputs of the layout, each texture input with the parameters of
+<a href="NodeBuilder.html#getTextureParameters">NodeBuilder#getTextureParameters</a>.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -1190,6 +1235,83 @@ this method might be used to convert a simple float string <code>&quot;1.0&quot;
 							<dt class="tag-returns"><strong>Returns:</strong> The generated value as a shader string.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="generateConstStatement" translate="no">.<a href="#generateConstStatement">generateConstStatement</a><span class="signature">( type : <span class="param-type">string</span>, name : <span class="param-type">string</span>, count : <span class="param-type">number</span> )</span><span class="type-signature"> : string</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns a single const variable statement as a shader string for the given variable type and name.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">type</strong>
+									</td>
+									<td class="description last">
+										<p>The variable's type.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">name</strong>
+									</td>
+									<td class="description last">
+										<p>The variable's name.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">count</strong>
+									</td>
+									<td class="description last">
+										<p>The array length.</p>
+										<p>Default is <code>null</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The shader string.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="generateLetStatement" translate="no">.<a href="#generateLetStatement">generateLetStatement</a><span class="signature">( type : <span class="param-type">string</span>, name : <span class="param-type">string</span>, count : <span class="param-type">number</span> )</span><span class="type-signature"> : string</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns a runtime read-only variable statement as a shader string.
+Backends without a let declaration use a regular variable declaration.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">type</strong>
+									</td>
+									<td class="description last">
+										<p>The variable's type.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">name</strong>
+									</td>
+									<td class="description last">
+										<p>The variable's name.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">count</strong>
+									</td>
+									<td class="description last">
+										<p>The array length.</p>
+										<p>Default is <code>null</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The shader string.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="generateStruct" translate="no">.<a href="#generateStruct">generateStruct</a><span class="signature">( type : <span class="param-type">string</span>, membersLayout : <span class="param-type">Array.&lt;Object></span>, values : <span class="param-type">Array.&lt;<a href="Node.html">Node</a>></span> )</span><span class="type-signature"> : string</span> </h3>
 					<div class="method">
 						<div class="description">
@@ -1353,6 +1475,44 @@ this method might be used to convert a simple float string <code>&quot;1.0&quot;
 						</table>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The generated shader string.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="generateVarStatement" translate="no">.<a href="#generateVarStatement">generateVarStatement</a><span class="signature">( type : <span class="param-type">string</span>, name : <span class="param-type">string</span>, count : <span class="param-type">number</span> )</span><span class="type-signature"> : string</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns a single variable statement as a shader string for the given variable type and name.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">type</strong>
+									</td>
+									<td class="description last">
+										<p>The variable's type.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">name</strong>
+									</td>
+									<td class="description last">
+										<p>The variable's name.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">count</strong>
+									</td>
+									<td class="description last">
+										<p>The array length.</p>
+										<p>Default is <code>null</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The shader string.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getActiveStack" translate="no">.<a href="#getActiveStack">getActiveStack</a><span class="signature">()</span><span class="type-signature"> : <a href="StackNode.html">StackNode</a></span> </h3>
@@ -1577,7 +1737,7 @@ this method might be used to convert a simple float string <code>&quot;1.0&quot;
 							<dt class="tag-returns"><strong>Returns:</strong> The closest sub-build name or null if none found.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="getCodeFromNode" translate="no">.<a href="#getCodeFromNode">getCodeFromNode</a><span class="signature">( node : <span class="param-type"><a href="CodeNode.html">CodeNode</a></span>, type : <span class="param-type">string</span>, shaderStage : <span class="param-type">'vertex' | 'fragment' | 'compute' | 'any'</span> )</span><span class="type-signature"> : <a href="NodeCode.html">NodeCode</a></span> </h3>
+					<h3 class="name name-method" id="getCodeFromNode" translate="no">.<a href="#getCodeFromNode">getCodeFromNode</a><span class="signature">( node : <span class="param-type"><a href="CodeNode.html">CodeNode</a></span>, type : <span class="param-type">string</span> )</span><span class="type-signature"> : <a href="NodeCode.html">NodeCode</a></span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Returns an instance of <a href="NodeCode.html">NodeCode</a> for the given code node.</p>
@@ -1598,15 +1758,6 @@ this method might be used to convert a simple float string <code>&quot;1.0&quot;
 									</td>
 									<td class="description last">
 										<p>The node type.</p>
-									</td>
-								</tr>
-								<tr>
-									<td class="name">
-										<strong translate="no">shaderStage</strong>
-									</td>
-									<td class="description last">
-										<p>The shader stage.</p>
-										<p>Default is <code>this.shaderStage</code>.</p>
 									</td>
 								</tr>
 							</tbody>
@@ -1727,6 +1878,28 @@ can be used to get these data for a specific shader stage and cache.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The node data.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="getDeclarationName" translate="no">.<a href="#getDeclarationName">getDeclarationName</a><span class="signature">( node : <span class="param-type">Object</span> )</span><span class="type-signature"> : string</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the identifier the given node declares in the shader. It is used
+by <a href="NodeBuilder.html#registerDeclaration">NodeBuilder#registerDeclaration</a> to detect name collisions.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">node</strong>
+									</td>
+									<td class="description last">
+										<p>The node.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The declaration name.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="getDrawIndex" translate="no">.<a href="#getDrawIndex">getDrawIndex</a><span class="signature">()</span><span class="type-signature"> : string</span> <span class="type-signature">(abstract) </span></h3>
 					<div class="method">
 						<div class="description">
@@ -1805,6 +1978,28 @@ Only relevant for WebGL and its <code>WEBGL_multi_draw</code> extension.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The frontFacing shader string.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="getFunctionNode" translate="no">.<a href="#getFunctionNode">getFunctionNode</a><span class="signature">( functionNode : <span class="param-type"><a href="FunctionNode.html">FunctionNode</a></span> )</span><span class="type-signature"> : <a href="FunctionNode.html">FunctionNode</a></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the function node to call in the current shader stage. A call of a TSL function
+can be set up in another stage, and the code of TSL functions is built per stage.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">functionNode</strong>
+									</td>
+									<td class="description last">
+										<p>The function node of the call.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The function node of the current stage.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="getFunctionOperator" translate="no">.<a href="#getFunctionOperator">getFunctionOperator</a><span class="signature">( op : <span class="param-type">string</span> )</span><span class="type-signature"> : string</span> <span class="type-signature">(abstract) </span></h3>
 					<div class="method">
 						<div class="description">
@@ -1867,6 +2062,15 @@ or the linearized index of an compute invocation within a grid of workgroups.</p
 							<dt class="tag-returns"><strong>Returns:</strong> The integer type.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="getInvocationSubgroupIndex" translate="no">.<a href="#getInvocationSubgroupIndex">getInvocationSubgroupIndex</a><span class="signature">()</span><span class="type-signature"> : string</span> <span class="type-signature">(abstract) </span></h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns a builtin representing the index of an invocation within its subgroup.</p>
+						</div>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The invocation subgroup index shader string.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="getMethod" translate="no">.<a href="#getMethod">getMethod</a><span class="signature">( method : <span class="param-type">string</span> )</span><span class="type-signature"> : string</span> <span class="type-signature">(abstract) </span></h3>
 					<div class="method">
 						<div class="description">
@@ -1890,7 +2094,7 @@ resolved to <code>textureSize</code> in GLSL.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The resolved method name.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="getNodeFromHash" translate="no">.<a href="#getNodeFromHash">getNodeFromHash</a><span class="signature">( hash : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
+					<h3 class="name name-method" id="getNodeFromHash" translate="no">.<a href="#getNodeFromHash">getNodeFromHash</a><span class="signature">( hash : <span class="param-type">number | string</span> )</span><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Returns a node for the given hash, see <a href="NodeBuilder.html#setHashNode">NodeBuilder#setHashNode</a>.</p>
@@ -2035,6 +2239,30 @@ to the current node's properties in the setup stage and building those propertie
 							<dt class="tag-returns"><strong>Returns:</strong> The type.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="getPromotedComponentType" translate="no">.<a href="#getPromotedComponentType">getPromotedComponentType</a><span class="signature">( &hellip;nodes : <span class="param-type"><a href="Node.html">Node</a></span> )</span><span class="type-signature"> : string</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the common component type of the input nodes. Explicit types are
+promoted first, then weak constants adopt that type, being truncated like other
+integer constants. Only weak constants out of the integer range promote it.
+Inputs consisting only of weak constants default to float.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">nodes</strong>
+									</td>
+									<td class="description last">
+										<p>The input nodes.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The promoted component type.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="getPropertyName" translate="no">.<a href="#getPropertyName">getPropertyName</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span>, shaderStage : <span class="param-type">'vertex' | 'fragment' | 'compute' | 'any'</span> )</span><span class="type-signature"> : string</span> </h3>
 					<div class="method">
 						<div class="description">
@@ -2081,27 +2309,6 @@ This is necessary since the renderer cache can reuse shaders generated in one ma
 						</div>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The builder's current context without material.</dt>
-						</dl>
-					</div>
-					<h3 class="name name-method" id="getSharedDataFromNode" translate="no">.<a href="#getSharedDataFromNode">getSharedDataFromNode</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span> )</span><span class="type-signature"> : Object</span> </h3>
-					<div class="method">
-						<div class="description">
-							<p>Returns shared data object for the given node.</p>
-						</div>
-						<table class="params">
-							<tbody>
-								<tr>
-									<td class="name">
-										<strong translate="no">node</strong>
-									</td>
-									<td class="description last">
-										<p>The node to get shared data from.</p>
-									</td>
-								</tr>
-							</tbody>
-						</table>
-						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The shared data.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getSignature" translate="no">.<a href="#getSignature">getSignature</a><span class="signature">()</span><span class="type-signature"> : string</span> </h3>
@@ -2160,10 +2367,10 @@ This is necessary since the renderer cache can reuse shaders generated in one ma
 							<dt class="tag-returns"><strong>Returns:</strong> The struct type attribute.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="getStructTypeNode" translate="no">.<a href="#getStructTypeNode">getStructTypeNode</a><span class="signature">( name : <span class="param-type">string</span>, shaderStage : <span class="param-type">'vertex' | 'fragment' | 'compute' | 'any'</span> )</span><span class="type-signature"> : StructType</span> </h3>
+					<h3 class="name name-method" id="getStructTypeNode" translate="no">.<a href="#getStructTypeNode">getStructTypeNode</a><span class="signature">( name : <span class="param-type">string</span> )</span><span class="type-signature"> : <a href="StructTypeNode.html">StructTypeNode</a></span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Returns an instance of StructType for the given struct name and shader stage
+							<p>Returns an instance of <a href="StructTypeNode.html">StructTypeNode</a> for the given struct name
 or null if not found.</p>
 						</div>
 						<table class="params">
@@ -2176,19 +2383,10 @@ or null if not found.</p>
 										<p>The name of the struct.</p>
 									</td>
 								</tr>
-								<tr>
-									<td class="name">
-										<strong translate="no">shaderStage</strong>
-									</td>
-									<td class="description last">
-										<p>The shader stage.</p>
-										<p>Default is <code>this.shaderStage</code>.</p>
-									</td>
-								</tr>
 							</tbody>
 						</table>
 						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The struct type or null if not found.</dt>
+							<dt class="tag-returns"><strong>Returns:</strong> The struct type node or null if not found.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getSubBuildOutput" translate="no">.<a href="#getSubBuildOutput">getSubBuildOutput</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span> )</span><span class="type-signature"> : string</span> </h3>
@@ -2243,6 +2441,24 @@ or null if not found.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The sub-build property name.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="getSubgroupIndex" translate="no">.<a href="#getSubgroupIndex">getSubgroupIndex</a><span class="signature">()</span><span class="type-signature"> : string</span> <span class="type-signature">(abstract) </span></h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns a builtin representing the index of the current invocation's subgroup within its workgroup.</p>
+						</div>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The subgroup index shader string.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="getSubgroupSize" translate="no">.<a href="#getSubgroupSize">getSubgroupSize</a><span class="signature">()</span><span class="type-signature"> : string</span> <span class="type-signature">(abstract) </span></h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns a builtin representing the size of a subgroup within the current shader.</p>
+						</div>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The subgroup size shader string.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="getTernary" translate="no">.<a href="#getTernary">getTernary</a><span class="signature">( condSnippet : <span class="param-type">string</span>, ifSnippet : <span class="param-type">string</span>, elseSnippet : <span class="param-type">string</span> )</span><span class="type-signature"> : string</span> <span class="type-signature">(abstract) </span></h3>
 					<div class="method">
 						<div class="description">
@@ -2279,6 +2495,37 @@ a ternary op as <code>cond ? x : y</code> whereas WGSL would output it as <code>
 						</table>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The resolved method name.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="getTextureParameters" translate="no">.<a href="#getTextureParameters">getTextureParameters</a><span class="signature">( name : <span class="param-type">string</span>, textureNode : <span class="param-type"><a href="TextureNode.html">TextureNode</a></span> )</span><span class="type-signature"> : Object.&lt;string, <a href="Node.html">Node</a>></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the parameters that pass a texture to a function: the texture node, and the nodes
+the backend needs to sample it, e.g. its sampler. The parameters are passed in this order,
+with the given names in the code of the function.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">name</strong>
+									</td>
+									<td class="description last">
+										<p>The name of the texture parameter.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">textureNode</strong>
+									</td>
+									<td class="description last">
+										<p>The texture node.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The nodes of the parameters, by name.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getType" translate="no">.<a href="#getType">getType</a><span class="signature">( type : <span class="param-type">string</span> )</span><span class="type-signature"> : string</span> </h3>
@@ -2405,7 +2652,7 @@ so this method can be used to hide the conversion.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The maximum number of bytes available for uniform buffers.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="getUniformFromNode" translate="no">.<a href="#getUniformFromNode">getUniformFromNode</a><span class="signature">( node : <span class="param-type"><a href="UniformNode.html">UniformNode</a></span>, type : <span class="param-type">string</span>, shaderStage : <span class="param-type">'vertex' | 'fragment' | 'compute' | 'any'</span>, name : <span class="param-type">string</span> )</span><span class="type-signature"> : <a href="NodeUniform.html">NodeUniform</a></span> </h3>
+					<h3 class="name name-method" id="getUniformFromNode" translate="no">.<a href="#getUniformFromNode">getUniformFromNode</a><span class="signature">( node : <span class="param-type"><a href="UniformNode.html">UniformNode</a></span>, type : <span class="param-type">string</span>, shaderStage : <span class="param-type">'vertex' | 'fragment' | 'compute' | 'any'</span>, name : <span class="param-type">string</span> )</span><span class="type-signature"> : <a href="NodeUniform.html">NodeUniform</a> | <a href="ParameterNode.html">ParameterNode</a></span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Returns an instance of <a href="NodeUniform.html">NodeUniform</a> for the given uniform node.</p>
@@ -2449,7 +2696,7 @@ so this method can be used to hide the conversion.</p>
 							</tbody>
 						</table>
 						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The node uniform.</dt>
+							<dt class="tag-returns"><strong>Returns:</strong> The node uniform, or the parameter that replaces it in the code of a function.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getUniforms" translate="no">.<a href="#getUniforms">getUniforms</a><span class="signature">( shaderStage : <span class="param-type">'vertex' | 'fragment' | 'compute' | 'any'</span> )</span><span class="type-signature"> : string</span> <span class="type-signature">(abstract) </span></h3>
@@ -2511,7 +2758,7 @@ so this method can be used to hide the conversion.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The shader string.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="getVarFromNode" translate="no">.<a href="#getVarFromNode">getVarFromNode</a><span class="signature">( node : <span class="param-type"><a href="VarNode.html">VarNode</a></span>, name : <span class="param-type">string</span>, type : <span class="param-type">string</span>, shaderStage : <span class="param-type">'vertex' | 'fragment' | 'compute' | 'any'</span>, readOnly : <span class="param-type">boolean</span> )</span><span class="type-signature"> : <a href="NodeVar.html">NodeVar</a></span> </h3>
+					<h3 class="name name-method" id="getVarFromNode" translate="no">.<a href="#getVarFromNode">getVarFromNode</a><span class="signature">( node : <span class="param-type"><a href="VarNode.html">VarNode</a></span>, name : <span class="param-type">string</span>, type : <span class="param-type">string</span>, shaderStage : <span class="param-type">'vertex' | 'fragment' | 'compute' | 'any'</span>, readOnly : <span class="param-type">boolean</span>, local : <span class="param-type">boolean</span>, property : <span class="param-type">string</span>, addressSpace : <span class="param-type">string</span> )</span><span class="type-signature"> : <a href="NodeVar.html">NodeVar</a></span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Returns an instance of <a href="NodeVar.html">NodeVar</a> for the given variable node.</p>
@@ -2560,6 +2807,33 @@ so this method can be used to hide the conversion.</p>
 									<td class="description last">
 										<p>Whether the variable is read-only or not.</p>
 										<p>Default is <code>false</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">local</strong>
+									</td>
+									<td class="description last">
+										<p>Whether the variable is declared locally in the flow instead of the variable section.</p>
+										<p>Default is <code>false</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">property</strong>
+									</td>
+									<td class="description last">
+										<p>The node data property that holds the variable. Allows a node to own more than one variable.</p>
+										<p>Default is <code>'variable'</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">addressSpace</strong>
+									</td>
+									<td class="description last">
+										<p>The address space of the variable. A variable with an address space is declared in module scope.</p>
+										<p>Default is <code>null</code>.</p>
 									</td>
 								</tr>
 							</tbody>
@@ -2697,6 +2971,53 @@ so this method can be used to hide the conversion.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The vector type.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="getVectorSelect" translate="no">.<a href="#getVectorSelect">getVectorSelect</a><span class="signature">( condSnippet : <span class="param-type">string</span>, ifSnippet : <span class="param-type">string</span>, elseSnippet : <span class="param-type">string</span>, type : <span class="param-type">string</span> )</span><span class="type-signature"> : string</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the native snippet for a per-component vector select. The default
+implementation uses <a href="NodeBuilder.html#getTernary">NodeBuilder#getTernary</a>; renderers can
+override this when their ternary operation does not accept vectors.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">condSnippet</strong>
+									</td>
+									<td class="description last">
+										<p>The per-component boolean (<code>bvecN</code>) condition.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">ifSnippet</strong>
+									</td>
+									<td class="description last">
+										<p>The vector expression selected where <code>condSnippet</code> is <code>true</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">elseSnippet</strong>
+									</td>
+									<td class="description last">
+										<p>The vector expression selected where <code>condSnippet</code> is <code>false</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">type</strong>
+									</td>
+									<td class="description last">
+										<p>The (vector) type of <code>ifSnippet</code>/<code>elseSnippet</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The resolved method name.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="getVectorType" translate="no">.<a href="#getVectorType">getVectorType</a><span class="signature">( type : <span class="param-type">string</span> )</span><span class="type-signature"> : string</span> </h3>
 					<div class="method">
 						<div class="description">
@@ -2746,6 +3067,27 @@ so this method can be used to hide the conversion.</p>
 						</table>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> Whether the given attribute name is defined in the geometry.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="hasReadUsage" translate="no">.<a href="#hasReadUsage">hasReadUsage</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns whether the given node has been read in any shader stage.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">node</strong>
+									</td>
+									<td class="description last">
+										<p>The node to check.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether the node has been read.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="hasWriteUsage" translate="no">.<a href="#hasWriteUsage">hasWriteUsage</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
@@ -2902,6 +3244,29 @@ this method evaluate to <code>true</code>, WebGPU to <code>false</code>.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> Whether to flip texture data along its vertical axis or not.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="isGlobalVariable" translate="no">.<a href="#isGlobalVariable">isGlobalVariable</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns whether the given node is a global variable for the TSL function that is being built: the
+function uses the variable but does not declare it, since <code>toVar()</code> was not called in a stack of the
+function. What makes a variable global is where it is declared, not where it is used.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">node</strong>
+									</td>
+									<td class="description last">
+										<p>The node to check.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether the node is a variable declared outside of the function that is being built.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="isInteger" translate="no">.<a href="#isInteger">isInteger</a><span class="signature">( type : <span class="param-type">string</span> )</span><span class="type-signature"> : boolean</span> </h3>
 					<div class="method">
 						<div class="description">
@@ -2995,6 +3360,27 @@ language-specific keywords.</p>
 						</table>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> Whether the name is a reserved keyword or not.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="isScalar" translate="no">.<a href="#isScalar">isScalar</a><span class="signature">( type : <span class="param-type">string</span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Whether the given type is a scalar type or not.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">type</strong>
+									</td>
+									<td class="description last">
+										<p>The type to check.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether the given type is a scalar type or not.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="isVector" translate="no">.<a href="#isVector">isVector</a><span class="signature">( type : <span class="param-type">string</span> )</span><span class="type-signature"> : boolean</span> </h3>
@@ -3136,6 +3522,45 @@ when computing motion vectors with <a href="VelocityNode.html">VelocityNode</a>.
 							<dt class="tag-returns"><strong>Returns:</strong> The removed sub-build layer.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="resolveNode" translate="no">.<a href="#resolveNode">resolveNode</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span>, isTarget : <span class="param-type">function</span>, callback : <span class="param-type">function</span> )</span><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Follows the setup output of the given node until a node accepted by <code>isTarget()</code> is found
+and returns the result of <code>callback( target )</code>. A stack keeps its statements, e.g. the
+statements of a function whose returned node is the target.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">node</strong>
+									</td>
+									<td class="description last">
+										<p>The node to resolve.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">isTarget</strong>
+									</td>
+									<td class="description last">
+										<p>Whether the given node is the target.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">callback</strong>
+									</td>
+									<td class="description last">
+										<p>Returns the result for the target.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The result, or <code>null</code> if no target is found.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="setActiveStack" translate="no">.<a href="#setActiveStack">setActiveStack</a><span class="signature">( stack : <span class="param-type"><a href="StackNode.html">StackNode</a></span> )</span> </h3>
 					<div class="method">
 						<div class="description">
@@ -3208,7 +3633,7 @@ when computing motion vectors with <a href="VelocityNode.html">VelocityNode</a>.
 							</tbody>
 						</table>
 					</div>
-					<h3 class="name name-method" id="setHashNode" translate="no">.<a href="#setHashNode">setHashNode</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span>, hash : <span class="param-type">number</span> )</span> </h3>
+					<h3 class="name name-method" id="setHashNode" translate="no">.<a href="#setHashNode">setHashNode</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span>, hash : <span class="param-type">number | string</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>The builder maintains each node in a hash-based dictionary.

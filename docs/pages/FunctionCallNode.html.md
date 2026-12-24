@@ -1,4 +1,4 @@
-*Inheritance: EventDispatcher → Node → TempNode →*
+*Inheritance: EventDispatcher → Node →*
 
 # FunctionCallNode
 
@@ -30,6 +30,12 @@ The function node.
 
 Default is `null`.
 
+### .isFunctionCallNode : boolean (readonly)
+
+This flag can be used for type testing.
+
+Default is `true`.
+
 ### .parameters : Object.<string, Node>
 
 The parameters of the function call.
@@ -46,7 +52,7 @@ Returns the type of this function call node.
 
 The current node builder.
 
-**Overrides:** [TempNode#generateNodeType](TempNode.html#generateNodeType)
+**Overrides:** [Node#generateNodeType](Node.html#generateNodeType)
 
 **Returns:** The type of this node.
 
@@ -62,7 +68,7 @@ The current node builder.
 
 The name of the member.
 
-**Overrides:** [TempNode#getMemberType](TempNode.html#getMemberType)
+**Overrides:** [Node#getMemberType](Node.html#getMemberType)
 
 **Returns:** The type of the member.
 
@@ -71,6 +77,26 @@ The name of the member.
 Returns the parameters of the function call node.
 
 **Returns:** The parameters of this node.
+
+### .isPure( builder : NodeBuilder ) : boolean
+
+Whether the called function is pure, see [FunctionNode#isPure](FunctionNode.html#isPure).
+
+**builder**
+
+The current node builder.
+
+**Returns:** Whether the called function is pure.
+
+### .isSetup( builder : NodeBuilder ) : boolean
+
+Whether this call has been set up in the current build.
+
+**builder**
+
+The current node builder.
+
+**Returns:** Whether this call has been set up.
 
 ### .setParameters( parameters : Object.<string, Node> ) : FunctionCallNode
 

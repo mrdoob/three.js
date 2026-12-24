@@ -121,10 +121,10 @@ or even produces the VBOs in question.</p>
 					</div>
 				</div>
 				<div class="member">
-					<h3 class="name" id="needsUpdate" translate="no">.<a href="#needsUpdate">needsUpdate</a><span class="type-signature"> : number</span> </h3>
+					<h3 class="name" id="needsUpdate" translate="no">.<a href="#needsUpdate">needsUpdate</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
-						<p>Flag to indicate that this attribute has changed and should be re-sent to
-the GPU. Set this to <code>true</code> when you modify the value of the array.</p>
+						<p>Flag to indicate that this attribute has changed. Setting it to <code>true</code> increments
+<a href="GLBufferAttribute.html#version">GLBufferAttribute#version</a>.</p>
 						<p>Default is <code>false</code>.</p>
 					</div>
 				</div>
@@ -151,7 +151,7 @@ to floats unmodified, i.e. <code>65535</code> becomes <code>65535.0f</code>.</p>
 					</div>
 				</div>
 				<h2 class="subsection-title">Methods</h2>
-					<h3 class="name name-method" id="setBuffer" translate="no">.<a href="#setBuffer">setBuffer</a><span class="signature">( buffer : <span class="param-type">WebGLBuffer</span> )</span><span class="type-signature"> : <a href="BufferAttribute.html">BufferAttribute</a></span> </h3>
+					<h3 class="name name-method" id="setBuffer" translate="no">.<a href="#setBuffer">setBuffer</a><span class="signature">( buffer : <span class="param-type">WebGLBuffer</span> )</span><span class="type-signature"> : <a href="GLBufferAttribute.html">GLBufferAttribute</a></span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Sets the given native WebGL buffer.</p>
@@ -172,7 +172,7 @@ to floats unmodified, i.e. <code>65535</code> becomes <code>65535.0f</code>.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> A reference to this instance.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="setCount" translate="no">.<a href="#setCount">setCount</a><span class="signature">( count : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="BufferAttribute.html">BufferAttribute</a></span> </h3>
+					<h3 class="name name-method" id="setCount" translate="no">.<a href="#setCount">setCount</a><span class="signature">( count : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="GLBufferAttribute.html">GLBufferAttribute</a></span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Sets the count (the expected number of vertices in VBO).</p>
@@ -193,7 +193,7 @@ to floats unmodified, i.e. <code>65535</code> becomes <code>65535.0f</code>.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> A reference to this instance.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="setItemSize" translate="no">.<a href="#setItemSize">setItemSize</a><span class="signature">( itemSize : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="BufferAttribute.html">BufferAttribute</a></span> </h3>
+					<h3 class="name name-method" id="setItemSize" translate="no">.<a href="#setItemSize">setItemSize</a><span class="signature">( itemSize : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="GLBufferAttribute.html">GLBufferAttribute</a></span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Sets the item size.</p>
@@ -214,7 +214,7 @@ to floats unmodified, i.e. <code>65535</code> becomes <code>65535.0f</code>.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> A reference to this instance.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="setType" translate="no">.<a href="#setType">setType</a><span class="signature">( type : <span class="param-type">number</span>, elementSize : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="BufferAttribute.html">BufferAttribute</a></span> </h3>
+					<h3 class="name name-method" id="setType" translate="no">.<a href="#setType">setType</a><span class="signature">( type : <span class="param-type">number</span>, elementSize : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="GLBufferAttribute.html">GLBufferAttribute</a></span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Sets the given native data type and element size.</p>

@@ -49,6 +49,14 @@ This flag can be used for type testing.
 
 Default is `true`.
 
+## Methods
+
+### .dispose()
+
+Frees the GPU-related resources allocated by this instance. Call this method whenever the sky is no longer used in your app.
+
+**Overrides:** [Mesh#dispose](Mesh.html#dispose)
+
 ## Source
 
 [examples/jsm/objects/Sky.js](https://github.com/mrdoob/three.js/blob/master/examples/jsm/objects/Sky.js)

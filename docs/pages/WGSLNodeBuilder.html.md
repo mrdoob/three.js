@@ -42,19 +42,33 @@ A dictionary that holds for each shader stage a Map of builtins.
 
 A dictionary that holds for each shader stage a Set of directives.
 
+### .samplerNodes : Set.<TextureNode>
+
+The texture nodes that need a sampler although their texture is unfilterable, e.g. textures with `NearestFilter` passed to a function with layout.
+
 ### .scopedArrays : Map.<string, Object>
 
 A map for managing scope arrays. Only relevant for when using [WorkgroupInfoNode](WorkgroupInfoNode.html) in context of compute shaders.
 
-### .uniformGroups : Object.<string, Object.<string, NodeUniformsGroup>>
+### .uniformGroups : Object.<string, NodeUniformsGroup>
 
-A dictionary that holds for each shader stage ('vertex', 'fragment', 'compute') another dictionary which manages UBOs per group ('render','frame','object').
+A dictionary that holds the UBO of each uniform group ('render','frame','object') by group name. The UBOs are shared by all shader stages.
 
 ### .uniformGroupsBindings : Object.<string, {index: number, id: number}>
 
 A dictionary that holds the assigned binding indices for each uniform group. This ensures the same binding index is used across all shader stages.
 
 ## Methods
+
+### .addSamplerNode( textureNode : TextureNode )
+
+Requests a sampler for the binding of the given texture node.
+
+**textureNode**
+
+The texture node.
+
+**Overrides:** [NodeBuilder#addSamplerNode](NodeBuilder.html#addSamplerNode)
 
 ### .buildCode()
 
@@ -94,9 +108,11 @@ Default is `this.shaderStage`.
 
 ### .enableDualSourceBlending()
 
-Enables the 'dual\_source\_blending' directive.
+Enables dual source blending.
 
-### .enableHardwareClipping( planeCount : string )
+**Overrides:** [NodeBuilder#enableDualSourceBlending](NodeBuilder.html#enableDualSourceBlending)
+
+### .enableHardwareClipping( planeCount : number )
 
 Enables hardware clipping.
 
@@ -106,15 +122,15 @@ The clipping plane count.
 
 ### .enableShaderF16()
 
-Enables the 'f16' directive.
+Enables 16 bit floats.
+
+**Overrides:** [NodeBuilder#enableShaderF16](NodeBuilder.html#enableShaderF16)
 
 ### .enableSubGroups()
 
-Enables the 'subgroups' directive.
+Enables subgroups.
 
-### .enableSubgroupsF16()
-
-Enables the 'subgroups-f16' directive.
+**Overrides:** [NodeBuilder#enableSubGroups](NodeBuilder.html#enableSubGroups)
 
 ### .generateArrayDeclaration( type : string, count : number ) : string
 
@@ -131,6 +147,28 @@ The count.
 **Overrides:** [NodeBuilder#generateArrayDeclaration](NodeBuilder.html#generateArrayDeclaration)
 
 **Returns:** The generated value as a shader string.
+
+### .generateConstStatement( type : string, name : string, count : number ) : string
+
+Returns a single const variable statement as a WGSL string for the given variable type and name.
+
+**type**
+
+The variable's type.
+
+**name**
+
+The variable's name.
+
+**count**
+
+The array length.
+
+Default is `null`.
+
+**Overrides:** [NodeBuilder#generateConstStatement](NodeBuilder.html#generateConstStatement)
+
+**Returns:** The WGSL snippet that defines a const variable.
 
 ### .generateFilteredTexture( texture : Texture, textureProperty : string, uvSnippet : string, offsetSnippet : string, levelSnippet : string, depthSnippet : string ) : string
 
@@ -163,6 +201,28 @@ Default is `'0u'`.
 A WGSL snippet that represents 0-based texture array index to sample.
 
 **Returns:** The WGSL snippet.
+
+### .generateLetStatement( type : string, name : string, count : number ) : string
+
+Returns a runtime read-only variable statement as a WGSL string.
+
+**type**
+
+The variable's type.
+
+**name**
+
+The variable's name.
+
+**count**
+
+The array length.
+
+Default is `null`.
+
+**Overrides:** [NodeBuilder#generateLetStatement](NodeBuilder.html#generateLetStatement)
+
+**Returns:** The WGSL snippet that defines a let variable.
 
 ### .generateStorageTextureLoad( texture : Texture, textureProperty : string, uvIndexSnippet : string, levelSnippet : string, depthSnippet : string, offsetSnippet : string ) : string
 
@@ -554,6 +614,28 @@ A WGSL snippet that represent the new texel value.
 
 **Returns:** The WGSL snippet.
 
+### .generateVarStatement( type : string, name : string, count : number ) : string
+
+Returns a single variable statement as a WGSL string for the given variable type and name.
+
+**type**
+
+The variable's type.
+
+**name**
+
+The variable's name.
+
+**count**
+
+The array length.
+
+Default is `null`.
+
+**Overrides:** [NodeBuilder#generateVarStatement](NodeBuilder.html#generateVarStatement)
+
+**Returns:** The WGSL snippet that defines a variable.
+
 ### .generateWrapFunction( texture : Texture ) : string
 
 Generates a wrap function used in context of textures.
@@ -625,6 +707,18 @@ The shader stage.
 Returns the clip distances builtin.
 
 **Returns:** The clip distances builtin.
+
+### .getDeclarationName( node : Object ) : string
+
+Returns the identifier the given node declares in the shader. Buffers are accessed via `name.value` but declare `name` in the module scope.
+
+**node**
+
+The node.
+
+**Overrides:** [NodeBuilder#getDeclarationName](NodeBuilder.html#getDeclarationName)
+
+**Returns:** The declaration name.
 
 ### .getDirectives( shaderStage : string ) : string
 
@@ -727,6 +821,8 @@ Returns a builtin representing the index of a compute invocation within the scop
 ### .getInvocationSubgroupIndex() : string
 
 Returns a builtin representing the index of a compute invocation within the scope of a subgroup.
+
+**Overrides:** [NodeBuilder#getInvocationSubgroupIndex](NodeBuilder.html#getInvocationSubgroupIndex)
 
 **Returns:** The invocation subgroup index.
 
@@ -862,11 +958,15 @@ The shader stage.
 
 Returns a builtin representing the index of a compute invocation's subgroup within its workgroup.
 
+**Overrides:** [NodeBuilder#getSubgroupIndex](NodeBuilder.html#getSubgroupIndex)
+
 **Returns:** The subgroup index.
 
 ### .getSubgroupSize() : string
 
 Returns a builtin representing the size of a subgroup within the current shader.
+
+**Overrides:** [NodeBuilder#getSubgroupSize](NodeBuilder.html#getSubgroupSize)
 
 **Returns:** The subgroup size.
 
@@ -889,6 +989,22 @@ The expression to resolve to if the condition is false.
 **Overrides:** [NodeBuilder#getTernary](NodeBuilder.html#getTernary)
 
 **Returns:** The resolved method name.
+
+### .getTextureParameters( name : string, textureNode : TextureNode ) : Object.<string, Node>
+
+Returns the parameters that pass a texture to a function: the texture and its sampler.
+
+**name**
+
+The name of the texture parameter.
+
+**textureNode**
+
+The texture node.
+
+**Overrides:** [NodeBuilder#getTextureParameters](NodeBuilder.html#getTextureParameters)
+
+**Returns:** The nodes of the parameters, by name.
 
 ### .getType( type : string ) : string
 
@@ -970,13 +1086,19 @@ Default is `''`.
 
 **Returns:** The WGSL snippet that defines a variable.
 
-### .getVars( shaderStage : string ) : string
+### .getVars( shaderStage : string, global : boolean ) : string
 
 Returns the variables of the given shader stage as a WGSL string.
 
 **shaderStage**
 
 The shader stage.
+
+**global**
+
+Whether to return the variables declared in module scope (e.g. `var<private>`) or the ones declared in the function.
+
+Default is `false`.
 
 **Overrides:** [NodeBuilder#getVars](NodeBuilder.html#getVars)
 
@@ -1069,6 +1191,16 @@ Returns `true` if the given texture is unfilterable.
 The texture.
 
 **Returns:** Whether the given texture is unfilterable or not.
+
+### .isUnfilterableFormat( texture : Texture ) : boolean
+
+Returns `true` if the format of the given texture can't be sampled with a filtering sampler, e.g. an integer texture. Unlike [WGSLNodeBuilder#isUnfilterable](WGSLNodeBuilder.html#isUnfilterable), the filters of the texture are ignored.
+
+**texture**
+
+The texture.
+
+**Returns:** Whether the format of the given texture is unfilterable or not.
 
 ## Source
 

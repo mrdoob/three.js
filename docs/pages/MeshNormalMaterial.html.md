@@ -2,7 +2,7 @@
 
 # MeshNormalMaterial
 
-A material that maps the normal vectors to RGB colors.
+A material that maps view-space normal vectors to RGB colors.
 
 ## Constructor
 
@@ -46,7 +46,7 @@ Default is `null`.
 
 How much the displacement map affects the mesh (where black is no displacement, and white is maximum displacement). Without a displacement map set, this value is not applied.
 
-Default is `0`.
+Default is `1`.
 
 ### .flatShading : boolean
 
@@ -76,7 +76,7 @@ Default is `TangentSpaceNormalMap`.
 
 ### .normalScale : Vector2
 
-How much the normal map affects the material. Typical value range is `[0,1]`.
+How much the normal map affects the material. Typical value range is `[0,1]`. Only affects tangent space normal maps.
 
 Default is `(1,1)`.
 
