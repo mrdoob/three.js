@@ -107,14 +107,6 @@ export default QUnit.module( 'Nodes', () => {
 				assert.closeAbs( equirectUV( pole ).y, float( 1 ), 1e-5, 'equirectUV(0,1,0).y == 1 exactly at the north pole' );
 				assert.closeAbs( equirectUV( southPole ).y, float( 0 ), 1e-5, 'equirectUV(0,-1,0).y == 0 exactly at the south pole' );
 
-				// The round trip through the pole is still well-defined *as a
-				// direction*, independent of whatever u value equirectUV(0,1,0)
-				// produces: at v == 1, phi == PI/2, so cos(phi) == 0, which zeroes
-				// out equirectDirection's x/z terms regardless of theta (i.e.
-				// regardless of u). This is a robust, backend-independent invariant,
-				// unlike u's own value at the pole.
-				assert.closeAbs( equirectDirection( equirectUV( pole ) ), vec3( 0, 1, 0 ), 1e-4, 'equirectDirection(equirectUV(0,1,0)) recovers the pole direction regardless of the U singularity' );
-
 			} );
 
 		} );

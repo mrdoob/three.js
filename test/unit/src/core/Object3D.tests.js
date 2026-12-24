@@ -1194,6 +1194,7 @@ export default QUnit.module( 'Core', () => {
 					'renderOrder': 0,
 					'static': false,
 					'matrixAutoUpdate': true,
+					'matrixWorldAutoUpdate': true,
 					'userData': { 'foo': 'bar' },
 					'layers': 1,
 					'matrix': [ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 ],
@@ -1209,6 +1210,7 @@ export default QUnit.module( 'Core', () => {
 							'renderOrder': 0,
 							'static': false,
 							'matrixAutoUpdate': true,
+							'matrixWorldAutoUpdate': true,
 							'layers': 1,
 							'matrix': [ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 ],
 							'children': [
@@ -1223,6 +1225,7 @@ export default QUnit.module( 'Core', () => {
 									'renderOrder': 0,
 									'static': false,
 									'matrixAutoUpdate': true,
+									'matrixWorldAutoUpdate': true,
 									'layers': 1,
 									'matrix': [ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 ],
 									'up': [ 0, 1, 0 ]

@@ -8,8 +8,10 @@ import Schlick_to_F0 from './BSDF/Schlick_to_F0.js';
 import BRDF_Sheen from './BSDF/BRDF_Sheen.js';
 import { LTC_Evaluate, LTC_Uv } from './BSDF/LTC.js';
 import LightingModel from '../core/LightingModel.js';
+import { applyIndirectCoverage, getIndirectDiffuseNode, getIndirectSpecularNode } from './material/applyIndirectCoverage.js';
 import { diffuseColor, diffuseContribution, diffuseRoughness, specularColor, specularColorBlended, specularF90, roughness, metalness, clearcoat, clearcoatRoughness, sheen, sheenRoughness, iridescence, iridescenceIOR, iridescenceThickness, ior, thickness, transmission, attenuationDistance, attenuationColor, dispersion, retroreflectivity } from '../core/PropertyNode.js';
 import { normalView, clearcoatNormalView, normalWorld } from '../accessors/Normal.js';
+import { bentNormalView } from '../accessors/AccessorsUtils.js';
 import { positionViewDirection, positionView, positionWorld } from '../accessors/Position.js';
 import { Fn, float, vec2, vec3, vec4, mat3, If, pow4 } from '../tsl/TSLBase.js';
 import { mix, normalize, refract, length, clamp, log2, log, exp, smoothstep } from '../math/MathNode.js';
@@ -769,29 +771,37 @@ class PhysicalLightingModel extends LightingModel {
 	}
 
 	/**
-	 * Reflects ambient and hemisphere lights, which stand in for a distant
-	 * environment that reflects its irradiance / PI.
+	 * Reflects ambient and hemisphere lights as a distant environment.
 	 *
-	 * @param {function(Node<vec3>):Node<vec3>} irradianceAt - Returns the light's irradiance for a world space direction.
+	 * @param {function(Node<vec3>, Node<float>):Node<vec3>} radianceAt - Returns the light's prefiltered radiance for a world space direction and roughness.
 	 * @param {NodeBuilder} builder - The current node builder.
 	 */
-	indirectRadiance( irradianceAt, builder ) {
+	indirectRadiance( radianceAt, builder ) {
 
-		const radianceAt = ( normal, roughness ) => {
+		// Same lookups as EnvironmentNode, mixed with the normal for rough objects
+		const radianceAlong = ( lookupVec, lookupNormal, roughness ) => {
 
-			// Mixing the reflection with the normal is more accurate for rough objects, see EnvironmentNode
-			const reflectVec = positionViewDirection.negate().reflect( normal );
-			const direction = pow4( roughness ).mix( reflectVec, normal ).normalize().transformDirection( cameraWorldMatrix );
+			const direction = pow4( roughness ).mix( lookupVec, lookupNormal ).normalize().transformDirection( cameraWorldMatrix );
 
-			return irradianceAt( direction ).div( Math.PI );
+			return radianceAt( direction, roughness );
 
 		};
 
-		builder.context.radiance.addAssign( radianceAt( normalView, roughness ) );
+		const radianceNormal = this.anisotropy === true ? bentNormalView : normalView;
+
+		let radiance = radianceAlong( positionViewDirection.negate().reflect( radianceNormal ), radianceNormal, roughness );
+
+		if ( this.retroreflection === true ) {
+
+			radiance = retroreflectivity.clamp().mix( radiance, radianceAlong( positionViewDirection, radianceNormal, roughness ) );
+
+		}
+
+		builder.context.radiance.addAssign( radiance );
 
 		if ( this.clearcoat === true ) {
 
-			this.clearcoatRadiance.addAssign( radianceAt( clearcoatNormalView, clearcoatRoughness ) );
+			this.clearcoatRadiance.addAssign( radianceAlong( positionViewDirection.negate().reflect( clearcoatNormalView ), clearcoatNormalView, clearcoatRoughness ) );
 
 		}
 
@@ -804,7 +814,9 @@ class PhysicalLightingModel extends LightingModel {
 	 */
 	indirectDiffuse( builder ) {
 
-		const { ambientOcclusion, irradiance, occlusionAwareIrradiance, reflectedLight } = builder.context;
+		const { ambientOcclusion, irradiance, reflectedLight } = builder.context;
+
+		const indirectDiffuse = getIndirectDiffuseNode( builder );
 
 		// Energy reflected by the specular lobe is not available to the diffuse layer
 		const totalScattering = this.totalScatteringDielectric;
@@ -813,7 +825,7 @@ class PhysicalLightingModel extends LightingModel {
 			? this.eonDirectionalAlbedo.mul( metalness.oneMinus(), 1 / Math.PI )
 			: BRDF_Lambert( { diffuseColor: diffuseContribution } );
 
-		const diffuseIrradiance = irradiance.mul( multiBounceOcclusion( ambientOcclusion, diffuseContribution ) ).add( occlusionAwareIrradiance );
+		const diffuseIrradiance = applyIndirectCoverage( irradiance.mul( multiBounceOcclusion( ambientOcclusion, diffuseContribution ) ), indirectDiffuse );
 
 		const diffuse = diffuseIrradiance.mul( diffuseBRDF ).mul( totalScattering.oneMinus() ).toVar();
 
@@ -821,7 +833,9 @@ class PhysicalLightingModel extends LightingModel {
 
 			const sheenAlbedo = IBLSheenBRDF( { normal: normalView, viewDir: positionViewDirection, roughness: sheenRoughness } );
 
-			this.sheenSpecularIndirect.addAssign( irradiance.mul( ambientOcclusion ).add( occlusionAwareIrradiance ).mul( sheen, sheenAlbedo, 1 / Math.PI ) );
+			const sheenIrradiance = applyIndirectCoverage( irradiance.mul( ambientOcclusion ), indirectDiffuse );
+
+			this.sheenSpecularIndirect.addAssign( sheenIrradiance.mul( sheen, sheenAlbedo, 1 / Math.PI ) );
 
 			const sheenEnergyComp = sheen.r.max( sheen.g ).max( sheen.b ).mul( sheenAlbedo ).oneMinus();
 
@@ -840,7 +854,9 @@ class PhysicalLightingModel extends LightingModel {
 	 */
 	indirectSpecular( builder ) {
 
-		const { radiance, reflectedLight } = builder.context;
+		const { reflectedLight, radiance: environmentRadiance } = builder.context;
+
+		const radiance = applyIndirectCoverage( environmentRadiance, getIndirectSpecularNode( builder ) );
 
 		if ( this.clearcoat === true ) {
 

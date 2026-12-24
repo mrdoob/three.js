@@ -959,7 +959,7 @@ class Material extends EventDispatcher {
 
 		if ( json.transmission !== undefined ) this.transmission = json.transmission;
 		if ( json.thickness !== undefined ) this.thickness = json.thickness;
-		if ( json.attenuationDistance !== undefined ) this.attenuationDistance = json.attenuationDistance;
+		if ( json.attenuationDistance !== undefined ) this.attenuationDistance = ( json.attenuationDistance === null ) ? Infinity : json.attenuationDistance;
 		if ( json.attenuationColor !== undefined && this.attenuationColor !== undefined ) this.attenuationColor.setHex( json.attenuationColor );
 		if ( json.anisotropy !== undefined ) this.anisotropy = json.anisotropy;
 		if ( json.anisotropyRotation !== undefined ) this.anisotropyRotation = json.anisotropyRotation;

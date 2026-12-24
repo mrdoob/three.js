@@ -15,7 +15,7 @@
 			<header>
 				<div class="class-description"><p>VolumetricLightingModel class extends the LightingModel to implement volumetric lighting effects.
 This model calculates the scattering and transmittance of light through a volumetric medium.
-It dynamically adjusts the direction of the ray based on the camera and object positions.
+The rays are marched from the camera to the back of the volume.
 The model supports custom scattering and depth nodes to enhance the lighting effects.</p></div>
 			</header>
 			<article>
@@ -25,6 +25,31 @@ The model supports custom scattering and depth nodes to enhance the lighting eff
 					<div class="method">
 					</div>
 				</div>
+				<h2 class="subsection-title">Methods</h2>
+					<h3 class="name name-method" id="isRequired" translate="no">.<a href="#isRequired">isRequired</a><span class="signature">( lightsNode : <span class="param-type"><a href="LightsNode.html">LightsNode</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Volumes also emit and absorb light when there are no lights.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">lightsNode</strong>
+									</td>
+									<td class="description last">
+										<p>The lights node.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="LightingModel.html#isRequired">LightingModel#isRequired</a></dt>
+						</dl>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether the lighting model is required or not.</dt>
+						</dl>
+					</div>
 				<h2 class="subsection-title">Source</h2>
 				<p>
 					<a href="https://github.com/mrdoob/three.js/blob/master/src/nodes/functions/VolumetricLightingModel.js" translate="no" target="_blank" rel="noopener">src/nodes/functions/VolumetricLightingModel.js</a>

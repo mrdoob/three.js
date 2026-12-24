@@ -63,20 +63,13 @@ export const getBitonicDisperseIndices = /*@__PURE__*/ Fn( ( [ index, swapSpan ]
 export class BitonicSort {
 
 	/**
-	 * Constructs a new light probe helper.
+	 * Constructs a Bitonic Sort helper class.
 	 *
-	 * @param {Renderer} renderer - The current scene's renderer.
 	 * @param {StorageBufferNode} dataBuffer - The data buffer to sort.
 	 * @param {Object} [options={}] - Options that modify the bitonic sort.
+	 * @param {number} [options.workgroupSize=64] - The workgroup size of the compute shaders executed during the sort.
 	 */
-	constructor( renderer, dataBuffer, options = {} ) {
-
-		/**
-		 * A reference to the renderer.
-		 *
-		 * @type {Renderer}
-		 */
-		this.renderer = renderer;
+	constructor( dataBuffer, { workgroupSize = 64 } = {} ) {
 
 		/**
 		 * A reference to the StorageBufferNode holding the data that will be sorted  .
@@ -105,7 +98,7 @@ export class BitonicSort {
 		 *
 		 * @type {StorageBufferNode}
 		*/
-		this.workgroupSize = options.workgroupSize ? Math.min( this.dispatchSize, options.workgroupSize ) : Math.min( this.dispatchSize, 64 );
+		this.workgroupSize = Math.min( this.dispatchSize, workgroupSize );
 
 		/**
 		 * A node representing a workgroup scoped buffer that holds locally sorted elements.

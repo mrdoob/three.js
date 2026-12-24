@@ -435,9 +435,7 @@ class MaterialNode extends Node {
 
 		} else {
 
-			const outputType = this.getNodeType( builder );
-
-			node = this.getCache( scope, outputType );
+			node = this.getCache( scope, this.nodeType );
 
 		}
 

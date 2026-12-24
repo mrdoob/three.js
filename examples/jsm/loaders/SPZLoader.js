@@ -12,6 +12,7 @@ const SPZ_MAGIC = 0x5053474e;
 const HEADER_SIZE_BYTES = 16;
 const SPZ_COLOR_SCALE = SH_C0 / 0.15;
 const FLAG_LOD = 0x80;
+const FLAG_ANTIALIASED = 0x01;
 const FLAG_HAS_EXTENSIONS = 0x02;
 const MAX_SUPPORTED_SH_DEGREE = 3;
 const SH_DEGREE_TO_VECTORS = [ 0, 3, 8, 15, 24 ];
@@ -262,7 +263,8 @@ class SPZLoader extends Loader {
 			version,
 			fractionalBits,
 			shDegree,
-			storedShDegree
+			storedShDegree,
+			antialiased: ( flags & FLAG_ANTIALIASED ) !== 0
 		} );
 
 	}
@@ -341,7 +343,8 @@ class SPZLoader extends Loader {
 			version: 4,
 			fractionalBits,
 			shDegree,
-			storedShDegree
+			storedShDegree,
+			antialiased: ( flags & FLAG_ANTIALIASED ) !== 0
 		} );
 
 	}
@@ -442,7 +445,8 @@ function parseSPZAttributes( {
 	version,
 	fractionalBits,
 	shDegree,
-	storedShDegree
+	storedShDegree,
+	antialiased
 } ) {
 
 	const centers = new Float32Array( count * 3 );
@@ -493,7 +497,10 @@ function parseSPZAttributes( {
 
 	readSphericalHarmonics( sphericalHarmonics, 0, count, shDegree, sphericalHarmonicsBands, storedShDegree );
 
-	return createGaussianSplatGeometry( centers, covariances, colorBytes, sphericalHarmonicsBands );
+	const geometry = createGaussianSplatGeometry( centers, covariances, colorBytes, sphericalHarmonicsBands );
+	geometry.userData.antialiased = antialiased;
+
+	return geometry;
 
 }
 

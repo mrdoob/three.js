@@ -16,7 +16,10 @@
 The class manages a chain of post-processing passes to produce the final visual result.
 Post-processing passes are executed in order of their addition/insertion.
 The last pass is automatically rendered to screen.</p>
-<p>This module can only be used with <a href="WebGLRenderer.html">WebGLRenderer</a>.</p></div>
+<p>This module can only be used with <a href="WebGLRenderer.html">WebGLRenderer</a>. For modern post-processing
+and screen-space effects such as ambient occlusion (<a href="GTAONode.html">GTAONode</a>, <a href="SSAONode.html">SSAONode</a>),
+use <a href="WebGPURenderer.html">WebGPURenderer</a> (which automatically falls back to WebGL 2) with
+<a href="RenderPipeline.html">RenderPipeline</a>.</p></div>
 				<h2>Code Example</h2>
 				<div translate="no"><pre><code class="language-js">const composer = new EffectComposer( renderer );
 // adding some passes

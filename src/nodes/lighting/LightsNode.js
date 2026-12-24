@@ -166,9 +166,13 @@ class LightsNode extends Node {
 				// force rebuild on version change to avoid the usage of removed shadow nodes
 
 				const lightNode = _lightsNodeRef.get( light );
-				const lightVersion = ( lightNode ) ? lightNode.version : 0; // light nodes start at version 0, see #35019
+				const filterNode = light.shadow.filterNode;
 
-				_hashData.push( lightVersion );
+				const lightVersion = ( lightNode ) ? lightNode.version : 0; // light nodes start at version 0, see #35019
+				const shadowVersion = ( lightNode && lightNode.shadowNode ) ? lightNode.shadowNode.version : 0;
+				const filterId = ( filterNode ) ? filterNode.id : - 1;
+
+				_hashData.push( lightVersion, shadowVersion, filterId );
 
 			}
 

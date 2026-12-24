@@ -63,7 +63,7 @@ export const flickerReduction = Fn( ( [ currentColor, historyColor, currentWeigh
 
 /**
  * Samples the 3×3 neighborhood of the given texel position in the depth buffer and returns
- * the closest depth, its texel position and the farthest depth. Reversed and logarithmic depth
+ * the closest and farthest depth with their texel positions. Reversed and logarithmic depth
  * values are converted to perspective depth.
  *
  * @tsl
@@ -72,19 +72,22 @@ export const flickerReduction = Fn( ( [ currentColor, historyColor, currentWeigh
  * @param {TextureNode} depthNode - The depth buffer.
  * @param {Node<vec2>} positionTexel - The texel position.
  * @param {Node<vec2>} cameraNearFar - The camera's near and far.
- * @return {Node<struct>} A struct with the members `closestDepth`, `closestPositionTexel` and `farthestDepth`.
+ * @return {Node<struct>} A struct with the members `closestDepth`, `closestPositionTexel`, `farthestDepth` and `farthestPositionTexel`.
  */
 export const sampleCurrentDepth = Fn( ( [ depthNode, positionTexel, cameraNearFar ], builder ) => {
 
 	const closestDepth = float( 2 ).toVar();
 	const closestPositionTexel = vec2( 0 ).toVar();
 	const farthestDepth = float( - 1 ).toVar();
+	const farthestPositionTexel = vec2( 0 ).toVar();
+	const maxTexel = vec2( depthNode.size() ).sub( 1 ).toConst();
 
 	for ( let x = - 1; x <= 1; ++ x ) {
 
 		for ( let y = - 1; y <= 1; ++ y ) {
 
-			const neighbor = positionTexel.add( vec2( x, y ) ).toConst();
+			// clamped since a load can read outside the image at the viewport edges
+			const neighbor = positionTexel.add( vec2( x, y ) ).clamp( vec2( 0 ), maxTexel ).toConst();
 			let depth = depthNode.load( neighbor ).r;
 			if ( builder.renderer.reversedDepthBuffer ) depth = depth.oneMinus();
 			depth = projectionDepth( depth, cameraNearFar.x, cameraNearFar.y ).toConst();
@@ -99,6 +102,7 @@ export const sampleCurrentDepth = Fn( ( [ depthNode, positionTexel, cameraNearFa
 			If( depth.greaterThan( farthestDepth ), () => {
 
 				farthestDepth.assign( depth );
+				farthestPositionTexel.assign( neighbor );
 
 			} );
 
@@ -106,42 +110,13 @@ export const sampleCurrentDepth = Fn( ( [ depthNode, positionTexel, cameraNearFa
 
 	}
 
-	return currentDepthStruct( closestDepth, closestPositionTexel, farthestDepth );
+	return currentDepthStruct( closestDepth, closestPositionTexel, farthestDepth, farthestPositionTexel );
 
 } );
-
-/**
- * Computes a sequence of Halton(2, 3) jitter offsets in the range [0, 1].
- *
- * @private
- * @function
- * @param {number} length - The number of offsets.
- * @return {Array<Array<number>>} The jitter offsets.
- */
-export function computeHaltonOffsets( length ) {
-
-	return Array.from( { length }, ( _, index ) => [ halton( index + 1, 2 ), halton( index + 1, 3 ) ] );
-
-}
 
 const currentDepthStruct = struct( {
 	closestDepth: 'float',
 	closestPositionTexel: 'vec2',
-	farthestDepth: 'float'
+	farthestDepth: 'float',
+	farthestPositionTexel: 'vec2'
 } );
-
-function halton( index, base ) {
-
-	let fraction = 1;
-	let result = 0;
-	while ( index > 0 ) {
-
-		fraction /= base;
-		result += fraction * ( index % base );
-		index = Math.floor( index / base );
-
-	}
-
-	return result;
-
-}

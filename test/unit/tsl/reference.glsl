@@ -573,6 +573,29 @@ if ( ( nodeVar0 < 0.0 ) ) {
 
 nodeVar0
 
+// else if atomic condition
+
+float nodeVar0;
+nodeVar0 = 0.0;
+
+if ( ( nodeVarying0.x < 0.5 ) ) {
+
+	nodeVar0 = 1.0;
+
+} else {
+
+	uint nodeConst0 = atomicAdd( &nodeVarying1, 1u );
+
+	if ( ( nodeConst0 == 0u ) ) {
+
+		nodeVar0 = 2.0;
+
+	}
+
+}
+
+nodeVar0
+
 // switch case
 
 float nodeVar0 = 0.0;
@@ -843,6 +866,253 @@ result = 0;
 result = ( result + 4 );
 
 result
+
+// inline call assigns caller variable
+
+vec4 res;
+res = vec4( 1.0, 0.0, 0.0, 1.0 );
+res.y = ( res.y + 1.0 );
+
+res
+
+// inline call without return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call declared without return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call with unread return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call with assigned return value
+
+float res;
+float value;
+res = nodeVarying0.x;
+value = 0.0;
+res = ( res + 1.0 );
+value = ( res * 2.0 );
+
+( value + res )
+
+// inline call of pure function assigned
+
+float res;
+float value;
+res = nodeVarying0.x;
+value = 0.0;
+value = ( res * 2.0 );
+
+value
+
+// inline call twice
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+res = ( res + 1.0 );
+
+res
+
+// inline call in loop
+
+float res;
+res = nodeVarying0.x;
+
+for ( int i = 0; i < 3; i ++ ) {
+
+	res = ( res + 1.0 );
+
+}
+
+res
+
+// inline call in conditional
+
+float res;
+res = nodeVarying0.x;
+
+if ( ( res > 0.5 ) ) {
+
+	res = ( res + 1.0 );
+
+}
+
+res
+
+// inline call inside inline call
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call without return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call returns inline call with return value
+
+float res;
+res = nodeVarying0.x;
+res = ( res + 1.0 );
+
+res
+
+// inline call writes storage
+
+nodeVarying0 = 1.0;
+
+1.0
+
+// inline call used by compute
+
+1.0
+
+// dead code removes inline call of pure function
+
+float res;
+res = nodeVarying0.x;
+
+res
+
+// dead code removes inline call that assigns unread variable
+
+float res;
+res = nodeVarying0.x;
+
+res
+
+// layout call without return value
+
+void fn0 ( float value ) {
+
+	nodeVarying0 = value;
+
+	return ;
+
+}
+
+fn0( nodeVarying1.x );
+
+1.0
+
+// layout call without return value in loop
+
+void fn0 ( float value ) {
+
+	nodeVarying0 = ( nodeVarying0 + value );
+
+	return ;
+
+}
+
+for ( int i = 0; i < 2; i ++ ) {
+
+	fn0( float( i ) );
+
+}
+
+1.0
+
+// layout call with unread return value
+
+float fn0 (  ) {
+
+	nodeVarying0 = 1.0;
+
+	return 0.0;
+
+}
+
+fn0(  );
+
+1.0
+
+// dead code removes layout call of pure function
+
+1.0
+
+// dead code removes layout call of pure function assigned to unread variable
+
+1.0
+
+// native call without return value
+
+void increment ( inout float value ) { value = value + 1.0; }
+
+float res;
+res = nodeVarying0.x;
+
+increment( res );
+
+res
+
+// native call without return value in loop
+
+void increment ( inout float value ) { value = value + 1.0; }
+
+float res;
+res = nodeVarying0.x;
+
+for ( int i = 0; i < 2; i ++ ) {
+
+	increment( res );
+
+}
+
+res
+
+// native call with unread return value
+
+float twice ( float value ) { return value * 2.0; }
+
+float res;
+res = nodeVarying0.x;
+
+twice( res );
+
+res
+
+// native call assigned
+
+float twice ( float value ) { return value * 2.0; }
+
+float res;
+float value;
+res = nodeVarying0.x;
+value = 0.0;
+value = twice( res );
+
+value
 
 // function inline reuse
 
@@ -1930,6 +2200,341 @@ bool nodeVar0;
 nodeVar0 = bool( nodeUniform1 );
 
 fn0( nodeUniform0, nodeVar0, nodeVarying0 )
+
+// global variable assigned in layout
+
+float value;
+
+float fn0 (  ) {
+
+	value = 4.0;
+
+	return 0.0;
+
+}
+
+value = 0.0;
+
+( fn0(  ) + value )
+
+// global variable created outside of function
+
+float value;
+
+float fn0 ( float amount ) {
+
+	value = ( value + amount );
+
+	return value;
+
+}
+
+float result;
+value = 3.0;
+result = fn0( 5.0 );
+
+( result + value )
+
+// global variable without stack
+
+float value;
+
+float fn0 (  ) {
+
+	value = ( value + 1.0 );
+
+	return value;
+
+}
+
+value = 3.0;
+
+( fn0(  ) + value )
+
+// global variable keeps state between calls
+
+uint counter;
+
+uint fn0 (  ) {
+
+	counter = ( counter + 1u );
+
+	return counter;
+
+}
+
+counter = 0u;
+
+float( ( ( fn0(  ) + fn0(  ) ) + fn0(  ) ) )
+
+// global variable read before call
+
+float value;
+
+float fn0 (  ) {
+
+	value = ( value + 10.0 );
+
+	return value;
+
+}
+
+float double;
+float result;
+value = 1.0;
+double = ( value * 2.0 );
+result = fn0(  );
+
+( ( double + result ) + value )
+
+// global variable in nested layouts
+
+uint counter;
+
+uint fn0 (  ) {
+
+	counter = ( counter + 1u );
+
+	return counter;
+
+}
+
+uint fn1 (  ) {
+
+	return ( fn0(  ) + fn0(  ) );
+
+}
+
+counter = 0u;
+
+float( ( fn1(  ) + fn1(  ) ) )
+
+// global variable in loop of layout
+
+float step;
+
+float fn0 (  ) {
+
+	float total;
+
+	total = 0.0;
+
+	for ( int i = 0; i < 3; i ++ ) {
+
+		total = ( total + step );
+
+	}
+
+	return total;
+
+}
+
+step = nodeVarying0.x;
+
+fn0(  )
+
+// global variable declared in layout
+
+float value;
+
+float fn0 (  ) {
+
+	value = ( value + 1.0 );
+
+	return value;
+
+}
+
+float fn1 (  ) {
+
+	value = 5.0;
+
+	return fn0(  );
+
+}
+
+( fn1(  ) + fn1(  ) )
+
+// global variable unnamed
+
+float privateVar0;
+
+float fn0 (  ) {
+
+	float nodeVar0;
+
+	nodeVar0 = 2.0;
+
+	return ( privateVar0 + nodeVar0 );
+
+}
+
+privateVar0 = 7.0;
+
+fn0(  )
+
+// global variable in isolate
+
+float value;
+
+float fn0 (  ) {
+
+	return ( value * 2.0 );
+
+}
+
+value = nodeVarying0.x;
+
+( fn0(  ) + value )
+
+// private variable
+
+float state;
+
+state = 1.0;
+state = ( state + nodeVarying0.x );
+
+state
+
+// private variable declared in layout
+
+float value;
+
+float fn0 (  ) {
+
+	return value;
+
+}
+
+float fn1 (  ) {
+
+	value = 5.0;
+
+	return fn0(  );
+
+}
+
+( fn1(  ) + fn1(  ) )
+
+// private variable in loop
+
+float sum;
+
+sum = 0.0;
+
+for ( int i = 0; i < 4; i ++ ) {
+
+	sum = ( sum + float( i ) );
+
+}
+
+sum
+
+// private variable shared by layouts
+
+float value;
+
+void fn0 (  ) {
+
+	value = 2.0;
+
+	return ;
+
+}
+
+float fn1 (  ) {
+
+	return ( value * 3.0 );
+
+}
+
+value = 0.0;
+
+fn0(  );
+
+fn1(  )
+
+// private variable unnamed
+
+float privateVar0;
+
+float fn0 (  ) {
+
+	return privateVar0;
+
+}
+
+privateVar0 = 1.0;
+
+( fn0(  ) + privateVar0 )
+
+// layout without return value
+
+float value;
+
+float fn0 (  ) {
+
+	return value;
+
+}
+
+void fn1 ( float newValue ) {
+
+	value = newValue;
+
+	return ;
+
+}
+
+float before;
+value = 1.0;
+before = fn0(  );
+
+fn1( 7.0 );
+
+( before + fn0(  ) )
+
+// layout without return value in loop
+
+float total;
+
+void fn0 ( float value ) {
+
+	total = ( total + value );
+
+	return ;
+
+}
+
+total = 0.0;
+
+for ( int i = 0; i < 4; i ++ ) {
+
+	fn0( ( float( i ) + 1.0 ) );
+
+}
+
+total
+
+// layout random state
+
+uint randomState;
+
+float fn0 (  ) {
+
+	randomState = ( ( randomState * 1664525u ) + 1013904223u );
+
+	return ( float( ( randomState >> 24u ) ) / 255.0 );
+
+}
+
+float a;
+float b;
+randomState = 12345u;
+a = fn0(  );
+b = fn0(  );
+
+vec2( a, b )
 
 // deferred texture sample
 

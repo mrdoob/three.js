@@ -60,7 +60,7 @@ Default is `true`.
 
 ### .multiview : boolean
 
-Whether to this target is used in multiview rendering.
+Whether this target is used in multiview rendering.
 
 Default is `false`.
 

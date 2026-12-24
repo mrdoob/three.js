@@ -144,12 +144,6 @@ The multi-scattering energy compensation for direct lighting.
 
 Default is `null`.
 
-### .multiScatteringDielectric : Node
-
-The dielectric multi-scattering term, shared by the indirect lighting paths.
-
-Default is `null`.
-
 ### .retroreflection : boolean
 
 Whether retroreflection is supported or not.
@@ -174,9 +168,9 @@ The sheen specular indirect.
 
 Default is `null`.
 
-### .singleScatteringDielectric : Node
+### .totalScatteringDielectric : Node
 
-The dielectric single-scattering term, shared by the indirect lighting paths.
+The dielectric single- plus multi-scattering term, shared by the indirect lighting paths.
 
 Default is `null`.
 
@@ -253,6 +247,20 @@ Implements the indirect diffuse term.
 **builder**
 
 The current node builder.
+
+### .indirectRadiance( radianceAt : function, builder : NodeBuilder )
+
+Reflects ambient and hemisphere lights as a distant environment.
+
+**radianceAt**
+
+Returns the light's prefiltered radiance for a world space direction and roughness.
+
+**builder**
+
+The current node builder.
+
+**Overrides:** [LightingModel#indirectRadiance](LightingModel.html#indirectRadiance)
 
 ### .indirectSpecular( builder : NodeBuilder )
 

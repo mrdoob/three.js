@@ -388,6 +388,7 @@ class LightShadow {
 		object.bias = this.bias;
 		object.normalBias = this.normalBias;
 		object.radius = this.radius;
+		object.autoUpdate = this.autoUpdate;
 		object.blurSamples = this.blurSamples;
 		object.mapSize = this.mapSize.toArray();
 		object.mapType = this.mapType;

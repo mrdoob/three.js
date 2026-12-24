@@ -184,6 +184,25 @@ export const interleavedGradientNoise = /*@__PURE__*/ Fn( ( [ position ] ) => {
 }, { position: 'vec2', return: 'float' } );
 
 /**
+ * Sanitizes the given color so it is safe for half float render targets.
+ * NaN and negative values become `0`, values above the half float range,
+ * including infinity, become `65504`.
+ *
+ * @tsl
+ * @function
+ * @param {Node<vec4>} color - The color to sanitize.
+ * @return {Node<vec4>} The sanitized color.
+ */
+export const safeHalfFloat = /*@__PURE__*/ Fn( ( [ color ] ) => {
+
+	// Use a comparison instead of clamp(), which is not guaranteed to filter out NaN.
+	// WGSL allows assuming finite-only math, so NaN handling is not strictly spec-guaranteed.
+
+	return color.greaterThan( 0 ).select( color.min( 65504 ), 0 );
+
+}, { color: 'vec4', return: 'vec4' } );
+
+/**
  * Vogel disk sampling for uniform circular distribution.
  *
  * This function generates sample points distributed uniformly on a disk using the golden angle,

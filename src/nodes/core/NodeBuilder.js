@@ -188,6 +188,31 @@ const _checkUsage = ( data, usageCount ) => {
 
 };
 
+/**
+ * Returns the root of the given stack, which is the same for all the stacks of a function.
+ *
+ * @private
+ * @param {StackNode} stack - The stack.
+ * @return {StackNode} The root stack.
+ */
+const _getRootStack = ( stack ) => {
+
+	while ( stack.parent !== null ) stack = stack.parent;
+
+	return stack;
+
+};
+
+/**
+ * Returns whether the given stacks belong to the same function, i.e. they have the same root stack.
+ *
+ * @private
+ * @param {StackNode} stackA - The first stack.
+ * @param {StackNode} stackB - The second stack.
+ * @return {boolean} Whether the stacks belong to the same function.
+ */
+const _isSameFunctionStack = ( stackA, stackB ) => _getRootStack( stackA ) === _getRootStack( stackB );
+
 const _hasContextOverrides = ( context, baseContext ) => {
 
 	for ( const key in context ) {
@@ -429,11 +454,12 @@ class NodeBuilder {
 		this.structs = { vertex: [], fragment: [], compute: [], index: 0 };
 
 		/**
-		 * This dictionary holds the types of the builder.
+		 * This map holds the types of the builder. It maps a struct name to its
+		 * {@link StructTypeNode}.
 		 *
-		 * @type {Object}
+		 * @type {Map<string, StructTypeNode>}
 		 */
-		this.types = { vertex: [], fragment: [], compute: [], index: 0 };
+		this.types = new Map();
 
 		/**
 		 * This dictionary holds the bindings for each shader stage.
@@ -485,7 +511,7 @@ class NodeBuilder {
 		 *
 		 * @type {Object<string,Array<NodeCode>>}
 		 */
-		this.codes = {};
+		this.codes = { index: 0 };
 
 		/**
 		 * This dictionary holds the node variables of this builder.
@@ -496,6 +522,15 @@ class NodeBuilder {
 		 * @type {Object<string,Array<NodeVar>|number>}
 		 */
 		this.vars = {};
+
+		/**
+		 * This dictionary holds the node variables of the main function. It also holds the variables
+		 * with an address space, which are declared in module scope. {@link NodeBuilder#vars} refers
+		 * to another dictionary while the code of a TSL function is built.
+		 *
+		 * @type {Object<string,Array<NodeVar>|number>}
+		 */
+		this.globalVars = this.vars;
 
 		/**
 		 * This dictionary holds the declarations for each shader stage.
@@ -1189,9 +1224,11 @@ class NodeBuilder {
 		delete context.getUV;
 		delete context.getOutput;
 		delete context.getTextureLevel;
-		delete context.getAO;
-		delete context.getGI;
-		delete context.getShadow;
+		delete context.ao;
+		delete context.indirectDiffuse;
+		delete context.indirectSpecular;
+		delete context.shadow;
+		delete context.shadowLight;
 		delete context.nodeLoop;
 		delete context.nodeBlock;
 
@@ -2190,8 +2227,8 @@ class NodeBuilder {
 
 	/**
 	 * Declares a node outside of the stacks of this build, e.g. created outside of a function, before the outermost
-	 * block that would repeat it, e.g. a loop body. Blocks set up in another build or with context overrides of the
-	 * current one are kept, since the node could have another value in them.
+	 * block that would repeat it, e.g. a loop body or a TSL function that uses a global variable. Blocks set up in
+	 * another build or with context overrides of the current one are kept, since the node could have another value in them.
 	 *
 	 * @param {Node} node - The node to declare.
 	 * @return {StackNode|undefined} The stack where the node was declared.
@@ -2202,11 +2239,23 @@ class NodeBuilder {
 
 		let block;
 
-		for ( let nodeBlock = this.context.nodeBlock; nodeBlock; nodeBlock = nodeBlock.parent ) {
+		if ( this.isGlobalVariable( node ) ) {
 
-			if ( this.activeStacks.includes( nodeBlock.stack ) === false || _hasContextOverrides( this.context, nodeBlock.context ) ) break;
+			// a function repeats the global variables that it uses, so the block is the node of the base stack that calls the function
 
-			block = nodeBlock;
+			const stack = this.getBaseStack();
+
+			if ( _isSameFunctionStack( stack, this.stack ) === false ) block = { stack, node: stack._currentNode };
+
+		} else {
+
+			for ( let nodeBlock = this.context.nodeBlock; nodeBlock; nodeBlock = nodeBlock.parent ) {
+
+				if ( this.activeStacks.includes( nodeBlock.stack ) === false || _hasContextOverrides( this.context, nodeBlock.context ) ) break;
+
+				block = nodeBlock;
+
+			}
 
 		}
 
@@ -2215,6 +2264,26 @@ class NodeBuilder {
 		block.stack.addToStackBefore( node, block.node );
 
 		return block.stack;
+
+	}
+
+	/**
+	 * Returns whether the given node is a global variable for the TSL function that is being built: the
+	 * function uses the variable but does not declare it, since `toVar()` was not called in a stack of the
+	 * function. What makes a variable global is where it is declared, not where it is used.
+	 *
+	 * @param {Node} node - The node to check.
+	 * @return {boolean} Whether the node is a variable declared outside of the function that is being built.
+	 */
+	isGlobalVariable( node ) {
+
+		// a read-only or local variable is declared where it is generated, see VarNode#generate()
+		if ( this.currentFunctionNode === null || node.isVarNode !== true || node._isFunctionScope() === false ) return false;
+
+		// the stack where the variable was declared, see removeStack()
+		const { stack } = this.getDataFromNode( node );
+
+		return stack === undefined || _isSameFunctionStack( stack, this.stack ) === false;
 
 	}
 
@@ -2319,7 +2388,13 @@ class NodeBuilder {
 	 */
 	getDataFromNode( node, shaderStage = this.shaderStage, cache = null ) {
 
-		cache = cache === null ? ( node.isGlobal( this ) ? this.globalCache : this.cache ) : cache;
+		if ( cache === null ) {
+
+			cache = this.cache;
+
+			if ( cache !== this.globalCache && node.isGlobal( this ) ) cache = this.globalCache;
+
+		}
 
 		let nodeData = cache.getData( node );
 
@@ -2331,11 +2406,14 @@ class NodeBuilder {
 
 		}
 
-		if ( nodeData[ shaderStage ] === undefined ) nodeData[ shaderStage ] = new NodeData();
-
-		//
-
 		let data = nodeData[ shaderStage ];
+
+		if ( data === undefined ) {
+
+			data = new NodeData();
+			nodeData[ shaderStage ] = data;
+
+		}
 
 		if ( this.subBuildLayers.length === 0 ) return data;
 
@@ -2412,16 +2490,15 @@ class NodeBuilder {
 	}
 
 	/**
-	 * Returns an instance of {@link StructType} for the given struct name and shader stage
+	 * Returns an instance of {@link StructTypeNode} for the given struct name
 	 * or null if not found.
 	 *
 	 * @param {string} name - The name of the struct.
-	 * @param {('vertex'|'fragment'|'compute'|'any')} [shaderStage=this.shaderStage] - The shader stage.
-	 * @return {?StructType} The struct type or null if not found.
+	 * @return {?StructTypeNode} The struct type node or null if not found.
 	 */
-	getStructTypeNode( name, shaderStage = this.shaderStage ) {
+	getStructTypeNode( name ) {
 
-		return this.types[ shaderStage ][ name ] || null;
+		return this.types.get( name ) || null;
 
 	}
 
@@ -2449,7 +2526,7 @@ class NodeBuilder {
 			structType = new StructType( name, membersLayout );
 
 			this.structs[ shaderStage ].push( structType );
-			this.types[ shaderStage ][ name ] = node;
+			this.types.set( name, node );
 
 			nodeData.structType = structType;
 
@@ -2522,10 +2599,15 @@ class NodeBuilder {
 	 * @param {boolean} [readOnly=false] - Whether the variable is read-only or not.
 	 * @param {boolean} [local=false] - Whether the variable is declared locally in the flow instead of the variable section.
 	 * @param {string} [property='variable'] - The node data property that holds the variable. Allows a node to own more than one variable.
+	 * @param {?string} [addressSpace=null] - The address space of the variable. A variable with an address space is declared in module scope.
 	 *
 	 * @return {NodeVar} The node variable.
 	 */
-	getVarFromNode( node, name = null, type = node.getNodeType( this ), shaderStage = this.shaderStage, readOnly = false, local = false, property = 'variable' ) {
+	getVarFromNode( node, name = null, type = node.getNodeType( this ), shaderStage = this.shaderStage, readOnly = false, local = false, property = 'variable', addressSpace = null ) {
+
+		// a global variable is shared with the function that uses it, so it is declared in module scope
+
+		if ( addressSpace === null && this.isGlobalVariable( node ) ) addressSpace = 'private';
 
 		const nodeData = this.getDataFromNode( node, shaderStage );
 		const subBuildVariable = this.getSubBuildProperty( property, nodeData.subBuilds );
@@ -2536,14 +2618,18 @@ class NodeBuilder {
 
 			const idNS = readOnly ? '_const' : '_var';
 
-			const vars = this.vars[ shaderStage ] || ( this.vars[ shaderStage ] = [] );
-			const id = this.vars[ idNS ] || ( this.vars[ idNS ] = 0 );
+			const scope = addressSpace !== null ? this.globalVars : this.vars;
+
+			const vars = scope[ shaderStage ] || ( scope[ shaderStage ] = [] );
+			const id = scope[ idNS ] || ( scope[ idNS ] = 0 );
 
 			if ( name === null ) {
 
-				name = ( readOnly ? 'nodeConst' : 'nodeVar' ) + id;
+				// the name of a variable in module scope differs from the ones of the functions that use it
 
-				this.vars[ idNS ] ++;
+				name = ( readOnly ? 'nodeConst' : ( addressSpace !== null ? addressSpace + 'Var' : 'nodeVar' ) ) + id;
+
+				scope[ idNS ] ++;
 
 			}
 
@@ -2559,7 +2645,7 @@ class NodeBuilder {
 
 			const count = node.getArrayCount( this );
 
-			nodeVar = new NodeVar( name, type, readOnly, count, local );
+			nodeVar = new NodeVar( name, type, readOnly, count, local, addressSpace );
 
 			if ( ! readOnly && ! local ) {
 
@@ -2572,6 +2658,10 @@ class NodeBuilder {
 			nodeData[ subBuildVariable ] = nodeVar;
 
 		}
+
+		// the code of a function that uses a variable in module scope refers to a declaration of this builder
+
+		if ( nodeVar.addressSpace !== null && this.currentFunctionNode !== null ) _builderFunctionNodes.add( this.currentFunctionNode );
 
 		return nodeVar;
 
@@ -2733,10 +2823,9 @@ class NodeBuilder {
 	 *
 	 * @param {CodeNode} node - The code node.
 	 * @param {string} type - The node type.
-	 * @param {('vertex'|'fragment'|'compute'|'any')} [shaderStage=this.shaderStage] - The shader stage.
 	 * @return {NodeCode} The node code.
 	 */
-	getCodeFromNode( node, type, shaderStage = this.shaderStage ) {
+	getCodeFromNode( node, type ) {
 
 		const nodeData = this.getDataFromNode( node );
 
@@ -2744,18 +2833,51 @@ class NodeBuilder {
 
 		if ( nodeCode === undefined ) {
 
-			const codes = this.codes[ shaderStage ] || ( this.codes[ shaderStage ] = [] );
-			const index = codes.length;
+			const index = this.codes.index ++;
 
 			nodeCode = new NodeCode( 'nodeCode' + index, type );
-
-			codes.push( nodeCode );
 
 			nodeData.code = nodeCode;
 
 		}
 
 		return nodeCode;
+
+	}
+
+	/**
+	 * Adds the code of the given node to the current shader stage, after the code of its includes.
+	 *
+	 * While a function is being built, the node is only added to the includes of the function. The function
+	 * is built once and then shared by all builders, so its includes are added whenever the function is.
+	 *
+	 * @param {CodeNode} codeNode - The code node.
+	 */
+	addCode( codeNode ) {
+
+		if ( this.currentFunctionNode !== null ) {
+
+			this.addInclude( codeNode );
+
+			return;
+
+		}
+
+		const nodeData = this.getDataFromNode( codeNode );
+
+		if ( nodeData.codeAdded === true ) return;
+
+		nodeData.codeAdded = true;
+
+		for ( const include of codeNode.getIncludes( this ) ) {
+
+			include.build( this, 'void' );
+
+		}
+
+		const codes = this.codes[ this.shaderStage ] || ( this.codes[ this.shaderStage ] = [] );
+
+		codes.push( nodeData.code );
 
 	}
 
@@ -3006,6 +3128,8 @@ class NodeBuilder {
 		const flowData = this.flowStagesNode( callNode, layout.type );
 
 		shaderNode.layout = layout;
+
+		if ( this.currentFunctionNode !== null ) this.getDataFromNode( this.currentFunctionNode ).pure = flowData.pure;
 
 		flowData.parameters = parameters;
 
@@ -3355,6 +3479,10 @@ class NodeBuilder {
 		}
 
 		flow.vars = this.getVars( this.shaderStage );
+
+		// whether a function call only computes its value, the data of its nodes is in the cache of this flow
+
+		flow.pure = node.isShaderCallNodeInternal === true && node.isPure( this );
 
 		this.flow = previousFlow;
 		this.vars = previousVars;

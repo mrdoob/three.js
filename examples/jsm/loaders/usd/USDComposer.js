@@ -1395,6 +1395,13 @@ class USDComposer {
 
 		this._applyDisplayPrimvars( material, attrs, geomSubsets.length === 0 );
 
+		if ( geometry.hasAttribute( 'normal' ) === false ) {
+
+			const materials = Array.isArray( material ) ? material : [ material ];
+			for ( const m of materials ) m.flatShading = true;
+
+		}
+
 		let mesh;
 
 		if ( hasSkinning ) {
@@ -1824,7 +1831,7 @@ class USDComposer {
 
 			geometry.setAttribute( 'normal', new BufferAttribute( new Float32Array( normalData ), 3 ) );
 
-		} else {
+		} else if ( fields[ 'subdivisionScheme' ] !== 'none' && fields[ 'subdivisionScheme' ] !== 'bilinear' ) {
 
 			// Compute vertex normals from the original indexed topology where
 			// vertices are shared, then expand them like positions.
@@ -2098,7 +2105,7 @@ class USDComposer {
 
 		// When no normals are provided, compute vertex normals from
 		// the indexed topology so that shared vertices produce averaged normals.
-		const vertexNormals = ( ! normals && origIndices.length > 0 )
+		const vertexNormals = ( ! normals && origIndices.length > 0 && fields[ 'subdivisionScheme' ] !== 'none' && fields[ 'subdivisionScheme' ] !== 'bilinear' )
 			? this._computeVertexNormals( points, origIndices )
 			: null;
 
@@ -2213,7 +2220,11 @@ class USDComposer {
 
 		}
 
-		geometry.setAttribute( 'normal', new BufferAttribute( normalData, 3 ) );
+		if ( normalData ) {
+
+			geometry.setAttribute( 'normal', new BufferAttribute( normalData, 3 ) );
+
+		}
 
 		if ( skinSrcIndices && skinSrcWeights ) {
 
@@ -3002,6 +3013,7 @@ class USDComposer {
 
 		// Build and apply the material
 		const material = new MeshPhysicalMaterial();
+		material.flatShading = mesh.geometry.hasAttribute( 'normal' ) === false;
 		this._applyMaterial( material, materialPath );
 		mesh.material = material;
 
