@@ -1,4 +1,5 @@
 import {
+	Box3,
 	ClampToEdgeWrapping,
 	Color,
 	CubeCamera,
@@ -15,6 +16,7 @@ import {
 	RenderTarget,
 	SRGBColorSpace,
 	Scene,
+	Storage3DTexture,
 	UnsignedByteType,
 	Vector2,
 	Vector3,
@@ -35,8 +37,10 @@ import {
 	floor,
 	fract,
 	hash,
+	instanceIndex,
 	int,
 	ivec2,
+	ivec3,
 	max,
 	screenCoordinate,
 	select,
@@ -46,6 +50,7 @@ import {
 	step,
 	texture,
 	texture3D,
+	textureStore,
 	uint,
 	uniform,
 	vec3,
@@ -925,6 +930,39 @@ class LightProbeGridVoxelBaker {
 		} )();
 
 		this._packMaterial = packMaterial;
+
+		// The WebGPU backend packs the whole atlas, padding slices included, in one compute dispatch
+		// into a storage texture, and copies it into the grid at once. The render passes above write
+		// one slice each, 7 * ( nz + 2 ) passes, and stay for the WebGL backend
+
+		const paddedSlices = pz + 2 * ATLAS_PADDING;
+		const atlasDepth = 7 * paddedSlices;
+
+		this._packTexture = new Storage3DTexture( px, py, atlasDepth );
+		this._packTexture.name = 'LightProbeGridVoxelBaker / Pack';
+		this._packTexture.type = HalfFloatType;
+		this._packTexture.minFilter = NearestFilter;
+		this._packTexture.magFilter = NearestFilter;
+		this._packTexture.generateMipmaps = false;
+
+		this._packRegion = new Box3( new Vector3( 0, 0, 0 ), new Vector3( px, py, atlasDepth ) );
+
+		this._packNode = Fn( () => {
+
+			const id = int( instanceIndex ).toConst();
+			const ix = id.mod( px ).toConst();
+			const iy = id.div( px ).mod( py ).toConst();
+			const z = id.div( px * py ).toConst();
+			const slot = z.div( paddedSlices ).toConst();
+
+			// the padding slices repeat the first and last slice of each sub-volume
+			const iz = z.sub( slot.mul( paddedSlices ) ).sub( ATLAS_PADDING ).max( int( 0 ) ).min( int( pz - 1 ) ).toConst();
+			const val = shATexNode.load( ivec2( slot.mul( px ).add( ix ), iy.mul( pz ).add( iz ) ) ).toConst();
+
+			textureStore( this._packTexture, ivec3( ix, iy, z ), select( slot.equal( 6 ), vec4( val.xyz, float( 0.0 ) ), val ) );
+
+		} )().compute( px * py * atlasDepth ).setName( 'LightProbeGridVoxelBaker / Pack' );
+
 		this._quad = new QuadMesh();
 
 		/**
@@ -1615,7 +1653,17 @@ class LightProbeGridVoxelBaker {
 
 		}
 
-		// Pack dilated L2 SH directly into LightProbeGrid._renderTarget (with boundary padding)
+		// Pack dilated L2 SH into LightProbeGrid._renderTarget (with boundary padding)
+
+		if ( renderer.backend.isWebGPUBackend === true ) {
+
+			renderer.compute( this._packNode );
+			renderer.copyTextureToTexture( this._packTexture, this.grid._renderTarget.texture, this._packRegion );
+
+			return;
+
+		}
+
 		const gridRT = this.grid._renderTarget;
 		const paddedSlices = nz + 2 * ATLAS_PADDING;
 		_viewport.copy( gridRT.viewport );
@@ -1746,6 +1794,8 @@ class LightProbeGridVoxelBaker {
 		this._projectMaterial.dispose();
 		this._dilateMaterial.dispose();
 		this._packMaterial.dispose();
+		this._packTexture.dispose();
+		this._packNode.dispose();
 
 	}
 
