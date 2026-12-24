@@ -8,11 +8,11 @@ import {
 } from 'three/webgpu';
 
 import {
-	Fn, If, Loop, vec2, ivec2, vec3, vec4, mat3, uint, float, int, min, max, floor, ceil, select, struct, transformNormal, floatBitsToUint, uintBitsToFloat,
+	Fn, If, Loop, vec2, uvec2, ivec2, vec3, vec4, mat3, uint, float, int, min, max, floor, ceil, select, struct, transformNormal, floatBitsToUint, uintBitsToFloat,
 	storage, uniform, instanceIndex, vertexIndex, screenCoordinate, varyingProperty,
 	positionGeometry, cameraViewMatrix, cameraProjectionMatrix, normalize, context, overrideNodes, instanceIndex as materialInstanceIndex,
 	positionLocal, positionWorld, positionWorldDirection, positionView, positionViewDirection,
-	normalLocal, normalViewGeometry, normalWorldGeometry, tangentViewFrame, bitangentViewFrame, modelWorldMatrix, modelViewMatrix, modelPosition, atomicMax, atomicAdd, atomicStore, atomicLoad, atomicExchange,
+	normalLocal, normalViewGeometry, normalWorldGeometry, tangentViewFrame, bitangentViewFrame, modelWorldMatrix, modelViewMatrix, modelPosition, atomicMax, atomicStoreMax, atomicAdd, atomicStore, atomicLoad, atomicExchange,
 	workgroupArray, workgroupBarrier
 } from 'three/tsl';
 
@@ -177,39 +177,43 @@ function createSurfaceContext( { localPosition, localNormal, worldPosition, worl
  * @private
  * @param {number} width - The width of the view in pixels.
  * @param {number} height - The height of the view in pixels.
+ * @param {boolean} atomic64 - Whether to update depth and payload together.
  * @return {Object} The view.
  */
-function createView( width, height ) {
+function createView( width, height, atomic64 ) {
 
 	const pixels = width * height;
 
 	// the depth of the pixels, zero if not covered, and the payload of the triangles: the triangle in its cluster and the
 	// work item of the cluster in the queues of the culling. only the payloads of the covered pixels are read
 
-	const screenDepthAttribute = new StorageBufferAttribute( new Uint32Array( pixels ), 1 );
-	const screenPayloadAttribute = new StorageBufferAttribute( new Uint32Array( pixels ), 1 );
+	const type = atomic64 ? 'uvec2' : 'uint';
+	const size = atomic64 ? 2 : 1;
+	const screenDepthAttribute = new StorageBufferAttribute( new Uint32Array( pixels * size ), size );
+	const screenPayloadAttribute = atomic64 ? null : new StorageBufferAttribute( new Uint32Array( pixels ), 1 );
 
-	const screenDepth = storage( screenDepthAttribute, 'uint' );
+	const screenDepth = storage( screenDepthAttribute, type );
 
 	const computeClear = Fn( () => {
 
-		screenDepth.element( instanceIndex ).assign( uint( 0 ) );
+		screenDepth.element( instanceIndex ).assign( atomic64 ? uvec2( 0 ) : uint( 0 ) );
 
 	} )().compute( pixels, [ 256 ] ).setName( 'VisibilityBufferDrawingPipeline Clear' );
 
 	return {
 		width,
 		height,
-		screenDepthAtomic: storage( screenDepthAttribute, 'uint' ).toAtomic(),
-		screenDepthRead: storage( screenDepthAttribute, 'uint' ).toReadOnly(),
-		screenPayload: storage( screenPayloadAttribute, 'uint' ),
-		screenPayloadRead: storage( screenPayloadAttribute, 'uint' ).toReadOnly(),
+		atomic64,
+		screenDepthAtomic: storage( screenDepthAttribute, type ).toAtomic(),
+		screenDepthRead: storage( screenDepthAttribute, type ).toReadOnly(),
+		screenPayload: atomic64 ? null : storage( screenPayloadAttribute, 'uint' ),
+		screenPayloadRead: atomic64 ? null : storage( screenPayloadAttribute, 'uint' ).toReadOnly(),
 		computeClear,
 		dispose() {
 
 			computeClear.dispose();
 			screenDepthAttribute.dispose();
-			screenPayloadAttribute.dispose();
+			if ( screenPayloadAttribute !== null ) screenPayloadAttribute.dispose();
 
 		}
 	};
@@ -260,7 +264,7 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 		// visibility buffers shared by all batches of the view
 
-		const { screenDepthAtomic, screenDepthRead, screenPayload, screenPayloadRead } = this.view;
+		const { atomic64, screenDepthAtomic, screenDepthRead, screenPayload, screenPayloadRead } = this.view;
 
 		const dispatchAttribute = createAttribute( new Uint32Array( 3 ), 3, IndirectStorageBufferAttribute );
 		const dispatchBuffer = storage( dispatchAttribute, 'uint' );
@@ -464,18 +468,11 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 			} );
 
-			// the depth test and the payload don't fit into one atomic word. a triangle which writes the depth of an empty pixel
-			// writes its payload at once: a farther triangle can only write its payload after it if it wrote its depth before.
-			// the other pixels whose depth the triangle has written are visited again when all triangles of the cluster have
-			// written their depths, and the triangles which are still the closest write their payload. a closer triangle of
-			// another cluster overwrites the payload after its own depth. the payload is only stored and not atomic: the
-			// atomic functions lock the memory, also to load, and loads which aren't atomic can miss the stores of other threads
-
 			const software = hardware.not().and( mode.equal( 1 ) ).toVar();
-			const writtenMin = ivec2( 65536 ).toVar();
-			const writtenMax = ivec2( - 1 ).toVar();
+			const writtenMin = atomic64 ? null : ivec2( 65536 ).toVar();
+			const writtenMax = atomic64 ? null : ivec2( - 1 ).toVar();
 
-			Loop( { name: 'phase', type: 'int', start: 0, end: 2 }, ( { phase } ) => {
+			const rasterize = ( phase ) => {
 
 				If( software, () => {
 
@@ -522,6 +519,15 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 								If( z.greaterThan( 0.0 ).and( z.lessThanEqual( 1.0 ) ), () => {
 
+									// One unsigned maximum selects the largest depth (high word) and its full work item payload.
+
+									if ( atomic64 ) {
+
+										atomicStoreMax( screenDepthAtomic.element( pixelIndex ), uvec2( payload, depth ) );
+										return;
+
+									}
+
 									// in the second visit, the maximum doesn't change the depth written in the first visit or by a closer
 									// triangle, a faster atomic load
 
@@ -564,15 +570,36 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 				} );
 
-				workgroupBarrier();
+			};
 
-				software.assign( software.and( writtenMax.x.greaterThanEqual( 0 ) ) );
-				startX.assign( writtenMin.x );
-				startY.assign( writtenMin.y );
-				endX.assign( writtenMax.x );
-				endY.assign( writtenMax.y );
+			if ( atomic64 ) {
 
-			} );
+				rasterize( null );
+
+			} else {
+
+				// the depth test and the payload don't fit into one atomic word. a triangle which writes the depth of an empty pixel
+				// writes its payload at once: a farther triangle can only write its payload after it if it wrote its depth before.
+				// the other pixels whose depth the triangle has written are visited again when all triangles of the cluster have
+				// written their depths, and the triangles which are still the closest write their payload. a closer triangle of
+				// another cluster overwrites the payload after its own depth. the payload is only stored and not atomic: the
+				// atomic functions lock the memory, also to load, and loads which aren't atomic can miss the stores of other threads
+
+				Loop( { name: 'phase', type: 'int', start: 0, end: 2 }, ( { phase } ) => {
+
+					rasterize( phase );
+
+					workgroupBarrier();
+
+					software.assign( software.and( writtenMax.x.greaterThanEqual( 0 ) ) );
+					startX.assign( writtenMin.x );
+					startY.assign( writtenMin.y );
+					endX.assign( writtenMax.x );
+					endY.assign( writtenMax.y );
+
+				} );
+
+			}
 
 		} )().compute( dispatchAttribute ).setName( 'VisibilityBufferDrawingPipeline Rasterize' );
 
@@ -671,7 +698,8 @@ class VisibilityBufferBatch extends MeshletBatch {
 		const flippedY = viewSize.y.sub( screenCoordinate.y );
 		const pixelIndex = uint( flippedY ).mul( uint( viewSize.x ) ).add( uint( screenCoordinate.x ) );
 
-		const payload = screenPayloadRead.element( pixelIndex );
+		const pixel = screenDepthRead.element( pixelIndex );
+		const payload = atomic64 ? pixel.x : screenPayloadRead.element( pixelIndex );
 
 		// the work item of the cluster visible in the fragment, in the range of the batch if it belongs to the batch. the fullscreen
 		// resolve shades the fragments of all objects of the batch, the box the fragments of its object
@@ -793,7 +821,7 @@ class VisibilityBufferBatch extends MeshletBatch {
 
 		// the distance to the far plane, zero means not covered
 
-		const depth = screenDepthRead.element( pixelIndex );
+		const depth = atomic64 ? pixel.y : pixel;
 
 		const createResolveMaterial = ( vertexNode, owned ) => {
 
@@ -918,9 +946,10 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 	 * @param {number} [parameters.maxRasterSize=8] - The maximum screen-space size in pixels of triangles rasterized in software.
 	 * @param {boolean} [parameters.debug=false] - Whether the clusters should be shown with a flat color each instead of the material.
 	 * @param {boolean} [parameters.occlusionCulling=true] - Whether the clusters hidden by other clusters should be culled.
+	 * @param {boolean} [parameters.atomic64=false] - Whether to store depth and payload with one atomic operation on supported devices.
 	 * @param {boolean} [parameters.dag=false] - Whether the levels of detail of the geometries are a DAG of meshlet groups, so each region selects its own level.
 	 */
-	constructor( { lodThreshold, lodTransition, transitionScreenRadius, shadowLodThreshold, maxRasterSize = 8, debug, occlusionCulling, dag } = {} ) {
+	constructor( { lodThreshold, lodTransition, transitionScreenRadius, shadowLodThreshold, maxRasterSize = 8, debug, occlusionCulling, dag, atomic64 = false } = {} ) {
 
 		super( { lodThreshold, lodTransition, transitionScreenRadius, shadowLodThreshold, debug, occlusionCulling, dag } );
 
@@ -936,6 +965,15 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 		 * @default 8
 		 */
 		this.maxRasterSize = maxRasterSize;
+
+		/**
+		 * Whether new views use one atomic update for depth and payload. Falls back to separate buffers
+		 * without the `atomic-vec2u-min-max` feature or if the combined buffer exceeds the binding limit.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.atomic64 = atomic64;
 
 	}
 
@@ -1004,7 +1042,8 @@ class VisibilityBufferDrawingPipeline extends MeshletDrawingPipeline {
 
 		}
 
-		const view = createView( width, height );
+		const atomic64 = this.atomic64 === true && this.renderer.hasFeature( 'atomic-vec2u-min-max' ) && width * height * 8 <= this._getMaxBindingSize();
+		const view = createView( width, height, atomic64 );
 		view.hardware = false;
 		const disposeBuffers = view.dispose;
 
