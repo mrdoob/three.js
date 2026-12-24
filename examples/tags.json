@@ -125,6 +125,7 @@
 	"webgpu_loader_gltf_dispersion": [ "transmission" ],
 	"webgpu_loader_vdb": [ "community", "openvdb", "volume" ],
 	"webgpu_materials_arrays": [ "groups" ],
+	"webgpu_materials_dynamic": [ "shader compilation", "performance", "placeholder" ],
 	"webgpu_materials_lightmap": [ "shadow" ],
 	"webgpu_materials_node_instance": [ "instances", "uniforms", "shared shader" ],
 	"webgpu_materials_sss": [ "subsurface scattering", "derivatives", "translucency" ],
