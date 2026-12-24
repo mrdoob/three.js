@@ -53,7 +53,7 @@
 					<strong><?js= prop.name ?></strong>
 
 					<?js if (prop.type && prop.type.names) {?>
-						<br><?js= self.partial('type.tmpl', prop.type.names) ?>
+						<br><?js= self.partial('type.tmpl', self.getTypeNames(prop)) ?>
 					<?js } ?>
 
 				</td>
