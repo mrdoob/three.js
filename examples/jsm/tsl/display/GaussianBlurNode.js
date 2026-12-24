@@ -3,6 +3,18 @@ import { Fn, uv, uniform, convertToTexture, vec2, vec4, passTexture, premultiply
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 
+// A fixed function name lets the horizontal and vertical passes share a pipeline.
+const _samplePairLayout = {
+	name: 'gaussianBlurPair',
+	type: 'vec4',
+	inputs: [
+		{ name: 'center', type: 'vec2' },
+		{ name: 'uvStep', type: 'vec2' },
+		{ name: 'offset', type: 'float' },
+		{ name: 'weight', type: 'float' }
+	]
+};
+
 let _rendererState;
 
 /**
@@ -236,7 +248,7 @@ class GaussianBlurNode extends Node {
 		const uvNode = uv();
 		const directionNode = vec2( this.directionNode || 1 );
 
-		const blur = Fn( ( [ textureNode, passDirection ] ) => {
+		const blur = Fn( ( [ textureNode, passDirection ], builder ) => {
 
 			let sampleTexture, output;
 
@@ -264,14 +276,22 @@ class GaussianBlurNode extends Node {
 			const merge = this._canMergeTaps( textureNode.value );
 			const taps = this._getTaps( gaussianCoefficients, merge );
 
+			// Keep textureLoad inline so its texture dimensions are in scope.
+			const layout = taps.length > 1 && ! builder.isUnfilterable?.( textureNode.value ) ? _samplePairLayout : null;
+
+			const samplePair = Fn( ( [ center, uvStep, offset, weight ] ) => {
+
+				const uvOffset = uvStep.mul( offset );
+				const sample1 = sampleTexture( center.add( uvOffset ) );
+				const sample2 = sampleTexture( center.sub( uvOffset ) );
+
+				return sample1.add( sample2 ).mul( weight );
+
+			}, layout );
+
 			for ( const { offset, weight } of taps ) {
 
-				const uvOffset = uvStep.mul( offset ).toVar();
-
-				const sample1 = sampleTexture( uvNode.add( uvOffset ) );
-				const sample2 = sampleTexture( uvNode.sub( uvOffset ) );
-
-				diffuseSum.addAssign( sample1.add( sample2 ).mul( weight ) );
+				diffuseSum.addAssign( samplePair( uvNode, uvStep, offset, weight ) );
 
 			}
 
