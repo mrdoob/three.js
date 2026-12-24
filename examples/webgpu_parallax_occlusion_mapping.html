@@ -134,9 +134,9 @@
 			const displacement = createMaterial( coords );
 			displacement.displacementMap = heightMap.value;
 
-			function createOcclusionMaterials( binaryRefine, bounds ) {
+			function createOcclusionMaterials( binaryRefine, silhouette ) {
 
-				const hit = parallaxOcclusionMapping( heightMap, coords, scale, { layers, binaryRefine, bounds } ).toVar();
+				const hit = parallaxOcclusionMapping( heightMap, coords, scale, { layers, binaryRefine } ).toVar();
 
 				// Move the depth test along the view ray to the hit inside the wall.
 
@@ -145,8 +145,19 @@
 				const viewZ = positionView.z.sub( positionViewDirection.z.mul( distance ) );
 				occlusion.depthNode = viewZToPerspectiveDepth( viewZ, cameraNear, cameraFar );
 
+				const flat = createMaterial( hit.xy );
+
+				if ( silhouette ) {
+
+					// Clip rays that leave the wall before hitting the relief.
+
+					const inside = hit.xy.greaterThanEqual( vec2( 0 ) ).all().and( hit.xy.lessThanEqual( vec2( uvScale ) ).all() );
+					flat.maskNode = occlusion.maskNode = inside;
+
+				}
+
 				return {
-					'Parallax occlusion': createMaterial( hit.xy ),
+					'Parallax occlusion': flat,
 					'Parallax occlusion + depth': occlusion
 				};
 
@@ -159,15 +170,13 @@
 			};
 
 			const pom = {
-				interpolated: createOcclusionMaterials( false, null ),
-				refined: createOcclusionMaterials( true, null )
+				interpolated: createOcclusionMaterials( false, false ),
+				refined: createOcclusionMaterials( true, false )
 			};
 
-			const bounds = vec4( 0, 0, uvScale, uvScale );
-
 			const spom = {
-				interpolated: createOcclusionMaterials( false, bounds ),
-				refined: createOcclusionMaterials( true, bounds )
+				interpolated: createOcclusionMaterials( false, true ),
+				refined: createOcclusionMaterials( true, true )
 			};
 
 			let grid;

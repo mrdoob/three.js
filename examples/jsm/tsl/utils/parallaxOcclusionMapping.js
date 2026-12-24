@@ -1,4 +1,4 @@
-import { Break, Discard, Fn, If, Loop, float, int, mix, parallaxDirection, select, subBuild, vec2, vec3 } from 'three/tsl';
+import { Break, Fn, If, Loop, float, int, mix, parallaxDirection, subBuild, vec3 } from 'three/tsl';
 
 /**
  * @module parallaxOcclusionMapping
@@ -9,8 +9,8 @@ import { Break, Discard, Fn, If, Loop, float, int, mix, parallaxDirection, selec
  * Marches the view ray through a height map in tangent space. White is at
  * the mesh surface and black is recessed by the full scale. The result
  * contains the displaced UV in xy and the normalized recess depth in z.
- * The mesh silhouette and fragment depth are unchanged unless `bounds`
- * is set or the caller provides a depth node.
+ * The mesh silhouette and fragment depth are unchanged unless the caller
+ * provides additional geometry or a depth node.
  *
  * @tsl
  * @function
@@ -20,10 +20,9 @@ import { Break, Discard, Fn, If, Loop, float, int, mix, parallaxDirection, selec
  * @param {Object} [options] - The options.
  * @param {Node<int>} [options.layers=int(32)] - Maximum number of layers at grazing angles.
  * @param {boolean} [options.binaryRefine=true] - Whether to refine the hit with a binary search. Interpolating instead saves five samples but is less smooth on steep slopes.
- * @param {?Node<vec4>} [options.bounds=null] - UV box of the surface, min in xy and max in zw. When set, rays leaving the box before a hit are discarded.
  * @return {Node<vec3>} Displaced UV and normalized depth.
  */
-export const parallaxOcclusionMapping = /*#__PURE__*/ Fn( ( [ heightMap, uv, scale, { layers = int( 32 ), binaryRefine = true, bounds = null } = {} ] ) => {
+export const parallaxOcclusionMapping = /*#__PURE__*/ Fn( ( [ heightMap, uv, scale, { layers = int( 32 ), binaryRefine = true } = {} ] ) => {
 
 	// Pick the mip level before the loop since neighboring fragments can exit at different layers.
 
@@ -38,20 +37,7 @@ export const parallaxOcclusionMapping = /*#__PURE__*/ Fn( ( [ heightMap, uv, sca
 
 	const maxLayers = float( layers ).toConst();
 	const count = int( mix( maxLayers, maxLayers.min( 8 ), cosine ) ).toConst();
-
-	let limit = float( 1 );
-
-	if ( bounds !== null ) {
-
-		// End the search at the UV boundary, including the last partial layer.
-
-		const edge = select( offset.greaterThan( vec2( 0 ) ), uv.sub( bounds.xy ), bounds.zw.sub( uv ) );
-		const exit = select( offset.abs().lessThan( vec2( 1e-8 ) ), vec2( 1 ), edge.max( 0 ).div( offset.abs().max( 1e-8 ) ) ).toConst();
-		limit = limit.min( exit.x ).min( exit.y ).toConst();
-
-	}
-
-	const step = limit.div( float( count ) ).toConst();
+	const step = float( count ).reciprocal().toConst();
 
 	const sampleDepth = ( t ) => heightMap.sample( uv.sub( offset.mul( t ) ) ).level( lod ).r.oneMinus();
 
@@ -72,10 +58,6 @@ export const parallaxOcclusionMapping = /*#__PURE__*/ Fn( ( [ heightMap, uv, sca
 		surface.assign( sampleDepth( depth ) );
 
 	} );
-
-	// The tolerance keeps rounding errors from discarding hits at full depth.
-
-	if ( bounds !== null ) Discard( depth.add( 1e-4 ).lessThan( surface ) );
 
 	if ( binaryRefine ) {
 
