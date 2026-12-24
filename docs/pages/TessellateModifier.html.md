@@ -45,9 +45,9 @@ Default is `0.1`.
 
 ### .maxIterations : number
 
-The maximum edge length.
+The maximum number of iterations.
 
-Default is `0.1`.
+Default is `6`.
 
 ## Methods
 

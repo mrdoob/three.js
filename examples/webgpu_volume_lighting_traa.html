@@ -228,6 +228,9 @@
 				const scenePassColor = scenePass.getTextureNode().toInspector( 'Output' );
 				const scenePassVelocity = scenePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
+				const velocityTexture = scenePass.getTexture( 'velocity' );
+				velocityTexture.format = THREE.RGFormat;
+
 				// TRAA with scene pass depth/velocity (includes volumetric)
 
 				const traaPass = traa( scenePassColor, prePassDepth, scenePassVelocity, camera );

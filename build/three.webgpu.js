@@ -3,10 +3,10 @@
  * Copyright 2010-2026 Three.js Authors
  * SPDX-License-Identifier: MIT
  */
-import { Material, LineBasicMaterial, LineDashedMaterial, NoBlending, warnOnce, MeshNormalMaterial, SRGBColorSpace, CubeTexture, EquirectangularReflectionMapping, EquirectangularRefractionMapping, CubeReflectionMapping, CubeRefractionMapping, warn, AddOperation, MixOperation, MultiplyOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, BackSide, MeshStandardMaterial, MeshPhysicalMaterial, MeshToonMaterial, MeshMatcapMaterial, SpriteMaterial, PointsMaterial, Vector2, ShadowMaterial, Vector3, DynamicDrawUsage, Uint32BufferAttribute, Uint16BufferAttribute, error, ByteType, UnsignedByteType, ShortType, UnsignedShortType, HalfFloatType, IntType, UnsignedIntType, FloatType, AlphaFormat, RedFormat, RedIntegerFormat, DepthFormat, DepthStencilFormat, RGFormat, RGIntegerFormat, RGBFormat, RGBIntegerFormat, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt248Type, UnsignedInt5999Type, UnsignedInt101111Type, getByteLength, DoubleSide, Vector4, DepthTexture, ColorManagement, SRGBTransfer, Mesh, SphereGeometry, Color, Matrix2, Matrix3, Matrix4, NormalBlending, RenderTarget, LinearFilter, LinearMipmapNearestFilter, NearestMipmapLinearFilter, LinearMipmapLinearFilter, REVISION, Data3DTexture, Texture, Plane, EventDispatcher, PerspectiveCamera, ArrayCamera, PlaneGeometry, RGBAFormat, FrontSide, CustomBlending, AddEquation, ZeroFactor, CylinderGeometry, Quaternion, WebXRController, RAD2DEG, FramebufferTexture, Frustum, FrustumArray, NoToneMapping, PCFShadowMap, PCFSoftShadowMap, Scene, RenderObjectRefreshType, VSMShadowMap, yieldToMain, NoColorSpace, createCanvasElement, DataTexture, RGBAIntegerFormat, MaxEquation, MinEquation, ReverseSubtractEquation, SubtractEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcAlphaFactor, SrcColorFactor, OneFactor, CullFaceNone, CullFaceBack, CullFaceFront, MaterialBlending, MultiplyBlending, SubtractiveBlending, AdditiveBlending, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessEqualDepth, LessDepth, AlwaysDepth, NeverDepth, ReversedDepthFuncs, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, RG11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, RED_GREEN_RGTC2_Format, SIGNED_RED_GREEN_RGTC2_Format, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, NearestMipmapNearestFilter, NearestFilter, NotEqualCompare, GreaterCompare, GreaterEqualCompare, EqualCompare, LessEqualCompare, LessCompare, AlwaysCompare, NeverCompare, LinearTransfer, WebGLCoordinateSystem, Compatibility, isTypedArray, NotEqualStencilFunc, GreaterStencilFunc, GreaterEqualStencilFunc, EqualStencilFunc, LessEqualStencilFunc, LessStencilFunc, AlwaysStencilFunc, NeverStencilFunc, DecrementWrapStencilOp, IncrementWrapStencilOp, DecrementStencilOp, IncrementStencilOp, InvertStencilOp, ReplaceStencilOp, ZeroStencilOp, KeepStencilOp, WebGPUCoordinateSystem, SpotLight, PointLight, DirectionalLight, RectAreaLight, AmbientLight, HemisphereLight, LinearToneMapping, ReinhardToneMapping, CineonToneMapping, ACESFilmicToneMapping, AgXToneMapping, NeutralToneMapping, Group, Loader, FileLoader, MaterialLoader, ObjectLoader } from './three.core.js';
-export { AdditiveAnimationBlendMode, AnimationAction, AnimationClip, AnimationLoader, AnimationMixer, AnimationObjectGroup, AnimationUtils, ArcCurve, ArrowHelper, AttachedBindMode, Audio, AudioAnalyser, AudioContext, AudioListener, AudioLoader, AxesHelper, BasicDepthPacking, BasicShadowMap, BatchedMesh, BezierInterpolant, Bone, BooleanKeyframeTrack, Box2, Box3, Box3Helper, BoxGeometry, BoxHelper, BufferAttribute, BufferGeometry, BufferGeometryLoader, Cache, Camera, CameraHelper, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Clock, ColorKeyframeTrack, CompressedArrayTexture, CompressedCubeTexture, CompressedTexture, CompressedTextureLoader, ConeGeometry, Controls, CubeCamera, CubeDepthTexture, CubeTextureLoader, CubicBezierCurve, CubicBezierCurve3, CubicInterpolant, CullFaceFrontBack, Curve, CurvePath, CustomToneMapping, Cylindrical, DataArrayTexture, DataTextureLoader, DataUtils, DefaultLoadingManager, DetachedBindMode, DirectionalLightHelper, DiscreteInterpolant, DodecahedronGeometry, DynamicCopyUsage, DynamicReadUsage, EdgesGeometry, EllipseCurve, Euler, ExternalTexture, ExtrudeGeometry, Float16BufferAttribute, Float32BufferAttribute, Fog, FogExp2, GLBufferAttribute, GLSL1, GLSL3, GridHelper, HTMLTexture, HemisphereLightHelper, IcosahedronGeometry, ImageBitmapLoader, ImageLoader, ImageUtils, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, Int16BufferAttribute, Int32BufferAttribute, Int8BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Interpolant, InterpolateBezier, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InterpolationSamplingMode, InterpolationSamplingType, KeyframeTrack, LOD, LatheGeometry, Layers, Light, LightProbe, LightShadow, Line, Line3, LineCurve, LineCurve3, LineLoop, LineSegments, LinearInterpolant, LinearMipMapLinearFilter, LinearMipMapNearestFilter, LinearSRGBColorSpace, LoaderUtils, LoadingManager, LoopOnce, LoopPingPong, LoopRepeat, MOUSE, MathUtils, MeshDepthMaterial, MeshDistanceMaterial, NearestMipMapLinearFilter, NearestMipMapNearestFilter, NoNormalPacking, NormalAnimationBlendMode, NormalGAPacking, NormalRGPacking, NumberKeyframeTrack, Object3D, ObjectSpaceNormalMap, OctahedronGeometry, OrthographicCamera, Path, PlaneHelper, PointLightHelper, Points, PolarGridHelper, PolyhedronGeometry, PositionalAudio, PropertyBinding, PropertyMixer, QuadraticBezierCurve, QuadraticBezierCurve3, QuaternionKeyframeTrack, QuaternionLinearInterpolant, RGBADepthPacking, RGBDepthPacking, RGDepthPacking, RawShaderMaterial, Ray, Raycaster, RenderTarget3D, RingGeometry, ShaderMaterial, Shape, ShapeGeometry, ShapePath, ShapeUtils, Skeleton, SkeletonHelper, SkinnedMesh, Source, Sphere, Spherical, SphericalHarmonics3, SplineCurve, SpotLightHelper, Sprite, StaticCopyUsage, StaticDrawUsage, StaticReadUsage, StereoCamera, StreamCopyUsage, StreamDrawUsage, StreamReadUsage, StringKeyframeTrack, TOUCH, TangentSpaceNormalMap, TetrahedronGeometry, TextureLoader, TextureSource, TextureUtils, Timer, TimestampQuery, TorusGeometry, TorusKnotGeometry, Triangle, TriangleFanDrawMode, TriangleStripDrawMode, TrianglesDrawMode, TubeGeometry, UVMapping, Uint8BufferAttribute, Uint8ClampedBufferAttribute, Uniform, UniformsGroup, VectorKeyframeTrack, VideoFrameTexture, VideoTexture, WebGL3DRenderTarget, WebGLArrayRenderTarget, WebGLRenderTarget, WireframeGeometry, WrapAroundEnding, ZeroCurvatureEnding, ZeroSlopeEnding, getConsoleFunction, log, setConsoleFunction } from './three.core.js';
-import { NodeMaterial, float, materialLineDashOffset, materialLineScale, materialLineDashSize, materialLineGapSize, dashSize, gapSize, varying, attribute, varyingProperty, Fn, cameraProjectionMatrix, vec2, vec4, modelViewMatrix, viewport, If, positionGeometry, mix, vec3, materialLineWidth, screenDPR, uv, smoothstep, diffuseColor, viewportOpaqueMipTexture, cameraProjectionMatrixInverse, modelWorldMatrixInverse, cameraWorldMatrix, positionLocal, positionPrevious, materialOpacity, colorSpaceToWorking, packNormalToRGB, normalView, Node, cubeTexture, NodeUpdateType, CubeRenderTarget, nodeProxy, LightingNode, materialEnvRotation, materialSpecularStrength, materialReflectivity, negateOnBackSide, normalViewGeometry, materialLightMap, BRDF_Lambert, positionViewDirection, F_Schlick, specularColor, shininess, materialShininess, materialSpecular, iridescenceThickness, iridescenceIOR, metalness, Schlick_to_F0, cameraPosition, positionWorld, normalWorld, roughness, diffuseContribution, specularColorBlended, specularF90, modelWorldMatrix, cameraViewMatrix, ior, thickness, attenuationColor, attenuationDistance, dispersion, transmission, DFGLUT, EON_DirectionalAlbedo, diffuseRoughness, iridescence, EnvironmentBRDF_MultiScattering, BRDF_Sheen, sheenRoughness, sheen, clearcoatNormalView, BRDF_GGX, clearcoatRoughness, retroreflectivity, BRDF_EON, positionView, LTC_Uv, mat3, LTC_Evaluate, EnvironmentBRDF, clearcoat, pow4, Loop, length, refract, normalize, div, cameraViewport, screenSize, log2, textureBicubicLevel, log, exp, viewportMipTexture, clamp, pmremTexture, isolate, materialEnvIntensity, bentNormalView, materialMetalness, materialRoughness, getRoughness, materialIOR, materialSpecularColor, materialSpecularIntensity, min, pow2, materialDiffuseRoughness, materialClearcoat, materialClearcoatRoughness, materialSheen, materialSheenRoughness, materialRetroreflectivity, materialIridescence, materialIridescenceIOR, materialIridescenceThickness, materialAnisotropy, anisotropy, alphaT, anisotropyT, TBNViewMatrix, anisotropyB, materialTransmission, materialThickness, materialAttenuationDistance, materialAttenuationColor, materialDispersion, materialClearcoatNormal, subBuild, materialReference, matcapUV, reference$1 as reference, materialRotation, rotate, materialPointSize, viewportSize, uniform, renderGroup, property, max, depthToViewZ, cameraNear, cameraFar, Discard, Break, LTC_Evaluate_Volume, BasicPointShadowFilter, BasicShadowFilter, VSMShadowFilter, hashString, hashArray, ChainMap, Color4, backgroundIntensity, backgroundBlurriness, backgroundRotation, normalWorldGeometry, stack, getTextureType, shaderStages, mergeContext, getTypeFromLength, setCurrentStack, FunctionNode, ParameterNode, isArrayAsParameter, defaultBuildStages, getCurrentStack, texture3D, texture, AnalyticLightNode, lightTargetDirection, lightPosition, lightProjectionUV, getDistanceAttenuation, textureSize, remap, atan, lightShadowMatrix, sub, acos, saturate, lightViewPosition, StackTrace, textureMatrix, screenUV, reference as reference$1, fog, densityFogFactor, rangeFogFactor, builtin, LightsNode, context, renderOutput, InspectorBase, highpModelViewMatrix, highpModelNormalViewMatrix, QuadMesh, CodeNode, TextureNode, vectorComponents, NodeAccess, VarNode, ExpressionNode, PointLightNode, linearToneMapping, reinhardToneMapping, cineonToneMapping, acesFilmicToneMapping, agxToneMapping, neutralToneMapping, output, StorageBufferAttribute } from './three.nodes.js';
-export { AONode, ArrayElementNode, ArrayNode, AssignNode, AtomicFunctionNode, AttributeNode, BarrierNode, BitcastNode, BitcountNode, BlendMode, BufferAttributeNode, BufferNode, BuiltinNode, BumpMapNode, BypassNode, ClippingNode, ColorSpaceNode, ComputeBuiltinNode, ComputeNode, ConditionalNode, ConstNode, ContextNode, ConvertNode, CubeTextureNode, DebugNode, DeferredNode, EventNode, FlipNode, FrontFacingNode, FunctionCallNode, FunctionOverloadingNode, IndexNode, InputNode, InspectorNode, IrradianceNode, IsolateNode, JoinNode, LightingContextNode, LoopNode, MRTNode, MaterialNode, MaterialReferenceNode, MathNode, MaxMipLevelNode, MemberNode, ModelNode, NodeError, NodeMaterialObserver, NodeShaderStage, NodeType, NodeUtils, NormalMapNode, Object3DNode, OperatorNode, OutputStructNode, OverrideContextNode, PMREMGenerator, PMREMNode, PackFloatNode, Packed4x8IntegerNode, PassNode, PointShadowNode, PointUVNode, PropertyNode, RTTNode, RangeNode, ReferenceAttributeNode, ReferenceBaseNode, ReferenceNode, ReflectorNode, RenderOutputNode, RendererReferenceNode, RendererUtils, RotateNode, SampleNode, SetNode, ShadowBaseNode, ShadowNode, SplitNode, StackNode, StorageBufferNode, StorageInstancedBufferAttribute, StorageStructNode, StorageTexture3DNode, StorageTextureNode, StructNode, StructTypeNode, SubBuildNode, SubgroupFunctionNode, Three_Nodes as TSL, Texture3DNode, TextureSizeNode, ToneMappingNode, ToonOutlinePassNode, UniformArrayNode, UniformGroupNode, UniformNode, UnpackFloatNode, UserDataNode, VaryingNode, VelocityNode, VertexColorNode, ViewportDepthNode, ViewportDepthTextureNode, ViewportSharedTextureNode, ViewportTextureNode, WorkgroupInfoNode, defaultShaderStages } from './three.nodes.js';
+import { Material, LineBasicMaterial, LineDashedMaterial, NoBlending, warnOnce, MeshNormalMaterial, SRGBColorSpace, RenderTarget, CubeTexture, BoxGeometry, BackSide, Mesh, Scene, LinearMipmapLinearFilter, LinearFilter, CubeCamera, EquirectangularReflectionMapping, EquirectangularRefractionMapping, CubeReflectionMapping, CubeRefractionMapping, warn, AddOperation, MixOperation, MultiplyOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial, MeshPhysicalMaterial, MeshToonMaterial, MeshMatcapMaterial, SpriteMaterial, PointsMaterial, Vector2, ShadowMaterial, WebGLCoordinateSystem, Vector3, DynamicDrawUsage, Uint32BufferAttribute, Uint16BufferAttribute, error, ByteType, UnsignedByteType, ShortType, UnsignedShortType, HalfFloatType, IntType, UnsignedIntType, FloatType, AlphaFormat, RedFormat, RedIntegerFormat, DepthFormat, DepthStencilFormat, RGFormat, RGIntegerFormat, RGBFormat, RGBIntegerFormat, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt248Type, UnsignedInt5999Type, UnsignedInt101111Type, getByteLength, DoubleSide, Vector4, DepthTexture, ColorManagement, SRGBTransfer, SphereGeometry, Color, Matrix2, Matrix3, Matrix4, NormalBlending, LinearMipmapNearestFilter, NearestMipmapLinearFilter, REVISION, Data3DTexture, Texture, Plane, EventDispatcher, PerspectiveCamera, ArrayCamera, PlaneGeometry, RGBAFormat, FrontSide, CustomBlending, AddEquation, ZeroFactor, CylinderGeometry, Quaternion, WebXRController, RAD2DEG, FramebufferTexture, Frustum, FrustumArray, LinearSRGBColorSpace, floorPowerOfTwo, NoToneMapping, PCFShadowMap, PCFSoftShadowMap, RenderObjectRefreshType, VSMShadowMap, yieldToMain, NoColorSpace, createCanvasElement, DataTexture, RGBAIntegerFormat, MaxEquation, MinEquation, ReverseSubtractEquation, SubtractEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcAlphaFactor, SrcColorFactor, OneFactor, CullFaceNone, CullFaceBack, CullFaceFront, MaterialBlending, MultiplyBlending, SubtractiveBlending, AdditiveBlending, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessEqualDepth, LessDepth, AlwaysDepth, NeverDepth, ReversedDepthFuncs, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, RG11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, RED_GREEN_RGTC2_Format, SIGNED_RED_GREEN_RGTC2_Format, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, NearestMipmapNearestFilter, NearestFilter, NotEqualCompare, GreaterCompare, GreaterEqualCompare, EqualCompare, LessEqualCompare, LessCompare, AlwaysCompare, NeverCompare, LinearTransfer, Compatibility, isTypedArray, NotEqualStencilFunc, GreaterStencilFunc, GreaterEqualStencilFunc, EqualStencilFunc, LessEqualStencilFunc, LessStencilFunc, AlwaysStencilFunc, NeverStencilFunc, DecrementWrapStencilOp, IncrementWrapStencilOp, DecrementStencilOp, IncrementStencilOp, InvertStencilOp, ReplaceStencilOp, ZeroStencilOp, KeepStencilOp, WebGPUCoordinateSystem, SpotLight, PointLight, DirectionalLight, RectAreaLight, AmbientLight, HemisphereLight, LinearToneMapping, ReinhardToneMapping, CineonToneMapping, ACESFilmicToneMapping, AgXToneMapping, NeutralToneMapping, Group, Loader, FileLoader, MaterialLoader, ObjectLoader } from './three.core.js';
+export { AdditiveAnimationBlendMode, AnimationAction, AnimationClip, AnimationLoader, AnimationMixer, AnimationObjectGroup, AnimationUtils, ArcCurve, ArrowHelper, AttachedBindMode, Audio, AudioAnalyser, AudioContext, AudioListener, AudioLoader, AxesHelper, BasicDepthPacking, BasicShadowMap, BatchedMesh, BezierInterpolant, Bone, BooleanKeyframeTrack, Box2, Box3, Box3Helper, BoxHelper, BufferAttribute, BufferGeometry, BufferGeometryLoader, Cache, Camera, CameraHelper, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Clock, ColorKeyframeTrack, CompressedArrayTexture, CompressedCubeTexture, CompressedTexture, CompressedTextureLoader, ConeGeometry, Controls, CubeDepthTexture, CubeTextureLoader, CubicBezierCurve, CubicBezierCurve3, CubicInterpolant, CullFaceFrontBack, Curve, CurvePath, CustomToneMapping, Cylindrical, DataArrayTexture, DataTextureLoader, DataUtils, DefaultLoadingManager, DetachedBindMode, DirectionalLightHelper, DiscreteInterpolant, DodecahedronGeometry, DynamicCopyUsage, DynamicReadUsage, EdgesGeometry, EllipseCurve, Euler, ExternalTexture, ExtrudeGeometry, Float16BufferAttribute, Float32BufferAttribute, Fog, FogExp2, GLBufferAttribute, GLSL1, GLSL3, GridHelper, HTMLTexture, HemisphereLightHelper, IcosahedronGeometry, ImageBitmapLoader, ImageLoader, ImageUtils, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, Int16BufferAttribute, Int32BufferAttribute, Int8BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Interpolant, InterpolateBezier, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InterpolationSamplingMode, InterpolationSamplingType, KeyframeTrack, LOD, LatheGeometry, Layers, Light, LightProbe, LightShadow, Line, Line3, LineCurve, LineCurve3, LineLoop, LineSegments, LinearInterpolant, LinearMipMapLinearFilter, LinearMipMapNearestFilter, LoaderUtils, LoadingManager, LoopOnce, LoopPingPong, LoopRepeat, MOUSE, MathUtils, MeshDepthMaterial, MeshDistanceMaterial, NearestMipMapLinearFilter, NearestMipMapNearestFilter, NoNormalPacking, NormalAnimationBlendMode, NormalGAPacking, NormalRGPacking, NumberKeyframeTrack, Object3D, ObjectSpaceNormalMap, OctahedronGeometry, OrthographicCamera, Path, PlaneHelper, PointLightHelper, Points, PolarGridHelper, PolyhedronGeometry, PositionalAudio, PropertyBinding, PropertyMixer, QuadraticBezierCurve, QuadraticBezierCurve3, QuaternionKeyframeTrack, QuaternionLinearInterpolant, RGBADepthPacking, RGBDepthPacking, RGDepthPacking, RawShaderMaterial, Ray, Raycaster, RenderTarget3D, RingGeometry, ShaderMaterial, Shape, ShapeGeometry, ShapePath, ShapeUtils, Skeleton, SkeletonHelper, SkinnedMesh, Source, Sphere, Spherical, SphericalHarmonics3, SplineCurve, SpotLightHelper, Sprite, StaticCopyUsage, StaticDrawUsage, StaticReadUsage, StereoCamera, StreamCopyUsage, StreamDrawUsage, StreamReadUsage, StringKeyframeTrack, TOUCH, TangentSpaceNormalMap, TetrahedronGeometry, TextureLoader, TextureSource, TextureUtils, Timer, TimestampQuery, TorusGeometry, TorusKnotGeometry, Triangle, TriangleFanDrawMode, TriangleStripDrawMode, TrianglesDrawMode, TubeGeometry, UVMapping, Uint8BufferAttribute, Uint8ClampedBufferAttribute, Uniform, UniformsGroup, VectorKeyframeTrack, VideoFrameTexture, VideoTexture, WebGL3DRenderTarget, WebGLArrayRenderTarget, WebGLRenderTarget, WireframeGeometry, WrapAroundEnding, ZeroCurvatureEnding, ZeroSlopeEnding, getConsoleFunction, log, setConsoleFunction } from './three.core.js';
+import { NodeMaterial, float, materialLineDashOffset, materialLineScale, materialLineDashSize, materialLineGapSize, dashSize, gapSize, varying, attribute, varyingProperty, Fn, cameraProjectionMatrix, vec2, vec4, modelViewMatrix, viewport, If, positionGeometry, mix, vec3, materialLineWidth, screenDPR, uv, smoothstep, diffuseColor, viewportOpaqueMipTexture, cameraProjectionMatrixInverse, modelWorldMatrixInverse, cameraWorldMatrix, positionLocal, positionPrevious, materialOpacity, colorSpaceToWorking, packNormalToRGB, normalView, equirectUV, positionWorldDirection, texture, nodeProxy, Node, cubeTexture, NodeUpdateType, LightingNode, materialEnvRotation, materialSpecularStrength, materialReflectivity, negateOnBackSide, normalViewGeometry, materialLightMap, BRDF_Lambert, positionViewDirection, F_Schlick, specularColor, shininess, materialShininess, materialSpecular, iridescenceThickness, iridescenceIOR, metalness, Schlick_to_F0, cameraPosition, positionWorld, normalWorld, roughness, diffuseContribution, specularColorBlended, specularF90, modelWorldMatrix, cameraViewMatrix, ior, thickness, attenuationColor, attenuationDistance, dispersion, transmission, DFGLUT, EON_DirectionalAlbedo, diffuseRoughness, iridescence, EnvironmentBRDF_MultiScattering, BRDF_Sheen, sheenRoughness, sheen, clearcoatNormalView, BRDF_GGX, clearcoatRoughness, retroreflectivity, BRDF_EON, positionView, LTC_Uv, mat3, LTC_Evaluate, bentNormalView, EnvironmentBRDF, clearcoat, pow4, Loop, length, refract, normalize, div, viewportMipTexture, cameraViewport, screenSize, log2, textureBicubicLevel, log, exp, clamp, pmremTexture, isolate, materialEnvIntensity, materialMetalness, materialRoughness, getRoughness, materialIOR, materialSpecularColor, materialSpecularIntensity, min, pow2, materialDiffuseRoughness, materialClearcoat, materialClearcoatRoughness, materialSheen, materialSheenRoughness, materialRetroreflectivity, materialIridescence, materialIridescenceIOR, materialIridescenceThickness, materialAnisotropy, anisotropy, alphaT, anisotropyT, TBNViewMatrix, anisotropyB, materialTransmission, materialThickness, materialAttenuationDistance, materialAttenuationColor, materialDispersion, materialClearcoatNormal, subBuild, materialReference, matcapUV, reference$1 as reference, materialRotation, rotate, materialPointSize, uniform, viewportSize, renderGroup, property, max, depthToViewZ, cameraNear, cameraFar, Discard, int, Break, LTC_Evaluate_Volume, BasicPointShadowFilter, BasicShadowFilter, VSMShadowFilter, hashString, hashArray, ChainMap, Color4, backgroundIntensity, backgroundBlurriness, backgroundRotation, normalWorldGeometry, abs, select, textureSize, floor, nodeObject, stack, getTextureType, shaderStages, mergeContext, getTypeFromLength, getCurrentStack, setCurrentStack, FunctionNode, ParameterNode, texture3D, isArrayAsParameter, defaultBuildStages, AnalyticLightNode, lightTargetDirection, lightPosition, lightProjectionUV, getDistanceAttenuation, remap, atan, lightShadowMatrix, sub, acos, saturate, lightViewPosition, StackTrace, textureMatrix, screenUV, reference as reference$1, fog, densityFogFactor, rangeFogFactor, builtin, LightsNode, context, renderOutput, cross, sqrt, inverseSqrt, dot, ggxConvolution, uint, ggxIntegration, sphericalGaussianBlur, InspectorBase, highpModelViewMatrix, highpModelNormalViewMatrix, QuadMesh, CodeNode, TextureNode, vectorComponents, NodeAccess, VarNode, ExpressionNode, PointLightNode, linearToneMapping, reinhardToneMapping, cineonToneMapping, acesFilmicToneMapping, agxToneMapping, neutralToneMapping, output, StorageBufferAttribute } from './three.nodes.js';
+export { AONode, ArrayElementNode, ArrayNode, AssignNode, AtomicFunctionNode, AttributeNode, BarrierNode, BitcastNode, BitcountNode, BlendMode, BufferAttributeNode, BufferNode, BuiltinNode, BumpMapNode, BypassNode, ClippingNode, ColorSpaceNode, ComputeBuiltinNode, ComputeNode, ConditionalNode, ConstNode, ContextNode, ConvertNode, CubeTextureNode, DebugNode, DeferredNode, EventNode, FlipNode, FrontFacingNode, FunctionCallNode, FunctionOverloadingNode, IndexNode, InputNode, InspectorNode, IrradianceNode, IsolateNode, JoinNode, LightingContextNode, LoopNode, MRTNode, MaterialNode, MaterialReferenceNode, MathNode, MaxMipLevelNode, MemberNode, ModelNode, NodeError, NodeMaterialObserver, NodeShaderStage, NodeType, NodeUtils, NormalMapNode, Object3DNode, OperatorNode, OutputStructNode, OverrideContextNode, PMREMNode, PackFloatNode, Packed4x8IntegerNode, PassNode, PointShadowNode, PointUVNode, PropertyNode, RTTNode, RangeNode, ReferenceAttributeNode, ReferenceBaseNode, ReferenceNode, ReflectorNode, RenderOutputNode, RendererReferenceNode, RendererUtils, RotateNode, SampleNode, SetNode, ShadowBaseNode, ShadowNode, SplitNode, StackNode, StorageBufferNode, StorageInstancedBufferAttribute, StorageStructNode, StorageTexture3DNode, StorageTextureNode, StructNode, StructTypeNode, SubBuildNode, SubgroupFunctionNode, Three_Nodes as TSL, Texture3DNode, TextureSizeNode, ToneMappingNode, ToonOutlinePassNode, UniformArrayNode, UniformGroupNode, UniformNode, UnpackFloatNode, UserDataNode, VaryingNode, VelocityNode, VertexColorNode, ViewportDepthNode, ViewportDepthTextureNode, ViewportSharedTextureNode, ViewportTextureNode, WorkgroupInfoNode, defaultShaderStages } from './three.nodes.js';
 
 /**
  * A material instance that reuses the shader of a node material with its own properties.
@@ -1071,6 +1071,140 @@ class MeshNormalNodeMaterial extends NodeMaterial {
 
 }
 
+/**
+ * This class represents a cube render target. It is a special version
+ * of `WebGLCubeRenderTarget` which is compatible with `WebGPURenderer`.
+ *
+ * @augments RenderTarget
+ */
+class CubeRenderTarget extends RenderTarget {
+
+	/**
+	 * Constructs a new cube render target.
+	 *
+	 * @param {number} [size=1] - The size of the render target.
+	 * @param {RenderTarget~Options} [options] - The configuration object.
+	 */
+	constructor( size = 1, options = {} ) {
+
+		super( size, size, options );
+
+		/**
+		 * This flag can be used for type testing.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 * @default true
+		 */
+		this.isCubeRenderTarget = true;
+
+		const image = { width: size, height: size, depth: 1 };
+		const images = [ image, image, image, image, image, image ];
+
+		/**
+		 * Overwritten with a different texture type.
+		 *
+		 * @type {CubeTexture}
+		 */
+		this.texture = new CubeTexture( images );
+		this._setTextureOptions( options );
+
+		// By convention -- likely based on the RenderMan spec from the 1990's -- cube maps are specified by WebGL (and three.js)
+		// in a coordinate system in which positive-x is to the right when looking up the positive-z axis -- in other words,
+		// in a left-handed coordinate system. By continuing this convention, preexisting cube maps continued to render correctly.
+
+		// three.js uses a right-handed coordinate system. So environment maps used in three.js appear to have px and nx swapped
+		// and the flag isRenderTargetTexture controls this conversion. The flip is not required when using WebGLCubeRenderTarget.texture
+		// as a cube texture (this is detected when isRenderTargetTexture is set to true for cube textures).
+
+		this.texture.isRenderTargetTexture = true;
+		this.texture.renderTarget = this;
+
+	}
+
+	/**
+	 * Converts the given equirectangular texture to a cube map.
+	 *
+	 * @param {Renderer} renderer - The renderer.
+	 * @param {Texture} texture - The equirectangular texture.
+	 * @return {CubeRenderTarget} A reference to this cube render target.
+	 */
+	fromEquirectangularTexture( renderer, texture$1 ) {
+
+		const currentMinFilter = texture$1.minFilter;
+		const currentGenerateMipmaps = texture$1.generateMipmaps;
+
+		texture$1.generateMipmaps = true;
+
+		this.texture.type = texture$1.type;
+		this.texture.colorSpace = texture$1.colorSpace;
+
+		this.texture.generateMipmaps = texture$1.generateMipmaps;
+		this.texture.minFilter = texture$1.minFilter;
+		this.texture.magFilter = texture$1.magFilter;
+
+		const geometry = new BoxGeometry( 5, 5, 5 );
+
+		const uvNode = equirectUV( positionWorldDirection );
+
+		const material = new NodeMaterial();
+		material.colorNode = texture( texture$1, uvNode, 0 );
+		material.side = BackSide;
+		material.blending = NoBlending;
+
+		const mesh = new Mesh( geometry, material );
+
+		const scene = new Scene();
+		scene.add( mesh );
+
+		// Avoid blurred poles
+		if ( texture$1.minFilter === LinearMipmapLinearFilter ) texture$1.minFilter = LinearFilter;
+
+		const camera = new CubeCamera( 1, 10, this );
+
+		const currentMRT = renderer.getMRT();
+		renderer.setMRT( null );
+
+		camera.update( renderer, scene );
+
+		renderer.setMRT( currentMRT );
+
+		texture$1.minFilter = currentMinFilter;
+		texture$1.generateMipmaps = currentGenerateMipmaps;
+
+		mesh.geometry.dispose();
+		mesh.material.dispose();
+
+		return this;
+
+	}
+
+	/**
+	 * Clears this cube render target.
+	 *
+	 * @param {Renderer} renderer - The renderer.
+	 * @param {boolean} [color=true] - Whether the color buffer should be cleared or not.
+	 * @param {boolean} [depth=true] - Whether the depth buffer should be cleared or not.
+	 * @param {boolean} [stencil=true] - Whether the stencil buffer should be cleared or not.
+	 */
+	clear( renderer, color = true, depth = true, stencil = true ) {
+
+		const currentRenderTarget = renderer.getRenderTarget();
+
+		for ( let i = 0; i < 6; i ++ ) {
+
+			renderer.setRenderTarget( this, i );
+
+			renderer.clear( color, depth, stencil );
+
+		}
+
+		renderer.setRenderTarget( currentRenderTarget );
+
+	}
+
+}
+
 const _cache = new WeakMap();
 
 /**
@@ -1160,11 +1294,13 @@ class CubeMapNode extends Node {
 
 				if ( mapping === EquirectangularReflectionMapping || mapping === EquirectangularRefractionMapping ) {
 
+					const cache = _getCache( renderer );
+
 					// check for converted cubemap map
 
-					if ( _cache.has( texture ) ) {
+					if ( cache.has( texture ) ) {
 
-						const cubeMap = _cache.get( texture ).texture;
+						const cubeMap = cache.get( texture ).texture;
 
 						mapTextureMapping( cubeMap, texture.mapping );
 						this._cubeTexture = cubeMap;
@@ -1183,9 +1319,18 @@ class CubeMapNode extends Node {
 							mapTextureMapping( renderTarget.texture, texture.mapping );
 							this._cubeTexture = renderTarget.texture;
 
-							_cache.set( texture, renderTarget );
+							cache.set( texture, renderTarget );
 
-							texture.addEventListener( 'dispose', onTextureDispose );
+							const onDispose = () => {
+
+								texture.removeEventListener( 'dispose', onDispose );
+
+								cache.delete( texture );
+								renderTarget.dispose();
+
+							};
+
+							texture.addEventListener( 'dispose', onDispose );
 
 						} else {
 
@@ -1242,32 +1387,6 @@ function isEquirectangularMapReady( image ) {
 }
 
 /**
- * This function is executed when `dispose()` is called on the equirectangular
- * texture. In this case, the generated cube map with its render target
- * is deleted as well.
- *
- * @private
- * @param {Object} event - The event object.
- */
-function onTextureDispose( event ) {
-
-	const texture = event.target;
-
-	texture.removeEventListener( 'dispose', onTextureDispose );
-
-	const renderTarget = _cache.get( texture );
-
-	if ( renderTarget !== undefined ) {
-
-		_cache.delete( texture );
-
-		renderTarget.dispose();
-
-	}
-
-}
-
-/**
  * This function makes sure the generated cube map uses the correct
  * texture mapping that corresponds to the equirectangular original.
  *
@@ -1286,6 +1405,28 @@ function mapTextureMapping( texture, mapping ) {
 		texture.mapping = CubeRefractionMapping;
 
 	}
+
+}
+
+/**
+ * Returns the cache that stores the generated cube maps of the given renderer.
+ *
+ * @private
+ * @param {Renderer} renderer - The renderer.
+ * @return {WeakMap<Texture, CubeRenderTarget>} The cube map cache.
+ */
+function _getCache( renderer ) {
+
+	let rendererCache = _cache.get( renderer );
+
+	if ( rendererCache === undefined ) {
+
+		rendererCache = new WeakMap();
+		_cache.set( renderer, rendererCache );
+
+	}
+
+	return rendererCache;
 
 }
 
@@ -1470,14 +1611,14 @@ class LightingModel {
 	indirect( /*builder*/ ) { }
 
 	/**
-	 * This method is intended for reflecting ambient and hemisphere lights, which stand
-	 * in for a distant environment. It is called by the light nodes while they are set up.
+	 * This method is intended for reflecting ambient and hemisphere lights as a distant
+	 * environment. It is called by the light nodes while they are set up.
 	 *
 	 * @abstract
-	 * @param {function(Node<vec3>):Node<vec3>} irradianceAt - Returns the light's irradiance for a world space direction.
+	 * @param {function(Node<vec3>, Node<float>):Node<vec3>} radianceAt - Returns the light's prefiltered radiance for a world space direction and roughness.
 	 * @param {NodeBuilder} builder - The current node builder.
 	 */
-	indirectRadiance( /*irradianceAt, builder*/ ) { }
+	indirectRadiance( /*radianceAt, builder*/ ) { }
 
 	/**
 	 * This method is intended for implementing the ambient occlusion term.
@@ -2792,29 +2933,37 @@ class PhysicalLightingModel extends LightingModel {
 	}
 
 	/**
-	 * Reflects ambient and hemisphere lights, which stand in for a distant
-	 * environment that reflects its irradiance / PI.
+	 * Reflects ambient and hemisphere lights as a distant environment.
 	 *
-	 * @param {function(Node<vec3>):Node<vec3>} irradianceAt - Returns the light's irradiance for a world space direction.
+	 * @param {function(Node<vec3>, Node<float>):Node<vec3>} radianceAt - Returns the light's prefiltered radiance for a world space direction and roughness.
 	 * @param {NodeBuilder} builder - The current node builder.
 	 */
-	indirectRadiance( irradianceAt, builder ) {
+	indirectRadiance( radianceAt, builder ) {
 
-		const radianceAt = ( normal, roughness ) => {
+		// Same lookups as EnvironmentNode, mixed with the normal for rough objects
+		const radianceAlong = ( lookupVec, lookupNormal, roughness ) => {
 
-			// Mixing the reflection with the normal is more accurate for rough objects, see EnvironmentNode
-			const reflectVec = positionViewDirection.negate().reflect( normal );
-			const direction = pow4( roughness ).mix( reflectVec, normal ).normalize().transformDirection( cameraWorldMatrix );
+			const direction = pow4( roughness ).mix( lookupVec, lookupNormal ).normalize().transformDirection( cameraWorldMatrix );
 
-			return irradianceAt( direction ).div( Math.PI );
+			return radianceAt( direction, roughness );
 
 		};
 
-		builder.context.radiance.addAssign( radianceAt( normalView, roughness ) );
+		const radianceNormal = this.anisotropy === true ? bentNormalView : normalView;
+
+		let radiance = radianceAlong( positionViewDirection.negate().reflect( radianceNormal ), radianceNormal, roughness );
+
+		if ( this.retroreflection === true ) {
+
+			radiance = retroreflectivity.clamp().mix( radiance, radianceAlong( positionViewDirection, radianceNormal, roughness ) );
+
+		}
+
+		builder.context.radiance.addAssign( radiance );
 
 		if ( this.clearcoat === true ) {
 
-			this.clearcoatRadiance.addAssign( radianceAt( clearcoatNormalView, clearcoatRoughness ) );
+			this.clearcoatRadiance.addAssign( radianceAlong( positionViewDirection.negate().reflect( clearcoatNormalView ), clearcoatNormalView, clearcoatRoughness ) );
 
 		}
 
@@ -4807,6 +4956,8 @@ const outgoingRayLight = property( 'vec3' );
 const boundingBoxMin = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).min ) );
 const boundingBoxMax = /*@__PURE__*/ uniform( new Vector3() ).onObjectUpdate( ( { object }, self ) => self.value.copy( getBoundingBox( object ).max ) );
 
+const materialSteps = /*@__PURE__*/ uniform( 'int' ).onObjectUpdate( ( { material } ) => material.steps );
+
 // Henyey-Greenstein phase function, normalized so that isotropic scattering ( g = 0 ) returns 1
 
 const henyeyGreenstein = /*@__PURE__*/ Fn( ( [ cosTheta, g ] ) => {
@@ -4922,9 +5073,26 @@ class VolumetricLightingModel extends LightingModel {
 		//
 
 		const viewVector = endPos.sub( startPos );
+		const rayLength = viewVector.length();
 
-		const steps = uniform( 'int' ).onRenderUpdate( ( { material } ) => material.steps );
-		const stepSize = viewVector.length().div( steps ).toVar();
+		let stepSize, steps;
+
+		if ( builder.renderer.coordinateSystem === WebGLCoordinateSystem ) {
+
+			// in WebGL a loop that ends differently in each pixel can disable the mipmaps used in it,
+			// so there every ray takes all the steps, spread over its length
+
+			stepSize = rayLength.div( materialSteps );
+			steps = materialSteps;
+
+		} else {
+
+			const diagonal = modelWorldMatrix.mul( vec4( boundingBoxMax.sub( boundingBoxMin ), 0 ) ).xyz.length();
+
+			stepSize = diagonal.div( float( materialSteps ) ).toVar();
+			steps = int( rayLength.div( stepSize ).ceil().min( float( materialSteps ) ) );
+
+		}
 
 		const rayDir = viewVector.normalize().toVar(); // TODO: toVar() should be automatic here ( in loop )
 
@@ -4970,14 +5138,18 @@ class VolumetricLightingModel extends LightingModel {
 
 			}
 
+			// the jittered last step can be past the end of the ray
+
+			const stepLength = distTravelled.lessThan( rayLength ).select( stepSize, 0 );
+
 			// beer's law
 
-			const opticalDepth = density.mul( stepSize ).toVar();
+			const opticalDepth = density.mul( stepLength ).toVar();
 			const falloff = opticalDepth.negate().exp().toVar();
 
 			// integrate the light over the step, part of it is absorbed before leaving the step
 
-			stepLight.mulAssign( opticalDepth.greaterThan( 1e-3 ).select( falloff.oneMinus().div( opticalDepth ), 1 ).mul( stepSize ) );
+			stepLight.mulAssign( opticalDepth.greaterThan( 1e-3 ).select( falloff.oneMinus().div( opticalDepth ), 1 ).mul( stepLength ) );
 
 			outgoingRayLight.addAssign( stepLight.mul( transmittance ) );
 			transmittance.mulAssign( falloff );
@@ -5097,7 +5269,9 @@ class VolumeNodeMaterial extends NodeMaterial {
 		this.isVolumeNodeMaterial = true;
 
 		/**
-		 * Number of steps used for raymarching.
+		 * Number of steps used for raymarching, taken by the longest ray through the
+		 * volume, the diagonal of its bounding box. Shorter rays take fewer steps at
+		 * the same distance between samples.
 		 *
 		 * @type {number}
 		 * @default 25
@@ -10669,11 +10843,9 @@ class Textures extends DataMap {
 
 			if ( 'requestPaint' in canvas ) {
 
-				if ( ! canvas.hasAttribute( 'layoutsubtree' ) ) {
-
-					canvas.setAttribute( 'layoutsubtree', 'true' );
-
-				}
+				// HTML-in-Canvas requires content="drawable" on the canvas and the drawable attribute on drawn children.
+				if ( canvas.getAttribute( 'content' ) !== 'drawable' ) canvas.setAttribute( 'content', 'drawable' );
+				if ( ! texture.image.hasAttribute( 'drawable' ) ) texture.image.setAttribute( 'drawable', '' );
 
 				if ( texture.image.parentNode !== canvas ) {
 
@@ -11121,7 +11293,7 @@ class Textures extends DataMap {
 
 }
 
-const _clearColor = /*@__PURE__*/ new Color4();
+const _clearColor$1 = /*@__PURE__*/ new Color4();
 
 /**
  * This renderer module manages the background.
@@ -11178,15 +11350,15 @@ class Background extends DataMap {
 
 			// no background settings, use clear color configuration from the renderer
 
-			renderer._clearColor.getRGB( _clearColor );
-			_clearColor.a = renderer._clearColor.a;
+			renderer._clearColor.getRGB( _clearColor$1 );
+			_clearColor$1.a = renderer._clearColor.a;
 
 		} else if ( background.isColor === true ) {
 
 			// background is an opaque color
 
-			background.getRGB( _clearColor );
-			_clearColor.a = 1;
+			background.getRGB( _clearColor$1 );
+			_clearColor$1.a = 1;
 
 			forceClear = true;
 
@@ -11195,7 +11367,7 @@ class Background extends DataMap {
 			const sceneData = this.get( scene );
 			const backgroundNode = background;
 
-			_clearColor.copy( renderer._clearColor );
+			_clearColor$1.copy( renderer._clearColor );
 
 			let backgroundMesh = sceneData.backgroundMesh;
 
@@ -11285,11 +11457,11 @@ class Background extends DataMap {
 
 		if ( environmentBlendMode === 'additive' ) {
 
-			_clearColor.set( 0, 0, 0, 1 );
+			_clearColor$1.set( 0, 0, 0, 1 );
 
 		} else if ( environmentBlendMode === 'alpha-blend' ) {
 
-			_clearColor.set( 0, 0, 0, 0 );
+			_clearColor$1.set( 0, 0, 0, 0 );
 
 		}
 
@@ -11299,10 +11471,10 @@ class Background extends DataMap {
 
 			const clearColorValue = renderContext.clearColorValue;
 
-			clearColorValue.r = _clearColor.r;
-			clearColorValue.g = _clearColor.g;
-			clearColorValue.b = _clearColor.b;
-			clearColorValue.a = _clearColor.a;
+			clearColorValue.r = _clearColor$1.r;
+			clearColorValue.g = _clearColor$1.g;
+			clearColorValue.b = _clearColor$1.b;
+			clearColorValue.a = _clearColor$1.a;
 
 			// premultiply alpha
 
@@ -11548,6 +11720,162 @@ class NodeBuilderState {
 	}
 
 }
+
+// Samples beyond the edges of a face continue in its plane.
+const cubeDirection = /*@__PURE__*/ Fn( ( [ axis, side, uv ] ) => {
+
+	const d = vec3( uv.mul( 2 ).sub( 1 ), side );
+
+	return select( axis.equal( 0 ), d.zxy, select( axis.equal( 1 ), d.yzx, d ) );
+
+} );
+
+/**
+ * Samples a cube texture with a cubic B-spline filter, folded into four
+ * bilinear samples.
+ *
+ * @private
+ * @param {CubeTextureNode} textureNode - The cube texture.
+ * @param {Node<vec3>} directionNode - The sampling direction.
+ * @return {Node<vec3>} The filtered color.
+ */
+const cubeTextureBicubic = ( textureNode, directionNode ) => Fn( () => {
+
+	const direction = directionNode.toVar();
+	const a = abs( direction ).toVar();
+	const axis = select( a.x.greaterThan( a.z ).and( a.x.greaterThan( a.y ) ), 0, select( a.z.greaterThan( a.y ), 2, 1 ) ).toVar();
+	const d = direction.div( max( max( a.x, a.y ), a.z ) ).toVar();
+	const side = select( axis.equal( 0 ), d.x, select( axis.equal( 1 ), d.y, d.z ) ).toVar();
+	const uv = select( axis.equal( 0 ), d.yz, select( axis.equal( 1 ), d.zx, d.xy ) ).mul( 0.5 ).add( 0.5 ).toVar();
+	const size = float( textureSize( textureNode, 0 ).x ).toVar();
+	const p = uv.mul( size ).sub( 0.5 ).toVar();
+	const i = floor( p ).toVar();
+	const f = p.sub( i ).toVar();
+
+	// Fold the cubic weights into two bilinear samples per axis.
+	const s1 = f.mul( f.mul( f.mul( -2 ).add( 3 ) ).add( 3 ) ).add( 1 ).div( 6 ).toVar();
+	const s0 = s1.oneMinus().toVar();
+	const q = f.oneMinus().toVar();
+	const t0 = i.add( 0.5 ).sub( q.mul( q ).mul( q ).div( s0.mul( 6 ) ) ).div( size ).toVar();
+	const t1 = i.add( 1.5 ).add( f.mul( f ).mul( f ).div( s1.mul( 6 ) ) ).div( size ).toVar();
+	const tap = ( t ) => textureNode.sample( cubeDirection( axis, side, t ) ).rgb;
+	return mix(
+		mix( tap( t0 ), tap( vec2( t1.x, t0.y ) ), s1.x ),
+		mix( tap( vec2( t0.x, t1.y ) ), tap( t1 ), s1.x ),
+		s1.y
+	);
+
+} )();
+
+/**
+ * Represents the blurred background of a scene: an angular Gaussian blur of
+ * `Scene.background` that is baked again whenever the texture or
+ * `Scene.backgroundBlurriness` changes.
+ *
+ * @private
+ * @augments Node
+ */
+class BackgroundBlurNode extends Node {
+
+	static get type() {
+
+		return 'BackgroundBlurNode';
+
+	}
+
+	/**
+	 * Constructs a new background blur node.
+	 */
+	constructor() {
+
+		super( 'vec3' );
+
+		/**
+		 * The `updateBeforeType` is set to `NodeUpdateType.RENDER`.
+		 *
+		 * @type {string}
+		 * @default 'render'
+		 */
+		this.updateBeforeType = NodeUpdateType.RENDER;
+
+		// A placeholder until the first bake. Like the bakes, it is sampled as a render target texture.
+
+		const defaultTexture = new CubeTexture();
+		defaultTexture.isRenderTargetTexture = true;
+
+		this._defaultTexture = defaultTexture;
+		this._cubeTextureNode = cubeTexture( defaultTexture, null, 0 );
+
+		// The current bake and what it has been made from.
+
+		this._renderTarget = null;
+		this._texture = null;
+		this._version = 0;
+		this._blurriness = 0;
+
+		this._onTextureDispose = () => {
+
+			this._texture.removeEventListener( 'dispose', this._onTextureDispose );
+			this._texture = null;
+
+			this._renderTarget.dispose();
+			this._renderTarget = null;
+
+			this._cubeTextureNode.value = this._defaultTexture;
+
+		};
+
+	}
+
+	updateBefore( { renderer, scene } ) {
+
+		// do not bake the blur during precompilation
+
+		if ( renderer._precompilationState !== null ) return false;
+
+		const texture = scene.background;
+		const blurriness = scene.backgroundBlurriness;
+
+		if ( this._texture !== texture || this._version !== texture.pmremVersion || this._blurriness !== blurriness ) {
+
+			const image = texture.image;
+			const isReady = image && ( texture.isCubeTexture === true ? ( image.length === 6 && image.includes( undefined ) === false ) : image.height > 0 );
+
+			if ( ! isReady ) return false;
+
+			this._renderTarget = renderer.getBackgroundBlurGenerator().fromTexture( texture, blurriness, this._renderTarget );
+
+			if ( this._texture !== texture ) {
+
+				if ( this._texture !== null ) this._texture.removeEventListener( 'dispose', this._onTextureDispose );
+
+				texture.addEventListener( 'dispose', this._onTextureDispose );
+				this._texture = texture;
+
+			}
+
+			this._version = texture.pmremVersion;
+			this._blurriness = blurriness;
+
+			this._cubeTextureNode.value = this._renderTarget.texture;
+
+		}
+
+	}
+
+	setup( builder ) {
+
+		this.updateBefore( builder );
+
+		// The background provides the direction.
+
+		return cubeTextureBicubic( this._cubeTextureNode, builder.context.getUV( this._cubeTextureNode, builder ) );
+
+	}
+
+}
+
+const backgroundBlur = () => nodeObject( new BackgroundBlurNode() );
 
 /**
  * {@link NodeBuilder} is going to create instances of this class during the build process
@@ -13146,11 +13474,12 @@ class NodeBuilder {
 		this.structs = { vertex: [], fragment: [], compute: [], index: 0 };
 
 		/**
-		 * This dictionary holds the types of the builder.
+		 * This map holds the types of the builder. It maps a struct name to its
+		 * {@link StructTypeNode}.
 		 *
-		 * @type {Object}
+		 * @type {Map<string, StructTypeNode>}
 		 */
-		this.types = { vertex: [], fragment: [], compute: [], index: 0 };
+		this.types = new Map();
 
 		/**
 		 * This dictionary holds the bindings for each shader stage.
@@ -15172,16 +15501,15 @@ class NodeBuilder {
 	}
 
 	/**
-	 * Returns an instance of {@link StructType} for the given struct name and shader stage
+	 * Returns an instance of {@link StructTypeNode} for the given struct name
 	 * or null if not found.
 	 *
 	 * @param {string} name - The name of the struct.
-	 * @param {('vertex'|'fragment'|'compute'|'any')} [shaderStage=this.shaderStage] - The shader stage.
-	 * @return {?StructType} The struct type or null if not found.
+	 * @return {?StructTypeNode} The struct type node or null if not found.
 	 */
-	getStructTypeNode( name, shaderStage = this.shaderStage ) {
+	getStructTypeNode( name ) {
 
-		return this.types[ shaderStage ][ name ] || null;
+		return this.types.get( name ) || null;
 
 	}
 
@@ -15209,7 +15537,7 @@ class NodeBuilder {
 			structType = new StructType( name, membersLayout );
 
 			this.structs[ shaderStage ].push( structType );
-			this.types[ shaderStage ][ name ] = node;
+			this.types.set( name, node );
 
 			nodeData.structType = structType;
 
@@ -17408,7 +17736,10 @@ class AmbientLightNode extends AnalyticLightNode {
 
 		builder.context.irradiance.addAssign( colorNode );
 
-		builder.context.lightingModel.indirectRadiance( () => colorNode, builder );
+		// A uniform environment reflects its irradiance / PI at any roughness
+		const radiance = colorNode.div( Math.PI );
+
+		builder.context.lightingModel.indirectRadiance( () => radiance, builder );
 
 	}
 
@@ -17515,18 +17846,32 @@ class HemisphereLightNode extends AnalyticLightNode {
 
 		const { colorNode, groundColorNode, lightDirectionNode } = this;
 
-		const irradianceAt = ( direction ) => {
+		const dotNL = normalWorld.dot( lightDirectionNode );
+		const hemiDiffuseWeight = dotNL.mul( 0.5 ).add( 0.5 );
 
-			const dotNL = direction.dot( lightDirectionNode );
-			const hemiDiffuseWeight = dotNL.mul( 0.5 ).add( 0.5 );
+		const irradiance = mix( groundColorNode, colorNode, hemiDiffuseWeight );
 
-			return mix( groundColorNode, colorNode, hemiDiffuseWeight );
+		builder.context.irradiance.addAssign( irradiance );
+
+		const radianceAt = ( direction, roughness ) => {
+
+			// GGX prefiltering of a sharp sky/ground horizon: Student-t marginal at low roughness, cosine irradiance at roughness = 1
+			const alpha = roughness.pow2();
+			const t = alpha.mul( 2.0 ).div( alpha.add( 1.0 ) );
+			const dotRL = direction.dot( lightDirectionNode );
+
+			// Box filtered over the pixel footprint, so the horizon doesn't alias on smooth surfaces
+			const pixelHalfWidth = vec2( dotRL.dFdx(), dotRL.dFdy() ).length().mul( 0.5 );
+			const lobeWidth2 = t.pow2().mul( dotRL.pow2().oneMinus() );
+			const upper = dotRL.add( pixelHalfWidth ).pow2().add( lobeWidth2 ).sqrt();
+			const lower = dotRL.sub( pixelHalfWidth ).pow2().add( lobeWidth2 ).sqrt();
+			const hemiSpecularWeight = dotRL.div( upper.add( lower ).max( 2e-4 ) ).add( 0.5 ).saturate();
+
+			return mix( groundColorNode, colorNode, hemiSpecularWeight ).div( Math.PI );
 
 		};
 
-		builder.context.irradiance.addAssign( irradianceAt( normalWorld ) );
-
-		builder.context.lightingModel.indirectRadiance( irradianceAt, builder );
+		builder.context.lightingModel.indirectRadiance( radianceAt, builder );
 
 	}
 
@@ -18806,49 +19151,52 @@ class NodeManager extends DataMap {
 
 		if ( background ) {
 
-			const forceUpdate = ( scene.backgroundBlurriness === 0 && sceneData.backgroundBlurriness > 0 ) || ( scene.backgroundBlurriness > 0 && sceneData.backgroundBlurriness === 0 );
+			const forceUpdate = ( scene.backgroundBlurriness > 0 ) !== ( sceneData.backgroundBlurriness > 0 );
 
 			if ( sceneData.background !== background || forceUpdate ) {
 
-				const backgroundNode = this.getCacheNode( 'background', background, () => {
+				const isEnvironmentMap = background.isCubeTexture === true || background.mapping === EquirectangularReflectionMapping || background.mapping === EquirectangularRefractionMapping;
+				let backgroundNode;
 
-					if ( background.isCubeTexture === true || background.mapping === EquirectangularReflectionMapping || background.mapping === EquirectangularRefractionMapping ) {
+				if ( isEnvironmentMap && scene.backgroundBlurriness > 0 && background.isPMREMTexture === false ) {
 
-						if ( scene.backgroundBlurriness > 0 || background.isPMREMTexture === true ) {
+					backgroundNode = this.getCacheNode( 'backgroundBlur', scene, () => backgroundBlur() );
 
-							return pmremTexture( background );
+				} else {
 
-						} else {
+					backgroundNode = this.getCacheNode( 'background', background, () => {
 
-							let envMap;
+						if ( isEnvironmentMap ) {
 
-							if ( background.isCubeTexture === true ) {
+							if ( background.isPMREMTexture === true ) {
 
-								envMap = cubeTexture( background );
+								return pmremTexture( background );
+
+							} else if ( background.isCubeTexture === true ) {
+
+								return cubeMapNode( cubeTexture( background ) );
 
 							} else {
 
-								envMap = texture( background );
+								return cubeMapNode( texture( background ) );
 
 							}
 
-							return cubeMapNode( envMap );
+						} else if ( background.isTexture === true ) {
+
+							const backgroundUV = textureMatrix( background ).mul( vec3( screenUV.flipY(), 1 ) ).xy;
+
+							return texture( background, backgroundUV );
+
+						} else if ( background.isColor !== true ) {
+
+							error( 'WebGPUNodes: Unsupported background configuration.', background );
 
 						}
 
-					} else if ( background.isTexture === true ) {
+					} );
 
-						const backgroundUV = textureMatrix( background ).mul( vec3( screenUV.flipY(), 1 ) ).xy;
-
-						return texture( background, backgroundUV );
-
-					} else if ( background.isColor !== true ) {
-
-						error( 'WebGPUNodes: Unsupported background configuration.', background );
-
-					}
-
-				}, forceUpdate );
+				}
 
 				sceneData.backgroundNode = backgroundNode;
 				sceneData.background = background;
@@ -18872,18 +19220,17 @@ class NodeManager extends DataMap {
 	 * @param {string} type - The type of object to cache.
 	 * @param {Object} object - The object.
 	 * @param {Function} callback - A callback that produces a node representation for the given object.
-	 * @param {boolean} [forceUpdate=false] - Whether an update should be enforced or not.
 	 * @return {Node} The node representation.
 	 */
-	getCacheNode( type, object, callback, forceUpdate = false ) {
+	getCacheNode( type, object, callback ) {
 
 		const nodeCache = this.cacheLib[ type ] || ( this.cacheLib[ type ] = new WeakMap() );
 
 		let node = nodeCache.get( object );
 
-		if ( node === undefined || forceUpdate ) {
+		if ( node === undefined ) {
 
-			if ( node === undefined && object.isTexture === true ) {
+			if ( object.isTexture === true ) {
 
 				const onTextureDispose = () => {
 
@@ -22726,6 +23073,1015 @@ class StandardDrawingPipeline {
 
 }
 
+// maps materials to their uniforms dictionary
+
+const _uniformsMap = new WeakMap();
+
+/**
+ * Renders node materials into the faces of cube render targets and copies
+ * equirectangular or cube textures into them. Used by {@link PMREMGenerator}
+ * and {@link BackgroundBlurGenerator}.
+ *
+ * @private
+ */
+class CubeMapGenerator {
+
+	/**
+	 * Constructs a new cube map generator.
+	 *
+	 * @param {Renderer} renderer - The renderer.
+	 * @param {string} name - A prefix for the names of the two copy materials.
+	 */
+	constructor( renderer, name ) {
+
+		this._renderer = renderer;
+		this._name = name;
+
+		this._cubeCamera = new CubeCamera( 1, 10, null );
+		this._boxMesh = new Mesh( new BoxGeometry( 5, 5, 5 ), null );
+
+		this._cubemapMaterial = null;
+		this._equirectMaterial = null;
+
+	}
+
+	/**
+	 * Copies an equirectangular or cube texture into the first mip level of a cube render target.
+	 *
+	 * @param {Texture} texture - The equirectangular or cube texture.
+	 * @param {CubeRenderTarget} renderTarget - The render target.
+	 * @return {CubeRenderTarget} The render target.
+	 */
+	fromTexture( texture, renderTarget ) {
+
+		let material;
+
+		if ( texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping ) {
+
+			if ( this._cubemapMaterial === null ) {
+
+				this._cubemapMaterial = _getCubemapMaterial( this._name );
+
+			}
+
+			material = this._cubemapMaterial;
+
+		} else {
+
+			if ( this._equirectMaterial === null ) {
+
+				this._equirectMaterial = _getEquirectMaterial( this._name );
+
+			}
+
+			material = this._equirectMaterial;
+
+		}
+
+		_uniformsMap.get( material ).envMap.value = texture;
+
+		this.render( renderTarget, 0, material );
+
+		return renderTarget;
+
+	}
+
+	/**
+	 * Renders the box mesh with the given material into all six faces of a cube render target.
+	 *
+	 * @param {CubeRenderTarget} target - The render target.
+	 * @param {number} lod - The mip level to render into.
+	 * @param {NodeMaterial} material - The material.
+	 */
+	render( target, lod, material ) {
+
+		const boxMesh = this._boxMesh;
+		const cubeCamera = this._cubeCamera;
+
+		boxMesh.material = material;
+
+		cubeCamera.renderTarget = target;
+		cubeCamera.activeMipmapLevel = lod;
+		cubeCamera.update( this._renderer, boxMesh );
+
+	}
+
+	/**
+	 * Pre-compiles the shader that copies cube textures.
+	 *
+	 * @return {Promise} A Promise that resolves when the shader has been compiled.
+	 */
+	async compileCubemapShader() {
+
+		if ( this._cubemapMaterial === null ) {
+
+			this._cubemapMaterial = _getCubemapMaterial( this._name );
+			await this._compileMaterial( this._cubemapMaterial );
+
+		}
+
+	}
+
+	/**
+	 * Pre-compiles the shader that copies equirectangular textures.
+	 *
+	 * @return {Promise} A Promise that resolves when the shader has been compiled.
+	 */
+	async compileEquirectangularShader() {
+
+		if ( this._equirectMaterial === null ) {
+
+			this._equirectMaterial = _getEquirectMaterial( this._name );
+			await this._compileMaterial( this._equirectMaterial );
+
+		}
+
+	}
+
+	/**
+	 * Frees the GPU-related resources allocated by this instance.
+	 */
+	dispose() {
+
+		if ( this._cubemapMaterial !== null ) this._cubemapMaterial.dispose();
+		if ( this._equirectMaterial !== null ) this._equirectMaterial.dispose();
+
+		this._boxMesh.geometry.dispose();
+
+	}
+
+	async _compileMaterial( material ) {
+
+		this._boxMesh.material = material;
+		await this._renderer.compile( this._boxMesh, this._cubeCamera.children[ 0 ] );
+
+	}
+
+}
+
+/**
+ * Creates a half float cube render target for environment maps.
+ *
+ * @private
+ * @param {number} size - The face size.
+ * @param {boolean} generateMipmaps - Whether mipmaps are generated when the target is rendered to.
+ * @param {boolean} depthBuffer - Whether the target has a depth buffer.
+ * @return {CubeRenderTarget} The render target.
+ */
+function createCubeRenderTarget( size, generateMipmaps, depthBuffer ) {
+
+	return new CubeRenderTarget( size, {
+		minFilter: LinearMipmapLinearFilter,
+		generateMipmaps: generateMipmaps,
+		type: HalfFloatType,
+		colorSpace: LinearSRGBColorSpace,
+		depthBuffer: depthBuffer
+	} );
+
+}
+
+/**
+ * Creates a material for {@link CubeMapGenerator#render}. Its fragment node can
+ * read the direction of the texel from `positionWorldDirection`.
+ *
+ * @private
+ * @param {string} name - The name of the material.
+ * @param {Object<string,Node>} uniforms - The uniforms, returned again by {@link getUniforms}.
+ * @param {Node} fragmentNode - The fragment node.
+ * @return {NodeMaterial} The material.
+ */
+function createCubeMaterial( name, uniforms, fragmentNode ) {
+
+	const material = new NodeMaterial();
+	material.name = name;
+	material.fragmentNode = fragmentNode;
+	material.side = BackSide;
+	material.blending = NoBlending;
+	material.depthTest = false;
+	material.depthWrite = false;
+
+	_uniformsMap.set( material, uniforms );
+
+	return material;
+
+}
+
+/**
+ * Returns the uniforms a material was created with.
+ *
+ * @private
+ * @param {NodeMaterial} material - A material created by {@link createCubeMaterial}.
+ * @return {Object<string,Node>} The uniforms.
+ */
+function getUniforms( material ) {
+
+	return _uniformsMap.get( material );
+
+}
+
+function _getCubemapMaterial( name ) {
+
+	const uniforms = {
+		envMap: cubeTexture()
+	};
+
+	return createCubeMaterial( name + ' / Cube Map', uniforms, uniforms.envMap.sample( positionWorldDirection ).level( 0 ) );
+
+}
+
+function _getEquirectMaterial( name ) {
+
+	const uniforms = {
+		envMap: texture()
+	};
+
+	const fragmentNode = Fn( () => {
+
+		// Average four subpixel samples to preserve small, bright features.
+		const direction = positionWorldDirection;
+		const dx = direction.dFdx().mul( 0.25 ).toConst();
+		const dy = direction.dFdy().mul( 0.25 ).toConst();
+
+		const color = uniforms.envMap.sample( equirectUV( direction.sub( dx ).sub( dy ).normalize() ) ).level( 0 ).rgb
+			.add( uniforms.envMap.sample( equirectUV( direction.add( dx ).sub( dy ).normalize() ) ).level( 0 ).rgb )
+			.add( uniforms.envMap.sample( equirectUV( direction.sub( dx ).add( dy ).normalize() ) ).level( 0 ).rgb )
+			.add( uniforms.envMap.sample( equirectUV( direction.add( dx ).add( dy ).normalize() ) ).level( 0 ).rgb );
+
+		return vec4( color.mul( 0.25 ), 1.0 );
+
+	} )();
+
+	return createCubeMaterial( name + ' / Equirect', uniforms, fragmentNode );
+
+}
+
+// The largest face size of a blurred environment.
+const MAX_SIZE = 256;
+
+// The face sizes the environment is captured at, depending on its resolution.
+const MIN_SOURCE_SIZE = 256;
+const MAX_SOURCE_SIZE = 512;
+
+/**
+ * Blurs an environment map with an angular Gaussian. The result is a cube render
+ * target sized to the blur, between 16 and 256 pixels, that is meant to be read
+ * with a cubic filter.
+ *
+ * The renderer uses it for `Scene.backgroundBlurriness`.
+ *
+ * @private
+ */
+class BackgroundBlurGenerator {
+
+	/**
+	 * Constructs a new background blur generator.
+	 *
+	 * @param {Renderer} renderer - The renderer.
+	 */
+	constructor( renderer ) {
+
+		this._renderer = renderer;
+
+		this._cubeMapGenerator = new CubeMapGenerator( renderer, 'Background Blur' );
+
+		this._sourceTarget = null;
+
+		this._blurMaterial = null;
+
+	}
+
+	/**
+	 * Blurs an equirectangular or cube texture.
+	 *
+	 * @param {Texture} texture - The equirectangular or cube texture.
+	 * @param {number} blurriness - The blur amount in the `[0, 1]` range, see `Scene.backgroundBlurriness`.
+	 * @param {?CubeRenderTarget} [renderTarget=null] - A previous result to reuse. It is replaced when the blur needs another size.
+	 * @return {CubeRenderTarget} The blurred environment.
+	 */
+	fromTexture( texture, blurriness, renderTarget = null ) {
+
+		// One ninth of blurriness is a sigma of 0.9 degrees, and every further ninth doubles it.
+		const t = blurriness * 9 - 1;
+		const sigma = ( t < 0 ? Math.max( t + 1, 0 ) : Math.pow( 2, t ) ) / 64;
+
+		// The result shrinks as the blur widens, so that sigma measures 1.5 to 3 of its texels.
+		const size = Math.min( Math.max( floorPowerOfTwo( 6 / sigma ), 16 ), MAX_SIZE );
+
+		// The source is read at twice the resolution of the result, and no finer than the smallest capture.
+		const sourceSize = Math.min( 2 * size, MIN_SOURCE_SIZE );
+		const spacing = 2 / sourceSize;
+		const texel = 2 / size;
+
+		// Remove the variance added by source interpolation and cubic reconstruction.
+		const bakeSigma = Math.max( Math.sqrt( Math.max( sigma * sigma - texel * texel / 3 - spacing * spacing / 6, 0 ) ), 0.25 * texel );
+
+		if ( renderTarget !== null && renderTarget.width !== size ) {
+
+			renderTarget.dispose();
+			renderTarget = null;
+
+		}
+
+		if ( renderTarget === null ) {
+
+			renderTarget = createCubeRenderTarget( size, false, false );
+			renderTarget.texture.minFilter = LinearFilter;
+
+		}
+
+		// The blur can run while a render with multiple render targets is in progress.
+
+		const renderer = this._renderer;
+		const currentMRT = renderer.getMRT();
+
+		renderer.setMRT( null );
+
+		const sourceTarget = this._getSourceTarget( texture );
+
+		if ( this._blurMaterial === null ) {
+
+			this._blurMaterial = _getBlurMaterial$1();
+
+		}
+
+		const uniforms = getUniforms( this._blurMaterial );
+
+		uniforms.envMap.value = sourceTarget.texture;
+		uniforms.falloff.value = -0.5 / ( bakeSigma * bakeSigma );
+		uniforms.level.value = Math.log2( sourceTarget.width / sourceSize );
+		uniforms.sourceSize.value = sourceSize;
+		uniforms.radius.value = size > 16 ? Math.ceil( 4 * bakeSigma / spacing ) : 0; // four sigma, or zero for the wide blur
+
+		this._cubeMapGenerator.render( renderTarget, 0, this._blurMaterial );
+
+		renderer.setMRT( currentMRT );
+
+		return renderTarget;
+
+	}
+
+	/**
+	 * Frees the GPU-related resources allocated by this instance. The blurred
+	 * environments it returned belong to the caller and are not disposed.
+	 */
+	dispose() {
+
+		if ( this._sourceTarget !== null ) this._sourceTarget.dispose();
+		if ( this._blurMaterial !== null ) this._blurMaterial.dispose();
+
+		this._cubeMapGenerator.dispose();
+
+	}
+
+	/**
+	 * Captures the texture into the mipmapped cube map the blur reads from.
+	 *
+	 * @private
+	 * @param {Texture} texture - The equirectangular or cube texture.
+	 * @return {CubeRenderTarget} The source.
+	 */
+	_getSourceTarget( texture ) {
+
+		// Capture at the size where the copy reads every texel, and let the mipmaps average them:
+		// the four samples it takes per texel resolve an equirectangular map of twice the size.
+		// Equirectangular maps wider than 4096 pixels and cube faces above 1024 are read in part.
+
+		const image = texture.image;
+		const isCubeMap = texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping;
+		const detail = isCubeMap ? ( image[ 0 ].width || image[ 0 ].image.width ) : image.width / 8;
+		const size = Math.min( Math.max( floorPowerOfTwo( detail ), MIN_SOURCE_SIZE ), MAX_SOURCE_SIZE );
+
+		if ( this._sourceTarget !== null && this._sourceTarget.width !== size ) {
+
+			this._sourceTarget.dispose();
+			this._sourceTarget = null;
+
+		}
+
+		if ( this._sourceTarget === null ) {
+
+			this._sourceTarget = createCubeRenderTarget( size, true, false );
+
+		}
+
+		this._cubeMapGenerator.fromTexture( texture, this._sourceTarget );
+
+		return this._sourceTarget;
+
+	}
+
+}
+
+function _getBlurMaterial$1() {
+
+	const uniforms = {
+		envMap: cubeTexture(),
+		falloff: uniform( 0 ),
+		level: uniform( 0 ),
+		sourceSize: uniform( 0, 'int' ),
+		radius: uniform( 0, 'int' )
+	};
+
+	const fragmentNode = Fn( () => {
+
+		const { envMap, falloff, level, sourceSize, radius } = uniforms;
+		const direction = positionWorldDirection;
+		const spacing = float( 2.0 ).div( float( sourceSize ) ).toVar();
+		const color = vec3( 0.0 ).toVar();
+		const weightSum = float( 0.0 ).toVar();
+
+		// The texels of a cube map get smaller towards the edges of a face.
+		// Taps read a coarser level there, so that they do not skip texels.
+		const sampleSource = ( tap ) => {
+
+			const a = abs( tap ).toVar();
+			const m = max( max( a.x, a.y ), a.z ).toVar();
+			const lod = select( m.lessThan( 1.0 ), level.sub( log2( m ).mul( 2.0 ) ), level );
+
+			return envMap.sample( tap ).level( lod ).rgb;
+
+		};
+
+		If( radius.greaterThan( 0 ), () => {
+
+			const up = select( abs( direction.z ).lessThan( 0.999 ), vec3( 0.0, 0.0, 1.0 ), vec3( 1.0, 0.0, 0.0 ) );
+			const tangent = normalize( cross( up, direction ) ).toVar();
+			const bitangent = cross( direction, tangent ).toVar();
+
+			// Weight tangent-plane taps by angular Gaussian and solid angle.
+			// Uniform bounds prevent loop unrolling.
+			const radius2 = radius.mul( radius ).toVar();
+
+			Loop( { start: radius.negate(), end: radius, condition: '<=' }, ( { i } ) => {
+
+				const jMax = int( sqrt( float( radius2.sub( i.mul( i ) ) ).add( 0.5 ) ) ).toVar();
+				const ox = float( i ).mul( spacing ).toVar();
+				const row = direction.add( tangent.mul( ox ) ).toVar();
+
+				Loop( { start: 0, end: jMax, name: 'j', condition: '<=' }, ( { j } ) => {
+
+					const oy = float( j ).mul( spacing ).toVar();
+					const r2 = ox.mul( ox ).add( oy.mul( oy ) ).toVar();
+
+					const theta = atan( sqrt( r2 ) ).toVar();
+					const invR = inverseSqrt( r2.add( 1.0 ) ).toVar();
+					const weight = exp( falloff.mul( theta.mul( theta ) ) ).mul( invR.mul( invR ).mul( invR ) ).toVar();
+					const dy = bitangent.mul( oy ).toVar();
+
+					const tap = row.add( dy ).toVar();
+
+					color.addAssign( sampleSource( tap ).mul( weight ) );
+					weightSum.addAssign( weight );
+
+					// Mirrored taps share Gaussian and solid angle weights.
+					If( j.greaterThan( 0 ), () => {
+
+						const mirroredTap = row.sub( dy ).toVar();
+						color.addAssign( sampleSource( mirroredTap ).mul( weight ) );
+						weightSum.addAssign( weight );
+
+					} );
+
+				} );
+
+			} );
+
+		} ).Else( () => {
+
+			// Wide blurs pair every texel of the source with its antipode.
+			Loop( 3, sourceSize, sourceSize, ( { i: axis, j: y, k: x } ) => {
+
+				const st = vec2( float( x ), float( y ) ).add( 0.5 ).mul( spacing ).sub( 1.0 ).toVar();
+
+				const d = select( axis.equal( 0 ), vec3( 1.0, st ), select( axis.equal( 1 ), vec3( st.x, 1.0, st.y ), vec3( st, 1.0 ) ) ).toVar();
+				const r2 = dot( d, d ).toVar();
+				const solidAngle = inverseSqrt( r2.mul( r2 ).mul( r2 ) ).toVar();
+
+				const theta = acos( clamp( dot( direction, d.mul( inverseSqrt( r2 ) ) ), -1, 1.0 ) ).toVar();
+				const weight = exp( falloff.mul( theta.mul( theta ) ) ).mul( solidAngle ).toVar();
+
+				color.addAssign( envMap.sample( d ).level( level ).rgb.mul( weight ) );
+				weightSum.addAssign( weight );
+
+				theta.assign( float( Math.PI ).sub( theta ) );
+				weight.assign( exp( falloff.mul( theta.mul( theta ) ) ).mul( solidAngle ) );
+
+				color.addAssign( envMap.sample( d.negate() ).level( level ).rgb.mul( weight ) );
+				weightSum.addAssign( weight );
+
+			} );
+
+		} );
+
+		return vec4( color.div( weightSum ), 1.0 );
+
+	} )();
+
+	return createCubeMaterial( 'Background Blur / Gaussian', uniforms, fragmentNode );
+
+}
+
+// Smaller inputs are upsampled so that every PMREM has enough mip levels.
+const MIN_SIZE = 256;
+
+// Log2 of the face size of the roughest mip level. Smaller faces can't
+// represent the diffuse irradiance that is stored in this level.
+const LOD_MIN = 3;
+
+// Spiral samples per pass of the initial fromScene() blur.
+const BLUR_SAMPLES = 20;
+
+// GGX VNDF samples for the sharp mip levels.
+const GGX_SAMPLES = 256;
+
+// Integrate a small source mip for the rough levels to avoid sampling noise.
+const INTEGRATION_SIZE = 16;
+const INTEGRATION_LEVELS = 3;
+
+const _origin = /*@__PURE__*/ new Vector3();
+const _clearColor = /*@__PURE__*/ new Color();
+
+/**
+ * Generates a Prefiltered, Mipmapped Radiance Environment Map (PMREM) for
+ * image-based lighting. The result is a cube render target whose mip levels
+ * store GGX-filtered radiance at increasing roughness, from a mirror at level 0
+ * to roughness 1. See {@link PMREMGenerator.lodToRoughness} for the mapping.
+ *
+ * Filtering assumes the view direction equals the surface normal. Sharp levels
+ * use GGX visible normal sampling (Heitz, 2018), while rough levels integrate a
+ * lower-resolution source cubemap.
+ *
+ * @see {@link https://jcgt.org/published/0007/04/01/ | Sampling the GGX Distribution of Visible Normals}
+ */
+class PMREMGenerator {
+
+	/**
+	 * Constructs a new PMREM generator.
+	 *
+	 * @param {Renderer} renderer - The renderer.
+	 */
+	constructor( renderer ) {
+
+		this._renderer = renderer;
+
+		this._cubeSize = 0;
+		this._sourceTarget = null;
+
+		this._cubeMapGenerator = new CubeMapGenerator( renderer, 'PMREM' );
+
+		this._blurMaterial = null;
+		this._ggxMaterial = null;
+		this._integrationMaterial = null;
+
+	}
+
+	/**
+	 * Generates a PMREM from a scene, optionally applying a Gaussian blur before
+	 * GGX filtering.
+	 *
+	 * @param {Scene} scene - The scene to be captured.
+	 * @param {number} [sigma=0] - The blur radius in radians.
+	 * @param {number} [near=0.1] - The near plane distance.
+	 * @param {number} [far=100] - The far plane distance.
+	 * @param {Object} [options={}] - The configuration options.
+	 * @param {number} [options.size=256] - The texture size of the PMREM, rounded down to a power of two and at least 256.
+	 * @param {Vector3} [options.position=origin] - The position of the internal cube camera that renders the scene.
+	 * @param {?CubeRenderTarget} [options.renderTarget=null] - A PMREM previously returned by this generator to reuse. Its size must match the PMREM being generated.
+	 * @return {CubeRenderTarget} The resulting PMREM.
+	 */
+	fromScene( scene, sigma = 0, near = 0.1, far = 100, options = {} ) {
+
+		const {
+			size = 256,
+			position = _origin,
+			renderTarget = null,
+		} = options;
+
+		const renderer = this._renderer;
+
+		this._setSize( size );
+
+		if ( renderer.hasInitialized() === false ) {
+
+			throw new Error( 'THREE.PMREMGenerator: .fromScene() called before the backend is initialized. Use "await renderer.init();" before using this method.' );
+
+		}
+
+		const pmremTarget = renderTarget || this._allocateTarget();
+		const sourceTarget = this._getSourceTarget( true );
+
+		if ( sigma > 0 ) {
+
+			sourceTarget.texture.mipmapsAutoUpdate = false;
+
+		}
+
+		// Clear every captured face, independent of the application's clear settings.
+
+		const autoClear = renderer.autoClear;
+		const autoClearColor = renderer.autoClearColor;
+		const autoClearDepth = renderer.autoClearDepth;
+		const autoClearStencil = renderer.autoClearStencil;
+		const background = scene.background;
+
+		renderer.autoClear = true;
+		renderer.autoClearColor = true;
+		renderer.autoClearDepth = true;
+		renderer.autoClearStencil = true;
+
+		if ( background === null ) scene.background = renderer.getClearColor( _clearColor );
+
+		const cubeCamera = new CubeCamera( near, far, sourceTarget );
+		cubeCamera.position.copy( position );
+		cubeCamera.update( renderer, scene );
+
+		renderer.autoClear = autoClear;
+		renderer.autoClearColor = autoClearColor;
+		renderer.autoClearDepth = autoClearDepth;
+		renderer.autoClearStencil = autoClearStencil;
+
+		scene.background = background;
+
+		if ( sigma > 0 ) {
+
+			sourceTarget.texture.mipmapsAutoUpdate = true;
+			this._blur( pmremTarget, sigma );
+
+		}
+
+		this._applyPMREM( pmremTarget );
+
+		return pmremTarget;
+
+	}
+
+	/**
+	 * Asynchronous version of {@link PMREMGenerator#fromScene}.
+	 *
+	 * @deprecated
+	 * @param {Scene} scene - The scene to be captured.
+	 * @param {number} [sigma=0] - The blur radius in radians.
+	 * @param {number} [near=0.1] - The near plane distance.
+	 * @param {number} [far=100] - The far plane distance.
+	 * @param {Object} [options={}] - The configuration options.
+	 * @param {number} [options.size=256] - The texture size of the PMREM, rounded down to a power of two and at least 256.
+	 * @param {Vector3} [options.position=origin] - The position of the internal cube camera that renders the scene.
+	 * @param {?CubeRenderTarget} [options.renderTarget=null] - A PMREM previously returned by this generator to reuse. Its size must match the PMREM being generated.
+	 * @return {Promise<CubeRenderTarget>} A Promise that resolves with the PMREM.
+	 * @see {@link PMREMGenerator#fromScene}
+	 */
+	async fromSceneAsync( scene, sigma = 0, near = 0.1, far = 100, options = {} ) {
+
+		warnOnce( 'PMREMGenerator: ".fromSceneAsync()" is deprecated. Use "await renderer.init()" instead.' ); // @deprecated r181
+
+		await this._renderer.init();
+
+		return this.fromScene( scene, sigma, near, far, options );
+
+	}
+
+	/**
+	 * Generates a PMREM from an LDR or HDR equirectangular texture. The cube face
+	 * size is one quarter of the image width, rounded down to a power of two and
+	 * at least 256.
+	 *
+	 * @param {Texture} equirectangular - The equirectangular texture to be converted.
+	 * @param {?CubeRenderTarget} [renderTarget=null] - A PMREM previously returned by this generator to reuse. Its size must match the PMREM being generated.
+	 * @return {CubeRenderTarget} The resulting PMREM.
+	 * @see {@link PMREMGenerator#fromEquirectangularAsync}
+	 */
+	fromEquirectangular( equirectangular, renderTarget = null ) {
+
+		if ( this._renderer.hasInitialized() === false ) {
+
+			throw new Error( 'THREE.PMREMGenerator: .fromEquirectangular() called before the backend is initialized. Use "await renderer.init();" before using this method.' );
+
+		}
+
+		return this._fromTexture( equirectangular, renderTarget );
+
+	}
+
+	/**
+	 * Asynchronous version of {@link PMREMGenerator#fromEquirectangular}.
+	 *
+	 * @deprecated
+	 * @param {Texture} equirectangular - The equirectangular texture to be converted.
+	 * @param {?CubeRenderTarget} [renderTarget=null] - A PMREM previously returned by this generator to reuse. Its size must match the PMREM being generated.
+	 * @return {Promise<CubeRenderTarget>} The resulting PMREM.
+	 * @see {@link PMREMGenerator#fromEquirectangular}
+	 */
+	async fromEquirectangularAsync( equirectangular, renderTarget = null ) {
+
+		warnOnce( 'PMREMGenerator: ".fromEquirectangularAsync()" is deprecated. Use "await renderer.init()" instead.' ); // @deprecated r181
+
+		await this._renderer.init();
+
+		return this._fromTexture( equirectangular, renderTarget );
+
+	}
+
+	/**
+	 * Generates a PMREM from an LDR or HDR cubemap. The cube face size matches
+	 * the input, rounded down to a power of two and at least 256.
+	 *
+	 * @param {Texture} cubemap - The cubemap texture to be converted.
+	 * @param {?CubeRenderTarget} [renderTarget=null] - A PMREM previously returned by this generator to reuse. Its size must match the PMREM being generated.
+	 * @return {CubeRenderTarget} The resulting PMREM.
+	 * @see {@link PMREMGenerator#fromCubemapAsync}
+	 */
+	fromCubemap( cubemap, renderTarget = null ) {
+
+		if ( this._renderer.hasInitialized() === false ) {
+
+			throw new Error( 'THREE.PMREMGenerator: .fromCubemap() called before the backend is initialized. Use "await renderer.init();" before using this method.' );
+
+		}
+
+		return this._fromTexture( cubemap, renderTarget );
+
+	}
+
+	/**
+	 * Asynchronous version of {@link PMREMGenerator#fromCubemap}.
+	 *
+	 * @deprecated
+	 * @param {Texture} cubemap - The cubemap texture to be converted.
+	 * @param {?CubeRenderTarget} [renderTarget=null] - A PMREM previously returned by this generator to reuse. Its size must match the PMREM being generated.
+	 * @return {Promise<CubeRenderTarget>} The resulting PMREM.
+	 * @see {@link PMREMGenerator#fromCubemap}
+	 */
+	async fromCubemapAsync( cubemap, renderTarget = null ) {
+
+		warnOnce( 'PMREMGenerator: ".fromCubemapAsync()" is deprecated. Use "await renderer.init()" instead.' ); // @deprecated r181
+
+		await this._renderer.init();
+
+		return this._fromTexture( cubemap, renderTarget );
+
+	}
+
+	/**
+	 * Pre-compiles the cubemap shader. You can get faster start-up by invoking this method during
+	 * your texture's network fetch for increased concurrency.
+	 *
+	 * @returns {Promise}
+	 */
+	async compileCubemapShader() {
+
+		await this._cubeMapGenerator.compileCubemapShader();
+
+	}
+
+	/**
+	 * Pre-compiles the equirectangular shader. You can get faster start-up by invoking this method during
+	 * your texture's network fetch for increased concurrency.
+	 *
+	 * @returns {Promise}
+	 */
+	async compileEquirectangularShader() {
+
+		await this._cubeMapGenerator.compileEquirectangularShader();
+
+	}
+
+	/**
+	 * Disposes of the PMREMGenerator's internal memory. The PMREMs it returned
+	 * belong to the caller and are not disposed.
+	 */
+	dispose() {
+
+		if ( this._sourceTarget !== null ) this._sourceTarget.dispose();
+
+		if ( this._blurMaterial !== null ) this._blurMaterial.dispose();
+		if ( this._ggxMaterial !== null ) this._ggxMaterial.dispose();
+		if ( this._integrationMaterial !== null ) this._integrationMaterial.dispose();
+
+		this._cubeMapGenerator.dispose();
+
+	}
+
+	/**
+	 * Returns the roughness a mip level of a PMREM has been prefiltered for.
+	 * The inverse mapping is used by the renderers when sampling a PMREM.
+	 *
+	 * @param {number} lod - The mip level.
+	 * @param {number} maxLod - The last mip level of the PMREM.
+	 * @return {number} The roughness.
+	 */
+	static lodToRoughness( lod, maxLod ) {
+
+		return maxLod > 0 ? 1 - Math.sqrt( 1 - lod / maxLod ) : 0;
+
+	}
+
+	// private interface
+
+	_setSize( cubeSize ) {
+
+		this._cubeSize = Math.max( MIN_SIZE, floorPowerOfTwo( cubeSize ) );
+
+	}
+
+	_fromTexture( texture, renderTarget ) {
+
+		if ( texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping ) {
+
+			this._setSize( texture.image.length === 0 ? MIN_SIZE : ( texture.image[ 0 ].width || texture.image[ 0 ].image.width ) );
+
+		} else { // Equirectangular
+
+			this._setSize( texture.image.width / 4 );
+
+		}
+
+		const pmremTarget = renderTarget || this._allocateTarget();
+
+		this._cubeMapGenerator.fromTexture( texture, this._getSourceTarget() );
+		this._applyPMREM( pmremTarget );
+
+		return pmremTarget;
+
+	}
+
+	_allocateTarget() {
+
+		const size = this._cubeSize;
+
+		const pmremTarget = createCubeRenderTarget( size, false, false );
+
+		// Allocate only the prefiltered mip levels without automatic mipmap generation.
+
+		const maxLod = Math.log2( size ) - LOD_MIN;
+
+		for ( let lod = 0; lod <= maxLod; lod ++ ) {
+
+			pmremTarget.texture.mipmaps.push( { width: size >> lod, height: size >> lod } );
+
+		}
+
+		pmremTarget.texture.name = 'PMREM';
+		pmremTarget.texture.isPMREMTexture = true;
+
+		return pmremTarget;
+
+	}
+
+	_getSourceTarget( depthBuffer = false ) {
+
+		const size = this._cubeSize;
+		const sourceTarget = this._sourceTarget;
+
+		if ( sourceTarget === null || sourceTarget.width !== size || ( depthBuffer && sourceTarget.depthBuffer === false ) ) {
+
+			if ( sourceTarget !== null ) sourceTarget.dispose();
+
+			this._sourceTarget = createCubeRenderTarget( size, true, depthBuffer );
+
+		}
+
+		return this._sourceTarget;
+
+	}
+
+	/**
+	 * Prefilters the source cubemap into the mip levels of the PMREM. The sharp levels
+	 * integrate the GGX lobe of their roughness with VNDF importance sampling, reading the
+	 * mip level of the source that matches the solid angle of each sample. The rough
+	 * levels weight every texel of a small source mip with the GGX lobe instead.
+	 *
+	 * @private
+	 * @param {CubeRenderTarget} pmremTarget - The PMREM.
+	 */
+	_applyPMREM( pmremTarget ) {
+
+		if ( this._ggxMaterial === null ) {
+
+			this._ggxMaterial = _getGGXMaterial();
+			this._integrationMaterial = _getIntegrationMaterial();
+
+		}
+
+		const size = this._cubeSize;
+		const maxLod = pmremTarget.texture.mipmaps.length - 1;
+
+		const ggxUniforms = getUniforms( this._ggxMaterial );
+		ggxUniforms.envMap.value = this._sourceTarget.texture;
+
+		const integrationUniforms = getUniforms( this._integrationMaterial );
+		integrationUniforms.envMap.value = this._sourceTarget.texture;
+		integrationUniforms.sourceLod.value = Math.log2( size / INTEGRATION_SIZE );
+
+		for ( let lod = 0; lod <= maxLod; lod ++ ) {
+
+			const roughness = PMREMGenerator.lodToRoughness( lod, maxLod );
+
+			if ( lod > maxLod - INTEGRATION_LEVELS ) {
+
+				integrationUniforms.roughness.value = roughness;
+
+				this._cubeMapGenerator.render( pmremTarget, lod, this._integrationMaterial );
+
+			} else {
+
+				// For V = N, pdf( L ) = D( H ) / 4. Match the source texel solid angle to
+				// 1 / ( GGX_SAMPLES * pdf ), with a half-mip bias to reduce sampling noise.
+				// The shader supplies log2 of the GGX denominator.
+				const lodBias = roughness > 0 ? Math.log2( size ) + 0.5 * Math.log2( 6 / ( GGX_SAMPLES * Math.pow( roughness, 4 ) ) ) + 0.5 : 0;
+
+				ggxUniforms.roughness.value = roughness;
+				ggxUniforms.lodBias.value = lodBias;
+
+				this._cubeMapGenerator.render( pmremTarget, lod, this._ggxMaterial );
+
+			}
+
+		}
+
+	}
+
+	/**
+	 * Applies the initial fromScene() blur in two passes using a golden-angle
+	 * spiral kernel. Level 0 of the PMREM serves as the intermediate target.
+	 *
+	 * @private
+	 * @param {CubeRenderTarget} pmremTarget - The PMREM.
+	 * @param {number} sigma - The blur radius in radians.
+	 */
+	_blur( pmremTarget, sigma ) {
+
+		if ( this._blurMaterial === null ) {
+
+			this._blurMaterial = _getBlurMaterial();
+
+		}
+
+		const material = this._blurMaterial;
+		const uniforms = getUniforms( material );
+
+		const sourceTarget = this._sourceTarget;
+
+		// Split the blur variance between two passes. Clamp sigma to the sphere's
+		// maximum angular distance.
+		uniforms.sigma.value = Math.min( sigma, Math.PI ) / Math.SQRT2;
+
+		uniforms.envMap.value = sourceTarget.texture;
+		this._cubeMapGenerator.render( pmremTarget, 0, material );
+
+		uniforms.envMap.value = pmremTarget.texture;
+		this._cubeMapGenerator.render( sourceTarget, 0, material );
+
+	}
+
+}
+
+function _getBlurMaterial() {
+
+	const uniforms = {
+		envMap: cubeTexture(),
+		sigma: uniform( 0 )
+	};
+
+	return createCubeMaterial( 'PMREM / Blur', uniforms, sphericalGaussianBlur( {
+		...uniforms,
+		direction: positionWorldDirection,
+		SAMPLES: int( BLUR_SAMPLES )
+	} ) );
+
+}
+
+function _getGGXMaterial() {
+
+	const uniforms = {
+		envMap: cubeTexture(),
+		roughness: uniform( 0 ),
+		lodBias: uniform( 0 )
+	};
+
+	return createCubeMaterial( 'PMREM / GGX', uniforms, ggxConvolution( {
+		...uniforms,
+		direction: positionWorldDirection,
+		GGX_SAMPLES: uint( GGX_SAMPLES )
+	} ) );
+
+}
+
+function _getIntegrationMaterial() {
+
+	const uniforms = {
+		envMap: cubeTexture(),
+		roughness: uniform( 0 ),
+		sourceLod: uniform( 0 ),
+		sourceSize: uniform( INTEGRATION_SIZE, 'int' ) // a uniform so the loops aren't unrolled
+	};
+
+	return createCubeMaterial( 'PMREM / Integration', uniforms, ggxIntegration( {
+		...uniforms,
+		direction: positionWorldDirection
+	} ) );
+
+}
+
 const _scene = /*@__PURE__*/ new Scene();
 const _drawingBufferSize = /*@__PURE__*/ new Vector2();
 const _screen = /*@__PURE__*/ new Vector4();
@@ -23136,6 +24492,24 @@ class Renderer {
 		 * @default null
 		 */
 		this._nodes = null;
+
+		/**
+		 * The generator of the internal PMREMs.
+		 *
+		 * @private
+		 * @type {?PMREMGenerator}
+		 * @default null
+		 */
+		this._pmremGenerator = null;
+
+		/**
+		 * The generator of blurred scene backgrounds.
+		 *
+		 * @private
+		 * @type {?BackgroundBlurGenerator}
+		 * @default null
+		 */
+		this._backgroundBlurGenerator = null;
 
 		/**
 		 * A reference to a renderer module for managing the internal animation loop.
@@ -25836,6 +27210,20 @@ class Renderer {
 
 		if ( this._initialized === true ) {
 
+			if ( this._pmremGenerator !== null ) {
+
+				this._pmremGenerator.dispose();
+				this._pmremGenerator = null;
+
+			}
+
+			if ( this._backgroundBlurGenerator !== null ) {
+
+				this._backgroundBlurGenerator.dispose();
+				this._backgroundBlurGenerator = null;
+
+			}
+
 			// the drawing pipeline frees its resources while the managers of the renderer still track them
 
 			this.drawingPipeline.dispose();
@@ -26988,6 +28376,32 @@ class Renderer {
 	_onCanvasTargetResize() {
 
 		if ( this._initialized ) this.backend.updateSize();
+
+	}
+
+	/**
+	 * Returns the PMREM generator of this renderer. It is disposed together with the renderer.
+	 *
+	 * @return {PMREMGenerator} The PMREM generator.
+	 */
+	getPMREMGenerator() {
+
+		if ( this._pmremGenerator === null ) this._pmremGenerator = new PMREMGenerator( this );
+
+		return this._pmremGenerator;
+
+	}
+
+	/**
+	 * Returns the background blur generator of this renderer. It is disposed together with the renderer.
+	 *
+	 * @return {BackgroundBlurGenerator} The background blur generator.
+	 */
+	getBackgroundBlurGenerator() {
+
+		if ( this._backgroundBlurGenerator === null ) this._backgroundBlurGenerator = new BackgroundBlurGenerator( this );
+
+		return this._backgroundBlurGenerator;
 
 	}
 
@@ -34345,6 +35759,9 @@ class WebGLTextureUtils {
 
 			this.setTextureParameters( glTextureType, texture );
 
+			// HTMLTexture storage must stay mutable. It is allocated in updateTexture() once the snapshot size is known.
+			const isHTMLInCanvas = texture.isHTMLTexture === true && typeof gl.texElementSubImage2D === 'function';
+
 			if ( texture.isArrayTexture || texture.isDataArrayTexture || texture.isCompressedArrayTexture ) {
 
 				gl.texStorage3D( gl.TEXTURE_2D_ARRAY, levels, glInternalFormat, width, height, depth );
@@ -34353,7 +35770,7 @@ class WebGLTextureUtils {
 
 				gl.texStorage3D( gl.TEXTURE_3D, levels, glInternalFormat, width, height, depth );
 
-			} else if ( ! texture.isVideoTexture ) {
+			} else if ( ! texture.isVideoTexture && ! isHTMLInCanvas ) {
 
 				gl.texStorage2D( glTextureType, levels, glInternalFormat, width, height );
 
@@ -34366,7 +35783,9 @@ class WebGLTextureUtils {
 			glTextureType,
 			glFormat,
 			glType,
-			glInternalFormat
+			glInternalFormat,
+			htmlWidth: 0,
+			htmlHeight: 0
 		} );
 
 	}
@@ -34423,7 +35842,8 @@ class WebGLTextureUtils {
 
 		const { gl } = this;
 		const { width, height } = options;
-		const { textureGPU, glTextureType, glFormat, glType, glInternalFormat } = this.backend.get( texture );
+		const textureData = this.backend.get( texture );
+		const { textureGPU, glTextureType, glFormat, glType, glInternalFormat } = textureData;
 
 		if ( texture.isRenderTargetTexture || ( textureGPU === undefined /* unsupported texture format */ ) )
 			return;
@@ -34588,21 +36008,56 @@ class WebGLTextureUtils {
 
 		} else if ( texture.isHTMLTexture ) {
 
-			if ( typeof gl.texElementImage2D === 'function' ) {
+			if ( typeof gl.texElementSubImage2D === 'function' ) {
 
-				if ( gl.texElementImage2D.length === 3 ) {
+				// The snapshot is copied into existing storage, sized to the element snapshot.
 
-					// Chrome 150+
+				const canvas = gl.canvas;
+				const element = options.image;
 
-					gl.texElementImage2D( gl.TEXTURE_2D, gl.RGBA8, options.image );
+				let size;
 
-				} else {
+				try {
 
-					// Chrome 138 - 149
+					size = canvas.getElementImageDefaultSize( element );
 
-					gl.texElementImage2D( gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, options.image );
+				} catch ( e ) {
+
+					if ( e.name !== 'InvalidStateError' ) throw e;
+
+					// No paint record for the element yet. Retry once the canvas has painted it.
+					canvas.addEventListener( 'paint', () => {
+
+						texture.needsUpdate = true;
+
+					}, { once: true } );
+
+					canvas.requestPaint();
+					return;
 
 				}
+
+				// Default sizes are fractional, whereas the copy is rounded up.
+				const elementWidth = Math.ceil( size.width );
+				const elementHeight = Math.ceil( size.height );
+
+				if ( elementWidth === 0 || elementHeight === 0 ) return;
+
+				// Re-allocate only when the size changes since it resets the contents.
+				if ( textureData.htmlWidth !== elementWidth || textureData.htmlHeight !== elementHeight ) {
+
+					gl.texImage2D( gl.TEXTURE_2D, 0, gl.RGBA8, elementWidth, elementHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null );
+
+					// Only level 0 is defined, so mutable storage needs an explicit max level to stay complete.
+					gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0 );
+
+					textureData.htmlWidth = elementWidth;
+					textureData.htmlHeight = elementHeight;
+
+				}
+
+				// The destination size makes the copy fill the texture regardless of the canvas size.
+				gl.texElementSubImage2D( gl.TEXTURE_2D, 0, 0, 0, element, { width: elementWidth, height: elementHeight } );
 
 			}
 
@@ -34678,6 +36133,18 @@ class WebGLTextureUtils {
 
 			}
 
+			if ( renderContextData.cubeFramebuffers ) {
+
+				for ( const cacheKey in renderContextData.cubeFramebuffers ) {
+
+					gl.deleteFramebuffer( renderContextData.cubeFramebuffers[ cacheKey ] );
+
+				}
+
+				delete renderContextData.cubeFramebuffers;
+
+			}
+
 			if ( renderContextData.depthRenderbuffer ) {
 
 				gl.deleteRenderbuffer( renderContextData.depthRenderbuffer );
@@ -34724,9 +36191,9 @@ class WebGLTextureUtils {
 	destroyTexture( texture, isDefaultTexture = false ) {
 
 		const { gl, backend } = this;
-		const { textureGPU, renderTarget } = backend.get( texture );
+		const { textureGPU } = backend.get( texture );
 
-		this.deallocateRenderBuffers( renderTarget );
+		this.deallocateRenderBuffers( texture.renderTarget );
 
 		if ( isDefaultTexture === false && texture.isExternalTexture !== true ) {
 
@@ -41922,41 +43389,26 @@ class WebGPUTextureUtils {
 			const canvas = this.backend.renderer.domElement;
 			const image = texture.image;
 
-			if ( typeof device.queue.copyElementImageToTexture !== 'function' ) return;
-
-			// Skip the first frame — the element needs a paint record first.
-			if ( ! textureData.hasPaintCallback ) {
-
-				textureData.hasPaintCallback = true;
-				canvas.requestPaint();
-				return;
-
-			}
+			if ( typeof device.queue.drawElementImageToTexture !== 'function' ) return;
 
 			const width = textureDescriptorGPU.size.width;
 			const height = textureDescriptorGPU.size.height;
 
-			if ( device.queue.copyElementImageToTexture.length === 2 ) {
+			try {
 
-				// Chrome 150+
+				device.queue.drawElementImageToTexture( { source: image }, { texture: textureData.texture, size: { width, height } } );
 
-				device.queue.copyElementImageToTexture(
-					{ source: image },
-					{
-						destination: { texture: textureData.texture },
-						width: width,
-						height: height
-					}
-				);
+			} catch ( e ) {
 
-			} else {
+				// The canvas has no context or the element has no paint record yet. Retry once the canvas has painted.
+				canvas.addEventListener( 'paint', () => {
 
-				// Chrome 138 - 149
+					texture.needsUpdate = true;
 
-				device.queue.copyElementImageToTexture(
-					image, width, height,
-					{ texture: textureData.texture }
-				);
+				}, { once: true } );
+
+				canvas.requestPaint();
+				return;
 
 			}
 
@@ -54568,4 +56020,4 @@ class ClippingGroup extends Group {
 
 }
 
-export { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveBlending, AgXToneMapping, AlphaFormat, AlwaysCompare, AlwaysDepth, AlwaysStencilFunc, AmbientLight, AmbientLightNode, AnalyticLightNode, ArrayCamera, BackSide, Backend, BasicEnvironmentNode, BasicLightMapNode, BasicNodeLibrary, BundleGroup, ByteType, CanvasTarget, CineonToneMapping, ClampToEdgeWrapping, ClippingGroup, CodeNode, Color, ColorManagement, Compatibility, ConstantAlphaFactor, ConstantColorFactor, CubeMapNode, CubeReflectionMapping, CubeRefractionMapping, CubeRenderTarget, CubeTexture, CullFaceBack, CullFaceFront, CullFaceNone, CustomBlending, CylinderGeometry, Data3DTexture, DataTexture, DecrementStencilOp, DecrementWrapStencilOp, DepthFormat, DepthStencilFormat, DepthTexture, DirectRenderPipeline, DirectionalLight, DirectionalLightNode, DoubleSide, DstAlphaFactor, DstColorFactor, DynamicDrawUsage, EnvironmentNode, EqualCompare, EqualDepth, EqualStencilFunc, EquirectangularReflectionMapping, EquirectangularRefractionMapping, EventDispatcher, ExpressionNode, FileLoader, FloatType, FramebufferTexture, FrontSide, Frustum, FrustumArray, FunctionNode, GLSLNodeBuilder, GLSLNodeParser, GPUTimer, GreaterCompare, GreaterDepth, GreaterEqualCompare, GreaterEqualDepth, GreaterEqualStencilFunc, GreaterStencilFunc, Group, HalfFloatType, HemisphereLight, HemisphereLightNode, IESSpotLight, IESSpotLightNode, IncrementStencilOp, IncrementWrapStencilOp, IndirectStorageBufferAttribute, InspectorBase, IntType, InvertStencilOp, KeepStencilOp, LessCompare, LessDepth, LessEqualCompare, LessEqualDepth, LessEqualStencilFunc, LessStencilFunc, LightProbeNode, Lighting, LightingModel, LightingNode, LightsNode, Line2NodeMaterial, LineBasicMaterial, LineBasicNodeMaterial, LineDashedMaterial, LineDashedNodeMaterial, LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, LinearToneMapping, LinearTransfer, Loader, Material, MaterialBlending, MaterialLoader, Matrix2, Matrix3, Matrix4, MaxEquation, Mesh, MeshBasicMaterial, MeshBasicNodeMaterial, MeshLambertMaterial, MeshLambertNodeMaterial, MeshMatcapMaterial, MeshMatcapNodeMaterial, MeshNormalMaterial, MeshNormalNodeMaterial, MeshPhongMaterial, MeshPhongNodeMaterial, MeshPhysicalMaterial, MeshPhysicalNodeMaterial, MeshSSSNodeMaterial, MeshStandardMaterial, MeshStandardNodeMaterial, MeshToonMaterial, MeshToonNodeMaterial, MinEquation, MirroredRepeatWrapping, MixOperation, MultiplyBlending, MultiplyOperation, NearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, NeutralToneMapping, NeverCompare, NeverDepth, NeverStencilFunc, NoBlending, NoColorSpace, NoToneMapping, Node, NodeAccess, NodeAttribute, NodeBuilder, NodeCache, NodeCode, NodeFrame, NodeFunctionInput, NodeLoader, NodeMaterial, NodeMaterialInstance, NodeMaterialLoader, NodeObjectLoader, NodeUniform, NodeUpdateType, NodeVar, NodeVarying, NormalBlending, NotEqualCompare, NotEqualDepth, NotEqualStencilFunc, ObjectLoader, OneFactor, OneMinusConstantAlphaFactor, OneMinusConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, PCFShadowMap, PCFSoftShadowMap, ParameterNode, PerspectiveCamera, PhongLightingModel, PhysicalLightingModel, Plane, PlaneGeometry, PointLight, PointLightNode, PointsMaterial, PointsNodeMaterial, PostProcessing, ProjectorLight, ProjectorLightNode, QuadMesh, Quaternion, R11_EAC_Format, RED_GREEN_RGTC2_Format, RED_RGTC1_Format, REVISION, RG11_EAC_Format, RGBAFormat, RGBAIntegerFormat, RGBA_ASTC_10x10_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_BPTC_Format, RGBA_ETC2_EAC_Format, RGBA_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGBFormat, RGBIntegerFormat, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGB_PVRTC_2BPPV1_Format, RGB_PVRTC_4BPPV1_Format, RGB_S3TC_DXT1_Format, RGFormat, RGIntegerFormat, ReadbackBuffer, RectAreaLight, RectAreaLightNode, RedFormat, RedIntegerFormat, ReinhardToneMapping, RenderObjectRefreshType, RenderPipeline, RenderTarget, Renderer, RepeatWrapping, ReplaceStencilOp, ReverseSubtractEquation, SIGNED_R11_EAC_Format, SIGNED_RED_GREEN_RGTC2_Format, SIGNED_RED_RGTC1_Format, SIGNED_RG11_EAC_Format, SRGBColorSpace, SRGBTransfer, Scene, ShadowMaterial, ShadowNodeMaterial, ShortType, SphereGeometry, SpotLight, SpotLightNode, SpriteMaterial, SpriteNodeMaterial, SrcAlphaFactor, SrcAlphaSaturateFactor, SrcColorFactor, StackTrace, StandardDrawingPipeline, StandardNodeLibrary, Storage3DTexture, StorageArrayTexture, StorageBufferAttribute, StorageTexture, SubtractEquation, SubtractiveBlending, TempNode, Texture, TextureNode, Uint16BufferAttribute, Uint32BufferAttribute, UnsignedByteType, UnsignedInt101111Type, UnsignedInt248Type, UnsignedInt5999Type, UnsignedIntType, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedShortType, VSMShadowMap, VarNode, Vector2, Vector3, Vector4, VolumeNodeMaterial, WGSLNodeBuilder, WebGLBackend, WebGLCapabilities, WebGLCoordinateSystem, WebGPUBackend, WebGPUCoordinateSystem, WebGPURenderer, WebXRController, ZeroFactor, ZeroStencilOp, createCanvasElement, defaultBuildStages, error, shaderStages, vectorComponents, warn, warnOnce };
+export { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveBlending, AgXToneMapping, AlphaFormat, AlwaysCompare, AlwaysDepth, AlwaysStencilFunc, AmbientLight, AmbientLightNode, AnalyticLightNode, ArrayCamera, BackSide, Backend, BasicEnvironmentNode, BasicLightMapNode, BasicNodeLibrary, BoxGeometry, BundleGroup, ByteType, CanvasTarget, CineonToneMapping, ClampToEdgeWrapping, ClippingGroup, CodeNode, Color, ColorManagement, Compatibility, ConstantAlphaFactor, ConstantColorFactor, CubeCamera, CubeMapNode, CubeReflectionMapping, CubeRefractionMapping, CubeRenderTarget, CubeTexture, CullFaceBack, CullFaceFront, CullFaceNone, CustomBlending, CylinderGeometry, Data3DTexture, DataTexture, DecrementStencilOp, DecrementWrapStencilOp, DepthFormat, DepthStencilFormat, DepthTexture, DirectRenderPipeline, DirectionalLight, DirectionalLightNode, DoubleSide, DstAlphaFactor, DstColorFactor, DynamicDrawUsage, EnvironmentNode, EqualCompare, EqualDepth, EqualStencilFunc, EquirectangularReflectionMapping, EquirectangularRefractionMapping, EventDispatcher, ExpressionNode, FileLoader, FloatType, FramebufferTexture, FrontSide, Frustum, FrustumArray, FunctionNode, GLSLNodeBuilder, GLSLNodeParser, GPUTimer, GreaterCompare, GreaterDepth, GreaterEqualCompare, GreaterEqualDepth, GreaterEqualStencilFunc, GreaterStencilFunc, Group, HalfFloatType, HemisphereLight, HemisphereLightNode, IESSpotLight, IESSpotLightNode, IncrementStencilOp, IncrementWrapStencilOp, IndirectStorageBufferAttribute, InspectorBase, IntType, InvertStencilOp, KeepStencilOp, LessCompare, LessDepth, LessEqualCompare, LessEqualDepth, LessEqualStencilFunc, LessStencilFunc, LightProbeNode, Lighting, LightingModel, LightingNode, LightsNode, Line2NodeMaterial, LineBasicMaterial, LineBasicNodeMaterial, LineDashedMaterial, LineDashedNodeMaterial, LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, LinearSRGBColorSpace, LinearToneMapping, LinearTransfer, Loader, Material, MaterialBlending, MaterialLoader, Matrix2, Matrix3, Matrix4, MaxEquation, Mesh, MeshBasicMaterial, MeshBasicNodeMaterial, MeshLambertMaterial, MeshLambertNodeMaterial, MeshMatcapMaterial, MeshMatcapNodeMaterial, MeshNormalMaterial, MeshNormalNodeMaterial, MeshPhongMaterial, MeshPhongNodeMaterial, MeshPhysicalMaterial, MeshPhysicalNodeMaterial, MeshSSSNodeMaterial, MeshStandardMaterial, MeshStandardNodeMaterial, MeshToonMaterial, MeshToonNodeMaterial, MinEquation, MirroredRepeatWrapping, MixOperation, MultiplyBlending, MultiplyOperation, NearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, NeutralToneMapping, NeverCompare, NeverDepth, NeverStencilFunc, NoBlending, NoColorSpace, NoToneMapping, Node, NodeAccess, NodeAttribute, NodeBuilder, NodeCache, NodeCode, NodeFrame, NodeFunctionInput, NodeLoader, NodeMaterial, NodeMaterialInstance, NodeMaterialLoader, NodeObjectLoader, NodeUniform, NodeUpdateType, NodeVar, NodeVarying, NormalBlending, NotEqualCompare, NotEqualDepth, NotEqualStencilFunc, ObjectLoader, OneFactor, OneMinusConstantAlphaFactor, OneMinusConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, PCFShadowMap, PCFSoftShadowMap, PMREMGenerator, ParameterNode, PerspectiveCamera, PhongLightingModel, PhysicalLightingModel, Plane, PlaneGeometry, PointLight, PointLightNode, PointsMaterial, PointsNodeMaterial, PostProcessing, ProjectorLight, ProjectorLightNode, QuadMesh, Quaternion, R11_EAC_Format, RED_GREEN_RGTC2_Format, RED_RGTC1_Format, REVISION, RG11_EAC_Format, RGBAFormat, RGBAIntegerFormat, RGBA_ASTC_10x10_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_BPTC_Format, RGBA_ETC2_EAC_Format, RGBA_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGBFormat, RGBIntegerFormat, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGB_PVRTC_2BPPV1_Format, RGB_PVRTC_4BPPV1_Format, RGB_S3TC_DXT1_Format, RGFormat, RGIntegerFormat, ReadbackBuffer, RectAreaLight, RectAreaLightNode, RedFormat, RedIntegerFormat, ReinhardToneMapping, RenderObjectRefreshType, RenderPipeline, RenderTarget, Renderer, RepeatWrapping, ReplaceStencilOp, ReverseSubtractEquation, SIGNED_R11_EAC_Format, SIGNED_RED_GREEN_RGTC2_Format, SIGNED_RED_RGTC1_Format, SIGNED_RG11_EAC_Format, SRGBColorSpace, SRGBTransfer, Scene, ShadowMaterial, ShadowNodeMaterial, ShortType, SphereGeometry, SpotLight, SpotLightNode, SpriteMaterial, SpriteNodeMaterial, SrcAlphaFactor, SrcAlphaSaturateFactor, SrcColorFactor, StackTrace, StandardDrawingPipeline, StandardNodeLibrary, Storage3DTexture, StorageArrayTexture, StorageBufferAttribute, StorageTexture, SubtractEquation, SubtractiveBlending, TempNode, Texture, TextureNode, Uint16BufferAttribute, Uint32BufferAttribute, UnsignedByteType, UnsignedInt101111Type, UnsignedInt248Type, UnsignedInt5999Type, UnsignedIntType, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedShortType, VSMShadowMap, VarNode, Vector2, Vector3, Vector4, VolumeNodeMaterial, WGSLNodeBuilder, WebGLBackend, WebGLCapabilities, WebGLCoordinateSystem, WebGPUBackend, WebGPUCoordinateSystem, WebGPURenderer, WebXRController, ZeroFactor, ZeroStencilOp, createCanvasElement, defaultBuildStages, error, shaderStages, vectorComponents, warn, warnOnce };

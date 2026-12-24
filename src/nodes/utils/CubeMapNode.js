@@ -95,11 +95,13 @@ class CubeMapNode extends Node {
 
 				if ( mapping === EquirectangularReflectionMapping || mapping === EquirectangularRefractionMapping ) {
 
+					const cache = _getCache( renderer );
+
 					// check for converted cubemap map
 
-					if ( _cache.has( texture ) ) {
+					if ( cache.has( texture ) ) {
 
-						const cubeMap = _cache.get( texture ).texture;
+						const cubeMap = cache.get( texture ).texture;
 
 						mapTextureMapping( cubeMap, texture.mapping );
 						this._cubeTexture = cubeMap;
@@ -118,9 +120,18 @@ class CubeMapNode extends Node {
 							mapTextureMapping( renderTarget.texture, texture.mapping );
 							this._cubeTexture = renderTarget.texture;
 
-							_cache.set( texture, renderTarget );
+							cache.set( texture, renderTarget );
 
-							texture.addEventListener( 'dispose', onTextureDispose );
+							const onDispose = () => {
+
+								texture.removeEventListener( 'dispose', onDispose );
+
+								cache.delete( texture );
+								renderTarget.dispose();
+
+							};
+
+							texture.addEventListener( 'dispose', onDispose );
 
 						} else {
 
@@ -179,32 +190,6 @@ function isEquirectangularMapReady( image ) {
 }
 
 /**
- * This function is executed when `dispose()` is called on the equirectangular
- * texture. In this case, the generated cube map with its render target
- * is deleted as well.
- *
- * @private
- * @param {Object} event - The event object.
- */
-function onTextureDispose( event ) {
-
-	const texture = event.target;
-
-	texture.removeEventListener( 'dispose', onTextureDispose );
-
-	const renderTarget = _cache.get( texture );
-
-	if ( renderTarget !== undefined ) {
-
-		_cache.delete( texture );
-
-		renderTarget.dispose();
-
-	}
-
-}
-
-/**
  * This function makes sure the generated cube map uses the correct
  * texture mapping that corresponds to the equirectangular original.
  *
@@ -223,6 +208,28 @@ function mapTextureMapping( texture, mapping ) {
 		texture.mapping = CubeRefractionMapping;
 
 	}
+
+}
+
+/**
+ * Returns the cache that stores the generated cube maps of the given renderer.
+ *
+ * @private
+ * @param {Renderer} renderer - The renderer.
+ * @return {WeakMap<Texture, CubeRenderTarget>} The cube map cache.
+ */
+function _getCache( renderer ) {
+
+	let rendererCache = _cache.get( renderer );
+
+	if ( rendererCache === undefined ) {
+
+		rendererCache = new WeakMap();
+		_cache.set( renderer, rendererCache );
+
+	}
+
+	return rendererCache;
 
 }
 

@@ -124,6 +124,7 @@ function WebGLOutput( type, width, height, antialias, depth, stencil ) {
 	let _savedRenderTarget = null;
 	let _effects = [];
 	let _hasRenderPass = false;
+	let _lastTime = performance.now();
 
 	this.setSize = function ( width, height ) {
 
@@ -239,12 +240,17 @@ function WebGLOutput( type, width, height, antialias, depth, stencil ) {
 
 	};
 
-	this.end = function ( renderer, deltaTime ) {
+	this.end = function ( renderer ) {
 
 		// restore tone mapping
 		renderer.toneMapping = _savedToneMapping;
 
 		_isCompositing = true;
+
+		// effects receive the time since the previous frame in seconds
+		const time = performance.now();
+		const deltaTime = ( time - _lastTime ) / 1000;
+		_lastTime = time;
 
 		// run post-processing effects - the scene lives in the multisampled targetScene,
 		// effects ping-pong between the single-sampled targetA and targetB

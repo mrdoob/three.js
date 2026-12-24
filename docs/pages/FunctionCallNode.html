@@ -58,6 +58,13 @@ this logic.</p></div>
 					</div>
 				</div>
 				<div class="member">
+					<h3 class="name" id="isFunctionCallNode" translate="no">.<a href="#isFunctionCallNode">isFunctionCallNode</a><span class="type-signature"> : boolean</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>This flag can be used for type testing.</p>
+						<p>Default is <code>true</code>.</p>
+					</div>
+				</div>
+				<div class="member">
 					<h3 class="name" id="parameters" translate="no">.<a href="#parameters">parameters</a><span class="type-signature"> : Object.&lt;string, <a href="Node.html">Node</a>></span> </h3>
 					<div class="description">
 						<p>The parameters of the function call.</p>
@@ -128,6 +135,48 @@ this logic.</p></div>
 						</div>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The parameters of this node.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="isPure" translate="no">.<a href="#isPure">isPure</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Whether the called function is pure, see <a href="FunctionNode.html#isPure">FunctionNode#isPure</a>.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether the called function is pure.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="isSetup" translate="no">.<a href="#isSetup">isSetup</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Whether this call has been set up in the current build.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether this call has been set up.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="setParameters" translate="no">.<a href="#setParameters">setParameters</a><span class="signature">( parameters : <span class="param-type">Object.&lt;string, <a href="Node.html">Node</a>></span> )</span><span class="type-signature"> : <a href="FunctionCallNode.html">FunctionCallNode</a></span> </h3>

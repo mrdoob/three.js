@@ -30,6 +30,12 @@ The function node.
 
 Default is `null`.
 
+### .isFunctionCallNode : boolean (readonly)
+
+This flag can be used for type testing.
+
+Default is `true`.
+
 ### .parameters : Object.<string, Node>
 
 The parameters of the function call.
@@ -71,6 +77,26 @@ The name of the member.
 Returns the parameters of the function call node.
 
 **Returns:** The parameters of this node.
+
+### .isPure( builder : NodeBuilder ) : boolean
+
+Whether the called function is pure, see [FunctionNode#isPure](FunctionNode.html#isPure).
+
+**builder**
+
+The current node builder.
+
+**Returns:** Whether the called function is pure.
+
+### .isSetup( builder : NodeBuilder ) : boolean
+
+Whether this call has been set up in the current build.
+
+**builder**
+
+The current node builder.
+
+**Returns:** Whether this call has been set up.
 
 ### .setParameters( parameters : Object.<string, Node> ) : FunctionCallNode
 

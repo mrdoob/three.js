@@ -17,11 +17,15 @@
 				<iframe id="viewer" src="../scenes/geometry-browser.html#TubeGeometry"></iframe>
 				<h2>Code Example</h2>
 				<div translate="no"><pre><code class="language-js">class CustomSinCurve extends THREE.Curve {
+	constructor( scale = 1 ) {
+		super();
+		this.scale = scale;
+	}
 	getPoint( t, optionalTarget = new THREE.Vector3() ) {
 		const tx = t * 3 - 1.5;
 		const ty = Math.sin( 2 * Math.PI * t );
 		const tz = 0;
-		return optionalTarget.set( tx, ty, tz );
+		return optionalTarget.set( tx, ty, tz ).multiplyScalar( this.scale );
 	}
 }
 const path = new CustomSinCurve( 10 );
@@ -92,11 +96,29 @@ scene.add( mesh );
 				</div>
 				<h2 class="subsection-title">Properties</h2>
 				<div class="member">
+					<h3 class="name" id="binormals" translate="no">.<a href="#binormals">binormals</a><span class="type-signature"> : Array.&lt;<a href="Vector3.html">Vector3</a>></span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The binormals of the Frenet frames along the path.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="normals" translate="no">.<a href="#normals">normals</a><span class="type-signature"> : Array.&lt;<a href="Vector3.html">Vector3</a>></span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The normals of the Frenet frames along the path.</p>
+					</div>
+				</div>
+				<div class="member">
 					<h3 class="name" id="parameters" translate="no">.<a href="#parameters">parameters</a><span class="type-signature"> : Object</span> </h3>
 					<div class="description">
 						<p>Holds the constructor parameters that have been
 used to generate the geometry. Any modification
 after instantiation does not change the geometry.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="tangents" translate="no">.<a href="#tangents">tangents</a><span class="type-signature"> : Array.&lt;<a href="Vector3.html">Vector3</a>></span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The tangents of the Frenet frames along the path.</p>
 					</div>
 				</div>
 				<h2 class="subsection-title">Static Methods</h2>
