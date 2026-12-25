@@ -1,7 +1,7 @@
 // debugger tools
 // import 'https://greggman.github.io/webgpu-avoid-redundant-state-setting/webgpu-check-redundant-state-setting.js';
 
-import { GPUFeatureName, GPULoadOp, GPUStoreOp, GPUIndexFormat, GPUTextureViewDimension, GPUFeatureMap, GPUShaderStage } from './utils/WebGPUConstants.js';
+import { GPUFeatureName, GPULoadOp, GPUStoreOp, GPUIndexFormat, GPUTextureFormat, GPUTextureViewDimension, GPUFeatureMap, GPUShaderStage } from './utils/WebGPUConstants.js';
 
 import WGSLNodeBuilder from './nodes/WGSLNodeBuilder.js';
 import Backend from '../common/Backend.js';
@@ -13,8 +13,9 @@ import WebGPUCapabilities from './utils/WebGPUCapabilities.js';
 import WebGPUPipelineUtils from './utils/WebGPUPipelineUtils.js';
 import WebGPUTextureUtils from './utils/WebGPUTextureUtils.js';
 
-import { WebGPUCoordinateSystem, REVISION, HalfFloatType, Compatibility, CustomBlending } from '../../constants.js';
+import { WebGPUCoordinateSystem, REVISION, HalfFloatType, Compatibility, CustomBlending, LinearSRGBColorSpace, SRGBColorSpace } from '../../constants.js';
 import { Color } from '../../math/Color.js';
+import { ColorManagement } from '../../math/ColorManagement.js';
 import WebGPUTimestampQueryPool from './utils/WebGPUTimestampQueryPool.js';
 import { error, warnOnce } from '../../utils.js';
 
@@ -302,6 +303,7 @@ class WebGPUBackend extends Backend {
 	 * @param {GPUTexture} colorTexture - The shared XR color GPUTexture.
 	 * @param {?Array<Object>} [viewDescriptors=null] - Optional view descriptors, one per XR view. Used for both the color and depth textures.
 	 * @param {?GPUTexture} [depthTexture=null] - Optional shared XR depth-stencil GPUTexture.
+	 * @return {Promise<void>|undefined} The pending validation of the sRGB attachment view, if probed.
 	 */
 	setXRRenderTargetTextures( renderTarget, colorTexture, viewDescriptors = null, depthTexture = null ) {
 
@@ -325,6 +327,91 @@ class WebGPUBackend extends Backend {
 			depthTextureData.initialized = true;
 
 		}
+
+		// The probe result is kept with the render target, which lasts for the XR session. The texture data is
+		// recreated whenever the target's attachments are reallocated, e.g. when its sample count changes.
+		const renderTargetData = this.get( renderTarget );
+
+		if ( renderTargetData.xrColorViewFormat !== undefined ) return;
+
+		renderTargetData.xrColorViewFormat = null;
+		const format = this.getSRGBViewFormat( colorTexture.format );
+		const canCopy = ( colorTexture.usage & GPUTextureUsage.COPY_SRC ) !== 0 &&
+			( depthTexture === null || ( depthTexture.usage & GPUTextureUsage.COPY_SRC ) !== 0 );
+
+		// Alpha-blended XR requires the output pass to premultiply in sRGB.
+		if ( format === undefined || ! canCopy || this.compatibilityMode || this.renderer.xr.getEnvironmentBlendMode() === 'alpha-blend' ) return;
+
+		// Probe once while the texture is valid. Older runtimes expose only the base format.
+		this.device.pushErrorScope( 'validation' );
+		colorTexture.createView( { dimension: GPUTextureViewDimension.TwoD, arrayLayerCount: 1, ...viewDescriptors?.[ 0 ], format, usage: GPUTextureUsage.RENDER_ATTACHMENT } );
+		return this.device.popErrorScope().then( ( error ) => {
+
+			if ( error === null ) renderTargetData.xrColorViewFormat = format;
+
+		} );
+
+	}
+
+	/**
+	 * Returns the compatible sRGB view format for an XR layer color format.
+	 * @param {string} format - The base GPU texture format.
+	 * @return {string|undefined} The compatible sRGB view format.
+	 */
+	getSRGBViewFormat( format ) {
+
+		if ( format === GPUTextureFormat.RGBA8Unorm ) return GPUTextureFormat.RGBA8UnormSRGB;
+		if ( format === GPUTextureFormat.BGRA8Unorm ) return GPUTextureFormat.BGRA8UnormSRGB;
+
+	}
+
+	/**
+	 * Returns the native XR attachment format for the requested output color space.
+	 * @param {?RenderTarget} target - The output target.
+	 * @return {string|undefined} The sRGB view format, when available.
+	 */
+	getOutputColorViewFormat( target ) {
+
+		const format = target && this.get( target ).xrColorViewFormat;
+		if ( ! format ) return;
+
+		const renderer = this.renderer;
+		// Direct stereo rendering requires layered depth and does not configure stencil.
+		if ( renderer.depth && ! renderer.stencil && ColorManagement.enabled &&
+			ColorManagement.workingColorSpace === LinearSRGBColorSpace && renderer.currentColorSpace === SRGBColorSpace ) {
+
+			return format;
+
+		}
+
+	}
+
+	/**
+	 * Selects the XR attachments before rendering to the output target.
+	 * @param {boolean} needsFrameBufferTarget - Whether a separate output pass is needed.
+	 * @return {?RenderTarget} The direct output target, if it handles color conversion.
+	 */
+	configureOutputRenderTarget( needsFrameBufferTarget ) {
+
+		const renderer = this.renderer;
+		const target = renderer.getOutputRenderTarget();
+		if ( ! target?.texture || ! renderer.isOutputTarget ) return null;
+
+		const textureData = this.get( target.texture );
+		if ( ! textureData.externalTexture ) return null;
+
+		const viewFormat = needsFrameBufferTarget ? undefined : this.getOutputColorViewFormat( target );
+		textureData.format = viewFormat ?? textureData.texture.format;
+
+		if ( renderer.xr.isPresenting ) {
+
+			// The compositor depth texture is single-sample.
+			target.depthBuffer = ! needsFrameBufferTarget;
+			target.samples = target.depthBuffer && target._autoAllocateDepthBuffer !== false ? renderer.samples : 0;
+
+		}
+
+		return viewFormat ? target : null;
 
 	}
 
@@ -630,12 +717,19 @@ class WebGPUBackend extends Backend {
 		const viewDescriptors = textureData.xrViewDescriptors;
 		const viewCount = Math.max( viewDescriptors?.length || 0, renderContext.activeCubeFace + 1, 1 );
 		const msaaTextures = this._getExternalMSAATextures( renderContext, textureData, viewCount );
+		const xrColorViewFormat = this.get( renderContext.renderTarget ).xrColorViewFormat;
+		const format = xrColorViewFormat === textureData.format ? textureData.format : undefined;
+		const usage = format === undefined ? undefined : GPUTextureUsage.RENDER_ATTACHMENT;
 
 		if ( viewDescriptors && camera !== null && camera.isArrayCamera === true ) {
 
 			for ( let i = 0; i < viewDescriptors.length; i ++ ) {
 
-				const textureView = textureData.texture.createView( viewDescriptors[ i ] );
+				Object.assign( _viewDescriptor, viewDescriptors[ i ] );
+				_viewDescriptor.format = format ?? _viewDescriptor.format;
+				_viewDescriptor.usage = usage ?? _viewDescriptor.usage;
+				const textureView = textureData.texture.createView( _viewDescriptor );
+				_viewDescriptor.reset();
 
 				textureViews.push( {
 					view: msaaTextures !== null ? msaaTextures[ i ].createView() : textureView,
@@ -650,8 +744,10 @@ class WebGPUBackend extends Backend {
 			const layer = renderContext.activeCubeFace;
 			const textureView = textureData.texture.createView( {
 				dimension: GPUTextureViewDimension.TwoD,
-				baseArrayLayer: layer,
-				arrayLayerCount: 1
+				baseArrayLayer: viewDescriptors?.[ layer ]?.baseArrayLayer ?? layer,
+				arrayLayerCount: 1,
+				format,
+				usage
 			} );
 
 			textureViews.push( {
@@ -1771,6 +1867,28 @@ class WebGPUBackend extends Backend {
 	 * @param {?RenderContext} [renderTargetContext=null] - The render context of the current set render target.
 	 */
 	clear( color, depth, stencil, renderTargetContext = null ) {
+
+		const texture = renderTargetContext?.textures?.[ 0 ];
+		const data = texture && this.get( texture );
+		const renderTarget = renderTargetContext?.renderTarget;
+		const xrColorViewFormat = renderTarget ? this.get( renderTarget ).xrColorViewFormat : undefined;
+		const views = xrColorViewFormat && data?.format === xrColorViewFormat ? data.xrViewDescriptors : null;
+		if ( ! views || views.length <= 1 ) return this._clear( color, depth, stencil, renderTargetContext );
+
+		const activeCubeFace = renderTargetContext.activeCubeFace;
+
+		for ( let i = 0; i < views.length; i ++ ) {
+
+			renderTargetContext.activeCubeFace = i;
+			this._clear( color, depth, stencil, renderTargetContext );
+
+		}
+
+		renderTargetContext.activeCubeFace = activeCubeFace;
+
+	}
+
+	_clear( color, depth, stencil, renderTargetContext ) {
 
 		const device = this.device;
 		const renderer = this.renderer;
@@ -3207,16 +3325,20 @@ class WebGPUBackend extends Backend {
 		const renderContextData = this.get( renderContext );
 
 		let sourceGPU = null;
+		let sourceViewFormat;
 
 		if ( renderContext.renderTarget ) {
 
 			if ( texture.isDepthTexture ) {
 
-				sourceGPU = this.get( renderContext.depthTexture ).texture;
+				const depthTextureData = this.get( renderContext.depthTexture );
+				sourceGPU = depthTextureData.xrDepthTexture ?? depthTextureData.texture;
 
 			} else {
 
-				sourceGPU = this.get( renderContext.textures[ 0 ] ).texture;
+				const colorTextureData = this.get( renderContext.textures[ 0 ] );
+				sourceGPU = colorTextureData.texture;
+				sourceViewFormat = colorTextureData.format;
 
 			}
 
@@ -3236,7 +3358,8 @@ class WebGPUBackend extends Backend {
 
 		const destinationGPU = this.get( texture ).texture;
 
-		if ( sourceGPU.format !== destinationGPU.format ) {
+		// Copy the encoded bytes to the matching sRGB format so sampling decodes them.
+		if ( sourceGPU.format !== destinationGPU.format && sourceViewFormat !== destinationGPU.format ) {
 
 			error( 'WebGPUBackend: copyFramebufferToTexture: Source and destination formats do not match.', sourceGPU.format, destinationGPU.format );
 
