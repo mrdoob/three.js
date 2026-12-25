@@ -33,7 +33,6 @@ function createColorManagement() {
 		 *	- luminanceCoefficients: RGB luminance coefficients
 		 *
 		 * Optional:
-		 *  - outputColorSpaceConfig: { drawingBufferColorSpace: ColorSpace, toneMappingMode: 'extended' | 'standard' }
 		 *  - workingColorSpaceConfig: { unpackColorSpace: ColorSpace }
 		 *
 		 * Reference:
@@ -102,12 +101,6 @@ function createColorManagement() {
 
 		},
 
-		getToneMappingMode: function ( colorSpace ) {
-
-			return this.spaces[ colorSpace ].outputColorSpaceConfig.toneMappingMode || 'standard';
-
-		},
-
 		getLuminanceCoefficients: function ( target, colorSpace = this.workingColorSpace ) {
 
 			return target.fromArray( this.spaces[ colorSpace ].luminanceCoefficients );
@@ -154,12 +147,6 @@ function createColorManagement() {
 
 		},
 
-		_getDrawingBufferColorSpace: function ( colorSpace ) {
-
-			return this.spaces[ colorSpace ].outputColorSpaceConfig.drawingBufferColorSpace;
-
-		},
-
 		_getUnpackColorSpace: function ( colorSpace = this.workingColorSpace ) {
 
 			return this.spaces[ colorSpace ].workingColorSpaceConfig.unpackColorSpace;
@@ -185,8 +172,7 @@ function createColorManagement() {
 			toXYZ: LINEAR_REC709_TO_XYZ,
 			fromXYZ: XYZ_TO_LINEAR_REC709,
 			luminanceCoefficients: REC709_LUMINANCE_COEFFICIENTS,
-			workingColorSpaceConfig: { unpackColorSpace: SRGBColorSpace },
-			outputColorSpaceConfig: { drawingBufferColorSpace: SRGBColorSpace }
+			workingColorSpaceConfig: { unpackColorSpace: SRGBColorSpace }
 		},
 
 		[ SRGBColorSpace ]: {
@@ -195,8 +181,7 @@ function createColorManagement() {
 			transfer: SRGBTransfer,
 			toXYZ: LINEAR_REC709_TO_XYZ,
 			fromXYZ: XYZ_TO_LINEAR_REC709,
-			luminanceCoefficients: REC709_LUMINANCE_COEFFICIENTS,
-			outputColorSpaceConfig: { drawingBufferColorSpace: SRGBColorSpace }
+			luminanceCoefficients: REC709_LUMINANCE_COEFFICIENTS
 		},
 
 	} );
