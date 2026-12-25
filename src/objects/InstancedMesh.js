@@ -321,6 +321,8 @@ class InstancedMesh extends Mesh {
 
 		}
 
+		_mesh.morphTargetInfluences = undefined;
+
 	}
 
 	/**
