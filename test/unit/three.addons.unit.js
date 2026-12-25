@@ -6,6 +6,8 @@ import './addons/utils/GaussianSplatUtils.tests.js';
 import './addons/utils/unwrapUVs.tests.js';
 import './addons/utils/SeamStitchGenerator.tests.js';
 import './addons/lighting/LightMapper.tests.js';
+import './addons/lighting/ManyLights.tests.js';
+import './addons/lighting/LightBins.tests.js';
 import './addons/math/ColorConverter.tests.js';
 import './addons/math/ColorSpaces.tests.js';
 import './addons/math/Octree.tests.js';
