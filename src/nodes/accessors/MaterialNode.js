@@ -405,7 +405,7 @@ class MaterialNode extends Node {
 
 			const retroreflectivityNode = this.getFloat( scope );
 
-			if ( material.retroreflectivityMap && material.retroreflectivityMap.isTexture === true ) {
+			if ( material.retroreflectivityMap ) {
 
 				node = retroreflectivityNode.mul( this.getTexture( scope ).r );
 
