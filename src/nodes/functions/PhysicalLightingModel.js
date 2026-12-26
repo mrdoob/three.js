@@ -905,7 +905,7 @@ class PhysicalLightingModel extends LightingModel {
 	 */
 	ambientOcclusion( builder ) {
 
-		const { ambientOcclusion, reflectedLight } = builder.context;
+		const { ambientOcclusion, reflectedLight, getSO } = builder.context;
 
 		const computeSpecularOcclusion = ( normal, roughness ) => {
 
@@ -914,7 +914,9 @@ class PhysicalLightingModel extends LightingModel {
 			const aoNV = dotNV.add( ambientOcclusion );
 			const aoExp = roughness.mul( - 16.0 ).oneMinus().negate().exp2();
 
-			return ambientOcclusion.sub( aoNV.pow( aoExp ).oneMinus() ).clamp();
+			const soNode = ambientOcclusion.sub( aoNV.pow( aoExp ).oneMinus() ).clamp();
+
+			return getSO ? getSO( { node: soNode, normal, roughness }, builder ) : soNode;
 
 		};
 

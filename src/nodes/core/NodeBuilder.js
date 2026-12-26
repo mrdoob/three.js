@@ -1225,6 +1225,7 @@ class NodeBuilder {
 		delete context.getOutput;
 		delete context.getTextureLevel;
 		delete context.ao;
+		delete context.getSO;
 		delete context.indirectDiffuse;
 		delete context.indirectSpecular;
 		delete context.shadow;
