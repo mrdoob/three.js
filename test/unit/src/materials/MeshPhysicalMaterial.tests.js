@@ -1,6 +1,7 @@
 import { MeshPhysicalMaterial } from '../../../../src/materials/MeshPhysicalMaterial.js';
 
 import { Material } from '../../../../src/materials/Material.js';
+import { Texture } from '../../../../src/textures/Texture.js';
 
 export default QUnit.module( 'Materials', () => {
 
@@ -68,6 +69,22 @@ export default QUnit.module( 'Materials', () => {
 
 			assert.strictEqual( json.retroreflectivity, 0.25, 'toJSON() serializes retroreflectivity.' );
 			assert.strictEqual( object.retroreflectivity, 0.25, 'fromJSON() restores retroreflectivity.' );
+
+		} );
+
+		QUnit.test( 'retroreflectivityMap', ( assert ) => {
+
+			const texture = new Texture();
+			const source = new MeshPhysicalMaterial( { retroreflectivityMap: texture } );
+			assert.strictEqual( new MeshPhysicalMaterial().retroreflectivityMap, null, 'retroreflectivityMap defaults to null.' );
+
+			const copy = new MeshPhysicalMaterial().copy( source );
+			assert.strictEqual( copy.retroreflectivityMap, texture, 'copy() preserves retroreflectivityMap.' );
+
+			const json = source.toJSON();
+			const object = new MeshPhysicalMaterial().fromJSON( json, { [ texture.uuid ]: texture } );
+			assert.strictEqual( json.retroreflectivityMap, texture.uuid, 'toJSON() serializes retroreflectivityMap.' );
+			assert.strictEqual( object.retroreflectivityMap, texture, 'fromJSON() restores retroreflectivityMap.' );
 
 		} );
 

@@ -500,6 +500,14 @@ function WebGLMaterials( renderer, properties ) {
 
 			uniforms.retroreflectivity.value = material.retroreflectivity;
 
+			if ( material.retroreflectivityMap ) {
+
+				uniforms.retroreflectivityMap.value = material.retroreflectivityMap;
+
+				refreshTransformUniform( material.retroreflectivityMap, uniforms.retroreflectivityMapTransform );
+
+			}
+
 		}
 
 		if ( material.iridescence > 0 ) {

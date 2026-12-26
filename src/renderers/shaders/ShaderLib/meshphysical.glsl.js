@@ -109,6 +109,10 @@ uniform float opacity;
 
 #ifdef USE_RETROREFLECTION
 	uniform float retroreflectivity;
+
+	#ifdef USE_RETROREFLECTIVITYMAP
+		uniform sampler2D retroreflectivityMap;
+	#endif
 #endif
 
 #ifdef USE_IRIDESCENCE

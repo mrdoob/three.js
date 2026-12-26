@@ -89,6 +89,11 @@ export default /* glsl */`
 	vIridescenceThicknessMapUv = ( iridescenceThicknessMapTransform * vec3( IRIDESCENCE_THICKNESSMAP_UV, 1 ) ).xy;
 
 #endif
+#ifdef USE_RETROREFLECTIVITYMAP
+
+	vRetroreflectivityMapUv = ( retroreflectivityMapTransform * vec3( RETROREFLECTIVITYMAP_UV, 1 ) ).xy;
+
+#endif
 #ifdef USE_SHEEN_COLORMAP
 
 	vSheenColorMapUv = ( sheenColorMapTransform * vec3( SHEEN_COLORMAP_UV, 1 ) ).xy;
