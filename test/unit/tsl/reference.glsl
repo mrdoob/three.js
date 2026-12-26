@@ -268,9 +268,9 @@ float nodeVar1;
 float externalValue;
 result = 0.0;
 
-if ( ( nodeUniform0 > 0.5 ) ) {
+if ( nodeUniform0 > 0.5 ) {
 
-	if ( ( nodeVarying0.x > 0.5 ) ) {
+	if ( nodeVarying0.x > 0.5 ) {
 
 		nodeVar1 = 2.0;
 
@@ -306,7 +306,7 @@ bool nodeConst0 = ( nodeUniform0 > 0.5 );
 
 if ( nodeConst0 ) {
 
-	if ( ( nodeVarying0.x > 0.5 ) ) {
+	if ( nodeVarying0.x > 0.5 ) {
 
 		nodeVar1 = 2.0;
 
@@ -349,9 +349,9 @@ float nodeVar0;
 float externalValue;
 result = 0.0;
 
-if ( ( nodeUniform0 > 0.5 ) ) {
+if ( nodeUniform0 > 0.5 ) {
 
-	if ( ( nodeVarying0.x > 0.5 ) ) {
+	if ( nodeVarying0.x > 0.5 ) {
 
 		nodeVar0 = 2.0;
 
@@ -364,7 +364,7 @@ if ( ( nodeUniform0 > 0.5 ) ) {
 	externalValue = nodeVar0;
 	result = externalValue;
 
-	if ( ( nodeUniform1 > 0.5 ) ) {
+	if ( nodeUniform1 > 0.5 ) {
 
 		result = ( result + externalValue );
 
@@ -389,7 +389,7 @@ bool nodeConst0 = ( nodeUniform0 > 0.5 );
 
 if ( nodeConst0 ) {
 
-	if ( ( nodeVarying0.x > 0.5 ) ) {
+	if ( nodeVarying0.x > 0.5 ) {
 
 		nodeVar2 = 0.0;
 
@@ -553,13 +553,13 @@ nodeVar0
 
 float nodeVar0 = 0.5;
 
-if ( ( nodeVar0 < 0.0 ) ) {
+if ( nodeVar0 < 0.0 ) {
 
 	nodeVar0 = -1.0;
 
 } else {
 
-	if ( ( nodeVar0 > 1.0 ) ) {
+	if ( nodeVar0 > 1.0 ) {
 
 		nodeVar0 = 1.0;
 
@@ -578,7 +578,7 @@ nodeVar0
 float nodeVar0;
 nodeVar0 = 0.0;
 
-if ( ( nodeVarying0.x < 0.5 ) ) {
+if ( nodeVarying0.x < 0.5 ) {
 
 	nodeVar0 = 1.0;
 
@@ -586,7 +586,7 @@ if ( ( nodeVarying0.x < 0.5 ) ) {
 
 	uint nodeConst0 = atomicAdd( &nodeVarying1, 1u );
 
-	if ( ( nodeConst0 == 0u ) ) {
+	if ( nodeConst0 == 0u ) {
 
 		nodeVar0 = 2.0;
 
@@ -600,13 +600,13 @@ nodeVar0
 
 float nodeVar0 = 0.0;
 
-if ( ( 2 == 0 ) ) {
+if ( 2 == 0 ) {
 
 	nodeVar0 = 1.0;
 
 } else {
 
-	if ( ( ( 2 == 1 ) || ( 2 == 2 ) ) ) {
+	if ( ( 2 == 1 ) || ( 2 == 2 ) ) {
 
 		nodeVar0 = 2.0;
 
@@ -626,13 +626,13 @@ float nodeVar0 = 0.0;
 
 for ( int i = 0; i < 8; i ++ ) {
 
-	if ( ( i == 2 ) ) {
+	if ( i == 2 ) {
 
 		continue;
 
 	}
 
-	if ( ( i > 5 ) ) {
+	if ( i > 5 ) {
 
 		break;
 
@@ -707,7 +707,7 @@ result
 float result;
 result = 0.0;
 
-if ( ( nodeVarying0.x > 0.5 ) ) {
+if ( nodeVarying0.x > 0.5 ) {
 
 	result = 1.0;
 
@@ -720,7 +720,7 @@ result
 float result;
 result = 0.0;
 
-if ( !( ( nodeVarying0.x > 0.5 ) ) ) {
+if ( !( nodeVarying0.x > 0.5 ) ) {
 
 	result = 2.0;
 
@@ -779,7 +779,7 @@ while ( ( ! done ) ) {
 
 	sum = ( sum + 1 );
 
-	if ( ( sum > 2 ) ) {
+	if ( sum > 2 ) {
 
 		done = true;
 
@@ -803,7 +803,7 @@ for ( int i = 0; i < 3; i ++ ) {
 	sum = ( sum + carried );
 	next = 2;
 
-	if ( ( i < 2 ) ) {
+	if ( i < 2 ) {
 
 		carried = next;
 		sum = ( sum + 1 );
@@ -824,7 +824,7 @@ vec2 nodeVar3;
 vec4 nodeVar4;
 grad = vec2( 1.0, 1.0 );
 
-if ( ( nodeVarying0.y > 0.5 ) ) {
+if ( nodeVarying0.y > 0.5 ) {
 
 	grad = vec2( 0.0 );
 
@@ -947,7 +947,7 @@ res
 float res;
 res = nodeVarying0.x;
 
-if ( ( res > 0.5 ) ) {
+if ( res > 0.5 ) {
 
 	res = ( res + 1.0 );
 
@@ -1140,14 +1140,14 @@ nodeVar0
 
 vec4 nodeVar0 = vec4( 0.0, 0.0, 0.0, 1.0 );
 
-if ( ( nodeVarying0.x < 0.33 ) ) {
+if ( nodeVarying0.x < 0.33 ) {
 
 	mat4 nodeConst0 = ( mat4( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) * inverse( mat4( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) ) );
 	nodeVar0 = vec4( nodeConst0[ 0u ].xyz, 1.0 );
 
 } else {
 
-	if ( ( nodeVarying0.x < 0.66 ) ) {
+	if ( nodeVarying0.x < 0.66 ) {
 
 		mat4 nodeConst0 = ( mat4( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) * inverse( mat4( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) ) );
 		nodeVar0 = vec4( nodeConst0[ 1u ].xyz, 1.0 );
@@ -1157,13 +1157,13 @@ if ( ( nodeVarying0.x < 0.33 ) ) {
 		mat4 nodeConst0 = ( mat4( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) * inverse( mat4( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) ) );
 		nodeVar0 = vec4( nodeConst0[ 2u ].xyz, 1.0 );
 
-		if ( ( nodeVarying0.x < 0.33 ) ) {
+		if ( nodeVarying0.x < 0.33 ) {
 
 			nodeVar0 = vec4( nodeConst0[ 0u ].xyz, 1.0 );
 
 		} else {
 
-			if ( ( nodeVarying0.x < 0.66 ) ) {
+			if ( nodeVarying0.x < 0.66 ) {
 
 				nodeVar0 = vec4( nodeConst0[ 1u ].xyz, 1.0 );
 
@@ -1185,7 +1185,7 @@ nodeVar0
 
 float nodeVar0 = 0.5;
 
-if ( ( nodeVar0 > 0.0 ) ) {
+if ( nodeVar0 > 0.0 ) {
 
 	nodeVar0 = ( nodeVar0 * 2.0 );
 
@@ -1299,7 +1299,7 @@ float nodeVar0 = 0.0;
 
 for ( int i = 0; i < 0; i ++ ) {
 
-	if ( ( nodeVarying0.x < 0.5 ) ) {
+	if ( nodeVarying0.x < 0.5 ) {
 
 		nodeVar1 = 1.0;
 
@@ -1313,7 +1313,7 @@ for ( int i = 0; i < 0; i ++ ) {
 
 }
 
-if ( ( nodeVarying0.x < 0.5 ) ) {
+if ( nodeVarying0.x < 0.5 ) {
 
 	nodeVar2 = 1.0;
 
@@ -1397,7 +1397,7 @@ nodeVar0
 
 float nodeVar0 = 0.0;
 
-if ( ( nodeVarying0.x > 0.5 ) ) {
+if ( nodeVarying0.x > 0.5 ) {
 
 	float nodeVar1 = 0.0;
 
@@ -1574,7 +1574,7 @@ vec4( nodeConst0, nodeVar3 )
 
 float nodeVar0 = 0.0;
 
-if ( ( nodeVarying0.y > 0.5 ) ) {
+if ( nodeVarying0.y > 0.5 ) {
 
 	float nodeConst0 = ( nodeVarying0.x + 1.0 );
 	nodeVar0 = ( nodeConst0 * nodeConst0 );
@@ -1619,7 +1619,7 @@ float total;
 counter = 0.0;
 result = 1.0;
 
-if ( ( nodeVarying0.x > 0.5 ) ) {
+if ( nodeVarying0.x > 0.5 ) {
 
 	counter = ( counter + 1.0 );
 	result = 2.0;
@@ -1652,7 +1652,7 @@ doubled
 float result;
 result = 0.0;
 
-if ( ( nodeVarying0.y > 0.5 ) ) {
+if ( nodeVarying0.y > 0.5 ) {
 
 	result = ( nodeVarying0.x * 2.0 );
 
@@ -1665,7 +1665,7 @@ result
 float result;
 result = nodeVarying0.x;
 
-if ( ( result > 0.5 ) ) {
+if ( result > 0.5 ) {
 
 	result = 0.5;
 
@@ -1724,7 +1724,7 @@ vec4( nodeVar0, 1.0 )
 
 float nodeVar0 = ( 0.25 * nodeVarying0.y );
 
-if ( ( nodeVarying0.x > 0.5 ) ) {
+if ( nodeVarying0.x > 0.5 ) {
 
 	nodeVar0 = ( nodeVar0 * 2.0 );
 
@@ -1789,7 +1789,7 @@ float fn0 ( float value ) {
 
 	nodeVar0 = value;
 
-	if ( ( nodeVar0 > 0.5 ) ) {
+	if ( nodeVar0 > 0.5 ) {
 
 		nodeVar0 = 0.5;
 

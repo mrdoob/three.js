@@ -233,7 +233,11 @@ class ConditionalNode extends Node {
 
 		const negate = ifNode.isDeadCode( builder );
 
-		builder.addFlowCode( `\n${ builder.tab }if ( ${ negate ? `!( ${ nodeSnippet } )` : nodeSnippet } ) {\n\n` ).addFlowTab();
+		// Reuse the parentheses of inline operators. A cached result can be a variable instead.
+		const grouped = condNode.isOperatorNode && nodeSnippet.startsWith( '( ' ) && nodeSnippet.endsWith( ' )' );
+		const condition = grouped ? nodeSnippet : `( ${ nodeSnippet } )`;
+
+		builder.addFlowCode( `\n${ builder.tab }if ${ negate ? `( !${ condition } )` : condition } {\n\n` ).addFlowTab();
 
 		// An immutable condition, i.e. a constant, is the guard of the blocks: blocks of the same parent and guard run together.
 		const condData = builder.getDataFromNode( condNode );

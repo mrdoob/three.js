@@ -285,9 +285,9 @@ var externalValue : f32;
 
 result = 0.0;
 
-if ( ( object.nodeUniform0 > 0.5 ) ) {
+if ( object.nodeUniform0 > 0.5 ) {
 
-	if ( ( nodeVarying0.x > 0.5 ) ) {
+	if ( nodeVarying0.x > 0.5 ) {
 
 		nodeVar1 = 2.0;
 
@@ -324,7 +324,7 @@ let nodeConst0 = ( object.nodeUniform0 > 0.5 );
 
 if ( nodeConst0 ) {
 
-	if ( ( nodeVarying0.x > 0.5 ) ) {
+	if ( nodeVarying0.x > 0.5 ) {
 
 		nodeVar1 = 2.0;
 
@@ -368,9 +368,9 @@ var externalValue : f32;
 
 result = 0.0;
 
-if ( ( object.nodeUniform0 > 0.5 ) ) {
+if ( object.nodeUniform0 > 0.5 ) {
 
-	if ( ( nodeVarying0.x > 0.5 ) ) {
+	if ( nodeVarying0.x > 0.5 ) {
 
 		nodeVar0 = 2.0;
 
@@ -383,7 +383,7 @@ if ( ( object.nodeUniform0 > 0.5 ) ) {
 	externalValue = nodeVar0;
 	result = externalValue;
 
-	if ( ( object.nodeUniform1 > 0.5 ) ) {
+	if ( object.nodeUniform1 > 0.5 ) {
 
 		result = ( result + externalValue );
 
@@ -409,7 +409,7 @@ let nodeConst0 = ( object.nodeUniform0 > 0.5 );
 
 if ( nodeConst0 ) {
 
-	if ( ( nodeVarying0.x > 0.5 ) ) {
+	if ( nodeVarying0.x > 0.5 ) {
 
 		nodeVar2 = 0.0;
 
@@ -578,13 +578,13 @@ nodeVar0
 
 var nodeVar0 : f32 = 0.5;
 
-if ( ( nodeVar0 < 0.0 ) ) {
+if ( nodeVar0 < 0.0 ) {
 
 	nodeVar0 = -1.0;
 
 } else {
 
-	if ( ( nodeVar0 > 1.0 ) ) {
+	if ( nodeVar0 > 1.0 ) {
 
 		nodeVar0 = 1.0;
 
@@ -604,7 +604,7 @@ var nodeVar0 : f32;
 
 nodeVar0 = 0.0;
 
-if ( ( nodeVarying0.x < 0.5 ) ) {
+if ( nodeVarying0.x < 0.5 ) {
 
 	nodeVar0 = 1.0;
 
@@ -612,7 +612,7 @@ if ( ( nodeVarying0.x < 0.5 ) ) {
 
 	let nodeConst0 = atomicAdd( &nodeUniform0.value[ 0u ], 1u );
 
-	if ( ( nodeConst0 == 0u ) ) {
+	if ( nodeConst0 == 0u ) {
 
 		nodeVar0 = 2.0;
 
@@ -626,13 +626,13 @@ nodeVar0
 
 var nodeVar0 : f32 = 0.0;
 
-if ( ( 2 == 0 ) ) {
+if ( 2 == 0 ) {
 
 	nodeVar0 = 1.0;
 
 } else {
 
-	if ( ( ( 2 == 1 ) || ( 2 == 2 ) ) ) {
+	if ( ( 2 == 1 ) || ( 2 == 2 ) ) {
 
 		nodeVar0 = 2.0;
 
@@ -652,13 +652,13 @@ var nodeVar0 : f32 = 0.0;
 
 for ( var i : i32 = 0; i < 8; i ++ ) {
 
-	if ( ( i == 2 ) ) {
+	if ( i == 2 ) {
 
 		continue;
 
 	}
 
-	if ( ( i > 5 ) ) {
+	if ( i > 5 ) {
 
 		break;
 
@@ -736,7 +736,7 @@ var result : f32;
 
 result = 0.0;
 
-if ( ( nodeVarying0.x > 0.5 ) ) {
+if ( nodeVarying0.x > 0.5 ) {
 
 	result = 1.0;
 
@@ -750,7 +750,7 @@ var result : f32;
 
 result = 0.0;
 
-if ( !( ( nodeVarying0.x > 0.5 ) ) ) {
+if ( !( nodeVarying0.x > 0.5 ) ) {
 
 	result = 2.0;
 
@@ -813,7 +813,7 @@ while ( ( ! done ) ) {
 
 	sum = ( sum + 1 );
 
-	if ( ( sum > 2 ) ) {
+	if ( sum > 2 ) {
 
 		done = true;
 
@@ -838,7 +838,7 @@ for ( var i : i32 = 0; i < 3; i ++ ) {
 	sum = ( sum + carried );
 	next = 2;
 
-	if ( ( i < 2 ) ) {
+	if ( i < 2 ) {
 
 		carried = next;
 		sum = ( sum + 1 );
@@ -856,7 +856,7 @@ var nodeVar0 : vec4<f32>;
 
 grad = vec2<f32>( 1.0, 1.0 );
 
-if ( ( nodeVarying0.y > 0.5 ) ) {
+if ( nodeVarying0.y > 0.5 ) {
 
 	grad = vec2<f32>( 0.0 );
 
@@ -976,7 +976,7 @@ var res : f32;
 
 res = nodeVarying0.x;
 
-if ( ( res > 0.5 ) ) {
+if ( res > 0.5 ) {
 
 	res = ( res + 1.0 );
 
@@ -1218,14 +1218,14 @@ fn tsl_inverse_mat4( m : mat4x4<f32> ) -> mat4x4<f32> {
 
 var nodeVar0 : vec4<f32> = vec4<f32>( 0.0, 0.0, 0.0, 1.0 );
 
-if ( ( nodeVarying0.x < 0.33 ) ) {
+if ( nodeVarying0.x < 0.33 ) {
 
 	let nodeConst0 = ( mat4x4<f32>( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) * tsl_inverse_mat4( mat4x4<f32>( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) ) );
 	nodeVar0 = vec4<f32>( nodeConst0[ 0u ].xyz, 1.0 );
 
 } else {
 
-	if ( ( nodeVarying0.x < 0.66 ) ) {
+	if ( nodeVarying0.x < 0.66 ) {
 
 		let nodeConst0 = ( mat4x4<f32>( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) * tsl_inverse_mat4( mat4x4<f32>( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) ) );
 		nodeVar0 = vec4<f32>( nodeConst0[ 1u ].xyz, 1.0 );
@@ -1235,13 +1235,13 @@ if ( ( nodeVarying0.x < 0.33 ) ) {
 		let nodeConst0 = ( mat4x4<f32>( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) * tsl_inverse_mat4( mat4x4<f32>( 1.0, 0.5, 0.0, 3.0, 0.0, 1.0, 0.25, -2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 ) ) );
 		nodeVar0 = vec4<f32>( nodeConst0[ 2u ].xyz, 1.0 );
 
-		if ( ( nodeVarying0.x < 0.33 ) ) {
+		if ( nodeVarying0.x < 0.33 ) {
 
 			nodeVar0 = vec4<f32>( nodeConst0[ 0u ].xyz, 1.0 );
 
 		} else {
 
-			if ( ( nodeVarying0.x < 0.66 ) ) {
+			if ( nodeVarying0.x < 0.66 ) {
 
 				nodeVar0 = vec4<f32>( nodeConst0[ 1u ].xyz, 1.0 );
 
@@ -1263,7 +1263,7 @@ nodeVar0
 
 var nodeVar0 : f32 = 0.5;
 
-if ( ( nodeVar0 > 0.0 ) ) {
+if ( nodeVar0 > 0.0 ) {
 
 	nodeVar0 = ( nodeVar0 * 2.0 );
 
@@ -1380,7 +1380,7 @@ var nodeVar0 : f32 = 0.0;
 
 for ( var i : i32 = 0; i < 0; i ++ ) {
 
-	if ( ( nodeVarying0.x < 0.5 ) ) {
+	if ( nodeVarying0.x < 0.5 ) {
 
 		nodeVar1 = 1.0;
 
@@ -1394,7 +1394,7 @@ for ( var i : i32 = 0; i < 0; i ++ ) {
 
 }
 
-if ( ( nodeVarying0.x < 0.5 ) ) {
+if ( nodeVarying0.x < 0.5 ) {
 
 	nodeVar2 = 1.0;
 
@@ -1478,7 +1478,7 @@ nodeVar0
 
 var nodeVar0 : f32 = 0.0;
 
-if ( ( nodeVarying0.x > 0.5 ) ) {
+if ( nodeVarying0.x > 0.5 ) {
 
 	var nodeVar1 : f32 = 0.0;
 
@@ -1656,7 +1656,7 @@ vec4<f32>( nodeConst0, nodeVar3 )
 
 var nodeVar0 : f32 = 0.0;
 
-if ( ( nodeVarying0.y > 0.5 ) ) {
+if ( nodeVarying0.y > 0.5 ) {
 
 	let nodeConst0 = ( nodeVarying0.x + 1.0 );
 	nodeVar0 = ( nodeConst0 * nodeConst0 );
@@ -1703,7 +1703,7 @@ var total : f32;
 counter = 0.0;
 result = 1.0;
 
-if ( ( nodeVarying0.x > 0.5 ) ) {
+if ( nodeVarying0.x > 0.5 ) {
 
 	counter = ( counter + 1.0 );
 	result = 2.0;
@@ -1738,7 +1738,7 @@ var result : f32;
 
 result = 0.0;
 
-if ( ( nodeVarying0.y > 0.5 ) ) {
+if ( nodeVarying0.y > 0.5 ) {
 
 	result = ( nodeVarying0.x * 2.0 );
 
@@ -1752,7 +1752,7 @@ var result : f32;
 
 result = nodeVarying0.x;
 
-if ( ( result > 0.5 ) ) {
+if ( result > 0.5 ) {
 
 	result = 0.5;
 
@@ -1815,7 +1815,7 @@ vec4<f32>( nodeVar0, 1.0 )
 
 var nodeVar0 : f32 = ( 0.25 * nodeVarying0.y );
 
-if ( ( nodeVarying0.x > 0.5 ) ) {
+if ( nodeVarying0.x > 0.5 ) {
 
 	nodeVar0 = ( nodeVar0 * 2.0 );
 
@@ -1880,7 +1880,7 @@ fn fn0 ( value : f32 ) -> f32 {
 
 	nodeVar0 = value;
 
-	if ( ( nodeVar0 > 0.5 ) ) {
+	if ( nodeVar0 > 0.5 ) {
 
 		nodeVar0 = 0.5;
 
