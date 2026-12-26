@@ -72,6 +72,9 @@ class InteractiveGroup extends Group {
 		 */
 		this.controllers = [];
 
+		// The object hovered by the pointer and by each XR controller, to dispatch mouseleave.
+		this._hovered = new Map();
+
 		this._onPointerEvent = this.onPointerEvent.bind( this );
 		this._onXRControllerEvent = this.onXRControllerEvent.bind( this );
 
@@ -81,6 +84,13 @@ class InteractiveGroup extends Group {
 
 		event.stopPropagation();
 
+		if ( event.type === 'pointerleave' ) {
+
+			this._updateHovered( this.element, null );
+			return;
+
+		}
+
 		const rect = this.element.getBoundingClientRect();
 
 		_pointer.x = ( event.clientX - rect.left ) / rect.width * 2 - 1;
@@ -89,6 +99,8 @@ class InteractiveGroup extends Group {
 		this.raycaster.setFromCamera( _pointer, this.camera );
 
 		const intersects = this.raycaster.intersectObjects( this.children, false );
+
+		this._updateHovered( this.element, intersects.length > 0 ? intersects[ 0 ].object : null );
 
 		if ( intersects.length > 0 ) {
 
@@ -114,17 +126,42 @@ class InteractiveGroup extends Group {
 
 		const intersections = _raycaster.intersectObjects( this.children, false );
 
-		if ( intersections.length > 0 ) {
+		const object = intersections.length > 0 ? intersections[ 0 ].object : null;
 
-			const intersection = intersections[ 0 ];
+		// Only one controller at a time can hover an object, otherwise the moves of two
+		// controllers would alternately add and remove the hover state on each frame.
 
-			const object = intersection.object;
-			const uv = intersection.uv;
+		const hoveredByOther = object !== null && this.controllers.some( other => other !== controller && other.visible && this._hovered.get( other ) === object );
+
+		this._updateHovered( controller, hoveredByOther ? null : object );
+
+		if ( object !== null && ( ! hoveredByOther || event.type !== 'move' ) ) {
+
+			const uv = intersections[ 0 ].uv;
 
 			_event.type = _events[ event.type ];
 			_event.data.set( uv.x, 1 - uv.y );
 
 			object.dispatchEvent( _event );
+
+		}
+
+	}
+
+	_updateHovered( source, object ) {
+
+		const previous = this._hovered.get( source ) || null;
+
+		if ( object === previous ) return;
+
+		this._hovered.set( source, object );
+
+		if ( previous !== null ) {
+
+			_event.type = 'mouseleave';
+			_event.data.set( - 1, - 1 );
+
+			previous.dispatchEvent( _event );
 
 		}
 
@@ -146,6 +183,7 @@ class InteractiveGroup extends Group {
 		this.element.addEventListener( 'pointerdown', this._onPointerEvent );
 		this.element.addEventListener( 'pointerup', this._onPointerEvent );
 		this.element.addEventListener( 'pointermove', this._onPointerEvent );
+		this.element.addEventListener( 'pointerleave', this._onPointerEvent );
 		this.element.addEventListener( 'mousedown', this._onPointerEvent );
 		this.element.addEventListener( 'mouseup', this._onPointerEvent );
 		this.element.addEventListener( 'mousemove', this._onPointerEvent );
@@ -163,10 +201,14 @@ class InteractiveGroup extends Group {
 			this.element.removeEventListener( 'pointerdown', this._onPointerEvent );
 			this.element.removeEventListener( 'pointerup', this._onPointerEvent );
 			this.element.removeEventListener( 'pointermove', this._onPointerEvent );
+			this.element.removeEventListener( 'pointerleave', this._onPointerEvent );
 			this.element.removeEventListener( 'mousedown', this._onPointerEvent );
 			this.element.removeEventListener( 'mouseup', this._onPointerEvent );
 			this.element.removeEventListener( 'mousemove', this._onPointerEvent );
 			this.element.removeEventListener( 'click', this._onPointerEvent );
+
+			this._updateHovered( this.element, null );
+			this._hovered.delete( this.element );
 
 		}
 
@@ -199,6 +241,9 @@ class InteractiveGroup extends Group {
 			controller.removeEventListener( 'select', this._onXRControllerEvent );
 			controller.removeEventListener( 'selectstart', this._onXRControllerEvent );
 			controller.removeEventListener( 'selectend', this._onXRControllerEvent );
+
+			this._updateHovered( controller, null );
+			this._hovered.delete( controller );
 
 		}
 
