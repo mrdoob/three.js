@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - temporal anti-aliasing catmull-rom history</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - temporal anti-aliasing catmull-rom history">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_postprocessing_taa_catmull_rom.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_postprocessing_taa_catmull_rom.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Temporal Anti-Aliasing Catmull-Rom History</span>
+			</div>
+
+			<small>A linear history filter blurs moving surfaces. Catmull-Rom keeps them sharp.</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { mrt, output, pass, velocity } from 'three/tsl';
+			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
+
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+
+			const params = {
+				catmullRom: true,
+				subpixelCorrection: true,
+				resolutionScale: 0.5,
+				motion: 'zoom',
+				texture: 'text'
+			};
+
+			const motions = {
+				'zoom': ( time ) => cube.position.z = 1.5 * Math.sin( time * 1.5 ),
+				'roll': ( time ) => cube.rotation.z = time,
+				'spin': ( time ) => cube.rotation.y = time
+			};
+
+			let camera, scene, renderer, renderPipeline, scenePass, taauNode, cube, textures;
+
+			const timer = new THREE.Timer();
+			timer.connect( document );
+
+			init();
+
+			async function init() {
+
+				renderer = new THREE.WebGPURenderer();
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.inspector = new Inspector();
+				document.body.appendChild( renderer.domElement );
+
+				camera = new THREE.PerspectiveCamera( 50, window.innerWidth / window.innerHeight, 0.1, 20 );
+				camera.position.z = 5;
+
+				scene = new THREE.Scene();
+				scene.background = new THREE.Color( 0x203040 );
+
+				const loader = new THREE.TextureLoader();
+
+				textures = {
+					'text': createTextTexture(),
+					'brick': await loader.loadAsync( 'textures/brick_diffuse.jpg' ),
+					'uv grid': await loader.loadAsync( 'textures/uv_grid_opengl.jpg' )
+				};
+
+				for ( const name in textures ) {
+
+					textures[ name ].colorSpace = THREE.SRGBColorSpace;
+					textures[ name ].anisotropy = 16;
+
+				}
+
+				cube = new THREE.Mesh( new THREE.BoxGeometry( 2, 2, 2 ), new THREE.MeshBasicMaterial( { map: textures[ params.texture ] } ) );
+				scene.add( cube );
+
+				// postprocessing
+
+				renderPipeline = new THREE.RenderPipeline( renderer );
+
+				scenePass = pass( scene, camera );
+				scenePass.setMRT( mrt( {
+					output: output,
+					velocity: velocity
+				} ) );
+
+				updatePostprocessing();
+
+				// gui
+
+				const gui = renderer.inspector.createParameters( 'Settings' );
+				gui.add( params, 'catmullRom' ).name( 'catmull-rom' ).onChange( updatePostprocessing );
+				gui.add( params, 'subpixelCorrection' ).name( 'subpixel correction' ).onChange( updatePostprocessing );
+				gui.add( params, 'resolutionScale', 0.25, 1, 0.05 ).name( 'resolution' ).onChange( updatePostprocessing );
+				gui.add( params, 'motion', Object.keys( motions ) ).onChange( resetCube );
+				gui.add( params, 'texture', Object.keys( textures ) ).onChange( ( value ) => cube.material.map = textures[ value ] );
+
+				window.addEventListener( 'resize', onWindowResize );
+
+				renderer.setAnimationLoop( animate );
+
+			}
+
+			function createTextTexture() {
+
+				const canvas = document.createElement( 'canvas' );
+				canvas.width = canvas.height = 1024;
+
+				const context = canvas.getContext( '2d' );
+				context.fillStyle = '#eeeeee';
+				context.fillRect( 0, 0, 1024, 1024 );
+				context.fillStyle = '#111111';
+
+				// lines of decreasing size, like an eye chart
+
+				for ( let size = 88, y = 100; y < 1010; size = Math.max( size * 0.9, 24 ), y += size * 1.25 ) {
+
+					context.font = `${ size }px Helvetica, Arial, sans-serif`;
+					context.fillText( 'The quick brown fox jumps over the lazy dog 0123456789', 24, y );
+
+				}
+
+				return new THREE.CanvasTexture( canvas );
+
+			}
+
+			function updatePostprocessing() {
+
+				if ( taauNode !== undefined ) taauNode.dispose();
+
+				scenePass.setResolutionScale( params.resolutionScale );
+
+				taauNode = taau( scenePass.getTextureNode( 'output' ), scenePass.getTextureNode( 'depth' ), scenePass.getTextureNode( 'velocity' ), camera );
+				taauNode.historySampling = params.catmullRom ? 'catmull-rom' : 'linear';
+				taauNode.useSubpixelCorrection = params.subpixelCorrection;
+
+				renderPipeline.outputNode = taauNode;
+				renderPipeline.needsUpdate = true;
+
+			}
+
+			function resetCube() {
+
+				cube.position.set( 0, 0, 0 );
+				cube.rotation.set( 0, 0, 0 );
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate() {
+
+				timer.update();
+
+				motions[ params.motion ]( timer.getElapsed() );
+
+				renderPipeline.render();
+
+			}
+
+		</script>
+	</body>
+</html>

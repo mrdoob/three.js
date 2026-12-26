@@ -1,4 +1,4 @@
-import { add, float, Fn, If, luminance, max, struct, vec2, vec4, projectionDepth } from 'three/tsl';
+import { add, float, Fn, If, luminance, max, min, struct, vec2, vec4, projectionDepth } from 'three/tsl';
 
 /**
  * Optimized version of AABB clipping.
@@ -60,6 +60,77 @@ export const flickerReduction = Fn( ( [ currentColor, historyColor, currentWeigh
 	return add( currentColor.mul( weightCurrent ), historyColor.mul( weightHistory ) ).div( max( weightCurrent.add( weightHistory ), 0.00001 ) );
 
 } );
+
+/**
+ * Returns the amount of subpixel (expressed within [0, 1]) in the velocity.
+ *
+ * @tsl
+ * @private
+ * @function
+ * @param {Node<vec2>} velocityUV - The velocity in uv space.
+ * @param {Node<ivec2>} textureSize - The size of the history texture.
+ * @return {Node<float>} The subpixel amount.
+ */
+export const subpixelCorrection = Fn( ( [ velocityUV, textureSize ] ) => {
+
+	const velocityTexel = velocityUV.mul( textureSize );
+	const phase = velocityTexel.fract().abs();
+	const weight = max( phase, phase.oneMinus() );
+	return weight.x.mul( weight.y ).oneMinus().div( 0.75 );
+
+}, { velocityUV: 'vec2', textureSize: 'ivec2', return: 'float' } );
+
+/**
+ * Samples a texture with a 5-tap Catmull-Rom filter. Unlike bilinear filtering, this keeps a
+ * reprojected history sharp under motion. The corner taps of the 4×4 footprint are skipped since
+ * their weights are negligible.
+ *
+ * Reference: {@link https://gist.github.com/TheRealMJP/c83b8c0f46b63f3a88a5986f4fa982b1}
+ *
+ * @tsl
+ * @private
+ * @function
+ * @param {TextureNode} textureNode - The texture to sample. Must use linear filtering.
+ * @param {Node<vec2>} uv - The uv coordinates.
+ * @param {Node<vec2>} textureSize - The size of the texture in texels.
+ * @return {Node<vec4>} The filtered color.
+ */
+export const sampleCatmullRom = ( textureNode, uv, textureSize ) => {
+
+	const invSize = vec2( 1 ).div( textureSize ).toConst();
+	const samplePosition = uv.mul( textureSize ).toConst();
+	const texPos1 = samplePosition.sub( 0.5 ).floor().add( 0.5 ).toConst();
+	const f = samplePosition.sub( texPos1 ).toConst();
+
+	const w0 = f.mul( f.mul( f.mul( - 0.5 ).add( 1 ) ).sub( 0.5 ) );
+	const w1 = f.mul( f ).mul( f.mul( 1.5 ).sub( 2.5 ) ).add( 1 );
+	const w2 = f.mul( f.mul( f.mul( - 1.5 ).add( 2 ) ).add( 0.5 ) );
+	const w3 = f.mul( f ).mul( f.mul( 0.5 ).sub( 0.5 ) );
+
+	const w12 = w1.add( w2 ).toConst();
+	const texPos0 = texPos1.sub( 1 ).mul( invSize ).toConst();
+	const texPos3 = texPos1.add( 2 ).mul( invSize ).toConst();
+	const texPos12 = texPos1.add( w2.div( w12 ) ).mul( invSize ).toConst();
+
+	const weight0 = w12.x.mul( w0.y );
+	const weight1 = w0.x.mul( w12.y );
+	const weight2 = w12.x.mul( w12.y );
+	const weight3 = w3.x.mul( w12.y );
+	const weight4 = w12.x.mul( w3.y );
+
+	const tap0 = textureNode.sample( vec2( texPos12.x, texPos0.y ) ).toConst();
+	const tap1 = textureNode.sample( vec2( texPos0.x, texPos12.y ) ).toConst();
+	const tap2 = textureNode.sample( texPos12 ).toConst();
+	const tap3 = textureNode.sample( vec2( texPos3.x, texPos12.y ) ).toConst();
+	const tap4 = textureNode.sample( vec2( texPos12.x, texPos3.y ) ).toConst();
+
+	const result = tap0.mul( weight0 ).add( tap1.mul( weight1 ) ).add( tap2.mul( weight2 ) ).add( tap3.mul( weight3 ) ).add( tap4.mul( weight4 ) )
+		.div( add( weight0, weight1, weight2, weight3, weight4 ) );
+
+	// the negative lobes ring next to strong highlights, so keep the result within the range of the taps
+	return result.clamp( min( tap0, tap1, tap2, tap3, tap4 ), max( tap0, tap1, tap2, tap3, tap4 ) );
+
+};
 
 /**
  * Samples the 3×3 neighborhood of the given texel position in the depth buffer and returns
