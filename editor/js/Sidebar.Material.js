@@ -8,6 +8,7 @@ import { SetMaterialValueCommand } from './commands/SetMaterialValueCommand.js';
 import { SidebarMaterialBooleanProperty } from './Sidebar.Material.BooleanProperty.js';
 import { SidebarMaterialColorProperty } from './Sidebar.Material.ColorProperty.js';
 import { SidebarMaterialConstantProperty } from './Sidebar.Material.ConstantProperty.js';
+import { SidebarMaterialEulerProperty } from './Sidebar.Material.EulerProperty.js';
 import { SidebarMaterialMapProperty } from './Sidebar.Material.MapProperty.js';
 import { SidebarMaterialNumberProperty } from './Sidebar.Material.NumberProperty.js';
 import { SidebarMaterialProgram } from './Sidebar.Material.Program.js';
@@ -125,6 +126,16 @@ function SidebarMaterial( editor ) {
 	const materialMetalness = new SidebarMaterialNumberProperty( editor, 'metalness', strings.getKey( 'sidebar/material/metalness' ), [ 0, 1 ] );
 	container.add( materialMetalness );
 
+	// anisotropy
+
+	const materialAnisotropy = new SidebarMaterialNumberProperty( editor, 'anisotropy', strings.getKey( 'sidebar/material/anisotropy' ), [ 0, 1 ] );
+	container.add( materialAnisotropy );
+
+	// anisotropyRotation
+
+	const materialAnisotropyRotation = new SidebarMaterialNumberProperty( editor, 'anisotropyRotation', strings.getKey( 'sidebar/material/anisotropyrotation' ), [ - Infinity, Infinity ], 2, 10, 0.1, '°' );
+	container.add( materialAnisotropyRotation );
+
 	// clearcoat
 
 	const materialClearcoat = new SidebarMaterialNumberProperty( editor, 'clearcoat', strings.getKey( 'sidebar/material/clearcoat' ), [ 0, 1 ] );
@@ -134,6 +145,11 @@ function SidebarMaterial( editor ) {
 
 	const materialClearcoatRoughness = new SidebarMaterialNumberProperty( editor, 'clearcoatRoughness', strings.getKey( 'sidebar/material/clearcoatroughness' ), [ 0, 1 ] );
 	container.add( materialClearcoatRoughness );
+
+	// diffuseRoughness
+
+	const materialDiffuseRoughness = new SidebarMaterialNumberProperty( editor, 'diffuseRoughness', strings.getKey( 'sidebar/material/diffuseroughness' ), [ 0, 1 ] );
+	container.add( materialDiffuseRoughness );
 
 	// dispersion
 
@@ -155,6 +171,11 @@ function SidebarMaterial( editor ) {
 	const materialIridescenceThicknessMax = new SidebarMaterialNumberProperty( editor, 'iridescenceThicknessMaximum', strings.getKey( 'sidebar/material/iridescenceThicknessMax' ), [ 0, Infinity ], 0, 10, 1, 'nm' );
 	container.add( materialIridescenceThicknessMax );
 
+	// retroreflectivity
+
+	const materialRetroreflectivity = new SidebarMaterialNumberProperty( editor, 'retroreflectivity', strings.getKey( 'sidebar/material/retroreflectivity' ), [ 0, 1 ] );
+	container.add( materialRetroreflectivity );
+
 	// sheen
 
 	const materialSheen = new SidebarMaterialNumberProperty( editor, 'sheen', strings.getKey( 'sidebar/material/sheen' ), [ 0, 1 ] );
@@ -169,6 +190,16 @@ function SidebarMaterial( editor ) {
 
 	const materialSheenColor = new SidebarMaterialColorProperty( editor, 'sheenColor', strings.getKey( 'sidebar/material/sheencolor' ) );
 	container.add( materialSheenColor );
+
+	// specularIntensity
+
+	const materialSpecularIntensity = new SidebarMaterialNumberProperty( editor, 'specularIntensity', strings.getKey( 'sidebar/material/specularintensity' ), [ 0, 1 ] );
+	container.add( materialSpecularIntensity );
+
+	// specularColor
+
+	const materialSpecularColor = new SidebarMaterialColorProperty( editor, 'specularColor', strings.getKey( 'sidebar/material/specularcolor' ) );
+	container.add( materialSpecularColor );
 
 	// transmission
 
@@ -240,6 +271,11 @@ function SidebarMaterial( editor ) {
 	const materialNormalMap = new SidebarMaterialMapProperty( editor, 'normalMap', strings.getKey( 'sidebar/material/normalmap' ) );
 	container.add( materialNormalMap );
 
+	// anisotropy map
+
+	const materialAnisotropyMap = new SidebarMaterialMapProperty( editor, 'anisotropyMap', strings.getKey( 'sidebar/material/anisotropymap' ) );
+	container.add( materialAnisotropyMap );
+
 	// clearcoat map
 
 	const materialClearcoatMap = new SidebarMaterialMapProperty( editor, 'clearcoatMap', strings.getKey( 'sidebar/material/clearcoatmap' ) );
@@ -254,6 +290,11 @@ function SidebarMaterial( editor ) {
 
 	const materialClearcoatRoughnessMap = new SidebarMaterialMapProperty( editor, 'clearcoatRoughnessMap', strings.getKey( 'sidebar/material/clearcoatroughnessmap' ) );
 	container.add( materialClearcoatRoughnessMap );
+
+	// diffuse roughness map
+
+	const materialDiffuseRoughnessMap = new SidebarMaterialMapProperty( editor, 'diffuseRoughnessMap', strings.getKey( 'sidebar/material/diffuseroughnessmap' ) );
+	container.add( materialDiffuseRoughnessMap );
 
 	// displacement map
 
@@ -290,10 +331,30 @@ function SidebarMaterial( editor ) {
 	const materialIridescenceThicknessMap = new SidebarMaterialMapProperty( editor, 'iridescenceThicknessMap', strings.getKey( 'sidebar/material/iridescencethicknessmap' ) );
 	container.add( materialIridescenceThicknessMap );
 
+	// retroreflectivity map
+
+	const materialRetroreflectivityMap = new SidebarMaterialMapProperty( editor, 'retroreflectivityMap', strings.getKey( 'sidebar/material/retroreflectivitymap' ) );
+	container.add( materialRetroreflectivityMap );
+
+	// specular intensity map
+
+	const materialSpecularIntensityMap = new SidebarMaterialMapProperty( editor, 'specularIntensityMap', strings.getKey( 'sidebar/material/specularintensitymap' ) );
+	container.add( materialSpecularIntensityMap );
+
+	// specular color map
+
+	const materialSpecularColorMap = new SidebarMaterialMapProperty( editor, 'specularColorMap', strings.getKey( 'sidebar/material/specularcolormap' ) );
+	container.add( materialSpecularColorMap );
+
 	// env map
 
 	const materialEnvMap = new SidebarMaterialMapProperty( editor, 'envMap', strings.getKey( 'sidebar/material/envmap' ) );
 	container.add( materialEnvMap );
+
+	// env map rotation
+
+	const materialEnvMapRotation = new SidebarMaterialEulerProperty( editor, 'envMapRotation', strings.getKey( 'sidebar/material/envmaprotation' ) );
+	container.add( materialEnvMapRotation );
 
 	// light map
 
@@ -330,6 +391,11 @@ function SidebarMaterial( editor ) {
 
 	const materialSide = new SidebarMaterialConstantProperty( editor, 'side', strings.getKey( 'sidebar/material/side' ), materialSideOptions );
 	container.add( materialSide );
+
+	// rotation
+
+	const materialRotation = new SidebarMaterialNumberProperty( editor, 'rotation', strings.getKey( 'sidebar/material/rotation' ), [ - Infinity, Infinity ], 2, 10, 0.1, '°' );
+	container.add( materialRotation );
 
 	// size
 
