@@ -58,8 +58,6 @@ class EnvironmentNode extends LightingNode {
 
 	setup( builder ) {
 
-		const { material } = builder;
-
 		let envNode = this.envNode;
 
 		if ( envNode.isTextureNode || envNode.isMaterialReferenceNode ) {
@@ -85,16 +83,16 @@ class EnvironmentNode extends LightingNode {
 
 		//
 
-		const useAnisotropy = material.useAnisotropy === true || material.anisotropy > 0;
-		const radianceNormalView = useAnisotropy ? bentNormalView : normalView;
+		const { lightingModel } = builder.context;
+		const radianceNormalView = lightingModel.anisotropy === true ? lightingModel.selectFeature( 'anisotropy', bentNormalView, normalView ) : normalView;
 
 		let radiance = isolate( envNode.context( createRadianceContext( roughness, radianceNormalView ) ).mul( materialEnvIntensity ) );
 
-		if ( material.useRetroreflection === true || material.retroreflectivity > 0 ) {
+		if ( lightingModel.retroreflection === true ) {
 
 			const retroRadiance = isolate( envNode.context( createRetroRadianceContext( roughness, radianceNormalView ) ).mul( materialEnvIntensity ) );
 
-			radiance = retroreflectivity.clamp().mix( radiance, retroRadiance );
+			radiance = lightingModel.selectFeature( 'retroreflectivity', retroreflectivity.clamp().mix( radiance, retroRadiance ), radiance );
 
 		}
 
@@ -110,14 +108,18 @@ class EnvironmentNode extends LightingNode {
 
 		//
 
-		const clearcoatRadiance = builder.context.lightingModel.clearcoatRadiance;
+		const clearcoatRadiance = lightingModel.clearcoatRadiance;
 
 		if ( clearcoatRadiance ) {
 
 			const clearcoatRadianceContext = envNode.context( createRadianceContext( clearcoatRoughness, clearcoatNormalView ) ).mul( materialEnvIntensity );
 			const isolateClearcoatRadiance = isolate( clearcoatRadianceContext );
 
-			clearcoatRadiance.addAssign( isolateClearcoatRadiance );
+			lightingModel.ifFeature( 'clearcoat', () => {
+
+				clearcoatRadiance.addAssign( isolateClearcoatRadiance );
+
+			} );
 
 		}
 

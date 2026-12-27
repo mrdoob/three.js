@@ -64,6 +64,21 @@ class MeshStandardMaterial extends Material {
 
 		this.type = 'MeshStandardMaterial';
 
+		/**
+		 * The names of the maps and features to branch on at runtime, e.g. `[ 'map', 'clearcoat' ]`.
+		 * Materials with the same list share a shader whether or not they use the listed maps and
+		 * features, at the cost of extra texture bindings and a larger shader.
+		 *
+		 * Supports all maps except `bumpMap`, `displacementMap`, `envMap`, `iridescenceMap` and `lightMap`, and the
+		 * features `anisotropy`, `clearcoat`, `diffuseRoughness`, `iridescence`, `retroreflectivity`
+		 * and `sheen`. Missing maps use UV0 and repeat wrapping. Changing the list requires
+		 * {@link Material#needsUpdate}. Only honored by {@link WebGPURenderer}.
+		 *
+		 * @type {?Array<string>}
+		 * @default null
+		 */
+		this.dynamic = null;
+
 		this.defines = { 'STANDARD': '' };
 
 		/**
@@ -419,6 +434,8 @@ class MeshStandardMaterial extends Material {
 		this.defines = { 'STANDARD': '' };
 
 		this.color.copy( source.color );
+		this.dynamic = source.dynamic ? source.dynamic.slice() : null;
+
 		this.roughness = source.roughness;
 		this.metalness = source.metalness;
 

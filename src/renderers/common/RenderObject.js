@@ -1,9 +1,17 @@
 import { hashArray, hashString } from '../../nodes/core/NodeUtils.js';
+import { getDynamicMapFallback, isDynamic } from '../../nodes/accessors/DynamicMaterial.js';
 
 let _id = 0;
 const _protoKeysCache = new WeakMap();
 const _cacheKeyValues = [ 0, 0, 0, 0, 0 ];
 const _enumProperties = [ 'side', 'blending', 'combine', 'normalMapType' ];
+
+// Materials with dynamic features ignore zero for these values, since they only affect uniforms.
+
+const _uniformProperties = [
+	'roughness', 'metalness', 'emissiveIntensity', 'aoMapIntensity', 'envMapIntensity',
+	'clearcoatRoughness', 'sheenRoughness', 'specularIntensity'
+];
 
 function getKeys( obj ) {
 
@@ -815,7 +823,9 @@ class RenderObject {
 
 			if ( /^(is[A-Z]|_)|^(visible|version|uuid|name|opacity|userData|iridescenceThicknessRange)$/.test( property ) ) continue;
 
-			const value = material[ property ];
+			let value = material[ property ];
+
+			if ( value === null ) value = getDynamicMapFallback( material, property );
 
 			let valueKey;
 
@@ -835,9 +845,9 @@ class RenderObject {
 
 					} else {
 
-						// Other numbers are reduced to on/off
+						// Other numbers are reduced to on/off, dynamic features handle both at runtime
 
-						valueKey = value !== 0 ? '1' : '0';
+						valueKey = value !== 0 || isDynamic( material, property ) || ( material.dynamic && _uniformProperties.includes( property ) ) ? '1' : '0';
 
 					}
 
@@ -862,6 +872,10 @@ class RenderObject {
 							valueKey += value.wrapR;
 
 						}
+
+					} else if ( property === 'dynamic' ) {
+
+						valueKey += value.slice().sort();
 
 					} else if ( value.isNode === true && material.isNodeMaterial !== true ) {
 

@@ -71,7 +71,7 @@ export * from './accessors/Instance.js';
 export * from './accessors/LODTransition.js';
 export * from './accessors/Batch.js';
 export * from './accessors/MaterialNode.js';
-export * from './accessors/MaterialProperties.js';
+export { materialRefractionRatio, materialEnvIntensity, materialEnvRotation } from './accessors/MaterialProperties.js';
 export * from './accessors/MaterialReferenceNode.js';
 export * from './accessors/RendererReferenceNode.js';
 export * from './accessors/Morph.js';
