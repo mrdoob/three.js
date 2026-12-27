@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - shadow caster culling</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - shadow caster culling">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_shadowmap_culling.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_shadowmap_culling.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Shadow Caster Culling</span>
+			</div>
+
+			<small id="stats-line">
+				Directional light shadow culling (light.shadow.cullToCamera). Off-screen upwind casters still cast shadows into view.
+			</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { color, positionWorld, checker, mix } from 'three/tsl';
+
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+
+			let camera, scene, renderer, controls;
+			let dirLight, shadowHelper, casterGroup, upwindTower;
+			let lowPolyGeometry, highPolyGeometry;
+			const meshes = [];
+			let statsLine, shadowCastersDrawn = 0;
+			let cpuMs = 0, lastHudUpdate = 0;
+
+			const GRID_SIZE = 45;
+			const SPACING = 7.5;
+			const HALF_EXTENT = ( GRID_SIZE - 1 ) * SPACING * 0.5;
+
+			const presets = {
+				'Close-up': {
+					position: [ - 6, 11, 28 ],
+					target: [ - 6, 2, - 8 ],
+					far: 120
+				},
+				'Medium': {
+					position: [ - 40, 42, 78 ],
+					target: [ 0, 4, 0 ],
+					far: 450
+				},
+				'Overview (worst case)': {
+					position: [ 0, 260, 290 ],
+					target: [ 0, 0, 0 ],
+					far: 1200
+				}
+			};
+
+			const params = {
+				cullToCamera: true,
+				view: 'Close-up',
+				detail: 'High Poly',
+				animateLight: false,
+				shadowHelper: false
+			};
+
+			init();
+
+			async function init() {
+
+				statsLine = document.getElementById( 'stats-line' );
+
+				camera = new THREE.PerspectiveCamera( 50, window.innerWidth / window.innerHeight, 0.5, 120 );
+
+				scene = new THREE.Scene();
+				scene.backgroundNode = color( 0x1e2536 );
+				scene.fog = new THREE.Fog( 0x1e2536, 140, 620 );
+
+				// lights
+
+				scene.add( new THREE.HemisphereLight( 0xbcd4ff, 0x3b352e, 0.9 ) );
+
+				dirLight = new THREE.DirectionalLight( 0xfff3dc, 3.2 );
+				dirLight.position.set( 120, 95, 70 );
+				dirLight.castShadow = true;
+				dirLight.shadow.cullToCamera = params.cullToCamera;
+				dirLight.shadow.mapSize.set( 2048, 2048 );
+				dirLight.shadow.camera.near = 10;
+				dirLight.shadow.camera.far = 520;
+				dirLight.shadow.camera.left = - 210;
+				dirLight.shadow.camera.right = 210;
+				dirLight.shadow.camera.top = 210;
+				dirLight.shadow.camera.bottom = - 210;
+				dirLight.shadow.bias = - 0.0005;
+				scene.add( dirLight );
+
+				shadowHelper = new THREE.CameraHelper( dirLight.shadow.camera );
+				shadowHelper.visible = params.shadowHelper;
+				scene.add( shadowHelper );
+
+				// ground
+
+				const groundMaterial = new THREE.MeshStandardNodeMaterial( { roughness: 0.88, metalness: 0.05 } );
+				groundMaterial.colorNode = mix( color( 0x4b5363 ), color( 0x5d677a ), checker( positionWorld.xz.mul( 0.125 ) ) );
+
+				const ground = new THREE.Mesh( new THREE.PlaneGeometry( 700, 700 ), groundMaterial );
+				ground.rotation.x = - Math.PI / 2;
+				ground.receiveShadow = true;
+				scene.add( ground );
+
+				// shadow casters
+
+				lowPolyGeometry = new THREE.CylinderGeometry( 0.85, 1.05, 4.4, 12 );
+				highPolyGeometry = new THREE.TorusKnotGeometry( 1.2, 0.35, 64, 16 );
+
+				const materialA = new THREE.MeshStandardMaterial( { color: 0xd98a5b, roughness: 0.55, metalness: 0.1 } );
+				const materialB = new THREE.MeshStandardMaterial( { color: 0x6ea8c9, roughness: 0.5, metalness: 0.15 } );
+
+				casterGroup = new THREE.Group();
+				scene.add( casterGroup );
+
+				const countCaster = () => {
+
+					shadowCastersDrawn ++;
+
+				};
+
+				const initialGeometry = params.detail === 'High Poly' ? highPolyGeometry : lowPolyGeometry;
+
+				for ( let ix = 0; ix < GRID_SIZE; ix ++ ) {
+
+					for ( let iz = 0; iz < GRID_SIZE; iz ++ ) {
+
+						const x = ix * SPACING - HALF_EXTENT;
+						const z = iz * SPACING - HALF_EXTENT;
+
+						// Keep an open plaza near the close-up camera so the off-screen upwind tower's shadow is clearly visible.
+						if ( Math.abs( x + 6 ) < 12 && Math.abs( z - 6 ) < 16 ) continue;
+
+						const seed = ( ix * 73 + iz * 151 ) % 100;
+						const scale = 0.75 + ( seed / 100 ) * 0.65;
+
+						const mesh = new THREE.Mesh( initialGeometry, ( ix + iz ) % 2 === 0 ? materialA : materialB );
+						mesh.position.set( x, 2.2 * scale, z );
+						mesh.scale.setScalar( scale );
+						mesh.rotation.y = seed * 0.0628;
+						mesh.castShadow = true;
+						mesh.receiveShadow = true;
+						mesh.onBeforeShadow = countCaster;
+
+						casterGroup.add( mesh );
+						meshes.push( mesh );
+
+					}
+
+				}
+
+				// Tall landmark tower placed outside the close-up view, upwind toward the directional light,
+				// so its shadow falls across the open plaza and proves off-screen upwind casters are kept.
+				const towerMaterial = new THREE.MeshStandardMaterial( { color: 0xe6c15c, roughness: 0.45, metalness: 0.2 } );
+				upwindTower = new THREE.Mesh( new THREE.BoxGeometry( 5, 42, 5 ), towerMaterial );
+				upwindTower.position.set( 38, 21, 24 );
+				upwindTower.castShadow = true;
+				upwindTower.receiveShadow = true;
+				upwindTower.onBeforeShadow = countCaster;
+				scene.add( upwindTower );
+
+				// renderer
+
+				renderer = new THREE.WebGPURenderer( { antialias: true } );
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.shadowMap.enabled = true;
+				renderer.toneMapping = THREE.ACESFilmicToneMapping;
+				renderer.inspector = new Inspector();
+				document.body.appendChild( renderer.domElement );
+
+				await renderer.init();
+
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.enableDamping = true;
+				controls.maxPolarAngle = Math.PI * 0.49;
+
+				applyPreset( params.view );
+
+				// GUI
+
+				const gui = renderer.inspector.createParameters( 'Settings' );
+
+				gui.add( params, 'cullToCamera' ).name( 'cullToCamera' ).onChange( ( value ) => {
+
+					dirLight.shadow.cullToCamera = value;
+
+				} );
+
+				gui.add( params, 'view', Object.keys( presets ) ).name( 'camera preset' ).onChange( ( value ) => {
+
+					applyPreset( value );
+
+				} );
+
+				gui.add( params, 'detail', [ 'Standard', 'High Poly' ] ).name( 'caster geometry' ).onChange( ( value ) => {
+
+					const geo = value === 'High Poly' ? highPolyGeometry : lowPolyGeometry;
+
+					for ( let i = 0; i < meshes.length; i ++ ) {
+
+						meshes[ i ].geometry = geo;
+
+					}
+
+				} );
+
+				gui.add( params, 'animateLight' ).name( 'animate light' );
+
+				gui.add( params, 'shadowHelper' ).name( 'shadow frustum' ).onChange( ( value ) => {
+
+					shadowHelper.visible = value;
+
+				} );
+
+				window.addEventListener( 'resize', onWindowResize );
+
+				renderer.setAnimationLoop( animate );
+
+			}
+
+			function applyPreset( name ) {
+
+				const preset = presets[ name ];
+
+				camera.far = preset.far;
+				camera.updateProjectionMatrix();
+				camera.position.fromArray( preset.position );
+				controls.target.fromArray( preset.target );
+				controls.update();
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate( time ) {
+
+				controls.update();
+
+				if ( params.animateLight ) {
+
+					const angle = time * 0.00035;
+					dirLight.position.set( Math.cos( angle ) * 140, 95, Math.sin( angle ) * 140 );
+
+				}
+
+				shadowCastersDrawn = 0;
+
+				const t0 = performance.now();
+				renderer.render( scene, camera );
+				const frameCpu = performance.now() - t0;
+
+				cpuMs = cpuMs === 0 ? frameCpu : cpuMs * 0.9 + frameCpu * 0.1;
+
+				if ( time - lastHudUpdate > 200 ) {
+
+					lastHudUpdate = time;
+					const totalCasters = meshes.length + 1;
+					const culledPct = ( ( 1 - shadowCastersDrawn / totalCasters ) * 100 ).toFixed( 0 );
+					statsLine.textContent = `cullToCamera: ${ dirLight.shadow.cullToCamera ? 'ON' : 'OFF' } | Shadow casters: ${ shadowCastersDrawn } / ${ totalCasters } (${ culledPct }% culled) | Frame CPU: ${ cpuMs.toFixed( 2 ) } ms`;
+
+				}
+
+			}
+
+		</script>
+	</body>
+</html>

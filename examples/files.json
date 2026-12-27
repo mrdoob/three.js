@@ -493,6 +493,7 @@
 		"webgpu_shadowmap",
 		"webgpu_shadowmap_array",
 		"webgpu_shadowmap_csm",
+		"webgpu_shadowmap_culling",
 		"webgpu_shadowmap_opacity",
 		"webgpu_shadowmap_pointlight",
 		"webgpu_shadowmap_vsm",
