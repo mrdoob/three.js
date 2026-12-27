@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - virtual shadow maps</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - virtual shadow maps">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_shadowmap_virtual.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_shadowmap_virtual.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Virtual Shadow Maps</span>
+			</div>
+
+			<small>
+				The sun and the street lamps share one pool of shadow map pages.<br />
+				Only the pages that are visible are rendered, and they are reused until something moves.<br />
+				Drag to orbit, right-drag to pan, scroll to zoom.
+			</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { mrt, negateOnBackSide, normalViewGeometry, normalWorldGeometry, output, packNormalToRGB, pass, velocity } from 'three/tsl';
+			import { traa } from 'three/addons/tsl/display/TRAANode.js';
+			import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+			import { VirtualShadowNode } from 'three/addons/tsl/shadows/VirtualShadowNode.js';
+			import { VirtualShadowPool } from 'three/addons/tsl/shadows/VirtualShadowPool.js';
+
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { SkyscraperGenerator, createSkyscraperMaterial } from 'three/addons/generators/city/SkyscraperGenerator.js';
+			import { sky } from 'three/addons/objects/SkyMesh.js';
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+			const STREET_LENGTH = 240;
+			const CHUNK_LENGTH = 12;
+
+			let camera, scene, renderer, renderPipeline, controls;
+			let pool, csm, drone, sign;
+
+			const rigs = {};
+			const middayFog = new THREE.Color( 0xcadff2 );
+			const middaySun = new THREE.Color( 0xfff4e8 );
+
+			const timer = new THREE.Timer();
+
+			const lampSpots = [];
+
+			const params = {
+				method: 'Virtual',
+				filter: THREE.BasicShadowMap,
+				animate: false,
+				timeOfDay: 17,
+				lamps: 5,
+				freezeRequests: false,
+				cache: true,
+				capacity: 1024
+			};
+
+			init();
+
+			async function init() {
+
+				timer.connect( document );
+
+				renderer = new THREE.WebGPURenderer();
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.shadowMap.enabled = true;
+				renderer.shadowMap.type = params.filter;
+				renderer.toneMapping = THREE.NeutralToneMapping;
+				renderer.inspector = new Inspector();
+				document.body.appendChild( renderer.domElement );
+
+				await renderer.init();
+
+				camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 0.05, 600 );
+
+				camera.position.set( - 5, 5, 10 );
+
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.target.set( 0, 4, 4 );
+				controls.enableDamping = true;
+				controls.maxPolarAngle = Math.PI * 0.495;
+				controls.minDistance = 0.5;
+				controls.maxDistance = 300;
+				controls.autoRotate = true;
+				controls.autoRotateSpeed = 0.3;
+				controls.update();
+
+				scene = new THREE.Scene();
+				scene.backgroundNode = sky( normalWorldGeometry );
+				scene.fog = new THREE.Fog( 0xb07a68, 60, 420 );
+				scene.add( new THREE.HemisphereLight( 0x8fa4d8, 0x54443c, 1.5 ) );
+
+				createStreet();
+
+				// postprocessing
+
+				const scenePass = pass( scene, camera );
+				scenePass.setMRT( mrt( { output, velocity } ) );
+
+				const scenePassColor = scenePass.getTextureNode( 'output' );
+				const scenePassDepth = scenePass.getTextureNode( 'depth' );
+				const scenePassVelocity = scenePass.getTextureNode( 'velocity' );
+
+				renderPipeline = new THREE.RenderPipeline( renderer );
+
+				const traaNode = traa( scenePassColor, scenePassDepth, scenePassVelocity, camera );
+
+				// lights
+
+				const prePass = pass( scene, camera, { type: THREE.UnsignedByteType } );
+				prePass.name = 'Pre-Pass';
+				prePass.transparent = false;
+				prePass.setMRT( mrt( { output: packNormalToRGB( negateOnBackSide( normalViewGeometry ) ) } ) );
+				prePass.lighting = new THREE.Lighting();
+				prePass.lighting.enabled = false;
+
+				pool = new VirtualShadowPool( prePass );
+
+				const rig = createRig( 'Virtual' );
+
+				for ( const light of rig.lights ) light.shadow.shadowNode = new VirtualShadowNode( light, pool );
+
+				renderPipeline.outputNode = traaNode;
+
+				const cascaded = createRig( 'Cascaded' );
+				csm = new CSMShadowNode( cascaded.sun, { cascades: 4, maxFar: 250, mode: 'practical', lightMargin: 100 } );
+				cascaded.sun.shadow.mapSize.set( 2048, 2048 );
+				cascaded.sun.shadow.shadowNode = csm;
+
+				const single = createRig( 'Single' );
+				single.sun.shadow.mapSize.set( 4096, 4096 );
+
+				// gui
+
+				const gui = renderer.inspector.createParameters( 'Settings' );
+
+				gui.add( params, 'method', Object.keys( rigs ) ).name( 'Shadow Map' ).onChange( updateLights );
+				gui.add( params, 'filter', { 'PCF': THREE.PCFShadowMap, 'Basic': THREE.BasicShadowMap } ).name( 'Filter' ).onChange( ( value ) => renderer.shadowMap.type = value );
+				gui.add( params, 'lamps', 0, 5, 1 ).name( 'Lamps' ).onChange( updateLights ).listen();
+				gui.add( params, 'animate' ).name( 'Animate Objects' );
+				gui.add( params, 'timeOfDay', 6, 18, 0.1 ).name( 'Time of Day' ).onChange( updateSun );
+
+				const debug = gui.addFolder( 'Debug' );
+				debug.add( params, 'freezeRequests' ).name( 'Freeze Requests' ).onChange( updateDebug );
+				debug.add( params, 'cache' ).name( 'Cache Pages' ).onChange( updateDebug );
+				debug.add( params, 'capacity', 64, pool.capacity, 64 ).name( 'Pool Size' ).onChange( updateDebug );
+
+				const stats = gui.addFolder( 'Pages' );
+				stats.add( pool.stats, 'requested' ).name( 'Requested' ).listen();
+				stats.add( pool.stats, 'rendered' ).name( 'Rendered' ).listen();
+				stats.add( pool.stats, 'cached' ).name( 'Cached' ).listen();
+				stats.add( pool.stats, 'allocated' ).name( 'Allocated' ).listen();
+				stats.add( pool.stats, 'bias' ).name( 'Resolution Bias' ).listen();
+
+				updateSun();
+				updateLights();
+
+				renderer.setAnimationLoop( animate );
+
+				window.addEventListener( 'resize', onWindowResize );
+
+			}
+
+			function updateSun() {
+
+				// Sunrise in the east, noon above the street and sunset in the west.
+
+				const t = ( params.timeOfDay - 12 ) / 6;
+				const elevation = THREE.MathUtils.degToRad( 72 * ( 1 - t * t ) );
+				const direction = scene.backgroundNode.sunPosition.value;
+				direction.setFromSphericalCoords( 1, Math.PI / 2 - elevation, - t * Math.PI / 2 );
+
+				const daylight = Math.sqrt( Math.sin( elevation ) );
+				scene.fog.color.setHex( 0xb07a68 ).lerp( middayFog, daylight );
+
+				for ( const { sun } of Object.values( rigs ) ) {
+
+					sun.position.copy( direction ).multiplyScalar( 210 );
+					sun.color.setHex( 0xff8030 ).lerp( middaySun, daylight );
+					sun.intensity = 7 * daylight;
+
+				}
+
+			}
+
+			function updateLights() {
+
+				for ( const name in rigs ) {
+
+					const { sun, lamps } = rigs[ name ];
+
+					sun.visible = name === params.method;
+					lamps.forEach( ( lamp, i ) => lamp.visible = name === params.method && i < params.lamps );
+
+				}
+
+			}
+
+			function updateDebug() {
+
+				pool.autoMark = ! params.freezeRequests;
+				pool.cache = params.cache;
+				pool.capacity = params.capacity;
+
+			}
+
+			// the same lights for each type of shadow map
+
+			function createRig( name ) {
+
+				const sun = new THREE.DirectionalLight();
+				sun.castShadow = true;
+				sun.shadow.camera.left = sun.shadow.camera.bottom = - 130;
+				sun.shadow.camera.right = sun.shadow.camera.top = 130;
+				sun.shadow.camera.near = 1;
+				sun.shadow.camera.far = 420;
+				scene.add( sun );
+
+				const lamps = lampSpots.map( ( { parent, position, target } ) => {
+
+					const lamp = new THREE.SpotLight( 0xffd9a0, 130, 16, 0.95, 0.4 );
+					lamp.position.copy( position );
+					lamp.target.position.copy( target );
+					parent.add( lamp, lamp.target );
+
+					lamp.castShadow = true;
+					lamp.shadow.mapSize.set( 1024, 1024 );
+					lamp.shadow.camera.near = 0.2;
+
+					return lamp;
+
+				} );
+
+				for ( const light of [ sun, ...lamps ] ) if ( name !== 'Virtual' ) light.shadow.normalBias = 0.03;
+
+				rigs[ name ] = { sun, lamps, lights: [ sun, ...lamps ] };
+
+				return rigs[ name ];
+
+			}
+
+			function createStreet() {
+
+				const street = new THREE.Group();
+				scene.add( street );
+
+				const asphalt = new THREE.MeshStandardMaterial( { color: 0x8b8680, roughness: 0.9 } );
+				const stone = new THREE.MeshStandardMaterial( { color: 0xd6c8b4, roughness: 0.85 } );
+				const iron = new THREE.MeshStandardMaterial( { color: 0x2b3233, roughness: 0.5, metalness: 0.4 } );
+				const bark = new THREE.MeshStandardMaterial( { color: 0x5a4334, roughness: 1 } );
+				const leaves = new THREE.MeshStandardMaterial( { color: 0x5f7a36, roughness: 0.8, flatShading: true } );
+				const accent = new THREE.MeshStandardMaterial( { color: 0xb5452c, roughness: 0.6 } );
+				const bulb = new THREE.MeshBasicMaterial( { color: 0xffe2b0 } );
+
+				const box = new THREE.BoxGeometry();
+				const rod = new THREE.CylinderGeometry( 1, 1, 1, 10 );
+
+				const batches = createBatches( street );
+
+				// ground
+
+				addBox( asphalt, 0, - 0.5, 0, 14, 1, STREET_LENGTH );
+				addBox( stone, 7.5, - 0.4, 0, 5, 1.1, STREET_LENGTH );
+				addBox( stone, - 6.5, - 0.4, 0, 5, 1.1, STREET_LENGTH );
+				addBox( asphalt, - 60, - 4, 0, 102, 1, STREET_LENGTH * 2 );
+
+				for ( let z = - STREET_LENGTH / 2; z < STREET_LENGTH / 2; z += 1.2 ) {
+
+					batches.add( box, stone, 5.02, 0.06, z, 0.16, 0.18, 1.17 );
+					batches.add( box, stone, - 4.02, 0.06, z, 0.16, 0.18, 1.17 );
+
+				}
+
+				// railing along the promenade
+
+				for ( let z = - STREET_LENGTH / 2; z < STREET_LENGTH / 2; z += 0.14 ) batches.add( rod, iron, - 7.6, 0.6, z, 0.012, 0.95, 0.012 );
+
+				for ( let z = - STREET_LENGTH / 2; z < STREET_LENGTH / 2; z += 2.8 ) {
+
+					batches.add( box, iron, - 7.6, 0.65, z, 0.07, 1.15, 0.07 );
+					batches.add( box, iron, - 7.6, 1.1, z + 1.4, 0.06, 0.04, 2.8 );
+					batches.add( box, iron, - 7.6, 0.2, z + 1.4, 0.04, 0.03, 2.8 );
+
+				}
+
+				// trees
+
+				const random = THREE.MathUtils.seededRandom;
+				random( 7 );
+
+				const crown = new THREE.IcosahedronGeometry( 1, 1 );
+
+				for ( let z = - 108; z < 112; z += 12 ) {
+
+					if ( z > - 42 && z < - 8 ) continue; // colonnade
+
+					const height = 2.6 + random() * 0.8;
+					batches.add( rod, bark, - 6.1, height / 2, z, 0.12, height, 0.12 );
+					batches.add( crown, leaves, - 6.1, height + 1, z, 1.6, 1.5, 1.6 );
+
+				}
+
+				// colonnade
+
+				for ( let z = - 40; z <= - 10; z += 3 ) batches.add( rod, stone, - 5.6, 2.35, z, 0.24, 4.4, 0.24 );
+				addBox( stone, - 5.6, 4.8, - 25, 0.8, 0.5, 31.5 );
+
+				// buildings
+
+				const material = createSkyscraperMaterial();
+
+				for ( let z = - STREET_LENGTH / 2 + 10; z < STREET_LENGTH / 2; z += 20 ) {
+
+					const generator = new SkyscraperGenerator( {
+						seed: z + STREET_LENGTH / 2,
+						totalHeight: 16 + random() * 16,
+						footprint: { width: 14, depth: 18 }
+					}, material );
+
+					const building = generator.build();
+					building.position.set( 17, 0, z );
+					street.add( building );
+
+				}
+
+				// benches
+
+				for ( let z = - 102; z < 112; z += 12 ) {
+
+					if ( z >= - 42 && z < - 8 ) continue;
+
+					batches.add( box, bark, - 5.1, 0.55, z, 0.55, 0.1, 1.8 );
+					for ( const offset of [ - 0.7, 0.7 ] ) batches.add( box, iron, - 5.1, 0.325, z + offset, 0.45, 0.35, 0.08 );
+
+				}
+
+				// street lamps, the first ones close to the center have a light
+
+				const lampPositions = [ 4, 18, - 10, 32, - 24 ];
+
+				for ( let z = - 108; z < 112; z += 14 ) {
+
+					addLamp( z + 4 + ( z + 108 ) % 14 );
+
+				}
+
+				function addLamp( z ) {
+
+					batches.add( rod, iron, 5.6, 2.4, z, 0.05, 4.6, 0.05 );
+					batches.add( rod, iron, 5.6, 0.35, z, 0.12, 0.5, 0.12 );
+					batches.add( box, iron, 5.1, 4.7, z, 1.1, 0.06, 0.06 );
+					batches.add( rod, iron, 4.6, 4.62, z, 0.2, 0.12, 0.2 );
+					batches.add( rod, bulb, 4.6, 4.54, z, 0.12, 0.06, 0.12 );
+
+				}
+
+				batches.build();
+
+				for ( const z of lampPositions.slice( 1 ) ) {
+
+					lampSpots.push( { parent: street, position: new THREE.Vector3( 4.6, 4.4, z ), target: new THREE.Vector3( 4.2, 0, z ) } );
+
+				}
+
+				// a sign with a lamp that swings in the wind
+
+				sign = new THREE.Group();
+				sign.position.set( 7.2, 4.6, 4 );
+				street.add( sign );
+
+				const arm = new THREE.Mesh( box, iron );
+				arm.position.set( 8.6, 4.65, 4 );
+				arm.scale.set( 2.9, 0.06, 0.06 );
+				street.add( arm );
+
+				const board = new THREE.Mesh( box, accent );
+				board.position.y = - 0.7;
+				board.scale.set( 0.06, 0.7, 1.1 );
+				const ropes = [ - 0.45, 0.45 ].map( ( z ) => {
+
+					const rope = new THREE.Mesh( rod, iron );
+					rope.position.set( 0, - 0.2, z );
+					rope.scale.set( 0.01, 0.4, 0.01 );
+					return rope;
+
+				} );
+				const shade = new THREE.Mesh( rod, iron );
+				shade.position.set( - 0.35, - 0.35, 0 );
+				shade.scale.set( 0.16, 0.1, 0.16 );
+
+				sign.add( board, shade, ...ropes );
+				lampSpots.unshift( { parent: sign, position: new THREE.Vector3( - 0.35, - 0.45, 0 ), target: new THREE.Vector3( - 1.4, - 5, 0 ) } );
+
+				// drone
+
+				drone = new THREE.Group();
+
+				const body = new THREE.Mesh( box, accent );
+				body.scale.set( 0.5, 0.16, 0.3 );
+				drone.add( body );
+
+				for ( const [ x, z ] of [[ 1, 1 ], [ - 1, 1 ], [ 1, - 1 ], [ - 1, - 1 ]] ) {
+
+					const beam = new THREE.Mesh( box, iron );
+					beam.position.set( x * 0.25, 0, z * 0.25 );
+					beam.rotation.y = - x * z * Math.PI / 4;
+					beam.scale.set( 0.5, 0.04, 0.04 );
+
+					const ring = new THREE.Mesh( new THREE.TorusGeometry( 0.2, 0.015, 8, 32 ), iron );
+					ring.position.set( x * 0.45, 0.05, z * 0.45 );
+					ring.rotation.x = Math.PI / 2;
+
+					drone.add( beam, ring );
+
+				}
+
+				street.add( drone );
+
+				street.traverse( ( object ) => {
+
+					if ( object.isMesh && object.material !== bulb ) object.castShadow = object.receiveShadow = true;
+
+				} );
+
+				function addBox( material, x, y, z, width, height, depth ) {
+
+					const mesh = new THREE.Mesh( box, material );
+					mesh.position.set( x, y, z );
+					mesh.scale.set( width, height, depth );
+					street.add( mesh );
+
+				}
+
+			}
+
+			// Instances are grouped by location, so the shadow pages only render what they cover.
+
+			function createBatches( parent ) {
+
+				const groups = new Map();
+
+				return {
+
+					add( geometry, material, x, y, z, sx, sy, sz ) {
+
+						const key = `${ geometry.id }/${ material.id }/${ Math.floor( z / CHUNK_LENGTH ) }/${ Math.sign( x ) }`;
+
+						if ( groups.has( key ) === false ) groups.set( key, { geometry, material, matrices: [] } );
+
+						groups.get( key ).matrices.push( new THREE.Matrix4().makeScale( sx, sy, sz ).setPosition( x, y, z ) );
+
+					},
+
+					build() {
+
+						for ( const { geometry, material, matrices } of groups.values() ) {
+
+							const mesh = new THREE.InstancedMesh( geometry, material, matrices.length );
+							matrices.forEach( ( matrix, i ) => mesh.setMatrixAt( i, matrix ) );
+							mesh.computeBoundingSphere();
+							parent.add( mesh );
+
+						}
+
+					}
+
+				};
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				csm.updateFrustums();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate() {
+
+				timer.update();
+				controls.update( timer.getDelta() );
+
+				if ( params.animate ) {
+
+					const time = timer.getElapsed();
+
+					drone.position.set( Math.cos( time * 0.5 ) * 2.5, 3.4 + Math.sin( time * 1.3 ) * 0.3, 4 + Math.sin( time * 0.5 ) * 6 );
+					drone.rotation.set( 0.15, - time * 0.5, 0 );
+					sign.rotation.z = Math.sin( time * 1.7 ) * 0.18;
+
+				}
+
+				renderPipeline.render();
+
+			}
+
+		</script>
+	</body>
+</html>
