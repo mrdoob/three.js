@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - many lights</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<link rel="icon" href="data:,">
+		<style>
+			body { margin: 0; overflow: hidden; background: #030612; color: #fff; font: 14px system-ui, sans-serif }
+			header, nav { position: fixed; left: 0; right: 0; text-align: center }
+			header { top: 3%; pointer-events: none; letter-spacing: .04em }
+			nav { bottom: 3%; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px }
+			button, select { padding: 9px 14px; background: #080d20df; color: inherit; border: 1px solid #a2bdff55; border-radius: 24px; cursor: pointer }
+			[aria-pressed=true] { background: #ddf6ff; color: #141b29 }
+			[disabled] { opacity: .45; cursor: default }
+			#limit { display: block; margin-top: 4px; color: #bed5ff; font-size: 12px; letter-spacing: 0 }
+			canvas { display: block }
+		</style>
+	</head>
+	<body>
+		<header><span id="status">Loading lights…</span><span id="limit"></span></header>
+		<nav aria-label="Lighting comparison">
+			<select id="count" aria-label="Number of lights">
+				<option value="64">64 lights</option>
+				<option value="1024">1,024 lights</option>
+				<option value="10000" selected>10,000 lights</option>
+				<option value="100000">100,000 lights</option>
+				<option value="1000000">1,000,000 lights</option>
+			</select>
+			<button id="merged" hidden>Merged grid</button>
+			<button id="volume">Diffuse grid</button>
+			<button id="cluster">Clustered</button>
+			<button id="bulbs">Bulbs</button>
+			<button id="power">Light on ground</button>
+			<button id="overview">Overview</button>
+			<button id="close">Close up</button>
+			<button id="pause">Pause</button>
+		</nav>
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { cameraWorldMatrix, instanceIndex, instancedArray, materialColor, positionLocal, sin, uniform, vec3, vec4 } from 'three/tsl';
+			import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
+			import { LightBins } from 'three/addons/lighting/LightBins.js';
+			import { ManyLights } from 'three/addons/lighting/ManyLights.js';
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+			const query = new URLSearchParams( location.search );
+			const count = THREE.MathUtils.clamp( Math.floor( Number( query.get( 'lights' ) ) || 10000 ), 1, 1000000 );
+			const dense = count >= 100000;
+			const button = id => document.getElementById( id );
+			const status = button( 'status' );
+			const selector = button( 'count' );
+			const label = n => n.toLocaleString( 'en-US' );
+			if ( ! selector.querySelector( '[value="' + count + '"]' ) ) selector.add( new Option( label( count ) + ' lights', count ) );
+			selector.value = count;
+
+			// Keep aggregate power comparable as the number of emitters grows.
+			// The optional compact preset reduces the radius for slower GPUs.
+			const radius = query.get( 'compact' ) === '1' ? 1.8 : 3.6;
+			const gain = Math.min( 1, 10000 / count );
+
+			// ClusteredLighting stores one column per light in a 2D texture.
+			const adapter = await navigator.gpu?.requestAdapter();
+
+			if ( ! adapter ) {
+
+				status.textContent = 'WebGPU is required.';
+				throw new Error( status.textContent );
+
+			}
+
+			const limit = adapter.limits.maxTextureDimension2D;
+			const supported = count <= limit;
+			const clustered = query.get( 'mode' ) === 'cluster' && supported;
+			const merged = dense && ! clustered && query.get( 'mode' ) !== 'volume';
+			button( 'merged' ).hidden = ! dense;
+			button( 'cluster' ).disabled = ! supported;
+			button( 'cluster' ).setAttribute( 'aria-describedby', 'limit' );
+			if ( ! supported ) button( 'limit' ).textContent = 'Clustered needs one texture column per light. This device supports ' + label( limit ) + ' columns.';
+
+			const requiredLimits = clustered && count > 8192 ? { maxTextureDimension2D: count } : {};
+			const renderer = new THREE.WebGPURenderer( { requiredLimits } );
+			if ( clustered ) renderer.lighting = new ClusteredLighting( count, 24, 24, 128 );
+			renderer.toneMapping = THREE.ACESFilmicToneMapping;
+			await renderer.init();
+			document.body.appendChild( renderer.domElement );
+
+			const scene = new THREE.Scene();
+			scene.background = new THREE.Color( 0x030612 );
+			const camera = new THREE.PerspectiveCamera( 24, 1, 1, 650 );
+			const controls = new OrbitControls( camera, renderer.domElement );
+			controls.maxPolarAngle = Math.PI * 0.49;
+			controls.minDistance = 6;
+			controls.maxDistance = 600;
+
+			// Use identical float32 source data and motion for each lighting mode.
+			const points = new Float32Array( count * 4 );
+			const colors = new Float32Array( count * 4 );
+			const palette = [ 0xff9032, 0xff385e, 0x7635ff, 0x1568ff, 0x12eaff, 0xffffce ].map( hex => new THREE.Color( hex ) );
+			const tint = new THREE.Color();
+
+			for ( let i = 0; i < count; i ++ ) {
+
+				const r = Math.sqrt( ( i + 0.5 ) / count );
+				const theta = i * Math.PI * ( 3 - Math.sqrt( 5 ) );
+				const spiral = theta * 3 + r * 19 + Math.sin( theta * 5 + 8 * r ) * 0.55;
+				const band = 0.5 + 0.5 * Math.sin( spiral );
+				const hue = 4.99 * ( 0.5 - 0.5 * Math.cos( spiral + r * 4 ) );
+				const index = Math.floor( hue );
+				tint.copy( palette[ index ] ).lerp( palette[ index + 1 ], hue - index );
+				const energy = gain * ( 0.24 + 5 * band ** 4 ) * ( 1 + 0.4 * Math.sin( i * 73.42 ) );
+				points.set( [ 126 * r * Math.cos( theta ), 1.12, 70 * r * Math.sin( theta ), spiral ], 4 * i );
+				colors.set( [ tint.r * energy, tint.g * energy, tint.b * energy, 0 ], 4 * i );
+
+			}
+
+			const positions = instancedArray( points, 'vec4' ).toReadOnly();
+			const intensities = instancedArray( colors, 'vec4' ).toReadOnly();
+			const clock = uniform( 0 );
+			const emitter = i => {
+
+				const p = positions.element( i );
+				const wave = sin( clock.add( p.w ) );
+				return {
+					position: p.xyz.add( vec3( 0, wave.mul( 0.38 ), 0 ) ),
+					intensity: intensities.element( i ).rgb.mul( wave.mul( 0.45 ).add( 1 ) )
+				};
+
+			};
+
+			const source = emitter( instanceIndex );
+			const bulbMaterial = new THREE.MeshBasicNodeMaterial();
+			// In dense views each bulb is a single camera-facing triangle.
+			const bulbGeometry = dense ? new THREE.BufferGeometry() : new THREE.IcosahedronGeometry( 0.26, 0 );
+
+			if ( dense ) {
+
+				const r = count > 100000 ? 0.13 : 0.21;
+				const w = Math.sqrt( 3 ) * r / 2;
+				bulbGeometry.setAttribute( 'position', new THREE.Float32BufferAttribute( [ - w, - r / 2, 0, w, - r / 2, 0, 0, r, 0 ], 3 ) );
+
+			}
+
+			const offset = dense ? cameraWorldMatrix.mul( vec4( positionLocal, 0 ) ).xyz : positionLocal;
+			bulbMaterial.positionNode = offset.add( source.position );
+			bulbMaterial.colorNode = source.intensity.mul( 6 / gain );
+			const bulbs = new THREE.Mesh( bulbGeometry, bulbMaterial );
+			bulbs.count = count;
+			bulbs.frustumCulled = false;
+			scene.add( bulbs );
+
+			const material = new THREE.MeshLambertNodeMaterial( { color: 0xc9d6e5 } );
+			const surface = new THREE.PlaneGeometry( 280, 165, 560, 330 ).rotateX( - Math.PI / 2 );
+			const vertices = surface.attributes.position;
+
+			for ( let i = 0; i < vertices.count; i ++ ) {
+
+				const x = vertices.getX( i ), z = vertices.getZ( i );
+				vertices.setY( i, 0.18 * Math.sin( x * 1.4 + z ) * Math.sin( z * 1.3 ) + 0.12 * Math.cos( x - z * 0.5 ) );
+
+			}
+
+			surface.computeVertexNormals();
+			scene.add( new THREE.Mesh( surface, material ) );
+			scene.add( new THREE.AmbientLight( 0x6379ba, 0.055 ) );
+
+			const lights = [];
+			const power = uniform( 1 );
+			let grid, bins;
+			let maxOccupancy = 1;
+
+			if ( clustered ) {
+
+				for ( let i = 0; i < count; i ++ ) {
+
+					const light = new THREE.PointLight( new THREE.Color().fromArray( colors, i * 4 ), 1, radius, 2 );
+					light.position.fromArray( points, i * 4 );
+					lights.push( light );
+					scene.add( light );
+
+				}
+
+			} else {
+
+				if ( merged ) {
+
+					const min = new THREE.Vector3( - 128, 0, - 72 );
+					const max = new THREE.Vector3( 128, 2.4, 72 );
+					const spacing = 2.4;
+					bins = new LightBins( { count, emitter, min, max, spacing, maxIntensity: 12 * gain } );
+
+					// Only Y moves, always within the single vertical layer. Bound
+					// occupancy once, counting edge cases in both neighboring cells
+					// to account for float32 rounding in the GPU bin lookup.
+					const width = Math.ceil( ( max.x - min.x ) / spacing );
+					const occupancy = new Uint32Array( bins.count );
+
+					for ( let i = 0; i < points.length; i += 4 ) {
+
+						const u = ( points[ i ] - min.x ) / spacing;
+						const v = ( points[ i + 2 ] - min.z ) / spacing;
+
+						for ( let z = Math.floor( v - 0.0001 ); z <= v + 0.0001; z ++ ) {
+
+							for ( let x = Math.floor( u - 0.0001 ); x <= u + 0.0001; x ++ ) {
+
+								maxOccupancy = Math.max( maxOccupancy, ++ occupancy[ z * width + x ] );
+
+							}
+
+						}
+
+					}
+
+				}
+
+				grid = new ManyLights( {
+					count: merged ? bins.count : count,
+					emitter: merged ? bins.emitter : emitter,
+					radius, spacing: 0.8, maxIntensity: 12 * gain * maxOccupancy,
+					min: new THREE.Vector3( - 132, - 1.6, - 76 ),
+					max: new THREE.Vector3( 132, 3.2, 76 )
+				} );
+				material.emissiveNode = grid.irradiance().mul( materialColor.rgb ).mul( power ).div( Math.PI );
+
+			}
+
+			let close = query.get( 'view' ) === 'close';
+			let paused = query.has( 'time' );
+			let time = Number( query.get( 'time' ) ) || 0;
+			bulbs.visible = query.get( 'bulbs' ) !== '0';
+			power.value = query.get( 'power' ) === '0' ? 0 : 1;
+
+			function updateUI() {
+
+				const mode = clustered ? 'Clustered' : merged ? 'Merged grid (' + label( bins.count ) + ' cells)' : 'Diffuse grid';
+				status.textContent = label( count ) + ' lights  ·  ' + mode + '  ·  Range ' + radius + '  ·  ' + Number( gain.toPrecision( 3 ) ) + '× per light';
+				const state = { merged, volume: ! clustered && ! merged, cluster: clustered, bulbs: bulbs.visible, power: !! power.value, overview: ! close, close, pause: paused };
+				for ( const key in state ) button( key ).setAttribute( 'aria-pressed', state[ key ] );
+				button( 'pause' ).textContent = paused ? 'Play' : 'Pause';
+
+			}
+
+			function switchMode( mode ) {
+
+				query.set( 'mode', mode );
+				query.set( 'bulbs', Number( bulbs.visible ) );
+				query.set( 'power', power.value );
+				query.set( 'view', close ? 'close' : 'overview' );
+				if ( paused ) query.set( 'time', time );
+				else query.delete( 'time' );
+				location.search = query.toString();
+
+			}
+
+			function resize() {
+
+				// Bound cluster storage on high-resolution displays.
+				renderer.setPixelRatio( Math.min( 1, 1920 / innerWidth, 1080 / innerHeight ) );
+				renderer.setSize( innerWidth, innerHeight );
+				camera.aspect = innerWidth / innerHeight;
+				const distance = Math.max( 415, 666 / camera.aspect );
+				controls.maxDistance = distance;
+				camera.near = close ? 0.5 : distance - 150;
+				camera.far = distance + 150;
+				camera.updateProjectionMatrix();
+				controls.target.set( 0, 0, 0 );
+				if ( close ) camera.position.set( 6, 7, 23 );
+				else camera.position.set( 0, 1, 0.38 ).setLength( distance );
+				controls.update();
+				updateUI();
+
+			}
+
+			selector.onchange = () => {
+
+				query.set( 'lights', selector.value );
+				const next = Number( selector.value );
+				switchMode( next >= 100000 ? 'merged' : clustered && next <= limit ? 'cluster' : 'volume' );
+
+			};
+
+			button( 'merged' ).onclick = () => switchMode( 'merged' );
+			button( 'volume' ).onclick = () => switchMode( 'volume' );
+			button( 'cluster' ).onclick = () => switchMode( 'cluster' );
+			button( 'bulbs' ).onclick = () => {
+
+				bulbs.visible = ! bulbs.visible;
+				updateUI();
+
+			};
+
+			button( 'power' ).onclick = () => {
+
+				power.value = 1 - power.value;
+				updateUI();
+
+			};
+
+			button( 'pause' ).onclick = () => {
+
+				paused = ! paused;
+				updateUI();
+
+			};
+
+			button( 'overview' ).onclick = () => {
+
+				close = false;
+				resize();
+
+			};
+
+			button( 'close' ).onclick = () => {
+
+				close = true;
+				resize();
+
+			};
+
+			if ( query.get( 'hud' ) === '0' ) {
+
+				document.querySelector( 'header' ).hidden = true;
+				document.querySelector( 'nav' ).style.display = 'none';
+
+			}
+
+			controls.addEventListener( 'change', () => {
+
+				camera.near = Math.max( 0.5, camera.position.length() - 150 );
+				camera.updateProjectionMatrix();
+
+			} );
+			window.addEventListener( 'resize', resize );
+			resize();
+
+			function render( seconds ) {
+
+				clock.value = seconds;
+
+				if ( clustered ) {
+
+					for ( let i = 0; i < lights.length; i ++ ) {
+
+						const wave = Math.sin( seconds + points[ 4 * i + 3 ] );
+						lights[ i ].position.y = points[ 4 * i + 1 ] + 0.38 * wave;
+						lights[ i ].intensity = ( 1 + 0.45 * wave ) * power.value;
+
+					}
+
+				} else {
+
+					if ( merged ) bins.update( renderer );
+					grid.update( renderer );
+
+				}
+
+				renderer.render( scene, camera );
+
+			}
+
+			if ( query.has( 'benchmark' ) ) {
+
+				render( time );
+				if ( dense ) await renderer.backend.device.queue.onSubmittedWorkDone();
+				window.lightingTest = { render, renderer, camera, scene, points, bulbs, power, clustered, radius, gain, merged, cells: bins?.count, maxOccupancy };
+
+			} else {
+
+				let last = performance.now();
+				let pending = false;
+				renderer.setAnimationLoop( async () => {
+
+					if ( pending ) return;
+
+					const now = performance.now();
+					if ( ! paused ) time += ( now - last ) * 0.001;
+					last = now;
+					render( time );
+
+					if ( dense ) {
+
+						pending = true;
+						await renderer.backend.device.queue.onSubmittedWorkDone();
+						pending = false;
+
+					}
+
+				} );
+
+			}
+
+		</script>
+	</body>
+</html>

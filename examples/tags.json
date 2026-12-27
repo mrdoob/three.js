@@ -122,6 +122,7 @@
 	"webgpu_lightprobes": [ "global illumination", "indirect diffuse" ],
 	"webgpu_lightprobes_complex": [ "global illumination", "indirect diffuse" ],
 	"webgpu_lightprobes_sponza": [ "global illumination", "indirect diffuse" ],
+	"webgpu_lights_many": [ "clustered", "diffuse", "volume", "compute" ],
 	"webgpu_loader_gltf_dispersion": [ "transmission" ],
 	"webgpu_loader_vdb": [ "community", "openvdb", "volume" ],
 	"webgpu_materials_arrays": [ "groups" ],
