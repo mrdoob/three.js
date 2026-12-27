@@ -555,7 +555,7 @@ class WGSLNodeBuilder extends NodeBuilder {
 	 * Generates the array declaration string.
 	 *
 	 * @param {string} type - The type.
-	 * @param {?number} [count] - The count.
+	 * @param {number} count - The count.
 	 * @return {string} The generated value as a shader string.
 	 */
 	generateArrayDeclaration( type, count ) {

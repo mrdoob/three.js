@@ -1576,7 +1576,7 @@ class NodeBuilder {
 	 * Generates the array declaration string.
 	 *
 	 * @param {string} type - The type.
-	 * @param {?number} [count] - The count.
+	 * @param {number} count - The count.
 	 * @return {string} The generated value as a shader string.
 	 */
 	generateArrayDeclaration( type, count ) {
@@ -1589,7 +1589,7 @@ class NodeBuilder {
 	 * Generates the array shader string for the given type and value.
 	 *
 	 * @param {string} type - The type.
-	 * @param {?number} [count] - The count.
+	 * @param {number} count - The count.
 	 * @param {?Array<Node>} [values=null] - The default values.
 	 * @return {string} The generated value as a shader string.
 	 */
@@ -1625,7 +1625,7 @@ class NodeBuilder {
 	 * Generates the struct shader string.
 	 *
 	 * @param {string} type - The type.
-	 * @param {Array<Object>} [membersLayout] - The count.
+	 * @param {Array<Object>} membersLayout - The layout of the struct members.
 	 * @param {?Array<Node>} [values=null] - The default values.
 	 * @return {string} The generated value as a shader string.
 	 */

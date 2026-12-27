@@ -587,7 +587,7 @@ class Audio extends Object3D {
 	 *
 	 * Can only be used with compatible audio sources that allow playback control.
 	 *
-	 * @param {number} [value] - The playback rate to set.
+	 * @param {number} value - The playback rate to set.
 	 * @return {Audio|undefined} A reference to this instance.
 	 */
 	setPlaybackRate( value ) {
