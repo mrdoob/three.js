@@ -1625,7 +1625,7 @@ class NodeBuilder {
 	 * Generates the struct shader string.
 	 *
 	 * @param {string} type - The type.
-	 * @param {Array<Object>} membersLayout - The count.
+	 * @param {Array<Object>} membersLayout - The layout of the struct members.
 	 * @param {?Array<Node>} [values=null] - The default values.
 	 * @return {string} The generated value as a shader string.
 	 */
