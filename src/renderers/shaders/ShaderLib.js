@@ -320,6 +320,8 @@ ShaderLib.physical = {
 			diffuseRoughnessMapTransform: { value: /*@__PURE__*/ new Matrix3() },
 			dispersion: { value: 0 },
 			retroreflectivity: { value: 0 },
+			retroreflectivityMap: { value: null },
+			retroreflectivityMapTransform: { value: /*@__PURE__*/ new Matrix3() },
 			iridescence: { value: 0 },
 			iridescenceMap: { value: null },
 			iridescenceMapTransform: { value: /*@__PURE__*/ new Matrix3() },

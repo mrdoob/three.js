@@ -55,6 +55,7 @@ const refreshUniforms = [
 	'reflectivity',
 	'refractionRatio',
 	'retroreflectivity',
+	'retroreflectivityMap',
 	'rotation',
 	'roughness',
 	'roughnessMap',

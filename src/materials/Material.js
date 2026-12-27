@@ -752,6 +752,12 @@ class Material extends EventDispatcher {
 		if ( this.dispersion !== undefined ) data.dispersion = this.dispersion;
 		if ( this.retroreflectivity !== undefined ) data.retroreflectivity = this.retroreflectivity;
 
+		if ( this.retroreflectivityMap && this.retroreflectivityMap.isTexture ) {
+
+			data.retroreflectivityMap = this.retroreflectivityMap.toJSON( meta ).uuid;
+
+		}
+
 		if ( this.iridescence !== undefined ) data.iridescence = this.iridescence;
 		if ( this.iridescenceIOR !== undefined ) data.iridescenceIOR = this.iridescenceIOR;
 		if ( this.iridescenceThicknessMinimum !== undefined ) data.iridescenceThicknessMinimum = this.iridescenceThicknessMinimum;
@@ -1110,6 +1116,7 @@ class Material extends EventDispatcher {
 		if ( json.clearcoatNormalMap !== undefined ) this.clearcoatNormalMap = textures[ json.clearcoatNormalMap ] || null;
 		if ( json.clearcoatNormalScale !== undefined ) this.clearcoatNormalScale = new Vector2().fromArray( json.clearcoatNormalScale );
 		if ( json.diffuseRoughnessMap !== undefined ) this.diffuseRoughnessMap = textures[ json.diffuseRoughnessMap ] || null;
+		if ( json.retroreflectivityMap !== undefined ) this.retroreflectivityMap = textures[ json.retroreflectivityMap ] || null;
 
 		if ( json.iridescenceMap !== undefined ) this.iridescenceMap = textures[ json.iridescenceMap ] || null;
 		if ( json.iridescenceThicknessMap !== undefined ) this.iridescenceThicknessMap = textures[ json.iridescenceThicknessMap ] || null;

@@ -118,6 +118,12 @@ export default /* glsl */`
 	varying vec2 vIridescenceThicknessMapUv;
 
 #endif
+#ifdef USE_RETROREFLECTIVITYMAP
+
+	uniform mat3 retroreflectivityMapTransform;
+	varying vec2 vRetroreflectivityMapUv;
+
+#endif
 #ifdef USE_SPECULARMAP
 
 	uniform mat3 specularMapTransform;

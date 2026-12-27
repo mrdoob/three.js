@@ -105,6 +105,12 @@ material.roughness = min( material.roughness, 1.0 );
 
 	material.retroreflectivity = retroreflectivity;
 
+	#ifdef USE_RETROREFLECTIVITYMAP
+
+		material.retroreflectivity *= texture2D( retroreflectivityMap, vRetroreflectivityMapUv ).r;
+
+	#endif
+
 #endif
 
 #ifdef USE_IRIDESCENCE

@@ -401,6 +401,20 @@ class MaterialNode extends Node {
 
 			}
 
+		} else if ( scope === MaterialNode.RETROREFLECTIVITY ) {
+
+			const retroreflectivityNode = this.getFloat( scope );
+
+			if ( material.retroreflectivityMap ) {
+
+				node = retroreflectivityNode.mul( this.getTexture( scope ).r );
+
+			} else {
+
+				node = retroreflectivityNode;
+
+			}
+
 		} else if ( scope === MaterialNode.IOR ) {
 
 			node = this.getFloat( scope );
@@ -796,6 +810,7 @@ export const materialDispersion = /*@__PURE__*/ nodeImmutable( MaterialNode, Mat
 
 /**
  * TSL object that represents the retroreflective strength of the current material.
+ * The value is composed via `retroreflectivity` * `retroreflectivityMap.r`.
  *
  * @tsl
  * @type {Node<float>}
