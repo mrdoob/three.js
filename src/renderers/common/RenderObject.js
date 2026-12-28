@@ -13,7 +13,7 @@ const _pipelineProperties = new Set( [
 	'blendSrc', 'blendDst', 'blendEquation', 'blendSrcAlpha', 'blendDstAlpha', 'blendEquationAlpha', 'blendColor', 'blendAlpha',
 	'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits',
 	'stencilWrite', 'stencilWriteMask', 'stencilFunc', 'stencilRef', 'stencilFuncMask', 'stencilFail', 'stencilZFail', 'stencilZPass',
-	'toneMapped', 'shadowSide', 'clipShadows', 'wireframeLinewidth', 'allowOverride'
+	'toneMapped', 'shadowSide', 'clipShadows', 'wireframeLinewidth', 'allowOverride', 'forceSinglePass'
 ] );
 
 function getKeys( obj ) {
