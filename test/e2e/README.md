@@ -41,8 +41,8 @@ If none matches, Playwright retries the whole test with a fresh page, up to twic
 `exceptions.js` has three lists:
 
 - `exceptionList`: examples that are not tested. Naming an example explicitly still runs it.
-- `slowList`: examples that need an extra two seconds before the screenshot, for example because of async loading or shader compilation.
-- `verySlowList`: examples that need an extra five seconds.
+- `slowList`: examples that need an extra two seconds without network requests before the screenshot, for example because of async loading or shader compilation.
+- `verySlowList`: examples that need an extra five seconds without network requests.
 
 Use `slowList` or `verySlowList` for examples that consistently need more preparation time, and `exceptionList` as a last resort. Thumbnail generation also waits two extra seconds because there is no expected image to match.
 
