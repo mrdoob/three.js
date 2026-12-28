@@ -5,10 +5,9 @@ const _protoKeysCache = new WeakMap();
 const _cacheKeyValues = [ 0, 0, 0, 0, 0 ];
 const _enumProperties = [ 'side', 'blending', 'combine', 'normalMapType' ];
 
-// These properties only affect the pipeline or the draw call but not the shader code.
-// Backends track them separately so they must not trigger a new node builder state.
+// These properties don't affect shader code and must not trigger a node build.
 
-const _pipelineProperties = new Set( [
+const _excludedProperties = new Set( [
 	'depthFunc', 'depthTest', 'depthWrite', 'colorWrite',
 	'blendSrc', 'blendDst', 'blendEquation', 'blendSrcAlpha', 'blendDstAlpha', 'blendEquationAlpha', 'blendColor', 'blendAlpha',
 	'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits',
@@ -825,7 +824,7 @@ class RenderObject {
 		for ( const property of getKeys( material ) ) {
 
 			if ( /^(is[A-Z]|_)|^(visible|version|uuid|name|opacity|userData|iridescenceThicknessRange)$/.test( property ) ) continue;
-			if ( _pipelineProperties.has( property ) ) continue;
+			if ( _excludedProperties.has( property ) ) continue;
 
 			const value = material[ property ];
 
