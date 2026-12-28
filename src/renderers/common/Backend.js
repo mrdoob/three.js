@@ -311,6 +311,16 @@ class Backend {
 	destroySampler( /*binding*/ ) { }
 
 	/**
+	 * Returns a cache key that is used to share GPU textures between textures with the same source.
+	 *
+	 * @abstract
+	 * @param {Texture} texture - The texture.
+	 * @param {Object} options - The texture's size information.
+	 * @return {string} The cache key.
+	 */
+	getTextureCacheKey( /*texture, options*/ ) { }
+
+	/**
 	 * Creates a default texture for the given texture that can be used
 	 * as a placeholder until the actual texture is ready for usage.
 	 *
