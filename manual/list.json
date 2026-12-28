@@ -74,6 +74,7 @@
 	},
 	"WebGPU": {
 		"WebGPURenderer": "webgpurenderer",
+		"Introduction to TSL": "tsl-introduction",
 		"Post-Processing": "webgpu-postprocessing"
 	},
 	"WebXR": {
