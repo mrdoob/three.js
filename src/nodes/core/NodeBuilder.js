@@ -1231,6 +1231,7 @@ class NodeBuilder {
 		delete context.shadowLight;
 		delete context.nodeLoop;
 		delete context.nodeBlock;
+		delete context.passNodeSetup;
 
 		return context;
 
