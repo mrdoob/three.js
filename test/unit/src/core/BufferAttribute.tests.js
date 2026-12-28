@@ -184,6 +184,20 @@ export default QUnit.module( 'Core', () => {
 
 			}
 
+			assert.notStrictEqual( attr.array, attrCopy.array, 'array is not shared' );
+			assert.strictEqual( attr.count, attrCopy.count, 'count is equal' );
+
+			const typed = new Uint8BufferAttribute( [ 0, 128, 255, 64 ], 2, true );
+			typed.name = 'typed';
+
+			const typedCopy = typed.clone();
+
+			assert.ok( typedCopy instanceof Uint8BufferAttribute, 'type is retained' );
+			assert.deepEqual( typedCopy.array, typed.array, 'typed array is equal' );
+			assert.strictEqual( typedCopy.count, 2, 'typed count is equal' );
+			assert.strictEqual( typedCopy.name, 'typed', 'name is equal' );
+			assert.strictEqual( typedCopy.getX( 1 ), 1, 'normalized values are equal' );
+
 		} );
 
 		QUnit.test( 'toJSON', ( assert ) => {
