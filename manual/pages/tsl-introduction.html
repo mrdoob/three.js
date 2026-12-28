@@ -1,0 +1,57 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <title>Introduction to TSL</title>
+  <meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@threejs">
+  <meta name="twitter:title" content="Three.js - Introduction to TSL">
+  <meta property="og:image" content="https://threejs.org/files/share.png">
+  <link rel="shortcut icon" href="../../files/favicon_white.ico" media="(prefers-color-scheme: dark)">
+  <link rel="shortcut icon" href="../../files/favicon.ico" media="(prefers-color-scheme: light)">
+  <link rel="stylesheet" href="../resources/lesson.css">
+  <link rel="stylesheet" href="../resources/lang.css">
+</head>
+<body>
+  <div class="container">
+    <div class="lesson-title">
+      <h1>Introduction to TSL</h1>
+    </div>
+    <div class="lesson">
+      <div class="lesson-main">
+        <p>Three.js Shading Language (TSL) lets you describe shader computations in JavaScript by connecting nodes. This article builds a simple color graph and uses it in a node material.</p>
+        <p>It assumes you are familiar with scenes, geometry and materials. See the <a href="webgpurenderer.html">WebGPURenderer article</a> for the renderer and import setup. Node materials are used with `WebGPURenderer`; it can use a WebGPU backend or fall back to WebGL 2.</p>
+        <h2 id="a-node-graph">A node graph</h2>
+        <p>Import the renderer and node material from `three/webgpu`, and the TSL functions from `three/tsl`. If you use an import map, both paths must resolve to the same three.js version. The complete example below includes its import map and scene setup.</p>
+<pre class="prettyprint notranslate lang-js" translate="no">
+import * as THREE from 'three/webgpu';
+import { color, mix, uv } from 'three/tsl';
+
+const gradient = mix( color( 0xff0000 ), color( 0x0000ff ), uv().x );
+const material = new THREE.MeshBasicNodeMaterial();
+material.colorNode = gradient;
+</pre>
+        <p>The two `color` calls create color nodes. `uv()` refers to the geometry's UV coordinates, and `.x` selects their horizontal component. On the plane in this example, that component runs from 0 on the left to 1 on the right.</p>
+        <p>`mix( a, b, t )` interpolates between its first two inputs: at `t = 0` it gives `a`, and at `t = 1` it gives `b`. Here, `t` varies across the surface, so the plane changes from red to blue. Other geometries may have different UV layouts.</p>
+        <p>Assigning the graph to `colorNode` supplies the material's color. `MeshBasicNodeMaterial` is unlit, so this example needs no lights. The JavaScript calls describe the graph; they do not calculate a single JavaScript color for the whole plane. The renderer builds shader code from the graph for its backend.</p>
+        <div translate="no" class="threejs_example_container notranslate">
+          <div><iframe class="threejs_example notranslate" translate="no" src="/manual/examples/resources/editor.html?url=/manual/examples/tsl-introduction.html"></iframe></div>
+        </div>
+        <p>Select JS. In the example's editor, change `uv().x` to `uv().y` and press Run. The blend now follows the vertical UV coordinate: for this plane it runs from red at the bottom to blue at the top. Try changing the two colors as well.</p>
+        <h2 id="uniforms">Changing a value from JavaScript</h2>
+        <p>A uniform is a node whose value you can update from JavaScript. Unlike the UV coordinate, one uniform value is shared over the surface for a draw. For example, import `uniform` from `three/tsl`, then use it as the blend factor:</p>
+<pre class="prettyprint notranslate lang-js" translate="no">
+const blend = uniform( 0.2 );
+material.colorNode = mix( color( 0xff0000 ), color( 0x0000ff ), blend );
+
+// Later, before rendering:
+blend.value = 0.8;
+</pre>
+        <p>The result is a single color over the plane rather than a gradient. Updating `blend.value` changes the input to the shader without constructing a new graph. You can update it in response to an interaction or in an animation loop.</p>
+        <h2 id="next-steps">Next steps</h2>
+        <p>The <a href="https://github.com/mrdoob/three.js/wiki/Three.js-Shading-Language">TSL reference</a> covers more nodes and operations. The <a href="https://threejs.org/examples/?q=tsl#webgpu_tsl_editor">TSL editor</a> is another place to experiment with node expressions and inspect generated shader code.</p>
+      </div>
+    </div>
+  </div>
+  <script src="../resources/prettify.js"></script>
+  <script src="../resources/lesson.js"></script>
+</body></html>
