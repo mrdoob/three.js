@@ -23,7 +23,7 @@ function WebGLBindingStates( gl, attributes ) {
 
 		}
 
-		updateBuffers = needsUpdate( object, geometry, program, index );
+		updateBuffers = needsUpdate( object, geometry, index );
 
 		if ( updateBuffers ) saveCache( object, geometry, program, index );
 
@@ -139,53 +139,48 @@ function WebGLBindingStates( gl, attributes ) {
 			enabledAttributes: enabledAttributes,
 			attributeDivisors: attributeDivisors,
 			object: vao,
-			attributes: {},
+			attributes: null,
 			index: null
 
 		};
 
 	}
 
-	function needsUpdate( object, geometry, program, index ) {
+	function getGeometryAttribute( object, geometry, name ) {
 
-		const cachedAttributes = currentState.attributes;
-		const geometryAttributes = geometry.attributes;
+		const attribute = geometry.attributes[ name ];
 
-		let attributesNum = 0;
+		if ( attribute === undefined ) {
 
-		const programAttributes = program.getAttributes();
-
-		for ( const name in programAttributes ) {
-
-			const programAttribute = programAttributes[ name ];
-
-			if ( programAttribute.location >= 0 ) {
-
-				const cachedAttribute = cachedAttributes[ name ];
-				let geometryAttribute = geometryAttributes[ name ];
-
-				if ( geometryAttribute === undefined ) {
-
-					if ( name === 'instanceMatrix' && object.instanceMatrix ) geometryAttribute = object.instanceMatrix;
-					if ( name === 'instanceColor' && object.instanceColor ) geometryAttribute = object.instanceColor;
-
-				}
-
-				if ( cachedAttribute === undefined ) return true;
-
-				if ( cachedAttribute.attribute !== geometryAttribute ) return true;
-
-				if ( geometryAttribute && cachedAttribute.data !== geometryAttribute.data ) return true;
-
-				attributesNum ++;
-
-			}
+			if ( name === 'instanceMatrix' && object.instanceMatrix ) return object.instanceMatrix;
+			if ( name === 'instanceColor' && object.instanceColor ) return object.instanceColor;
 
 		}
 
-		if ( currentState.attributesNum !== attributesNum ) return true;
+		return attribute;
+
+	}
+
+	function needsUpdate( object, geometry, index ) {
+
+		const cache = currentState.attributes;
+
+		if ( cache === null ) return true;
 
 		if ( currentState.index !== index ) return true;
+
+		// the state is unique per program so the cached names always match the active attributes
+
+		for ( let i = 0, l = cache.length; i < l; i ++ ) {
+
+			const cached = cache[ i ];
+			const attribute = getGeometryAttribute( object, geometry, cached.name );
+
+			if ( cached.attribute !== attribute ) return true;
+
+			if ( attribute && cached.data !== attribute.data ) return true;
+
+		}
 
 		return false;
 
@@ -193,47 +188,23 @@ function WebGLBindingStates( gl, attributes ) {
 
 	function saveCache( object, geometry, program, index ) {
 
-		const cache = {};
-		const attributes = geometry.attributes;
-		let attributesNum = 0;
+		const cache = [];
 
 		const programAttributes = program.getAttributes();
 
 		for ( const name in programAttributes ) {
 
-			const programAttribute = programAttributes[ name ];
+			if ( programAttributes[ name ].location >= 0 ) {
 
-			if ( programAttribute.location >= 0 ) {
+				const attribute = getGeometryAttribute( object, geometry, name );
 
-				let attribute = attributes[ name ];
-
-				if ( attribute === undefined ) {
-
-					if ( name === 'instanceMatrix' && object.instanceMatrix ) attribute = object.instanceMatrix;
-					if ( name === 'instanceColor' && object.instanceColor ) attribute = object.instanceColor;
-
-				}
-
-				const data = {};
-				data.attribute = attribute;
-
-				if ( attribute && attribute.data ) {
-
-					data.data = attribute.data;
-
-				}
-
-				cache[ name ] = data;
-
-				attributesNum ++;
+				cache.push( { name: name, attribute: attribute, data: attribute ? attribute.data : undefined } );
 
 			}
 
 		}
 
 		currentState.attributes = cache;
-		currentState.attributesNum = attributesNum;
-
 		currentState.index = index;
 
 	}
@@ -316,8 +287,6 @@ function WebGLBindingStates( gl, attributes ) {
 
 		initAttributes();
 
-		const geometryAttributes = geometry.attributes;
-
 		const programAttributes = program.getAttributes();
 
 		const materialDefaultAttributeValues = material.defaultAttributeValues;
@@ -328,14 +297,7 @@ function WebGLBindingStates( gl, attributes ) {
 
 			if ( programAttribute.location >= 0 ) {
 
-				let geometryAttribute = geometryAttributes[ name ];
-
-				if ( geometryAttribute === undefined ) {
-
-					if ( name === 'instanceMatrix' && object.instanceMatrix ) geometryAttribute = object.instanceMatrix;
-					if ( name === 'instanceColor' && object.instanceColor ) geometryAttribute = object.instanceColor;
-
-				}
+				const geometryAttribute = getGeometryAttribute( object, geometry, name );
 
 				if ( geometryAttribute !== undefined ) {
 
