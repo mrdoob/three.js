@@ -1,6 +1,7 @@
 import { Material } from '../Material.js';
 
-import { hashArray, hashString } from '../../nodes/core/NodeUtils.js';
+import { hashString } from '../../nodes/core/NodeUtils.js';
+import { getStructuralKey } from '../../nodes/core/NodeStructuralKey.js';
 import { output, diffuseColor, ambientOcclusion, emissive } from '../../nodes/core/PropertyNode.js';
 import { materialAlphaTest, materialColor, materialOpacity, materialEmissive, materialNormal, materialLightMap, materialAO } from '../../nodes/accessors/MaterialNode.js';
 import { modelViewProjection } from '../../nodes/accessors/ModelViewProjectionNode.js';
@@ -444,15 +445,17 @@ class NodeMaterial extends Material {
 	 */
 	customProgramCacheKey() {
 
-		const values = [];
+		const visited = new Map();
+
+		let key = '';
 
 		for ( const { property, childNode } of this._getNodeChildren() ) {
 
-			values.push( hashString( property.slice( 0, - 4 ) ), childNode.getCacheKey( true ) );
+			key += property + ':' + getStructuralKey( childNode, visited );
 
 		}
 
-		return this.type + hashArray( values );
+		return this.type + hashString( key );
 
 	}
 
