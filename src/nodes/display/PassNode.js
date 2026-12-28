@@ -357,7 +357,9 @@ class PassNode extends Node {
 		this.autoClearStencil = options.autoClearStencil !== undefined ? options.autoClearStencil : true;
 
 		/**
-		 * An optional global context for the pass.
+		 * An optional global context for the pass. When changed after the first render,
+		 * set `pass.needsUpdate = true` (and `renderPipeline.needsUpdate = true` if the
+		 * new context introduces another pass).
 		 *
 		 * @type {ContextNode|null}
 		 */
