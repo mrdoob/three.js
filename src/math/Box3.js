@@ -148,8 +148,10 @@ class Box3 {
 	 * you're unsure.
 	 *
 	 * @param {Object3D} object - The 3D object to compute the bounding box for.
-	 * @param {boolean} [precise=false] - If set to `true`, the method computes the smallest
-	 * world-axis-aligned bounding box at the expense of more computation.
+	 * @param {boolean} [precise=false] - If set to `true`, transforms individual vertices
+	 * to world space when possible, at the expense of more computation. This uses the
+	 * entire `position` attribute, regardless of {@link BufferGeometry#drawRange}.
+	 * {@link InstancedMesh} and {@link BatchedMesh} still use their object-level bounding boxes.
 	 * @return {Box3} A reference to this bounding box.
 	 */
 	setFromObject( object, precise = false ) {
@@ -292,12 +294,11 @@ class Box3 {
 	/**
 	 * Expands the boundaries of this box to include the given 3D object and
 	 * its children, accounting for the object's, and children's, world
-	 * transforms. The function may result in a larger box than strictly
-	 * necessary (unless the precise parameter is set to true).
+	 * transforms. The function may result in a larger box than strictly necessary.
 	 *
 	 * @param {Object3D} object - The 3D object that should expand the bounding box.
-	 * @param {boolean} [precise=false] - If set to `true`, the method expands the bounding box
-	 * as little as necessary at the expense of more computation.
+	 * @param {boolean} [precise=false] - Whether to transform individual vertices
+	 * when possible. See {@link Box3#setFromObject} for details.
 	 * @return {Box3} A reference to this bounding box.
 	 */
 	expandByObject( object, precise = false ) {
