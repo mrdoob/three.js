@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import * as fs from 'node:fs/promises';
 import { Image } from './image.js';
-import { exceptionList, slowList } from './exceptions.js';
+import { exceptionList, slowList, verySlowList } from './exceptions.js';
 
 const exact = JSON.parse( process.env.THREE_EXAMPLES || '[]' );
 const files = ( await fs.readdir( 'examples' ) )
@@ -37,7 +37,7 @@ for ( const file of shardOrder ) {
 	if ( exact.length ? ! exact.includes( file ) : exceptionList.includes( file ) ) continue;
 	if ( process.env.THREE_WEBGPU && ! file.startsWith( 'webgpu_' ) ) continue;
 
-	const slow = slowList.includes( file );
+	const extraWait = verySlowList.includes( file ) ? 5000 : slowList.includes( file ) ? 2000 : 0;
 	test( file, async ( { page, context }, testInfo ) => {
 
 		let pageError;
@@ -79,7 +79,7 @@ for ( const file of shardOrder ) {
 
 		await page.evaluate( cleanPage );
 		// New thumbnails have no expected image to poll against, so they also get the extra wait.
-		if ( slow || process.env.THREE_SCREENSHOTS ) await page.waitForTimeout( 2000 );
+		await page.waitForTimeout( process.env.THREE_SCREENSHOTS ? Math.max( extraWait, 2000 ) : extraWait );
 		await page.waitForFunction( () => window._videosReady(), null, { polling: 100, timeout: 5000 } );
 		await page.evaluate( async () => {
 

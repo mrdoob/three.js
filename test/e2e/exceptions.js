@@ -86,3 +86,9 @@ export const slowList = [
 	'webgpu_meshlets_instanced', // Async preparation and shader compilation.
 	'webgpu_meshlets_meshes' // Async preparation and shader compilation.
 ];
+
+// Wait five extra seconds: shaders compile asynchronously before the animation loop starts.
+export const verySlowList = [
+	'webgpu_particles_volumetric',
+	'webgpu_test_particles_volumetric'
+];

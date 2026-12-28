@@ -38,12 +38,13 @@ Screenshots are captured as soon as possible and retried for up to five seconds 
 
 If none matches, Playwright retries the whole test with a fresh page, up to twice. Playwright labels tests that pass on a whole-test retry "flaky"; this does not refer to the screenshot polling above.
 
-`exceptions.js` has two lists:
+`exceptions.js` has three lists:
 
 - `exceptionList`: examples that are not tested. Naming an example explicitly still runs it.
 - `slowList`: examples that need an extra two seconds before the screenshot, for example because of async loading or shader compilation.
+- `verySlowList`: examples that need an extra five seconds.
 
-Use `slowList` for examples that consistently need more preparation time, and `exceptionList` as a last resort. Thumbnail generation also waits two extra seconds because there is no expected image to match.
+Use `slowList` or `verySlowList` for examples that consistently need more preparation time, and `exceptionList` as a last resort. Thumbnail generation also waits two extra seconds because there is no expected image to match.
 
 When a comparison fails, the actual, expected and diff images are saved in `test/e2e/output-screenshots` and uploaded by CI.
 
