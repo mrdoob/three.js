@@ -786,7 +786,7 @@ class ShaderCallNodeInternal extends Node {
 			// dead code if the statements of the function are too, see StackNode#hasDeadStatements(). The body of a block,
 			// e.g. a branch of `If()`, has no output
 
-			if ( this.shaderNode.layout === null && outputNode.outputNode && this.isPure( builder ) === false ) {
+			if ( outputNode.outputNode && this.isPure( builder ) === false ) {
 
 				builder.addFunctionCall( outputNode );
 
