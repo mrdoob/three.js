@@ -1,3 +1,5 @@
+import { describe } from 'vitest';
+
 import { Fn, float, glslFn, texture, uniform, vec2, wgslFn } from 'three/tsl';
 import { DataTexture } from '../../../../../src/textures/DataTexture.js';
 import { gpuTest } from './gpu-test-utils.js';
@@ -35,11 +37,11 @@ const callNative = Fn( ( [ x ], builder ) => {
 
 }, { x: 'float', return: 'float' } );
 
-export default QUnit.module( 'Nodes', () => {
+describe( 'Nodes', () => {
 
-	QUnit.module( 'TSL', () => {
+	describe( 'TSL', () => {
 
-		QUnit.module( 'Fn() layouts', () => {
+		describe( 'Fn() layouts', () => {
 
 			gpuTest( 'A layout function reads uniforms', ( { assert } ) => {
 

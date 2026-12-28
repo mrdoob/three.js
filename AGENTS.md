@@ -14,7 +14,7 @@ Guidelines for AI coding agents working in the three.js repository. Also read [.
 - `src/` — Core library (`src/renderers/` for WebGL & WebGPU, `src/nodes/` for TSL / node system).
 - `examples/jsm/` — Addons (controls, loaders, post-processing, etc.).
 - `examples/` — HTML examples (indexed in `examples/files.json`).
-- `test/unit/` — QUnit unit tests (must import from `src/`, never `build/`).
+- `test/unit/` — Vitest unit tests (must import from `src/`, never `build/`).
 - `build/`, `docs/` — Generated artifacts; do not edit or commit.
 
 ## Code Style and Performance

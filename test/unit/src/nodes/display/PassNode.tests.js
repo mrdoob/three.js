@@ -1,15 +1,17 @@
+import { assert, describe, test } from 'vitest';
+
 import { HalfFloatType, UnsignedByteType } from '../../../../../src/constants.js';
 import { PerspectiveCamera } from '../../../../../src/cameras/PerspectiveCamera.js';
 import { Scene } from '../../../../../src/scenes/Scene.js';
 import { pass } from '../../../../../src/nodes/display/PassNode.js';
 
-export default QUnit.module( 'Nodes', () => {
+describe( 'Nodes', () => {
 
-	QUnit.module( 'Display', () => {
+	describe( 'Display', () => {
 
-		QUnit.module( 'PassNode', () => {
+		describe( 'PassNode', () => {
 
-			QUnit.test( 'output type', ( assert ) => {
+			test( 'output type', () => {
 
 				const renderer = { samples: 0, reversedDepthBuffer: false, getOutputBufferType: () => HalfFloatType };
 				const scene = new Scene();
