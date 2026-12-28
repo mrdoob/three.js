@@ -26,7 +26,7 @@ class DualAttributeData {
 		this.bufferType = attributeData.bufferType;
 		this.pbo = attributeData.pbo;
 		this.byteLength = attributeData.byteLength;
-		this.bytesPerElement = attributeData.BYTES_PER_ELEMENT;
+		this.bytesPerElement = attributeData.bytesPerElement;
 		this.version = attributeData.version;
 		this.isInteger = attributeData.isInteger;
 		this.activeBufferIndex = 0;
