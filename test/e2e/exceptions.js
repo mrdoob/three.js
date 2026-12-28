@@ -73,7 +73,7 @@ export const exceptionList = [
 
 ];
 
-// Wait two extra seconds before rendering these examples; they are still tested.
+// Wait for two extra seconds without network requests before rendering these examples; they are still tested.
 export const slowList = [
 	'misc_exporter_gltf', // KTX2 textures are transcoded in workers.
 	'misc_exporter_usdz', // Async model decoding.
@@ -81,14 +81,17 @@ export const slowList = [
 	'webgl_buffergeometry_glbufferattribute', // Swaps buffers every two seconds.
 	'webgl_loader_gltf_progressive_lod', // Progressive loading.
 	'webgl_loader_imagebitmap', // Schedules loading up to 1.9 seconds after startup.
+	'webgl_morphtargets_face', // Async model and texture decoding.
 	'webgl_performance', // Async shader compilation before the model is added.
 	'webgpu_compute_reduce', // The first GPU timing starts after one second and is read back in the rendered frame.
+	'webgpu_loader_materialx', // Loads its materials one by one.
 	'webgpu_meshlets_instanced', // Async preparation and shader compilation.
-	'webgpu_meshlets_meshes' // Async preparation and shader compilation.
+	'webgpu_performance' // Async model decoding.
 ];
 
-// Wait five extra seconds: shaders compile asynchronously before the animation loop starts.
+// Wait for five extra seconds without network requests: shaders compile asynchronously before the animation loop starts.
 export const verySlowList = [
+	'webgpu_meshlets_meshes',
 	'webgpu_particles_volumetric',
 	'webgpu_test_particles_volumetric'
 ];

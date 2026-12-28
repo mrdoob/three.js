@@ -54,6 +54,17 @@ for ( const file of shardOrder ) {
 			if ( response.status() >= 400 ) messages.push( `HTTP ${ response.status() }: ${ response.url() }` );
 
 		} );
+
+		const pendingRequests = new Set();
+		let lastRequestTime = 0;
+		page.on( 'request', request => pendingRequests.add( request ) );
+		for ( const event of [ 'requestfinished', 'requestfailed' ] ) page.on( event, request => {
+
+			pendingRequests.delete( request );
+			lastRequestTime = performance.now();
+
+		} );
+
 		await context.addInitScript( { content: injection } );
 		await context.route( '**/build/*.js', async route => {
 
@@ -79,7 +90,10 @@ for ( const file of shardOrder ) {
 
 		await page.evaluate( cleanPage );
 		// New thumbnails have no expected image to poll against, so they also get the extra wait.
-		await page.waitForTimeout( process.env.THREE_SCREENSHOTS ? Math.max( extraWait, 2000 ) : extraWait );
+		// Loading can resume after a quiet moment, so the wait restarts with every request.
+		const quietTime = process.env.THREE_SCREENSHOTS ? Math.max( extraWait, 2000 ) : extraWait;
+		const waitStart = performance.now();
+		while ( quietTime > 0 && ( pendingRequests.size > 0 || performance.now() - Math.max( waitStart, lastRequestTime ) < quietTime ) ) await page.waitForTimeout( 100 );
 		await page.waitForFunction( () => window._videosReady(), null, { polling: 100, timeout: 5000 } );
 		await page.evaluate( async () => {
 
