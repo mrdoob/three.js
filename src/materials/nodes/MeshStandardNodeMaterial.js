@@ -146,7 +146,7 @@ class MeshStandardNodeMaterial extends NodeMaterial {
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
 	 */
-	setupVariants() {
+	setupVariants( /*builder*/ ) {
 
 		// METALNESS
 

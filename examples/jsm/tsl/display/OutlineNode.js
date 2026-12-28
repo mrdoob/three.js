@@ -656,7 +656,7 @@ class OutlineNode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup() {
+	setup( /*builder*/ ) {
 
 		// prepare mask material
 

@@ -29,7 +29,7 @@ class AnimationObjectGroup {
 	 *
 	 * @param {...Object3D} arguments - An arbitrary number of 3D objects that share the same animation state.
 	 */
-	constructor() {
+	constructor( /*...arguments*/ ) {
 
 		/**
 		 * This flag can be used for type testing.
@@ -99,7 +99,7 @@ class AnimationObjectGroup {
 	 *
 	 * @param {...Object3D} arguments - The 3D objects to add.
 	 */
-	add() {
+	add( /*...arguments*/ ) {
 
 		const objects = this._objects,
 			indicesByUUID = this._indicesByUUID,
@@ -192,7 +192,7 @@ class AnimationObjectGroup {
 	 *
 	 * @param {...Object3D} arguments - The 3D objects to remove.
 	 */
-	remove() {
+	remove( /*...arguments*/ ) {
 
 		const objects = this._objects,
 			indicesByUUID = this._indicesByUUID,
@@ -246,7 +246,7 @@ class AnimationObjectGroup {
 	 *
 	 * @param {...Object3D} arguments - The 3D objects to uncache.
 	 */
-	uncache() {
+	uncache( /*...arguments*/ ) {
 
 		const objects = this._objects,
 			indicesByUUID = this._indicesByUUID,
