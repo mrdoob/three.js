@@ -663,7 +663,7 @@ class BufferAttribute extends EventDispatcher {
 	 */
 	clone() {
 
-		return new this.constructor( this.array, this.itemSize ).copy( this );
+		return new this.constructor( new this.array.constructor( 0 ), this.itemSize ).copy( this );
 
 	}
 
