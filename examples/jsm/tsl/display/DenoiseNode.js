@@ -564,13 +564,24 @@ class DenoiseNode extends Node {
 	 */
 	setup() {
 
-		if ( this._temporalMaterial === null && this._prepareMaterial === null ) {
+		if ( this._temporalMaterial !== null ) this._temporalMaterial.dispose();
+		if ( this._prepareMaterial !== null ) this._prepareMaterial.dispose();
+		if ( this._resolveMaterial !== null ) this._resolveMaterial.dispose();
 
-			if ( this.temporal ) this._temporalMaterial = this._createTemporalMaterial();
-			if ( this.positionNode !== null || this._prepareTarget !== null ) this._prepareMaterial = this._createPrepareMaterial();
-			if ( this.positionNode !== null ) this._resolveMaterial = this._createResolveMaterial();
+		for ( let i = 0; i < this._filterMaterials.length; i ++ ) {
+
+			if ( this._filterMaterials[ i ] !== null ) {
+
+				this._filterMaterials[ i ].dispose();
+				this._filterMaterials[ i ] = null;
+
+			}
 
 		}
+
+		if ( this.temporal ) this._temporalMaterial = this._createTemporalMaterial();
+		if ( this.positionNode !== null || this._prepareTarget !== null ) this._prepareMaterial = this._createPrepareMaterial();
+		if ( this.positionNode !== null ) this._resolveMaterial = this._createResolveMaterial();
 
 		return this._textureNode;
 
