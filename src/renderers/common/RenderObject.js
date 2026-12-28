@@ -5,6 +5,17 @@ const _protoKeysCache = new WeakMap();
 const _cacheKeyValues = [ 0, 0, 0, 0, 0 ];
 const _enumProperties = [ 'side', 'blending', 'combine', 'normalMapType' ];
 
+// These properties only affect the pipeline or the draw call but not the shader code.
+// Backends track them separately so they must not trigger a new node builder state.
+
+const _pipelineProperties = new Set( [
+	'depthFunc', 'depthTest', 'depthWrite', 'colorWrite',
+	'blendSrc', 'blendDst', 'blendEquation', 'blendSrcAlpha', 'blendDstAlpha', 'blendEquationAlpha', 'blendColor', 'blendAlpha',
+	'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits',
+	'stencilWrite', 'stencilWriteMask', 'stencilFunc', 'stencilRef', 'stencilFuncMask', 'stencilFail', 'stencilZFail', 'stencilZPass',
+	'toneMapped', 'shadowSide', 'clipShadows', 'wireframeLinewidth', 'allowOverride'
+] );
+
 function getKeys( obj ) {
 
 	const keys = Object.keys( obj );
@@ -814,6 +825,7 @@ class RenderObject {
 		for ( const property of getKeys( material ) ) {
 
 			if ( /^(is[A-Z]|_)|^(visible|version|uuid|name|opacity|userData|iridescenceThicknessRange)$/.test( property ) ) continue;
+			if ( _pipelineProperties.has( property ) ) continue;
 
 			const value = material[ property ];
 
@@ -888,6 +900,10 @@ class RenderObject {
 			cacheKey += /*property + ':' +*/ valueKey + ',';
 
 		}
+
+		// the depth setup in NodeMaterial only depends on whether depth is used at all
+
+		cacheKey += ( material.depthTest || material.depthWrite ) + ',';
 
 		cacheKey += this.clippingContextCacheKey + ',';
 
