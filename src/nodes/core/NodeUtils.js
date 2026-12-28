@@ -118,6 +118,10 @@ export function getTypeFromLength( length ) {
 
 }
 
+const scalarRegExp = /^(?:float|int|uint|bool|f32|i32|u32)$/;
+const vectorRegExp = /^(?:([iub])?vec([234])|vec([234])(?:([fiub])|<([fiu]32|bool)>))$/;
+const matrixRegExp = /^mat([234])(?:x([234]))?(?:f|<f32>)?$/;
+
 /**
  * Returns the typed array for the given data type.
  *
@@ -128,25 +132,27 @@ export function getTypeFromLength( length ) {
  */
 export function getTypedArrayFromType( type ) {
 
-	// Handle component type for vectors and matrices
-	if ( /[iu]?vec\d/.test( type ) ) {
+	// Handle component type for vectors
+	const vectorMatch = vectorRegExp.exec( type );
 
-		// Handle int vectors
-		if ( type.startsWith( 'ivec' ) ) return Int32Array;
-		// Handle uint vectors
-		if ( type.startsWith( 'uvec' ) ) return Uint32Array;
-		// Default to float vectors
+	if ( vectorMatch !== null ) {
+
+		const componentType = vectorMatch[ 1 ] || vectorMatch[ 4 ] || vectorMatch[ 5 ];
+
+		if ( componentType === 'i' || componentType === 'i32' ) return Int32Array;
+		if ( componentType === 'u' || componentType === 'u32' ) return Uint32Array;
+
 		return Float32Array;
 
 	}
 
 	// Handle matrices (always float)
-	if ( /mat\d/.test( type ) ) return Float32Array;
+	if ( matrixRegExp.test( type ) ) return Float32Array;
 
 	// Basic types
-	if ( /float/.test( type ) ) return Float32Array;
-	if ( /uint/.test( type ) ) return Uint32Array;
-	if ( /int/.test( type ) ) return Int32Array;
+	if ( type === 'float' || type === 'f32' ) return Float32Array;
+	if ( type === 'uint' || type === 'u32' ) return Uint32Array;
+	if ( type === 'int' || type === 'i32' ) return Int32Array;
 
 	throw new Error( `THREE.NodeUtils: Unsupported type: ${type}` );
 
@@ -162,13 +168,22 @@ export function getTypedArrayFromType( type ) {
  */
 export function getLengthFromType( type ) {
 
-	if ( /float|int|uint|bool/.test( type ) ) return 1;
-	if ( /vec2/.test( type ) ) return 2;
-	if ( /vec3/.test( type ) ) return 3;
-	if ( /vec4/.test( type ) ) return 4;
-	if ( /mat2/.test( type ) ) return 4;
-	if ( /mat3/.test( type ) ) return 9;
-	if ( /mat4/.test( type ) ) return 16;
+	if ( scalarRegExp.test( type ) ) return 1;
+
+	const vectorMatch = vectorRegExp.exec( type );
+
+	if ( vectorMatch !== null ) return Number( vectorMatch[ 2 ] || vectorMatch[ 3 ] );
+
+	const matrixMatch = matrixRegExp.exec( type );
+
+	if ( matrixMatch !== null ) {
+
+		const cols = Number( matrixMatch[ 1 ] );
+		const rows = matrixMatch[ 2 ] ? Number( matrixMatch[ 2 ] ) : cols;
+
+		return cols * rows;
+
+	}
 
 	error( `TSL: Unsupported type: ${ type }`, new StackTrace() );
 
@@ -184,13 +199,22 @@ export function getLengthFromType( type ) {
  */
 export function getMemoryLengthFromType( type ) {
 
-	if ( /float|int|uint|bool/.test( type ) ) return 1;
-	if ( /vec2/.test( type ) ) return 2;
-	if ( /vec3/.test( type ) ) return 3;
-	if ( /vec4/.test( type ) ) return 4;
-	if ( /mat2/.test( type ) ) return 4;
-	if ( /mat3/.test( type ) ) return 12;
-	if ( /mat4/.test( type ) ) return 16;
+	if ( scalarRegExp.test( type ) ) return 1;
+
+	const vectorMatch = vectorRegExp.exec( type );
+
+	if ( vectorMatch !== null ) return Number( vectorMatch[ 2 ] || vectorMatch[ 3 ] );
+
+	const matrixMatch = matrixRegExp.exec( type );
+
+	if ( matrixMatch !== null ) {
+
+		const cols = Number( matrixMatch[ 1 ] );
+		const rows = matrixMatch[ 2 ] ? Number( matrixMatch[ 2 ] ) : cols;
+
+		return cols * ( rows === 2 ? 2 : 4 );
+
+	}
 
 	error( `TSL: Unsupported type: ${ type }`, new StackTrace() );
 
@@ -206,13 +230,21 @@ export function getMemoryLengthFromType( type ) {
  */
 export function getAlignmentFromType( type ) {
 
-	if ( /float|int|uint|bool/.test( type ) ) return 1;
-	if ( /vec2/.test( type ) ) return 2;
-	if ( /vec3/.test( type ) ) return 4;
-	if ( /vec4/.test( type ) ) return 4;
-	if ( /mat2/.test( type ) ) return 2;
-	if ( /mat3/.test( type ) ) return 4;
-	if ( /mat4/.test( type ) ) return 4;
+	if ( scalarRegExp.test( type ) ) return 1;
+
+	const vectorMatch = vectorRegExp.exec( type );
+
+	if ( vectorMatch !== null ) return Number( vectorMatch[ 2 ] || vectorMatch[ 3 ] ) === 2 ? 2 : 4;
+
+	const matrixMatch = matrixRegExp.exec( type );
+
+	if ( matrixMatch !== null ) {
+
+		const rows = matrixMatch[ 2 ] ? Number( matrixMatch[ 2 ] ) : Number( matrixMatch[ 1 ] );
+
+		return rows === 2 ? 2 : 4;
+
+	}
 
 	error( `TSL: Unsupported type: ${ type }`, new StackTrace() );
 
