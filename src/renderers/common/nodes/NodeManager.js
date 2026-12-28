@@ -9,7 +9,7 @@ import { renderGroup, cubeTexture, texture, textureMatrix, fog, rangeFogFactor, 
 import { builtin } from '../../../nodes/accessors/BuiltinNode.js';
 
 import { EquirectangularReflectionMapping, EquirectangularRefractionMapping } from '../../../constants.js';
-import { hashArray } from '../../../nodes/core/NodeUtils.js';
+import { hashArray, getOverriddenNodesVersion } from '../../../nodes/core/NodeUtils.js';
 import { error } from '../../../utils.js';
 
 const _chainKeys = [];
@@ -428,9 +428,12 @@ class NodeManager extends DataMap {
 
 			const materialData = this.get( material );
 
-			if ( materialData.cacheKeyVersion !== material.version ) {
+			const overriddenNodesVersion = getOverriddenNodesVersion();
+
+			if ( materialData.cacheKeyVersion !== material.version || materialData.overriddenNodesVersion !== overriddenNodesVersion ) {
 
 				materialData.cacheKeyVersion = material.version;
+				materialData.overriddenNodesVersion = overriddenNodesVersion;
 				materialData.cacheKey = material.customProgramCacheKey();
 
 			}

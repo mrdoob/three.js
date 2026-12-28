@@ -1,6 +1,6 @@
 import AttributeNode from './AttributeNode.js';
 import ConstNode from './ConstNode.js';
-import { getValueType } from './NodeUtils.js';
+import { getValueType, isOverriddenNode } from './NodeUtils.js';
 import MathNode from '../math/MathNode.js';
 import OperatorNode from '../math/OperatorNode.js';
 import ConvertNode from '../utils/ConvertNode.js';
@@ -23,7 +23,7 @@ const _ignoredProperties = /*@__PURE__*/ new Set( [ 'id', 'version', 'stackTrace
  */
 function getPropertiesKey( node ) {
 
-	if ( _structuralNodes.has( node.constructor ) === false || node._inspectorNode !== null ) return null;
+	if ( _structuralNodes.has( node.constructor ) === false || node._inspectorNode !== null || isOverriddenNode( node ) ) return null;
 
 	let key = node.type;
 

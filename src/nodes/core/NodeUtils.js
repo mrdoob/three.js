@@ -553,3 +553,50 @@ export function isArrayAsParameter( params ) {
 	return ( params[ 0 ] !== undefined && params[ 0 ] !== null ) && ( params[ 0 ].isNode || Object.getPrototypeOf( params[ 0 ] ) !== Object.prototype );
 
 }
+
+const _overriddenNodes = /*@__PURE__*/ new WeakSet();
+
+let _overriddenNodesVersion = 0;
+
+/**
+ * Registers the given node as an override target. Overrides refer to a specific
+ * node instance so its cache keys must not match the ones of equal nodes.
+ *
+ * @private
+ * @param {Node} node - The override target.
+ */
+export function addOverriddenNode( node ) {
+
+	if ( _overriddenNodes.has( node ) === false ) {
+
+		_overriddenNodes.add( node );
+		_overriddenNodesVersion ++;
+
+	}
+
+}
+
+/**
+ * Whether the given node is an override target or not.
+ *
+ * @private
+ * @param {Node} node - The node to test.
+ * @return {boolean} Whether the given node is an override target or not.
+ */
+export function isOverriddenNode( node ) {
+
+	return _overriddenNodes.has( node );
+
+}
+
+/**
+ * Returns a version that changes when a new override target is registered.
+ *
+ * @private
+ * @return {number} The version.
+ */
+export function getOverriddenNodesVersion() {
+
+	return _overriddenNodesVersion;
+
+}

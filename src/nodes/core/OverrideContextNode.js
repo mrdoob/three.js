@@ -1,4 +1,5 @@
 import ContextNode from './ContextNode.js';
+import { addOverriddenNode } from './NodeUtils.js';
 import { addMethodChaining } from '../tsl/TSLCore.js';
 
 /**
@@ -57,6 +58,8 @@ class OverrideContextNode extends ContextNode {
 		 * @default true
 		 */
 		this.isOverrideContextNode = true;
+
+		for ( const node of overrideNodes.keys() ) addOverriddenNode( node );
 
 	}
 

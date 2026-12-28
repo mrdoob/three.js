@@ -1,5 +1,5 @@
 import NodeMaterial from '../../../../src/materials/nodes/NodeMaterial.js';
-import { add, color, float, mul, uniform, uv, vec3 } from '../../../../src/nodes/TSL.js';
+import { add, color, float, mul, overrideNode, uniform, uv, vec3 } from '../../../../src/nodes/TSL.js';
 
 export default QUnit.module( 'Materials', () => {
 
@@ -40,6 +40,19 @@ export default QUnit.module( 'Materials', () => {
 			const b = uniform( 2 );
 
 			assert.notStrictEqual( getKey( add( mul( a, b ), a ) ), getKey( add( mul( a, b ), b ) ), 'reused node is identified' );
+
+		} );
+
+		QUnit.test( 'customProgramCacheKey: override targets', ( assert ) => {
+
+			const a = vec3( 0.1, 0.2, 0.3 );
+			const b = vec3( 0.1, 0.2, 0.3 );
+
+			assert.strictEqual( getKey( a ), getKey( b ), 'equal before the override' );
+
+			overrideNode( a, () => vec3( 1 ) );
+
+			assert.notStrictEqual( getKey( a ), getKey( b ), 'overrides refer to a specific instance' );
 
 		} );
 
