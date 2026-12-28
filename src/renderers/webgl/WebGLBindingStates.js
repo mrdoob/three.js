@@ -287,8 +287,6 @@ function WebGLBindingStates( gl, attributes ) {
 
 		initAttributes();
 
-		const geometryAttributes = geometry.attributes;
-
 		const programAttributes = program.getAttributes();
 
 		const materialDefaultAttributeValues = material.defaultAttributeValues;
@@ -299,14 +297,7 @@ function WebGLBindingStates( gl, attributes ) {
 
 			if ( programAttribute.location >= 0 ) {
 
-				let geometryAttribute = geometryAttributes[ name ];
-
-				if ( geometryAttribute === undefined ) {
-
-					if ( name === 'instanceMatrix' && object.instanceMatrix ) geometryAttribute = object.instanceMatrix;
-					if ( name === 'instanceColor' && object.instanceColor ) geometryAttribute = object.instanceColor;
-
-				}
+				const geometryAttribute = getGeometryAttribute( object, geometry, name );
 
 				if ( geometryAttribute !== undefined ) {
 
