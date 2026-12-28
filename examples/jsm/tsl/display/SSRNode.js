@@ -671,6 +671,8 @@ class SSRNode extends Node {
 	 */
 	setup( builder ) {
 
+		if ( this._ssrFn !== null ) return this.getTextureNode();
+
 		const uvNode = uv();
 
 		const pointToLineDistance = Fn( ( [ point, linePointA, linePointB ] ) => {
