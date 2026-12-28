@@ -893,13 +893,19 @@ function getProxyParameters( params ) {
 
 						const objectTarget = params[ 0 ];
 
-						if ( objectTarget[ property ] === undefined ) {
+						if ( objectTarget[ property ] !== undefined ) {
 
-							value = objectTarget[ index ++ ];
+							value = Reflect.get( objectTarget, property, receiver );
+
+						} else if ( Object.hasOwn( params, property ) ) {
+
+							// e.g. inputs[ 0 ], also read by array destructuring when a bundler transpiles it
+
+							value = params[ property ];
 
 						} else {
 
-							value = Reflect.get( objectTarget, property, receiver );
+							value = objectTarget[ index ++ ];
 
 						}
 
@@ -914,6 +920,10 @@ function getProxyParameters( params ) {
 							value = Reflect.get( params, property, receiver );
 
 						}
+
+					} else if ( Object.hasOwn( params, property ) ) {
+
+						value = params[ property ];
 
 					}
 

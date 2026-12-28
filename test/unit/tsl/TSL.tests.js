@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { assert, beforeAll, describe, expect, test } from 'vitest';
 
+import { Object3D } from '../../../src/core/Object3D.js';
 import { Fn, float, glslFn, mod, packUnorm4x8, vec4, wgslFn } from '../../../src/Three.TSL.js';
 import { cases } from './cases.js';
 import { builders, createRenderer, generateCode, normalizeCode } from './code.js';
@@ -56,6 +57,38 @@ describe( 'TSL', () => {
 
 				assert.ok( /\bnative\b[^;]*\{/.test( code ), 'The native function is declared' );
 				assert.strictEqual( generateCode( createNode, language, renderer ), code, 'The second shader has the same code' );
+
+			} );
+
+			test( 'Fn() inputs can be read by index', () => {
+
+				// Bundlers can transpile ( [ a, b ] ) => {} to inputs[ 0 ] and inputs[ 1 ], see #34227.
+
+				const readByIndex = ( ...params ) => {
+
+					let result;
+
+					const fn = Fn( inputs => {
+
+						result = params.map( ( _, i ) => inputs[ i ] );
+
+						return vec4( 0 );
+
+					} );
+
+					generateCode( () => fn( ...params ), language );
+
+					return result;
+
+				};
+
+				const object = new Object3D();
+				const options = { intensity: 2 };
+				const node = float( 1 );
+
+				assert.deepStrictEqual( readByIndex( object, node ), [ object, node ], 'A scene object and a node' );
+				assert.deepStrictEqual( readByIndex( options, node ), [ options, node ], 'A plain object and a node' );
+				assert.deepStrictEqual( readByIndex( node, object ), [ node, object ], 'A node and a scene object' );
 
 			} );
 
