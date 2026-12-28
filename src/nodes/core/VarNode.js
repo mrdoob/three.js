@@ -110,10 +110,9 @@ class VarNode extends Node {
 
 	isDeadCode( builder ) {
 
-		// the declaration is a write, the variable is dead code if it is never read.
-		// a global variable can be read after the function that is being built
+		// the declaration is a write, the variable is dead code if it is never read
 
-		return builder.isGlobalVariable( this ) === false && builder.hasReadUsage( this ) === false;
+		return builder.hasVariableRead( this ) === false;
 
 	}
 
