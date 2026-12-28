@@ -437,7 +437,7 @@ class EXRLoader extends DataTextureLoader {
 
 				if ( outBufferOffset.value + cs > outBufferEndOffset ) {
 
-					return false;
+					throw new Error( 'THREE.EXRLoader: hufDecode issues' );
 
 				}
 
@@ -455,7 +455,7 @@ class EXRLoader extends DataTextureLoader {
 
 			} else {
 
-				return false;
+				throw new Error( 'THREE.EXRLoader: hufDecode issues' );
 
 			}
 
@@ -1017,7 +1017,7 @@ class EXRLoader extends DataTextureLoader {
 				channelData[ cscSet.idx[ comp ] ].decoded = true;
 				const type = channelData[ cscSet.idx[ comp ] ].type;
 
-				if ( channelData[ comp ].type != 2 ) continue;
+				if ( type != 2 ) continue;
 
 				for ( let y = 0; y < height; ++ y ) {
 
@@ -1382,6 +1382,12 @@ class EXRLoader extends DataTextureLoader {
 
 		}
 
+		function getBytesPerSample( pixelType ) {
+
+			return pixelType === 1 ? 2 : 4; // HALF has 2 bytes, UINT and FLOAT have 4
+
+		}
+
 		function uncompressRAW( info ) {
 
 			return new DataView( info.array.buffer, info.offset.value, info.size );
@@ -1423,7 +1429,7 @@ class EXRLoader extends DataTextureLoader {
 			const inDataView = info.viewer;
 			const inOffset = { value: info.offset.value };
 
-			const outBuffer = new Uint16Array( info.columns * info.lines * ( info.inputChannels.length * info.type ) );
+			const outBuffer = new Uint16Array( info.columns * info.lines * info.totalBytes / INT16_SIZE );
 			const bitmap = new Uint8Array( BITMAP_SIZE );
 
 			// Setup channel info
@@ -1436,7 +1442,7 @@ class EXRLoader extends DataTextureLoader {
 				pizChannelData[ i ][ 'end' ] = pizChannelData[ i ][ 'start' ];
 				pizChannelData[ i ][ 'nx' ] = info.columns;
 				pizChannelData[ i ][ 'ny' ] = info.lines;
-				pizChannelData[ i ][ 'size' ] = info.type;
+				pizChannelData[ i ][ 'size' ] = getBytesPerSample( info.inputChannels[ i ].pixelType ) / INT16_SIZE;
 
 				outBufferEnd += pizChannelData[ i ].nx * pizChannelData[ i ].ny * pizChannelData[ i ].size;
 
@@ -1543,6 +1549,27 @@ class EXRLoader extends DataTextureLoader {
 					const type = info.inputChannels[ c ].pixelType;
 					switch ( type ) {
 
+						case 0:
+
+							ptr[ 0 ] = tmpBufferEnd;
+							ptr[ 1 ] = ptr[ 0 ] + info.columns;
+							ptr[ 2 ] = ptr[ 1 ] + info.columns;
+							ptr[ 3 ] = ptr[ 2 ] + info.columns;
+							tmpBufferEnd = ptr[ 3 ] + info.columns;
+
+							for ( let j = 0; j < info.columns; ++ j ) {
+
+								const diff = ( rawBuffer[ ptr[ 0 ] ++ ] << 24 ) | ( rawBuffer[ ptr[ 1 ] ++ ] << 16 ) | ( rawBuffer[ ptr[ 2 ] ++ ] << 8 ) | rawBuffer[ ptr[ 3 ] ++ ];
+
+								pixel += diff;
+
+								viewer.setUint32( writePtr, pixel, true );
+								writePtr += 4;
+
+							}
+
+							break;
+
 						case 1:
 
 							ptr[ 0 ] = tmpBufferEnd;
@@ -1618,7 +1645,7 @@ class EXRLoader extends DataTextureLoader {
 			for ( let c = 0; c < channels.length; c ++ ) {
 
 				const channel = channels[ c ];
-				const pixelSize = channel.pixelType * 2; // HALF=2, FLOAT=4
+				const pixelSize = getBytesPerSample( channel.pixelType );
 
 				// Effective dimensions for this channel (subsampled channels are smaller)
 				const chanWidth = Math.ceil( width / channel.xSampling );
@@ -1795,7 +1822,7 @@ class EXRLoader extends DataTextureLoader {
 
 			const inDataView = info.viewer;
 			const inOffset = { value: info.offset.value };
-			const outBuffer = new Uint8Array( info.columns * info.lines * ( info.inputChannels.length * info.type * INT16_SIZE ) );
+			const outBuffer = new Uint8Array( info.columns * info.lines * info.totalBytes );
 
 			// Read compression header information
 			const dwaHeader = {
@@ -1893,6 +1920,9 @@ class EXRLoader extends DataTextureLoader {
 
 			}
 
+			// Skip the data of channels without a rule (e.g. depth or IDs), they are not part of the texture
+			inOffset.value += dwaHeader.unknownCompressedSize;
+
 			let acBuffer, dcBuffer, rleBuffer;
 
 			// Read DCT - AC component data
@@ -1957,7 +1987,7 @@ class EXRLoader extends DataTextureLoader {
 				for ( let chan = 0; chan < channelData.length; ++ chan ) {
 
 					rowOffsets[ chan ].push( outBufferEnd );
-					outBufferEnd += channelData[ chan ].width * info.type * INT16_SIZE;
+					outBufferEnd += channelData[ chan ].width * getBytesPerSample( channelData[ chan ].type );
 
 				}
 
@@ -2013,7 +2043,12 @@ class EXRLoader extends DataTextureLoader {
 						break;
 
 					default:
-						throw new Error( 'THREE.EXRLoader: unsupported channel compression' );
+
+						if ( info.decodeChannels[ cd.name ] !== undefined ) {
+
+							throw new Error( 'THREE.EXRLoader: unsupported channel compression' );
+
+						}
 
 				}
 
@@ -2465,13 +2500,14 @@ class EXRLoader extends DataTextureLoader {
 
 						if ( cOff === undefined ) continue;
 
+						const getter = EXRDecoder.getters[ name ];
 						tmpOffset.value = lineOffset + lOff;
 						const outLineOffset = ( EXRDecoder.height - ( 1 + startY + line ) ) * EXRDecoder.outLineWidth;
 
 						for ( let x = 0; x < EXRDecoder.columns; x ++ ) {
 
 							const outIndex = outLineOffset + ( x + startX ) * EXRDecoder.outputChannels + cOff;
-							EXRDecoder.byteArray[ outIndex ] = EXRDecoder.getter( viewer, tmpOffset );
+							EXRDecoder.byteArray[ outIndex ] = getter( viewer, tmpOffset );
 
 						}
 
@@ -2516,12 +2552,13 @@ class EXRLoader extends DataTextureLoader {
 
 						if ( cOff === undefined ) continue;
 
+						const getter = EXRDecoder.getters[ name ];
 						tmpOffset.value = lineOffset + lOff;
 
 						for ( let x = 0; x < EXRDecoder.columns; x ++ ) {
 
 							const outIndex = outLineOffset + x * EXRDecoder.outputChannels + cOff;
-							EXRDecoder.byteArray[ outIndex ] = EXRDecoder.getter( viewer, tmpOffset );
+							EXRDecoder.byteArray[ outIndex ] = getter( viewer, tmpOffset );
 
 						}
 
@@ -2572,12 +2609,13 @@ class EXRLoader extends DataTextureLoader {
 
 						if ( cOff === undefined ) continue;
 
+						const getter = EXRDecoder.getters[ name ];
 						tmpOffset.value = lineOffset + lOff;
 
 						for ( let x = 0; x < EXRDecoder.columns; x ++ ) {
 
 							const outIndex = outLineOffset + x * EXRDecoder.outputChannels + cOff;
-							EXRDecoder.byteArray[ outIndex ] = EXRDecoder.getter( viewer, tmpOffset );
+							EXRDecoder.byteArray[ outIndex ] = getter( viewer, tmpOffset );
 
 						}
 
@@ -2904,9 +2942,8 @@ class EXRLoader extends DataTextureLoader {
 				totalBytes: null,
 				columns: null,
 				lines: null,
-				type: null,
 				uncompress: null,
-				getter: null,
+				getters: {},
 				format: null,
 				colorSpace: LinearSRGBColorSpace,
 			};
@@ -2977,7 +3014,6 @@ class EXRLoader extends DataTextureLoader {
 					case 'B':
 					case 'A':
 						channels[ channel.name ] = true;
-						EXRDecoder.type = channel.pixelType;
 
 				}
 
@@ -3094,38 +3130,25 @@ class EXRLoader extends DataTextureLoader {
 
 			}
 
-			if ( EXRDecoder.type == 1 ) {
+			// The channels of a file can have different types.
+			for ( const channel of EXRHeader.channels ) {
 
-				// half
-				switch ( outputType ) {
+				if ( EXRDecoder.decodeChannels[ channel.name ] === undefined ) continue;
 
-					case FloatType:
-						EXRDecoder.getter = parseFloat16;
+				switch ( channel.pixelType ) {
+
+					case 1: // half
+						EXRDecoder.getters[ channel.name ] = ( outputType === FloatType ) ? parseFloat16 : parseUint16;
 						break;
 
-					case HalfFloatType:
-						EXRDecoder.getter = parseUint16;
+					case 2: // float
+						EXRDecoder.getters[ channel.name ] = ( outputType === FloatType ) ? parseFloat32 : decodeFloat32;
 						break;
+
+					default:
+						throw new Error( 'THREE.EXRLoader: unsupported pixelType ' + channel.pixelType + ' for ' + EXRHeader.compression + '.' );
 
 				}
-
-			} else if ( EXRDecoder.type == 2 ) {
-
-				// float
-				switch ( outputType ) {
-
-					case FloatType:
-						EXRDecoder.getter = parseFloat32;
-						break;
-
-					case HalfFloatType:
-						EXRDecoder.getter = decodeFloat32;
-
-				}
-
-			} else {
-
-				throw new Error( 'THREE.EXRLoader: unsupported pixelType ' + EXRDecoder.type + ' for ' + EXRHeader.compression + '.' );
 
 			}
 
@@ -3166,7 +3189,7 @@ class EXRLoader extends DataTextureLoader {
 
 				}
 
-				byteOffset += channel.pixelType * 2;
+				byteOffset += getBytesPerSample( channel.pixelType );
 
 			}
 
@@ -3183,8 +3206,7 @@ class EXRLoader extends DataTextureLoader {
 
 				for ( const channel of EXRHeader.channels ) {
 
-					// UINT=0→4bytes, HALF=1→2bytes, FLOAT=2→4bytes
-					const bytesPerSample = channel.pixelType === 0 ? 4 : channel.pixelType * 2;
+					const bytesPerSample = getBytesPerSample( channel.pixelType );
 					EXRDecoder.deepChannels.push( {
 						name: channel.name,
 						pixelType: channel.pixelType,
