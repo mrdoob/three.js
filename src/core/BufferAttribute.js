@@ -663,8 +663,6 @@ class BufferAttribute extends EventDispatcher {
 	 */
 	clone() {
 
-		// the array is duplicated in copy() so start with an empty one
-
 		return new this.constructor( new this.array.constructor( 0 ), this.itemSize ).copy( this );
 
 	}
