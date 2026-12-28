@@ -408,6 +408,8 @@ class GTAONode extends Node {
 	 */
 	setup( builder ) {
 
+		if ( this._ao !== null ) return this._textureNode;
+
 		const uvNode = uv();
 
 		const sampleDepth = ( uv ) => projectionDepth( this.depthNode.sample( uv ).r, this._cameraNear, this._cameraFar );
@@ -610,7 +612,7 @@ class GTAONode extends Node {
 		this._sharedContext = builder.getSharedContext();
 		this._currentSamples = this.samples.value;
 
-		this._material.contextNode = context( builder.getSharedContext() );
+		this._material.contextNode = context( this._sharedContext );
 		this._material.fragmentNode = this._ao();
 		this._material.needsUpdate = true;
 
