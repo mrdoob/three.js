@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Three.js - Introduction to TSL</title>
+  <style>
+    html, body { margin: 0; height: 100%; }
+    body { display: grid; place-items: center; background: #222; }
+    canvas { display: block; width: 100%; height: auto; max-height: 100%; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+</body>
+<script type="importmap">
+{
+  "imports": {
+    "three/webgpu": "../../build/three.webgpu.js",
+    "three/tsl": "../../build/three.tsl.js"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three/webgpu';
+import { color, mix, uv } from 'three/tsl';
+
+const canvas = document.querySelector( '#c' );
+const renderer = new THREE.WebGPURenderer( { canvas, antialias: true } );
+const scene = new THREE.Scene();
+const camera = new THREE.OrthographicCamera( -1, 1, 0.5, -0.5, 0.1, 10 );
+camera.position.z = 2;
+
+const gradient = mix( color( 0xff0000 ), color( 0x0000ff ), uv().x );
+const material = new THREE.MeshBasicNodeMaterial();
+material.colorNode = gradient;
+
+const plane = new THREE.Mesh( new THREE.PlaneGeometry( 2, 1 ), material );
+scene.add( plane );
+
+renderer.setAnimationLoop( () => {
+  renderer.render( scene, camera );
+} );
+</script>
+</html>
