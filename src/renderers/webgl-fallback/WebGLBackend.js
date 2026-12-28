@@ -1551,7 +1551,13 @@ class WebGLBackend extends Backend {
 				const parallel = this.parallel;
 				const checkStatus = () => {
 
-					if ( gl.getProgramParameter( programGPU, parallel.COMPLETION_STATUS_KHR ) ) {
+					if ( this.has( pipeline ) === false ) {
+
+						// the pipeline has been destroyed while its program was linking
+
+						resolve();
+
+					} else if ( gl.getProgramParameter( programGPU, parallel.COMPLETION_STATUS_KHR ) ) {
 
 						this._completeCompile( renderObject, pipeline );
 						resolve();
@@ -1835,7 +1841,13 @@ class WebGLBackend extends Backend {
 
 				const checkStatus = () => {
 
-					if ( gl.getProgramParameter( programGPU, parallel.COMPLETION_STATUS_KHR ) ) {
+					if ( this.has( computePipeline ) === false ) {
+
+						// the pipeline has been destroyed while its program was linking
+
+						resolve();
+
+					} else if ( gl.getProgramParameter( programGPU, parallel.COMPLETION_STATUS_KHR ) ) {
 
 						this._completeComputeCompile( computePipeline, bindings );
 						resolve();
