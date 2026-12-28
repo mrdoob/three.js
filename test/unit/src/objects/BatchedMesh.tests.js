@@ -4,6 +4,8 @@ import { BatchedMesh } from '../../../../src/objects/BatchedMesh.js';
 import { BoxGeometry } from '../../../../src/geometries/BoxGeometry.js';
 import { MeshBasicMaterial } from '../../../../src/materials/MeshBasicMaterial.js';
 import { PerspectiveCamera } from '../../../../src/cameras/PerspectiveCamera.js';
+import { Color } from '../../../../src/math/Color.js';
+import { Matrix4 } from '../../../../src/math/Matrix4.js';
 
 describe( 'Objects', () => {
 
@@ -65,6 +67,39 @@ describe( 'Objects', () => {
 			batchedMesh.deleteGeometry( 1 );
 
 			assert.strictEqual( batchedMesh.addGeometry( new BoxGeometry() ), 1, 'reuses id 1 first' );
+
+		} );
+
+		test( 'clone', () => {
+
+			const matrix = new Matrix4().makeTranslation( 1, 2, 3 );
+			const color = new Color( 1, 0, 0 );
+
+			const batchedMesh = new BatchedMesh( 4, 1000, 2000, new MeshBasicMaterial() );
+			const instanceId = batchedMesh.addInstance( batchedMesh.addGeometry( new BoxGeometry() ) );
+			batchedMesh.setMatrixAt( instanceId, matrix );
+
+			assert.strictEqual( batchedMesh.clone()._colorsTexture, null, 'missing colors texture is supported' );
+
+			batchedMesh.setColorAt( instanceId, color );
+
+			const clone = batchedMesh.clone();
+
+			for ( const name of [ '_indirectTexture', '_matricesTexture', '_colorsTexture' ] ) {
+
+				assert.deepEqual( clone[ name ].image, batchedMesh[ name ].image, `${ name } data are copied` );
+				assert.notStrictEqual( clone[ name ].source, batchedMesh[ name ].source, `${ name } source is not shared` );
+				assert.notStrictEqual( clone[ name ].image.data, batchedMesh[ name ].image.data, `${ name } array is not shared` );
+
+			}
+
+			// changing the clone must not affect the original
+
+			clone.setMatrixAt( instanceId, new Matrix4() );
+			clone.setColorAt( instanceId, new Color( 0, 0, 1 ) );
+
+			assert.deepEqual( batchedMesh.getMatrixAt( instanceId, new Matrix4() ), matrix, 'original matrix is unchanged' );
+			assert.ok( batchedMesh.getColorAt( instanceId, new Color() ).equals( color ), 'original color is unchanged' );
 
 		} );
 
