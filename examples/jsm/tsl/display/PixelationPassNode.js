@@ -96,7 +96,9 @@ class PixelationPassNode extends PassNode {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {ShaderCallNodeInternal}
 	 */
-	setup( /* builder */ ) {
+	setup( builder ) {
+
+		super.setup( builder );
 
 		const textureNode = this.getTextureNode( 'output' );
 		const depthNode = this.getTextureNode( 'depth' );

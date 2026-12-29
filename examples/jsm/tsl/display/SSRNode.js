@@ -669,7 +669,18 @@ class SSRNode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this.getTextureNode();
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		const uvNode = uv();
 
@@ -970,10 +981,6 @@ class SSRNode extends Node {
 
 		this._copyMaterial.fragmentNode = reflectionBuffer;
 		this._copyMaterial.needsUpdate = true;
-
-		//
-
-		return this.getTextureNode();
 
 	}
 

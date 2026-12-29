@@ -40,12 +40,11 @@ class ParallaxBarrierPassNode extends StereoCompositePassNode {
 	}
 
 	/**
-	 * This method is used to setup the effect's TSL code.
+	 * Sets up the internal materials of the pass.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
-	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setupPipeline( builder ) {
 
 		const uvNode = uv();
 
@@ -71,8 +70,6 @@ class ParallaxBarrierPassNode extends StereoCompositePassNode {
 		material.contextNode = context( builder.getSharedContext() );
 		material.fragmentNode = parallaxBarrier();
 		material.needsUpdate = true;
-
-		return super.setup( builder );
 
 	}
 

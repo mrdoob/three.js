@@ -393,6 +393,17 @@ class TRAANode extends Node {
 		this.velocityNode.build( builder );
 		this.beautyNode.build( builder );
 
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
+
 		if ( builder.renderPipeline && ! builder.context.renderPipelineState.viewOffsetOwner ) {
 
 			builder.context.renderPipelineState.viewOffsetOwner = this;
@@ -550,8 +561,6 @@ class TRAANode extends Node {
 		this._resolveMaterial.contextNode = context( builder.getSharedContext() );
 		this._resolveMaterial.fragmentNode = resolve();
 		this._resolveMaterial.needsUpdate = true;
-
-		return this._textureNode;
 
 	}
 

@@ -153,6 +153,15 @@ class Node extends EventDispatcher {
 		this._cacheKeyVersion = 0;
 
 		/**
+		 * The state of the render pipeline that last called `setupPipeline()`.
+		 *
+		 * @private
+		 * @type {?Object}
+		 * @default null
+		 */
+		this._pipelineState = null;
+
+		/**
 		 * The unique ID of the node.
 		 *
 		 * @type {number}
@@ -453,6 +462,8 @@ class Node extends EventDispatcher {
 		if ( value === true ) {
 
 			this.version ++;
+
+			this._pipelineState = null; // calls `setupPipeline()` again
 
 		}
 
@@ -1126,6 +1137,47 @@ class Node extends EventDispatcher {
 	}
 
 	/**
+	 * The method can be implemented to set up the resources that all materials using the node share,
+	 * like the internal materials of an effect.
+	 *
+	 * In contrast to {@link Node#setup}, which is called by each material and defines the output and the
+	 * dependencies of the node, this method is called once per update of the render pipeline, so the
+	 * materials of a scene that sample an effect don't rebuild it. If the node is not part of a render
+	 * pipeline, it is called by each material as well.
+	 *
+	 * @abstract
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( /*builder*/ ) {
+
+		warn( 'Abstract function.' );
+
+	}
+
+	/**
+	 * Whether {@link Node#setupPipeline} is implemented and must be called.
+	 *
+	 * @private
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether {@link Node#setupPipeline} must be called.
+	 */
+	_needsPipelineSetup( builder ) {
+
+		if ( this.setupPipeline === Node.prototype.setupPipeline ) return false;
+
+		const state = builder.context.renderPipelineState || null;
+
+		// the materials of a scene have no pipeline state, they rely on the setup of the pipeline
+
+		if ( this._pipelineState !== null && ( state === null || state === this._pipelineState ) ) return false;
+
+		this._pipelineState = state;
+
+		return true;
+
+	}
+
+	/**
 	 * This method performs the build of a node. The behavior and return value depend on the current build stage:
 	 * - **setup**: Prepares the node and its children for the build process. This process can also create new nodes. Returns the node itself or a variant.
 	 * - **analyze**: Analyzes the node hierarchy for optimizations in the code generation stage. Returns `null`.
@@ -1199,6 +1251,12 @@ class Node extends EventDispatcher {
 
 				properties.initialized = true;
 				properties.outputNode = this.setup( builder ) || properties.outputNode || null;
+
+				if ( this._needsPipelineSetup( builder ) ) {
+
+					this.setupPipeline( builder );
+
+				}
 
 				/*if ( isNodeOutput && builder.stack.nodes.length !== stackNodesBeforeSetup ) {
 

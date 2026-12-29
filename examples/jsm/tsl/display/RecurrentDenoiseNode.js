@@ -433,7 +433,18 @@ class RecurrentDenoiseNode extends Node {
 
 	}
 
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		const sampleAnalyticNoise = bindAnalyticNoise( this._resolution, NOISE_ROTATION_SEED );
 
@@ -794,8 +805,6 @@ class RecurrentDenoiseNode extends Node {
 
 		this._material.fragmentNode = outputStruct( denoised.get( 'color' ), denoised.get( 'frameWeight' ) );
 		this._material.needsUpdate = true;
-
-		return this._textureNode;
 
 	}
 

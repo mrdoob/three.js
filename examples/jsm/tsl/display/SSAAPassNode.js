@@ -231,7 +231,7 @@ class SSAAPassNode extends PassNode {
 	}
 
 	/**
-	 * This method is used to setup the effect's MRT configuration and quad mesh.
+	 * This method is used to setup the render target of the samples.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
@@ -243,6 +243,17 @@ class SSAAPassNode extends PassNode {
 			this._sampleRenderTarget = this.renderTarget.clone();
 
 		}
+
+		return super.setup( builder );
+
+	}
+
+	/**
+	 * Sets up the MRT configuration and the internal material of the pass.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( /* builder */ ) {
 
 		let sampleTexture;
 
@@ -275,8 +286,6 @@ class SSAAPassNode extends PassNode {
 		material.blending = AdditiveBlending;
 		material.name = 'SSAA';
 		material.needsUpdate = true;
-
-		return super.setup( builder );
 
 	}
 
