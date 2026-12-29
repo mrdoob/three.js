@@ -152,6 +152,26 @@ describe( 'Addons', () => {
 
 			} );
 
+			test( 'preserves primitive extras when meshes share accessors', async () => {
+
+				const json = {
+					asset: { version: '2.0' },
+					scenes: [ { nodes: [ 0, 1, 2 ] } ],
+					nodes: [ { mesh: 0 }, { mesh: 1 }, { mesh: 2 } ],
+					meshes: [ 'A', 'B', 'A' ].map( label => ( {
+						primitives: [ { mode: 0, attributes: { POSITION: 0 }, extras: { label } } ]
+					} ) ),
+					accessors: [ { componentType: FLOAT, count: 1, type: 'VEC3', min: [ 0, 0, 0 ], max: [ 0, 0, 0 ] } ]
+				};
+				const { scene } = await new GLTFLoader().parseAsync( json, '' );
+				const [ a, b, c ] = scene.children;
+
+				assert.strictEqual( a.geometry.userData.label, 'A' );
+				assert.strictEqual( b.geometry.userData.label, 'B' );
+				assert.strictEqual( a.geometry, c.geometry, 'Identical primitives still share geometry' );
+
+			} );
+
 			test( 'CUBICSPLINE animations can be made additive at an interpolated frame', async () => {
 
 				const buffer = new Float32Array( [

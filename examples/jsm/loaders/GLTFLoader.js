@@ -2645,6 +2645,13 @@ function createPrimitiveKey( primitiveDef ) {
 
 	}
 
+	// Primitive extras are stored on the geometry's userData.
+	if ( typeof primitiveDef.extras === 'object' ) {
+
+		geometryKey += ':' + JSON.stringify( primitiveDef.extras );
+
+	}
+
 	return geometryKey;
 
 }
