@@ -310,7 +310,7 @@ class WebGPUTextureUtils {
 		if ( textureData.initialized ) {
 
 			// Skip creation for external XR textures - they are already set up
-			if ( textureData.externalTexture === true ) {
+			if ( textureData.isXRTexture === true ) {
 
 				return;
 
@@ -487,7 +487,7 @@ class WebGPUTextureUtils {
 
 		// default textures are cached and shared with other textures so they must not be destroyed
 
-		if ( textureData.texture !== undefined && textureData.isDefaultTexture !== true && texture.isExternalTexture !== true && textureData.externalTexture !== true ) textureData.texture.destroy();
+		if ( textureData.texture !== undefined && textureData.isDefaultTexture !== true && texture.isExternalTexture !== true && textureData.isXRTexture !== true ) textureData.texture.destroy();
 
 		if ( textureData.msaaTexture !== undefined ) textureData.msaaTexture.destroy();
 

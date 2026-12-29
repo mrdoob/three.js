@@ -310,7 +310,7 @@ class WebGPUBackend extends Backend {
 
 		textureData.texture = colorTexture;
 		textureData.format = colorTexture.format;
-		textureData.externalTexture = true;
+		textureData.isXRTexture = true;
 		textureData.xrViewDescriptors = viewDescriptors;
 		textureData.initialized = true;
 
@@ -320,7 +320,7 @@ class WebGPUBackend extends Backend {
 
 			depthTextureData.xrDepthTexture = depthTexture;
 			depthTextureData.xrViewDescriptors = viewDescriptors;
-			depthTextureData.externalTexture = true;
+			depthTextureData.isXRTexture = true;
 			depthTextureData.format = depthTexture.format;
 			depthTextureData.initialized = true;
 
@@ -532,7 +532,7 @@ class WebGPUBackend extends Backend {
 
 		for ( let i = 0; i < textures.length; i ++ ) {
 
-			if ( this.get( textures[ i ] ).externalTexture === true ) return true;
+			if ( this.get( textures[ i ] ).isXRTexture === true ) return true;
 
 		}
 
@@ -711,7 +711,7 @@ class WebGPUBackend extends Backend {
 
 				const textureData = this.get( textures[ i ] );
 
-				if ( textureData.externalTexture === true ) {
+				if ( textureData.isXRTexture === true ) {
 
 					textureViews.push( ...this._createExternalTextureViews( renderContext, textureData ) );
 					continue;
