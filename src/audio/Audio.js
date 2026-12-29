@@ -368,7 +368,7 @@ class Audio extends Object3D {
 
 			// update current progress
 
-			this._progress += Math.max( this.context.currentTime - this._startedAt, 0 ) * this.playbackRate;
+			this._updateProgress();
 
 			if ( this.loop === true ) {
 
@@ -536,6 +536,8 @@ class Audio extends Object3D {
 	 */
 	setDetune( value ) {
 
+		if ( this.isPlaying === true ) this._updateProgress();
+
 		this.detune = value;
 
 		if ( this.isPlaying === true && this.source.detune !== undefined ) {
@@ -599,6 +601,8 @@ class Audio extends Object3D {
 
 		}
 
+		if ( this.isPlaying === true ) this._updateProgress();
+
 		this.playbackRate = value;
 
 		if ( this.isPlaying === true ) {
@@ -619,6 +623,19 @@ class Audio extends Object3D {
 	getPlaybackRate() {
 
 		return this.playbackRate;
+
+	}
+
+	_updateProgress() {
+
+		const currentTime = this.context.currentTime;
+
+		if ( currentTime <= this._startedAt ) return;
+
+		const rate = this.playbackRate * Math.pow( 2, this.detune / 1200 );
+
+		this._progress += ( currentTime - this._startedAt ) * rate;
+		this._startedAt = currentTime;
 
 	}
 
