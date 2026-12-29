@@ -393,6 +393,27 @@ class Geometries extends DataMap {
 	}
 
 	/**
+	 * Tests whether a geometry uses the same buffer, possibly through another interleaved view.
+	 *
+	 * @param {BufferGeometry} geometry - The geometry.
+	 * @param {BufferAttribute|InterleavedBufferAttribute} attribute - The attribute to check.
+	 * @return {boolean} Whether the buffer belongs to the geometry.
+	 */
+	isGeometryAttribute( geometry, attribute ) {
+
+		const buffer = this.backend.getBufferAttribute( attribute );
+
+		for ( const name in geometry.attributes ) {
+
+			if ( this.backend.getBufferAttribute( geometry.attributes[ name ] ) === buffer ) return true;
+
+		}
+
+		return false;
+
+	}
+
+	/**
 	 * Deletes the attributes that are defined via nodes and not on geometry level.
 	 *
 	 * @param {RenderObject} renderObject - The render object.
@@ -401,11 +422,9 @@ class Geometries extends DataMap {
 
 		if ( renderObject.nodeAttributes === null || renderObject.nodeAttributes.length === 0 ) return;
 
-		const currentAttributes = new Set( Object.values( renderObject.geometry.attributes ) );
-
 		for ( const attribute of renderObject.nodeAttributes ) {
 
-			if ( currentAttributes.has( attribute ) === false ) {
+			if ( this.isGeometryAttribute( renderObject.geometry, attribute ) === false ) {
 
 				this.attributes.delete( this.backend.getBufferAttribute( attribute ) );
 

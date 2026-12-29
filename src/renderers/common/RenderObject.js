@@ -215,8 +215,7 @@ class RenderObject {
 		this.attributes = null;
 
 		/**
-		 * An array holding the buffer attributes of the
-		 * render object that are defined on node level.
+		 * Node attributes whose buffers were not part of the geometry at binding time.
 		 *
 		 * @type {?Array<BufferAttribute>}
 		 * @default null
@@ -637,7 +636,8 @@ class RenderObject {
 				// node attribute
 				attribute = nodeAttribute.node.getObjectAttribute( this.object );
 
-				if ( attribute !== undefined ) {
+				// A node can reuse a geometry buffer that is later detached before disposal.
+				if ( attribute !== undefined && this._geometries.isGeometryAttribute( geometry, attribute ) === false ) {
 
 					nodeAttributes.push( attribute );
 

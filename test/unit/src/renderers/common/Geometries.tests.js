@@ -38,12 +38,16 @@ class MockBackend extends Backend {
 
 }
 
-function createRenderObject( geometry, nodeAttributes, onGetForRender = null ) {
+function createGeometries() {
 
 	const backend = new MockBackend();
 	const info = new Info();
 	const attributes = new Attributes( backend, info );
-	const geometries = new Geometries( backend, attributes, info );
+	return new Geometries( backend, attributes, info );
+
+}
+
+function createRenderObject( geometry, nodeAttributes, geometries, onGetForRender = null ) {
 
 	const nodes = {
 		getCustomProgramCacheKey() {
@@ -67,7 +71,7 @@ function createRenderObject( geometry, nodeAttributes, onGetForRender = null ) {
 
 	const renderer = {
 		_currentSourceMaterial: null,
-		backend,
+		backend: geometries.backend,
 		currentSamples: 0,
 		contextNode: { id: 0, version: 0 }
 	};
@@ -79,11 +83,40 @@ function createRenderObject( geometry, nodeAttributes, onGetForRender = null ) {
 	const lightsNode = new EventDispatcher();
 	const renderContext = { buildKey: '' };
 
-	const renderObject = new RenderObject(
+	return new RenderObject(
 		nodes, geometries, renderer, mesh, material, scene, camera, lightsNode, renderContext, null
 	);
 
-	return { backend, attributes, geometries, renderObject };
+}
+
+function checkSharedBuffer( position, nodeAttribute ) {
+
+	const geometries = createGeometries();
+	const { backend, attributes, info } = geometries;
+	const buffer = backend.getBufferAttribute( position );
+	const a = new BufferGeometry().setAttribute( 'position', position );
+	const b = new BufferGeometry().setAttribute( 'position', position );
+	const objectA = createRenderObject( a, [
+		new NodeAttribute( 'position', 'vec3' ),
+		new NodeAttribute( 'custom', 'vec3', new BufferAttributeNode( nodeAttribute ) )
+	], geometries );
+	const objectB = createRenderObject( b, [ new NodeAttribute( 'position', 'vec3' ) ], geometries );
+
+	geometries.updateForRender( objectA );
+	geometries.updateForRender( objectB );
+	const data = attributes.get( buffer );
+
+	a.deleteAttribute( 'position' );
+	a.dispose();
+
+	assert.strictEqual( backend.destroyed.length, 0, 'detaching a shared buffer keeps it alive' );
+
+	info.render.calls ++;
+	geometries.updateForRender( objectB );
+	assert.strictEqual( attributes.get( buffer ), data, 'the second geometry reuses the upload' );
+
+	b.dispose();
+	assert.deepEqual( backend.destroyed, [ buffer ], 'the last owner frees the buffer once' );
 
 }
 
@@ -114,7 +147,9 @@ describe( 'Renderers', () => {
 					new NodeAttribute( 'customNode', 'vec3', bufferAttributeNode )
 				];
 
-				const { backend, attributes, geometries, renderObject } = createRenderObject( geometry, nodeAttributes );
+				const geometries = createGeometries();
+				const { backend, attributes } = geometries;
+				const renderObject = createRenderObject( geometry, nodeAttributes, geometries );
 
 				geometries.updateForRender( renderObject );
 
@@ -140,6 +175,20 @@ describe( 'Renderers', () => {
 
 			} );
 
+			test( 'deleteNodeAttributes - preserves a geometry attribute also used by a node', () => {
+
+				const position = new BufferAttribute( new Float32Array( 9 ), 3 );
+				checkSharedBuffer( position, position );
+
+			} );
+
+			test( 'deleteNodeAttributes - preserves a shared buffer used by different interleaved views', () => {
+
+				const buffer = new InterleavedBuffer( new Float32Array( 18 ), 6 );
+				checkSharedBuffer( new InterleavedBufferAttribute( buffer, 3, 0 ), new InterleavedBufferAttribute( buffer, 3, 3 ) );
+
+			} );
+
 			test( 'deleteNodeAttributes - ignores unbuilt render objects', () => {
 
 				const position = new BufferAttribute( new Float32Array( 9 ), 3 );
@@ -148,7 +197,7 @@ describe( 'Renderers', () => {
 
 				let getForRenderCalls = 0;
 
-				createRenderObject( geometry, [ new NodeAttribute( 'position', 'vec3' ) ], () => {
+				createRenderObject( geometry, [ new NodeAttribute( 'position', 'vec3' ) ], createGeometries(), () => {
 
 					getForRenderCalls ++;
 
