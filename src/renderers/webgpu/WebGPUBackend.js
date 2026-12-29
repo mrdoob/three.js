@@ -2648,11 +2648,10 @@ class WebGPUBackend extends Backend {
 	 * Destroys the GPU data for the given texture object.
 	 *
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( texture, isDefaultTexture = false ) {
+	destroyTexture( texture ) {
 
-		this.textureUtils.destroyTexture( texture, isDefaultTexture );
+		this.textureUtils.destroyTexture( texture );
 
 	}
 

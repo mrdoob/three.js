@@ -327,64 +327,54 @@ class WebGPUBindingUtils {
 
 				const textureData = backend.get( binding.texture );
 
-				let resourceGPU;
+				const mipLevelCount = binding.store ? 1 : textureData.texture.mipLevelCount;
+				const baseMipLevel = binding.store ? binding.mipLevel : 0;
+				let propertyName = `view-${ textureData.texture.width }-${ textureData.texture.height }`;
 
-				if ( textureData.externalTexture !== undefined ) {
+				if ( textureData.texture.depthOrArrayLayers > 1 ) {
 
-					resourceGPU = device.importExternalTexture( { source: textureData.externalTexture } );
+					propertyName += `-${ textureData.texture.depthOrArrayLayers }`;
 
-				} else {
+				}
 
-					const mipLevelCount = binding.store ? 1 : textureData.texture.mipLevelCount;
-					const baseMipLevel = binding.store ? binding.mipLevel : 0;
-					let propertyName = `view-${ textureData.texture.width }-${ textureData.texture.height }`;
+				propertyName += `-${ mipLevelCount }-${ baseMipLevel }`;
 
-					if ( textureData.texture.depthOrArrayLayers > 1 ) {
+				let resourceGPU = textureData[ propertyName ];
 
-						propertyName += `-${ textureData.texture.depthOrArrayLayers }`;
+				if ( resourceGPU === undefined ) {
 
-					}
+					const aspectGPU = binding.texture.isDepthTexture ? GPUTextureAspect.DepthOnly : GPUTextureAspect.All;
 
-					propertyName += `-${ mipLevelCount }-${ baseMipLevel }`;
+					let dimensionViewGPU;
 
-					resourceGPU = textureData[ propertyName ];
+					if ( binding.isSampledCubeTexture ) {
 
-					if ( resourceGPU === undefined ) {
+						dimensionViewGPU = GPUTextureViewDimension.Cube;
 
-						const aspectGPU = binding.texture.isDepthTexture ? GPUTextureAspect.DepthOnly : GPUTextureAspect.All;
+					} else if ( binding.texture.isArrayTexture || binding.texture.isDataArrayTexture || binding.texture.isCompressedArrayTexture ) {
 
-						let dimensionViewGPU;
+						// Prefer the texture's actual array flag over the cached 3D binding type.
+						// Layered render targets can become array textures after shader compilation.
+						dimensionViewGPU = GPUTextureViewDimension.TwoDArray;
 
-						if ( binding.isSampledCubeTexture ) {
+					} else if ( binding.isSampledTexture3D ) {
 
-							dimensionViewGPU = GPUTextureViewDimension.Cube;
+						dimensionViewGPU = GPUTextureViewDimension.ThreeD;
 
-						} else if ( binding.texture.isArrayTexture || binding.texture.isDataArrayTexture || binding.texture.isCompressedArrayTexture ) {
+					} else {
 
-							// Prefer the texture's actual array flag over the cached 3D binding type.
-							// Layered render targets can become array textures after shader compilation.
-							dimensionViewGPU = GPUTextureViewDimension.TwoDArray;
-
-						} else if ( binding.isSampledTexture3D ) {
-
-							dimensionViewGPU = GPUTextureViewDimension.ThreeD;
-
-						} else {
-
-							dimensionViewGPU = GPUTextureViewDimension.TwoD;
-
-						}
-
-						_viewDescriptor.aspect = aspectGPU;
-						_viewDescriptor.dimension = dimensionViewGPU;
-						_viewDescriptor.mipLevelCount = mipLevelCount;
-						_viewDescriptor.baseMipLevel = baseMipLevel;
-
-						resourceGPU = textureData[ propertyName ] = textureData.texture.createView( _viewDescriptor );
-
-						_viewDescriptor.reset();
+						dimensionViewGPU = GPUTextureViewDimension.TwoD;
 
 					}
+
+					_viewDescriptor.aspect = aspectGPU;
+					_viewDescriptor.dimension = dimensionViewGPU;
+					_viewDescriptor.mipLevelCount = mipLevelCount;
+					_viewDescriptor.baseMipLevel = baseMipLevel;
+
+					resourceGPU = textureData[ propertyName ] = textureData.texture.createView( _viewDescriptor );
+
+					_viewDescriptor.reset();
 
 				}
 

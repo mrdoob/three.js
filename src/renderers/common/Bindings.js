@@ -578,7 +578,9 @@ class Bindings extends DataMap {
 
 				}
 
-				if ( backend.get( texture ).externalTexture !== undefined || textureData.isDefaultTexture ) {
+				const { externalTexture, isDefaultTexture } = backend.get( texture );
+
+				if ( externalTexture !== undefined || isDefaultTexture === true ) {
 
 					cacheBindings = false;
 

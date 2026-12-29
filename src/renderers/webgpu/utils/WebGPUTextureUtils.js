@@ -289,7 +289,10 @@ class WebGPUTextureUtils {
 
 		}
 
-		this.backend.get( texture ).texture = textureGPU;
+		const textureData = this.backend.get( texture );
+
+		textureData.texture = textureGPU;
+		textureData.isDefaultTexture = true;
 
 	}
 
@@ -476,14 +479,15 @@ class WebGPUTextureUtils {
 	 * Destroys the GPU data for the given texture object.
 	 *
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( texture, isDefaultTexture = false ) {
+	destroyTexture( texture ) {
 
 		const backend = this.backend;
 		const textureData = backend.get( texture );
 
-		if ( textureData.texture !== undefined && isDefaultTexture === false && texture.isExternalTexture !== true && textureData.externalTexture !== true ) textureData.texture.destroy();
+		// default textures are cached and shared with other textures so they must not be destroyed
+
+		if ( textureData.texture !== undefined && textureData.isDefaultTexture !== true && texture.isExternalTexture !== true && textureData.externalTexture !== true ) textureData.texture.destroy();
 
 		if ( textureData.msaaTexture !== undefined ) textureData.msaaTexture.destroy();
 
