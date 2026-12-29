@@ -593,6 +593,8 @@ class DenoiseNode extends Node {
 
 		}
 
+		if ( this.inputNode.intermediate === true ) this.inputNode.dispose();
+
 		super.dispose();
 
 	}
@@ -1629,7 +1631,7 @@ function createMaterial( name, count, body ) {
  * @param {Object} [options={}] - The guides and options, see {@link DenoiseNode}.
  * @returns {DenoiseNode}
  */
-export const denoise = ( node, options = {} ) => new DenoiseNode( convertToTexture( nodeObject( node ) ), { ...options, temporal: false } );
+export const denoise = ( node, options = {} ) => new DenoiseNode( convertToTexture( nodeObject( node ), null, null, { intermediate: true } ), { ...options, temporal: false } );
 
 /**
  * TSL function for creating a denoise node that accumulates a noisy screen-space effect in time before filtering it,
@@ -1641,4 +1643,4 @@ export const denoise = ( node, options = {} ) => new DenoiseNode( convertToTextu
  * @param {Object} [options={}] - The guides and options, see {@link DenoiseNode}.
  * @returns {DenoiseNode}
  */
-export const temporalDenoise = ( node, options = {} ) => new DenoiseNode( convertToTexture( nodeObject( node ) ), { ...options, temporal: true } );
+export const temporalDenoise = ( node, options = {} ) => new DenoiseNode( convertToTexture( nodeObject( node ), null, null, { intermediate: true } ), { ...options, temporal: true } );
