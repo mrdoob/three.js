@@ -64,6 +64,26 @@ describe( 'Animation', () => {
 
 		} );
 
+		test( 'trim', () => {
+
+			const track = new NumberKeyframeTrack( '.material.opacity', [ 0, 1, 2 ], [ 0, 10, 20 ], InterpolateBezier );
+			track.settings = {
+				inTangents: new Float32Array( [ - 0.5, - 100, 0.75, 9, 1.75, 19 ] ),
+				outTangents: new Float32Array( [ 0.25, - 100, 1.25, 19, 2.5, 100 ] )
+			};
+
+			assert.strictEqual( track.createInterpolant().evaluate( 1.5 )[ 0 ], 18 );
+
+			track.trim( 1, 2 );
+
+			assert.smartEqual( Array.from( track.times ), [ 1, 2 ] );
+			assert.smartEqual( Array.from( track.values ), [ 10, 20 ] );
+			assert.smartEqual( Array.from( track.settings.inTangents ), [ 0.75, 9, 1.75, 19 ] );
+			assert.smartEqual( Array.from( track.settings.outTangents ), [ 1.25, 19, 2.5, 100 ] );
+			assert.strictEqual( track.createInterpolant().evaluate( 1.5 )[ 0 ], 18, 'Trimmed curve keeps its shape.' );
+
+		} );
+
 		test( 'validate', () => {
 
 			const validTrack = new NumberKeyframeTrack( '.material.opacity', [ 0, 1 ], [ 0, 0.5 ] );
