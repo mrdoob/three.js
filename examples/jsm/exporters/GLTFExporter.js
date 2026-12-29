@@ -3850,11 +3850,19 @@ GLTFExporter.Utils = {
 			}
 
 			const targetCount = sourceTrackNode.morphTargetInfluences.length;
-			const targetIndex = sourceTrackNode.morphTargetDictionary[ sourceTrackBinding.propertyIndex ];
+			const propertyIndex = sourceTrackBinding.propertyIndex;
+			let targetIndex = sourceTrackNode.morphTargetDictionary[ propertyIndex ];
 
-			if ( targetIndex === undefined ) {
+			// Like PropertyBinding, fall back to an array index for tracks from FBXLoader.
+			if ( targetIndex === undefined && /^(0|[1-9]\d*)$/.test( propertyIndex ) ) {
 
-				throw new Error( 'THREE.GLTFExporter: Morph target name not found: ' + sourceTrackBinding.propertyIndex );
+				targetIndex = Number( propertyIndex );
+
+			}
+
+			if ( targetIndex === undefined || targetIndex >= targetCount ) {
+
+				throw new Error( 'THREE.GLTFExporter: Morph target name not found: ' + propertyIndex );
 
 			}
 
