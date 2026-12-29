@@ -1,7 +1,6 @@
 import { StorageBufferAttribute, DynamicDrawUsage } from 'three/webgpu';
-import { Fn, Loop, atomicAdd, atomicLoad, atomicStore, instanceIndex, storage, uint } from 'three/tsl';
-
-import { retargetPBOAttribute } from '../utils/StorageBufferUtils.js';
+import { Fn, atomicAdd, atomicStore, instanceIndex, storage, uint } from 'three/tsl';
+import { PrefixSum } from './PrefixSum.js';
 
 /**
  * A reusable GPU counting sort.
@@ -67,15 +66,12 @@ class CountingSort {
 		const histogramAttribute = new StorageBufferAttribute( new Uint32Array( binCount ), 1, Uint32Array );
 		const offsetAttribute = new StorageBufferAttribute( new Uint32Array( binCount ), 1, Uint32Array );
 
-		this._histogramAttribute = histogramAttribute;
-		this._offsetAttribute = offsetAttribute;
-
 		/**
 		 * An atomic storage node used to accumulate the per-bin histogram.
 		 *
 		 * @type {StorageBufferNode}
 		 */
-		this.histogramAtomic = storage( histogramAttribute, 'uint', binCount ).toAtomic();
+		this.histogramAtomic = storage( histogramAttribute, 'uint' ).toAtomic();
 
 		/**
 		 * An atomic storage node used both for the exclusive prefix sum of the histogram and, during
@@ -83,7 +79,21 @@ class CountingSort {
 		 *
 		 * @type {StorageBufferNode}
 		 */
-		this.offsetAtomic = storage( offsetAttribute, 'uint', binCount ).toAtomic();
+		this.offsetAtomic = storage( offsetAttribute, 'uint' ).toAtomic();
+
+		/**
+		 * The prefix sum turning the histogram into the per-bin write offsets. It is handed the raw
+		 * attributes rather than the atomic storage nodes above so that it can build its own vectorized
+		 * view of them.
+		 *
+		 * @private
+		 * @type {PrefixSum}
+		 */
+		this._prefixSum = new PrefixSum( histogramAttribute, {
+			outputAttribute: offsetAttribute,
+			isInclusive: false,
+			workgroupSize
+		} );
 
 		// order/bin buffers are sized by `count` - built once against 1-element
 		// placeholders and resized in place by `_resizeOrderBuffers` as `count` changes.
@@ -95,28 +105,28 @@ class CountingSort {
 		 *
 		 * @type {StorageBufferNode}
 		 */
-		this.orderRead = storage( this.orderAttribute, 'uint', 0 ).toReadOnly();
+		this.orderRead = storage( this.orderAttribute, 'uint' ).toReadOnly();
 
 		/**
 		 * A writable storage node for the sorted order buffer.
 		 *
 		 * @type {StorageBufferNode}
 		 */
-		this.orderWrite = storage( this.orderAttribute, 'uint', 0 );
+		this.orderWrite = storage( this.orderAttribute, 'uint' );
 
 		/**
 		 * A read-only storage node holding each element's bin, computed during the histogram pass.
 		 *
 		 * @type {StorageBufferNode}
 		 */
-		this.binRead = storage( this._binAttribute, 'uint', 0 ).toReadOnly();
+		this.binRead = storage( this._binAttribute, 'uint' ).toReadOnly();
 
 		/**
 		 * A writable storage node holding each element's bin.
 		 *
 		 * @type {StorageBufferNode}
 		 */
-		this.binWrite = storage( this._binAttribute, 'uint', 0 );
+		this.binWrite = storage( this._binAttribute, 'uint' );
 
 		this._webGLBuffersEnabled = false;
 
@@ -126,7 +136,6 @@ class CountingSort {
 
 		this._resetNode = null;
 		this._histogramNode = null;
-		this._prefixNode = null;
 		this._scatterNode = null;
 
 		this.count = count;
@@ -186,8 +195,6 @@ class CountingSort {
 
 		if ( this._webGLBuffersEnabled === true ) this.orderAttribute.setUsage( DynamicDrawUsage );
 
-		retargetPBOAttribute( oldOrderAttribute, this.orderAttribute );
-
 		this.orderRead.value = this.orderAttribute;
 		this.orderWrite.value = this.orderAttribute;
 		this.binRead.value = this._binAttribute;
@@ -216,7 +223,7 @@ class CountingSort {
 			atomicStore( this.histogramAtomic.element( instanceIndex ), uint( 0 ) );
 			atomicStore( this.offsetAtomic.element( instanceIndex ), uint( 0 ) );
 
-		} )().compute( binCount, [ workgroupSize ] ).setName( 'CountingSortReset' );
+		} )().compute( binCount, [ workgroupSize ] ).setName( 'Counting Sort / Reset' );
 
 		this._histogramNode = Fn( () => {
 
@@ -225,21 +232,7 @@ class CountingSort {
 			this.binWrite.element( instanceIndex ).assign( bin );
 			atomicAdd( this.histogramAtomic.element( bin ), uint( 1 ) );
 
-		} )().compute( count, [ workgroupSize ] ).setName( 'CountingSortHistogram' );
-
-		this._prefixNode = Fn( () => {
-
-			const sum = uint( 0 ).toVar( 'sum' );
-
-			Loop( { start: 0, end: binCount, type: 'uint', name: 'bin', condition: '<' }, ( { bin } ) => {
-
-				const binCountValue = atomicLoad( this.histogramAtomic.element( bin ) ).toVar( 'count' );
-				atomicStore( this.offsetAtomic.element( bin ), sum );
-				sum.addAssign( binCountValue );
-
-			} );
-
-		} )().compute( 1 ).setName( 'CountingSortPrefix' );
+		} )().compute( count, [ workgroupSize ] ).setName( 'Counting Sort / Histogram' );
 
 		this._scatterNode = Fn( () => {
 
@@ -248,7 +241,7 @@ class CountingSort {
 
 			this.orderWrite.element( targetIndex ).assign( instanceIndex );
 
-		} )().compute( count, [ workgroupSize ] ).setName( 'CountingSortScatter' );
+		} )().compute( count, [ workgroupSize ] ).setName( 'Counting Sort / Scatter' );
 
 	}
 
@@ -261,7 +254,7 @@ class CountingSort {
 
 		renderer.compute( this._resetNode );
 		renderer.compute( this._histogramNode );
-		renderer.compute( this._prefixNode );
+		this._prefixSum.compute( renderer );
 		renderer.compute( this._scatterNode );
 
 	}
@@ -308,12 +301,6 @@ class CountingSort {
 
 		this.orderAttribute.needsUpdate = true;
 
-		if ( this.orderAttribute.pbo !== undefined ) {
-
-			this.orderAttribute.pbo.needsUpdate = true;
-
-		}
-
 	}
 
 	/**
@@ -332,15 +319,22 @@ class CountingSort {
 	}
 
 	/**
-	 * Frees the GPU buffers backing this counting sort. To change the number of elements
-	 * to sort, assign {@link CountingSort#count}; there is no need to construct a new instance.
+	 * Frees the GPU-related resources allocated by this instance. Call this
+	 * method whenever this instance is no longer used in your app. To change the number
+	 * of elements to sort, assign {@link CountingSort#count} instead.
 	 */
 	dispose() {
 
 		this.orderAttribute.dispose();
 		this._binAttribute.dispose();
-		this._histogramAttribute.dispose();
-		this._offsetAttribute.dispose();
+		this.histogramAtomic.value.dispose();
+		this.offsetAtomic.value.dispose();
+
+		this._prefixSum.dispose();
+
+		if ( this._resetNode !== null ) this._resetNode.dispose();
+		if ( this._histogramNode !== null ) this._histogramNode.dispose();
+		if ( this._scatterNode !== null ) this._scatterNode.dispose();
 
 	}
 

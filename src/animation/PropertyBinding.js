@@ -35,6 +35,9 @@ const _trackRe = new RegExp( ''
 
 const _supportedObjectNames = [ 'material', 'materials', 'bones', 'map' ];
 
+// Keys that would resolve into the prototype chain instead of the scene graph.
+const _unsafeKeys = [ '__proto__', 'constructor', 'prototype' ];
+
 class Composite {
 
 	constructor( targetGroup, path, optionalParsedPath ) {
@@ -199,7 +202,7 @@ class PropertyBinding {
 	 * - uuid.objectName[objectIndex].propertyName[propertyIndex]
 	 * - parentName/nodeName.property
 	 * - parentName/parentName/nodeName.property[index]
-	 * - .bone[Armature.DEF_cog].position
+	 * - .bones[Armature.DEF_cog].position
 	 * - scene:helium_balloon_model:helium_balloon_model.position
 	 *
 	 * @static
@@ -513,6 +516,14 @@ class PropertyBinding {
 
 		}
 
+		if ( _unsafeKeys.includes( objectName ) || _unsafeKeys.includes( parsedPath.objectIndex ) ||
+			_unsafeKeys.includes( propertyName ) || _unsafeKeys.includes( propertyIndex ) ) {
+
+			error( 'PropertyBinding: Can not bind to unsafe property for track: ' + this.path + '.' );
+			return;
+
+		}
+
 		if ( objectName ) {
 
 			let objectIndex = parsedPath.objectIndex;
@@ -682,6 +693,13 @@ class PropertyBinding {
 					propertyIndex = targetObject.morphTargetDictionary[ propertyIndex ];
 
 				}
+
+			}
+
+			if ( nodeProperty[ propertyIndex ] === undefined ) {
+
+				error( 'PropertyBinding: Trying to update property index for track: ' + this.path + ' but it wasn\'t found.', targetObject );
+				return;
 
 			}
 

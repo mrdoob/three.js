@@ -46,6 +46,18 @@ class CubeTextureNode extends TextureNode {
 	}
 
 	/**
+	 * Returns `false` because cube textures are sampled using 3D direction vectors.
+	 *
+	 * @type {boolean}
+	 * @readonly
+	 */
+	get updateMatrix() {
+
+		return false;
+
+	}
+
+	/**
 	 * Overwrites the default implementation to return the appropriate cube texture type.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
@@ -91,14 +103,6 @@ class CubeTextureNode extends TextureNode {
 	}
 
 	/**
-	 * Overwritten with an empty implementation since the `updateMatrix` flag is ignored
-	 * for cube textures. The uv transformation matrix is not applied to cube textures.
-	 *
-	 * @param {boolean} value - The update toggle.
-	 */
-	setUpdateMatrix( /*updateMatrix*/ ) { } // Ignore .updateMatrix for CubeTextureNode
-
-	/**
 	 * Setups the uv node. Depending on the backend as well as the texture type, it might be necessary
 	 * to modify the uv node for correct sampling.
 	 *
@@ -110,21 +114,7 @@ class CubeTextureNode extends TextureNode {
 
 		const texture = this.value;
 
-		// Depth textures (shadow maps) - Y flip for WebGPU
-
-		if ( texture.isDepthTexture === true ) {
-
-			if ( builder.renderer.coordinateSystem === WebGPUCoordinateSystem ) {
-
-				return vec3( uvNode.x, uvNode.y.negate(), uvNode.z );
-
-			}
-
-			return uvNode;
-
-		}
-
-		if ( builder.renderer.coordinateSystem === WebGPUCoordinateSystem || ! texture.isRenderTargetTexture ) {
+		if ( builder.renderer.coordinateSystem === WebGPUCoordinateSystem || ( ! texture.isRenderTargetTexture && ! texture.isDepthTexture ) ) {
 
 			uvNode = vec3( uvNode.x.negate(), uvNode.yz );
 
@@ -181,7 +171,7 @@ export const cubeTexture = ( value = EmptyTexture, uvNode = null, levelNode = nu
 
 	if ( value && value.isCubeTextureNode === true ) {
 
-		textureNode = nodeObject( value.clone() );
+		textureNode = value.clone();
 		textureNode.referenceNode = value; // Ensure the reference is set to the original node
 
 		if ( uvNode !== null ) textureNode.uvNode = nodeObject( uvNode );

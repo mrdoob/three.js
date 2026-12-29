@@ -1,5 +1,6 @@
 import LightingModel from '../core/LightingModel.js';
 import BRDF_Lambert from './BSDF/BRDF_Lambert.js';
+import { applyIndirectCoverage, getIndirectDiffuseNode } from './material/applyIndirectCoverage.js';
 import { diffuseColor } from '../core/PropertyNode.js';
 import { normalView } from '../accessors/Normal.js';
 import { Fn, float, vec2, vec3 } from '../tsl/TSLBase.js';
@@ -14,7 +15,7 @@ const getGradientIrradiance = /*@__PURE__*/ Fn( ( { normal, lightDirection, buil
 
 	if ( builder.material.gradientMap ) {
 
-		const gradientMap = materialReference( 'gradientMap', 'texture' ).context( { getUV: () => coord } );
+		const gradientMap = materialReference( 'gradientMap', 'texture' ).context( { getUV: () => coord, getTextureLevel: () => float( 0 ) } );
 
 		return vec3( gradientMap.r );
 
@@ -59,9 +60,9 @@ class ToonLightingModel extends LightingModel {
 
 		const { ambientOcclusion, irradiance, reflectedLight } = builder.context;
 
-		reflectedLight.indirectDiffuse.addAssign( irradiance.mul( BRDF_Lambert( { diffuseColor } ) ) );
+		const diffuseIrradiance = applyIndirectCoverage( irradiance.mul( ambientOcclusion ), getIndirectDiffuseNode( builder ) );
 
-		reflectedLight.indirectDiffuse.mulAssign( ambientOcclusion );
+		reflectedLight.indirectDiffuse.addAssign( diffuseIrradiance.mul( BRDF_Lambert( { diffuseColor } ) ) );
 
 	}
 

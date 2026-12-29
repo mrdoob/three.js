@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgl - postprocessing - effects</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgl - postprocessing - effects">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgl_postprocessing_effects.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgl_postprocessing_effects.jpg">
+		<link type="text/css" rel="stylesheet" href="main.css">
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> - webgl postprocessing effects<br/>
+			<a href="https://casual-effects.com/data/" target="_blank" rel="noopener">Lee Perry-Smith</a> head
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.module.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three';
+
+			import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
+			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+			import { UltraHDRLoader } from 'three/addons/loaders/UltraHDRLoader.js';
+
+			import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+			import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
+			import { DotScreenPass } from 'three/addons/postprocessing/DotScreenPass.js';
+			import { FilmPass } from 'three/addons/postprocessing/FilmPass.js';
+			import { GlitchPass } from 'three/addons/postprocessing/GlitchPass.js';
+			import { HalftonePass } from 'three/addons/postprocessing/HalftonePass.js';
+			import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+			import { BleachBypassShader } from 'three/addons/shaders/BleachBypassShader.js';
+			import { BrightnessContrastShader } from 'three/addons/shaders/BrightnessContrastShader.js';
+			import { ColorCorrectionShader } from 'three/addons/shaders/ColorCorrectionShader.js';
+			import { ColorifyShader } from 'three/addons/shaders/ColorifyShader.js';
+			import { HorizontalTiltShiftShader } from 'three/addons/shaders/HorizontalTiltShiftShader.js';
+			import { HueSaturationShader } from 'three/addons/shaders/HueSaturationShader.js';
+			import { KaleidoShader } from 'three/addons/shaders/KaleidoShader.js';
+			import { MirrorShader } from 'three/addons/shaders/MirrorShader.js';
+			import { RGBShiftShader } from 'three/addons/shaders/RGBShiftShader.js';
+			import { SepiaShader } from 'three/addons/shaders/SepiaShader.js';
+			import { TechnicolorShader } from 'three/addons/shaders/TechnicolorShader.js';
+			import { TriangleBlurShader } from 'three/addons/shaders/TriangleBlurShader.js';
+			import { VerticalTiltShiftShader } from 'three/addons/shaders/VerticalTiltShiftShader.js';
+			import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
+
+			let camera, scene, renderer, group;
+
+			const params = {
+				effect: 'Halftone'
+			};
+
+			// Each effect creates its passes and adds its parameters to the given folder.
+
+			const effects = {
+
+				'None': () => [],
+
+				'Afterimage': ( gui ) => {
+
+					const pass = new AfterimagePass();
+
+					gui.add( pass, 'damp', 0.8, 1 );
+
+					return [ pass ];
+
+				},
+
+				'Bleach Bypass': ( gui ) => {
+
+					const pass = new ShaderPass( BleachBypassShader );
+
+					gui.add( pass.uniforms.opacity, 'value', 0, 1 ).name( 'opacity' );
+
+					return [ pass ];
+
+				},
+
+				'Bloom': ( gui ) => {
+
+					const pass = new UnrealBloomPass( new THREE.Vector2( window.innerWidth, window.innerHeight ), 1, 0.4, 1 );
+
+					gui.add( pass, 'strength', 0, 3 );
+					gui.add( pass, 'radius', 0, 1 );
+					gui.add( pass, 'threshold', 0, 2 );
+
+					return [ pass ];
+
+				},
+
+				'Brightness Contrast': ( gui ) => {
+
+					const pass = new ShaderPass( BrightnessContrastShader );
+					pass.uniforms.brightness.value = 0.1;
+					pass.uniforms.contrast.value = 0.3;
+
+					gui.add( pass.uniforms.brightness, 'value', 0, 1 ).name( 'brightness' );
+					gui.add( pass.uniforms.contrast, 'value', 0, 1 ).name( 'contrast' );
+
+					return [ pass ];
+
+				},
+
+				'Color Correction': ( gui ) => {
+
+					const pass = new ShaderPass( ColorCorrectionShader );
+					pass.uniforms.powRGB.value.set( 1.4, 1.45, 1.45 );
+					pass.uniforms.mulRGB.value.set( 1.1, 1.1, 1.1 );
+
+					gui.add( pass.uniforms.powRGB.value, 'x', 0.5, 3 ).name( 'power r' );
+					gui.add( pass.uniforms.powRGB.value, 'y', 0.5, 3 ).name( 'power g' );
+					gui.add( pass.uniforms.powRGB.value, 'z', 0.5, 3 ).name( 'power b' );
+					gui.add( pass.uniforms.mulRGB.value, 'x', 0, 2 ).name( 'multiply r' );
+					gui.add( pass.uniforms.mulRGB.value, 'y', 0, 2 ).name( 'multiply g' );
+					gui.add( pass.uniforms.mulRGB.value, 'z', 0, 2 ).name( 'multiply b' );
+
+					return [ pass ];
+
+				},
+
+				'Colorify': ( gui ) => {
+
+					const pass = new ShaderPass( ColorifyShader );
+
+					gui.addColor( pass.uniforms.color, 'value' ).name( 'color' );
+
+					return [ pass ];
+
+				},
+
+				'Dot Screen': ( gui ) => {
+
+					const pass = new DotScreenPass();
+
+					gui.add( pass.uniforms.scale, 'value', 0.1, 4 ).name( 'scale' );
+					gui.add( pass.uniforms.angle, 'value', 0, Math.PI ).name( 'angle' );
+
+					return [ pass ];
+
+				},
+
+				'Film': ( gui ) => {
+
+					const pass = new FilmPass();
+
+					gui.add( pass.uniforms.intensity, 'value', 0, 1 ).name( 'intensity' );
+					gui.add( pass.uniforms.grayscale, 'value' ).name( 'grayscale' );
+
+					return [ pass ];
+
+				},
+
+				'Glitch': ( gui ) => {
+
+					const pass = new GlitchPass();
+
+					gui.add( pass, 'goWild' );
+
+					return [ pass ];
+
+				},
+
+				'Halftone': ( gui ) => {
+
+					const pass = new HalftonePass();
+					pass.uniforms.radius.value = 25;
+					pass.uniforms.blending.value = 0.15;
+
+					gui.add( pass.uniforms.radius, 'value', 1, 25 ).name( 'radius' );
+					gui.add( pass.uniforms.blending, 'value', 0, 1 ).name( 'blending' );
+
+					return [ pass ];
+
+				},
+
+				'Hue Saturation': ( gui ) => {
+
+					const pass = new ShaderPass( HueSaturationShader );
+					pass.uniforms.saturation.value = 0.4;
+
+					gui.add( pass.uniforms.hue, 'value', - 1, 1 ).name( 'hue' );
+					gui.add( pass.uniforms.saturation, 'value', - 1, 1 ).name( 'saturation' );
+
+					return [ pass ];
+
+				},
+
+				'Kaleido': ( gui ) => {
+
+					const pass = new ShaderPass( KaleidoShader );
+
+					gui.add( pass.uniforms.sides, 'value', 2, 12, 1 ).name( 'sides' );
+					gui.add( pass.uniforms.angle, 'value', 0, Math.PI * 2 ).name( 'angle' );
+
+					return [ pass ];
+
+				},
+
+				'Mirror': ( gui ) => {
+
+					const pass = new ShaderPass( MirrorShader );
+
+					gui.add( pass.uniforms.side, 'value', { 'Left': 0, 'Right': 1, 'Top': 2, 'Bottom': 3 } ).name( 'side' );
+
+					return [ pass ];
+
+				},
+
+				'RGB Shift': ( gui ) => {
+
+					const pass = new ShaderPass( RGBShiftShader );
+
+					gui.add( pass.uniforms.amount, 'value', 0, 0.05 ).name( 'amount' );
+					gui.add( pass.uniforms.angle, 'value', 0, Math.PI * 2 ).name( 'angle' );
+
+					return [ pass ];
+
+				},
+
+				'Sepia': ( gui ) => {
+
+					const pass = new ShaderPass( SepiaShader );
+
+					gui.add( pass.uniforms.amount, 'value', 0, 1 ).name( 'amount' );
+
+					return [ pass ];
+
+				},
+
+				'Technicolor': () => [ new ShaderPass( TechnicolorShader ) ],
+
+				'Tilt Shift': ( gui ) => {
+
+					const horizontal = new ShaderPass( HorizontalTiltShiftShader );
+					const vertical = new ShaderPass( VerticalTiltShiftShader );
+					horizontal.uniforms.h.value = 0.01;
+					vertical.uniforms.v.value = 0.01;
+
+					gui.add( horizontal.uniforms.h, 'value', 0, 0.02 ).name( 'horizontal' );
+					gui.add( vertical.uniforms.v, 'value', 0, 0.02 ).name( 'vertical' );
+					gui.add( horizontal.uniforms.r, 'value', 0, 1 ).name( 'position' ).onChange( ( value ) => {
+
+						vertical.uniforms.r.value = value;
+
+					} );
+
+					return [ horizontal, vertical ];
+
+				},
+
+				'Triangle Blur': ( gui ) => {
+
+					const horizontal = new ShaderPass( TriangleBlurShader );
+					const vertical = new ShaderPass( TriangleBlurShader );
+					horizontal.uniforms.delta.value.set( 0.02, 0 );
+					vertical.uniforms.delta.value.set( 0, 0.02 );
+
+					gui.add( horizontal.uniforms.delta.value, 'x', 0, 0.1 ).name( 'horizontal' );
+					gui.add( vertical.uniforms.delta.value, 'y', 0, 0.1 ).name( 'vertical' );
+
+					return [ horizontal, vertical ];
+
+				},
+
+				'Vignette': ( gui ) => {
+
+					const pass = new ShaderPass( VignetteShader );
+
+					gui.add( pass.uniforms.offset, 'value', 0, 2 ).name( 'offset' );
+					gui.add( pass.uniforms.darkness, 'value', 0, 2 ).name( 'darkness' );
+
+					return [ pass ];
+
+				}
+
+			};
+
+			const passes = new Map();
+			const folders = new Map();
+
+			init();
+
+			function init() {
+
+				camera = new THREE.PerspectiveCamera( 50, window.innerWidth / window.innerHeight, 0.1, 100 );
+				camera.position.z = 9;
+
+				scene = new THREE.Scene();
+				scene.backgroundBlurriness = 0.1;
+				scene.backgroundRotation.y = 1; // bring the sun into view
+				scene.environmentRotation.y = 1;
+
+				new UltraHDRLoader().load( 'textures/equirectangular/spruit_sunrise_4k.hdr.jpg', function ( texture ) {
+
+					texture.mapping = THREE.EquirectangularReflectionMapping;
+
+					scene.background = texture;
+					scene.environment = texture;
+
+				} );
+
+				group = new THREE.Group();
+				group.position.y = - 0.5;
+				scene.add( group );
+
+				const textureLoader = new THREE.TextureLoader();
+
+				const map = textureLoader.load( 'models/gltf/LeePerrySmith/Map-COL.jpg' );
+				map.colorSpace = THREE.SRGBColorSpace;
+
+				const material = new THREE.MeshStandardMaterial( {
+					map: map,
+					normalMap: textureLoader.load( 'models/gltf/LeePerrySmith/Infinite-Level_02_Tangent_SmoothUV.jpg' )
+				} );
+
+				const loader = new GLTFLoader();
+				loader.load( 'models/gltf/LeePerrySmith/LeePerrySmith.glb', function ( gltf ) {
+
+					const mesh = gltf.scene.children[ 0 ];
+					mesh.material = material;
+					group.add( mesh );
+
+				} );
+
+				// setEffects() requires a floating point output buffer.
+				// Tone mapping and color space conversion are applied after the effects.
+
+				renderer = new THREE.WebGLRenderer( { antialias: true, outputBufferType: THREE.HalfFloatType } );
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.setAnimationLoop( animate );
+				renderer.toneMapping = THREE.NeutralToneMapping;
+				document.body.appendChild( renderer.domElement );
+
+				//
+
+				const gui = new GUI();
+				gui.add( params, 'effect', Object.keys( effects ) ).onChange( setEffect );
+
+				for ( const name in effects ) {
+
+					const folder = gui.addFolder( 'Parameters' );
+
+					passes.set( name, effects[ name ]( folder ) );
+					folders.set( name, folder );
+
+				}
+
+				setEffect( params.effect );
+
+				window.addEventListener( 'resize', onWindowResize );
+
+			}
+
+			function setEffect( name ) {
+
+				for ( const [ key, folder ] of folders ) {
+
+					folder.show( key === name && folder.controllers.length > 0 );
+
+				}
+
+				renderer.setEffects( passes.get( name ) );
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate( time ) {
+
+				group.rotation.y = - time * 0.0004;
+
+				renderer.render( scene, camera );
+
+			}
+
+		</script>
+	</body>
+</html>

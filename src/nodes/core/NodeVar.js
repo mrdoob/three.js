@@ -14,8 +14,9 @@ class NodeVar {
 	 * @param {boolean} [readOnly=false] - The read-only flag.
 	 * @param {?number} [count=null] - The size.
 	 * @param {boolean} [local=false] - Whether the variable is declared locally in the flow.
+	 * @param {?string} [addressSpace=null] - The address space of the variable.
 	 */
-	constructor( name, type, readOnly = false, count = null, local = false ) {
+	constructor( name, type, readOnly = false, count = null, local = false, addressSpace = null ) {
 
 		/**
 		 * This flag can be used for type testing.
@@ -61,6 +62,15 @@ class NodeVar {
 		 * @type {?number}
 		 */
 		this.count = count;
+
+		/**
+		 * The address space of the variable, e.g. `'private'`. A variable with an address
+		 * space is declared in module scope. By default the builder defines where it is declared.
+		 *
+		 * @type {?string}
+		 * @default null
+		 */
+		this.addressSpace = addressSpace;
 
 	}
 

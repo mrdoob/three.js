@@ -37,9 +37,9 @@ class ToonOutlinePassNode extends PassNode {
 	 * @param {Camera} camera - A reference to the camera.
 	 * @param {Node} colorNode - Defines the outline's color.
 	 * @param {Node} thicknessNode - Defines the outline's thickness.
-	 * @param {Node} alphaNode - Defines the outline's alpha.
+	 * @param {?Node} [alphaNode=null] - Defines the outline's alpha. Enables alpha blending when set.
 	 */
-	constructor( scene, camera, colorNode, thicknessNode, alphaNode ) {
+	constructor( scene, camera, colorNode, thicknessNode, alphaNode = null ) {
 
 		super( PassNode.COLOR, scene, camera );
 
@@ -58,19 +58,45 @@ class ToonOutlinePassNode extends PassNode {
 		this.thicknessNode = thicknessNode;
 
 		/**
-		 * Defines the outline's alpha.
+		 * Defines the outline's alpha. Enables alpha blending when set.
 		 *
-		 * @type {Node}
+		 * @type {?Node}
+		 * @default null
 		 */
 		this.alphaNode = alphaNode;
+
+		/**
+		 * The outline material for toon materials without node modifications.
+		 *
+		 * @private
+		 * @type {NodeMaterial}
+		 */
+		this._outlineMaterial = this._createMaterial();
 
 		/**
 		 * An internal material cache.
 		 *
 		 * @private
-		 * @type {WeakMap<Material, NodeMaterial>}
+		 * @type {Map<Material, NodeMaterial>}
 		 */
-		this._materialCache = new WeakMap();
+		this._materialCache = new Map();
+
+		/**
+		 * Disposes the outline material of a disposed toon material.
+		 *
+		 * @private
+		 * @type {Function}
+		 */
+		this._onMaterialDispose = ( event ) => {
+
+			const originalMaterial = event.target;
+
+			originalMaterial.removeEventListener( 'dispose', this._onMaterialDispose );
+
+			this._materialCache.get( originalMaterial ).dispose();
+			this._materialCache.delete( originalMaterial );
+
+		};
 
 		/**
 		 * The name of this pass.
@@ -116,6 +142,27 @@ class ToonOutlinePassNode extends PassNode {
 	}
 
 	/**
+	 * Frees internal resources. Should be called when the node is no longer in use.
+	 */
+	dispose() {
+
+		super.dispose();
+
+		this._outlineMaterial.dispose();
+
+		for ( const [ originalMaterial, outlineMaterial ] of this._materialCache ) {
+
+			originalMaterial.removeEventListener( 'dispose', this._onMaterialDispose );
+
+			outlineMaterial.dispose();
+
+		}
+
+		this._materialCache.clear();
+
+	}
+
+	/**
 	 * Creates the material used for outline rendering.
 	 *
 	 * @private
@@ -142,7 +189,16 @@ class ToonOutlinePassNode extends PassNode {
 
 		// color node
 
-		material.colorNode = vec4( this.colorNode, this.alphaNode );
+		if ( this.alphaNode !== null ) {
+
+			material.colorNode = vec4( this.colorNode, this.alphaNode );
+			material.transparent = true;
+
+		} else {
+
+			material.colorNode = vec4( this.colorNode, 1 );
+
+		}
 
 		return material;
 
@@ -158,13 +214,31 @@ class ToonOutlinePassNode extends PassNode {
 	 */
 	_getOutlineMaterial( originalMaterial ) {
 
+		if ( ! originalMaterial.positionNode ) return this._outlineMaterial; // early out if there are no node modifications
+
+		let force = false;
 		let outlineMaterial = this._materialCache.get( originalMaterial );
+
+		// create
 
 		if ( outlineMaterial === undefined ) {
 
 			outlineMaterial = this._createMaterial();
 
 			this._materialCache.set( originalMaterial, outlineMaterial );
+
+			originalMaterial.addEventListener( 'dispose', this._onMaterialDispose );
+
+			force = true;
+
+		}
+
+		// update
+
+		if ( outlineMaterial.version !== originalMaterial.version || force === true ) {
+
+			outlineMaterial.positionNode = originalMaterial.positionNode || null;
+			outlineMaterial.version = originalMaterial.version;
 
 		}
 
@@ -183,9 +257,9 @@ export default ToonOutlinePassNode;
  * @function
  * @param {Scene} scene - A reference to the scene.
  * @param {Camera} camera - A reference to the camera.
- * @param {Color} color - Defines the outline's color.
+ * @param {Color} [color=new Color( 0, 0, 0 )] - Defines the outline's color.
  * @param {number} [thickness=0.003] - Defines the outline's thickness.
- * @param {number} [alpha=1] - Defines the outline's alpha.
+ * @param {?number} [alpha=null] - Defines the outline's alpha. Enables alpha blending when set.
  * @returns {ToonOutlinePassNode}
  */
-export const toonOutlinePass = ( scene, camera, color = new Color( 0, 0, 0 ), thickness = 0.003, alpha = 1 ) => new ToonOutlinePassNode( scene, camera, nodeObject( color ), nodeObject( thickness ), nodeObject( alpha ) );
+export const toonOutlinePass = ( scene, camera, color = new Color( 0, 0, 0 ), thickness = 0.003, alpha = null ) => new ToonOutlinePassNode( scene, camera, nodeObject( color ), nodeObject( thickness ), nodeObject( alpha ) );

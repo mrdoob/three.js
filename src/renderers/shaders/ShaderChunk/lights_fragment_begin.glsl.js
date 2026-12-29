@@ -58,7 +58,7 @@ vec3 geometryClearcoatNormal = vec3( 0.0 );
 
 	float dotNVms = saturate( dot( geometryNormal, geometryViewDir ) );
 
-	material.dfg = texture2D( dfgLUT, vec2( material.roughness, dotNVms ) ).rg;
+	material.dfg = textureLod( dfgLUT, vec2( material.roughness, dotNVms ), 0.0 ).rg;
 
 	#if ( NUM_SUN_LIGHTS > 0 || NUM_DIR_LIGHTS > 0 || NUM_POINT_LIGHTS > 0 || NUM_SPOT_LIGHTS > 0 )
 
@@ -221,15 +221,7 @@ IncidentLight directLight;
 
 #if defined( RE_IndirectDiffuse )
 
-	vec3 iblIrradiance = vec3( 0.0 );
-
 	vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );
-
-	#if defined( USE_LIGHT_PROBES )
-
-		irradiance += getLightProbeIrradiance( lightProbe, geometryNormal );
-
-	#endif
 
 	#if ( NUM_HEMI_LIGHTS > 0 )
 
@@ -243,11 +235,30 @@ IncidentLight directLight;
 
 	#endif
 
-	#ifdef USE_LIGHT_PROBES_GRID
+	#if NUM_LIGHT_PROBE_GRIDS > 0
 
 		vec3 probeWorldPos = ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz;
 		vec3 probeWorldNormal = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix );
-		irradiance += getLightProbeGridIrradiance( probeWorldPos, probeWorldNormal );
+
+		// Sample the last grid whose cells contain the fragment.
+
+		int probeGrid = - 1;
+
+		#pragma unroll_loop_start
+		for ( int i = 0; i < NUM_LIGHT_PROBE_GRIDS; i ++ ) {
+
+			if ( isInsideLightProbeGrid( probeWorldPos, probeWorldNormal, probesMin[ i ], probesMax[ i ], probesResolution[ i ] ) ) probeGrid = UNROLLED_LOOP_INDEX;
+
+		}
+		#pragma unroll_loop_end
+
+		#pragma unroll_loop_start
+		for ( int i = 0; i < NUM_LIGHT_PROBE_GRIDS; i ++ ) {
+
+			if ( probeGrid == UNROLLED_LOOP_INDEX ) irradiance += getLightProbeGridIrradiance( probesSH[ i ], probesMin[ i ], probesMax[ i ], probesResolution[ i ], probeWorldPos, probeWorldNormal ) * probesIntensity[ i ];
+
+		}
+		#pragma unroll_loop_end
 
 	#endif
 
@@ -255,8 +266,32 @@ IncidentLight directLight;
 
 #if defined( RE_IndirectSpecular )
 
-	vec3 radiance = vec3( 0.0 );
+	// Same lookups as the environment map in lights_fragment_maps
+	#ifdef USE_ANISOTROPY
+
+		vec3 radianceNormal = getAnisotropyBentNormal( geometryViewDir, geometryNormal, material.roughness, material.anisotropyB, material.anisotropy );
+
+	#else
+
+		vec3 radianceNormal = geometryNormal;
+
+	#endif
+
+	vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness );
+
+	#ifdef USE_RETROREFLECTION
+
+		radiance = mix( radiance, getIndirectLightRadiance( geometryViewDir, radianceNormal, material.roughness ), saturate( material.retroreflectivity ) );
+
+	#endif
+
 	vec3 clearcoatRadiance = vec3( 0.0 );
+
+	#ifdef USE_CLEARCOAT
+
+		clearcoatRadiance += getIndirectLightRadiance( reflect( - geometryViewDir, geometryClearcoatNormal ), geometryClearcoatNormal, material.clearcoatRoughness );
+
+	#endif
 
 #endif
 `;

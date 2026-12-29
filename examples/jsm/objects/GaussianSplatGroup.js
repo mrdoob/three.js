@@ -13,10 +13,12 @@ import {
 import { instanceIndex, max, select, storage, uint, uniform, vec4 } from 'three/tsl';
 
 import { CountingSort } from '../gpgpu/CountingSort.js';
-import { retargetPBOAttribute } from '../utils/StorageBufferUtils.js';
 import { SH_BAND_WORDS, getSphericalHarmonicsDegree } from '../utils/GaussianSplatUtils.js';
 import {
 	BIN_COUNT,
+	RECORD_ANTIALIASED,
+	RECORD_HIDDEN,
+	RECORD_STANDARD,
 	WORKGROUP_SIZE,
 	computeRayIntersection,
 	computeSplatBoundingBox,
@@ -65,6 +67,9 @@ class SplatRecord {
 		this.recordIndex = - 1;
 		this.matrix = new Matrix4();
 		this.visible = true;
+
+		// Same default as `GaussianSplat`.
+		this.antialiased = geometry.userData.antialiased ?? true;
 
 		// Matrix or visibility needs writing into the record data buffer.
 		this.dataDirty = true;
@@ -155,7 +160,7 @@ class GaussianSplatGroup extends Mesh {
 		// One extra bin past `binCount` collects hidden and freed slots so they sort to the
 		// end of the order buffer, past the drawn `instanceCount`.
 		const sort = new CountingSort( buffers.capacity, { binCount: binCount + 1, workgroupSize } );
-		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition, buffers );
+		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition, { recordTransform: buffers } );
 		const material = createMaterial( materialNodes.vertexNode, materialNodes.fragmentNode );
 
 		super( geometry, material );
@@ -607,6 +612,8 @@ class GaussianSplatGroup extends Mesh {
 		this.geometry.dispose();
 		this.material.dispose();
 
+		super.dispose();
+
 	}
 
 	_getRecord( id ) {
@@ -856,7 +863,7 @@ class GaussianSplatGroup extends Mesh {
 
 			for ( const range of ranges ) attribute.addUpdateRange( range.start * stride, range.count * stride );
 
-			updateStorageAttribute( attribute );
+			attribute.needsUpdate = true;
 
 		}
 
@@ -915,7 +922,8 @@ class GaussianSplatGroup extends Mesh {
 			const offset = record.recordIndex * 16;
 
 			writeMatrixRows( recordData, offset, record.matrix );
-			recordData[ offset + 15 ] = record.visible === true ? 1 : 0;
+			recordData[ offset + 15 ] = record.visible === false ? RECORD_HIDDEN :
+				record.antialiased === true ? RECORD_ANTIALIASED : RECORD_STANDARD;
 
 			record.dataDirty = false;
 			updated = true;
@@ -924,7 +932,7 @@ class GaussianSplatGroup extends Mesh {
 
 		if ( updated === true ) {
 
-			updateStorageAttribute( this._buffers.recordDataAttribute );
+			this._buffers.recordDataAttribute.needsUpdate = true;
 
 		}
 
@@ -962,7 +970,7 @@ class GaussianSplatGroup extends Mesh {
 
 		}
 
-		updateStorageAttribute( this._buffers.recordDataAttribute );
+		this._buffers.recordDataAttribute.needsUpdate = true;
 		this._lastSHCameraMatrix.copy( camera.matrixWorld );
 		this._lastSHGroupWorldMatrix.copy( this.matrixWorld );
 		this._sphericalHarmonicsInitialized = true;
@@ -1041,14 +1049,6 @@ function splatAttributes( buffers, sphericalHarmonicsDegree ) {
 function copyPrefix( source, target ) {
 
 	target.set( source.length <= target.length ? source : source.subarray( 0, target.length ) );
-
-}
-
-function updateStorageAttribute( attribute ) {
-
-	attribute.needsUpdate = true;
-
-	if ( attribute.pbo !== undefined ) attribute.pbo.needsUpdate = true;
 
 }
 
@@ -1140,10 +1140,10 @@ function createGroupBufferState() {
 		covarianceAttribute,
 		colorAttribute,
 		recordDataAttribute,
-		centerRead: storage( centerAttribute, 'vec4', 0 ).toReadOnly(),
-		covarianceRead: storage( covarianceAttribute, 'vec4', 0 ).toReadOnly(),
-		colorRead: storage( colorAttribute, 'uint', 0 ).toReadOnly(),
-		recordDataRead: storage( recordDataAttribute, 'vec4', 0 ).toReadOnly()
+		centerRead: storage( centerAttribute, 'vec4' ).toReadOnly(),
+		covarianceRead: storage( covarianceAttribute, 'vec4' ).toReadOnly(),
+		colorRead: storage( colorAttribute, 'uint' ).toReadOnly(),
+		recordDataRead: storage( recordDataAttribute, 'vec4' ).toReadOnly()
 	};
 
 }
@@ -1158,10 +1158,6 @@ function resizeGroupBufferState( state, capacity, recordCapacity, sphericalHarmo
 	state.centerAttribute = new StorageBufferAttribute( new Float32Array( capacity * 4 ), 4 );
 	state.covarianceAttribute = new StorageBufferAttribute( new Float32Array( capacity * 8 ), 4 );
 	state.colorAttribute = new StorageBufferAttribute( new Uint32Array( capacity ), 1 );
-
-	retargetPBOAttribute( oldCenterAttribute, state.centerAttribute );
-	retargetPBOAttribute( oldCovarianceAttribute, state.covarianceAttribute );
-	retargetPBOAttribute( oldColorAttribute, state.colorAttribute );
 
 	state.centerRead.value = state.centerAttribute;
 	state.covarianceRead.value = state.covarianceAttribute;
@@ -1180,11 +1176,10 @@ function resizeGroupBufferState( state, capacity, recordCapacity, sphericalHarmo
 			const attribute = new StorageBufferAttribute( new Uint32Array( capacity * SH_BAND_WORDS[ degree ] ), 1 );
 
 			state[ `sphericalHarmonics${ degree }Attribute` ] = attribute;
-			if ( oldAttribute !== undefined ) retargetPBOAttribute( oldAttribute, attribute );
 
 			if ( state[ `sphericalHarmonics${ degree }Read` ] === undefined ) {
 
-				state[ `sphericalHarmonics${ degree }Read` ] = storage( attribute, 'uint', 0 ).toReadOnly();
+				state[ `sphericalHarmonics${ degree }Read` ] = storage( attribute, 'uint' ).toReadOnly();
 				state[ `sphericalHarmonics${ degree }Words` ] = SH_BAND_WORDS[ degree ];
 
 			} else {
@@ -1218,7 +1213,6 @@ function resizeRecordData( state, recordCapacity ) {
 	const oldAttribute = state.recordDataAttribute;
 
 	state.recordDataAttribute = new StorageBufferAttribute( new Float32Array( recordCapacity * 16 ), 4 );
-	retargetPBOAttribute( oldAttribute, state.recordDataAttribute );
 	state.recordDataRead.value = state.recordDataAttribute;
 	state.recordCapacity = recordCapacity;
 	state.webGLBuffersEnabled = false;

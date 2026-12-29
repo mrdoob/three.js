@@ -110,6 +110,12 @@ Default is `null`.
 
 Current code flow. All code generated in this stack will be stored in `.flow`.
 
+### .flowBlock : Object
+
+The block of generated code the builder is in, e.g. a loop body or a conditional branch. Every generated block is a new object linked to its parent, `null` outside of any block.
+
+Default is `null`.
+
 ### .flowCode : Object.<string, string>
 
 Nodes code from `.flowNodes`.
@@ -144,15 +150,19 @@ Since the [NodeBuilder#cache](NodeBuilder.html#cache) might be temporarily overw
 
 Default is `this.cache`.
 
+### .globalVars : Object.<string, (Array.<NodeVar>|number)>
+
+This dictionary holds the node variables of the main function. It also holds the variables with an address space, which are declared in module scope. [NodeBuilder#vars](NodeBuilder.html#vars) refers to another dictionary while the code of a TSL function is built.
+
 ### .hardwareClipping : boolean
 
 Whether the built material uses hardware clipping or not.
 
 Default is `false`.
 
-### .hashNodes : Object.<number, Node>
+### .hashNodes : Map.<number, Node>
 
-A dictionary that assigns each node to a unique hash.
+A map that assigns each node to a unique hash.
 
 ### .lightsNode : LightsNode
 
@@ -171,6 +181,12 @@ A list of all nodes the builder is processing for this 3D object.
 ### .object : Object3D
 
 The 3D object.
+
+### .objectSpecific : boolean
+
+Whether the build embeds data of the 3D object it is built for, like its buffers, instead of binding the data of the rendered object. Such builds can't be shared with other objects, so the renderer doesn't cache them.
+
+Default is `false`.
 
 ### .observer : NodeMaterialObserver
 
@@ -240,9 +256,9 @@ A tab value. Used for shader string generation.
 
 Default is `'\t'`.
 
-### .types : Object
+### .types : Map.<string, StructTypeNode>
 
-This dictionary holds the types of the builder.
+This map holds the types of the builder. It maps a struct name to its [StructTypeNode](StructTypeNode.html).
 
 ### .uniforms : Object
 
@@ -282,6 +298,16 @@ Adds the given node to the internal node chain. This is used to check recursive 
 
 The node to add.
 
+### .addCode( codeNode : CodeNode )
+
+Adds the code of the given node to the current shader stage, after the code of its includes.
+
+While a function is being built, the node is only added to the includes of the function. The function is built once and then shared by all builders, so its includes are added whenever the function is.
+
+**codeNode**
+
+The code node.
+
 ### .addContext( context : Object ) : Object
 
 Adds context data to the builder's current context.
@@ -316,18 +342,6 @@ Shader code.
 
 **Returns:** A reference to this node builder.
 
-### .addFlowCodeHierarchy( node : Node, nodeBlock : Node )
-
-Adds a code flow based on the code-block hierarchy. This is used so that code-blocks like If,Else create their variables locally if the Node is only used inside one of these conditionals in the current shader stage.
-
-**node**
-
-The node to add.
-
-**nodeBlock**
-
-Node-based code-block. Usually 'ConditionalNode'.
-
 ### .addFlowTab() : NodeBuilder
 
 Add tab in the code that will be generated so that other snippets respect the current tabulation. Typically used in codes with If,Else.
@@ -352,27 +366,11 @@ The code to add.
 
 **node**
 
-Optional Node, can help the system understand if the Node is part of a code-block.
+The node that generated the code.
 
 Default is `null`.
 
 **Returns:** A reference to this node builder.
-
-### .addLineFlowCodeBlock( node : Node, code : string, nodeBlock : Node )
-
-Add a inline-code to the current flow code-block.
-
-**node**
-
-The node to add.
-
-**code**
-
-The code to add.
-
-**nodeBlock**
-
-Current ConditionalNode
 
 ### .addNode( node : Node )
 
@@ -381,6 +379,14 @@ Adds a node to this builder.
 **node**
 
 The node to add.
+
+### .addSamplerNode( textureNode : TextureNode ) (abstract)
+
+Requests a sampler for the binding of the given texture node.
+
+**textureNode**
+
+The texture node.
 
 ### .addSequentialNode( node : Node )
 
@@ -409,12 +415,6 @@ The sub-build layer to add.
 Central build method which controls the build for the given object.
 
 **Returns:** A reference to this node builder.
-
-### .buildAsync() : Promise.<NodeBuilder> (async)
-
-Async version of build() that yields to main thread between shader stages. Use this in compileAsync() to prevent blocking the main thread.
-
-**Returns:** A promise that resolves to this node builder.
 
 ### .buildCode() (abstract)
 
@@ -458,6 +458,12 @@ The new component type.
 
 **Returns:** The new type.
 
+### .createBlock() : Object
+
+Creates a block that repeats its code, e.g. a loop body, used in the current context. The block keeps its parent block, the context and its position in the active stack.
+
+**Returns:** The code block.
+
 ### .createCubeRenderTarget( size : number, options : Object ) : CubeRenderTarget
 
 Factory method for creating an instance of [CubeRenderTarget](CubeRenderTarget.html) with the given dimensions and options.
@@ -489,6 +495,28 @@ The height of the render target.
 The options of the render target.
 
 **Returns:** The render target.
+
+### .declareBeforeBlock( node : Node ) : StackNode | undefined
+
+Declares a node outside of the stacks of this build, e.g. created outside of a function, before the outermost block that would repeat it, e.g. a loop body or a TSL function that uses a global variable. Blocks set up in another build or with context overrides of the current one are kept, since the node could have another value in them.
+
+**node**
+
+The node to declare.
+
+**Returns:** The stack where the node was declared.
+
+### .enableDualSourceBlending() (abstract)
+
+Enables dual source blending.
+
+### .enableShaderF16() (abstract)
+
+Enables 16 bit floats.
+
+### .enableSubGroups() (abstract)
+
+Enables subgroups.
 
 ### .flowBuildStage( node : Node, buildStage : string, output : Node | string ) : Node | string
 
@@ -568,7 +596,7 @@ Default is `null`.
 
 ### .flowShaderNode( shaderNode : ShaderNodeInternal ) : Object
 
-Generates a code flow based on a TSL function: Fn().
+Generates a code flow based on a TSL function: Fn(). The flow also has the parameters of the function code: the inputs of the layout, each texture input with the parameters of [NodeBuilder#getTextureParameters](NodeBuilder.html#getTextureParameters).
 
 **shaderNode**
 
@@ -656,6 +684,46 @@ Default is `null`.
 
 **Returns:** The generated value as a shader string.
 
+### .generateConstStatement( type : string, name : string, count : number ) : string
+
+Returns a single const variable statement as a shader string for the given variable type and name.
+
+**type**
+
+The variable's type.
+
+**name**
+
+The variable's name.
+
+**count**
+
+The array length.
+
+Default is `null`.
+
+**Returns:** The shader string.
+
+### .generateLetStatement( type : string, name : string, count : number ) : string
+
+Returns a runtime read-only variable statement as a shader string. Backends without a let declaration use a regular variable declaration.
+
+**type**
+
+The variable's type.
+
+**name**
+
+The variable's name.
+
+**count**
+
+The array length.
+
+Default is `null`.
+
+**Returns:** The shader string.
+
 ### .generateStruct( type : string, membersLayout : Array.<Object>, values : Array.<Node> ) : string
 
 Generates the struct shader string.
@@ -737,6 +805,26 @@ The texture property name.
 Snippet defining the mip level.
 
 **Returns:** The generated shader string.
+
+### .generateVarStatement( type : string, name : string, count : number ) : string
+
+Returns a single variable statement as a shader string for the given variable type and name.
+
+**type**
+
+The variable's type.
+
+**name**
+
+The variable's name.
+
+**count**
+
+The array length.
+
+Default is `null`.
+
+**Returns:** The shader string.
 
 ### .getActiveStack() : StackNode
 
@@ -858,7 +946,7 @@ The data to get the closest sub-build layer from.
 
 **Returns:** The closest sub-build name or null if none found.
 
-### .getCodeFromNode( node : CodeNode, type : string, shaderStage : 'vertex' | 'fragment' | 'compute' | 'any' ) : NodeCode
+### .getCodeFromNode( node : CodeNode, type : string ) : NodeCode
 
 Returns an instance of [NodeCode](NodeCode.html) for the given code node.
 
@@ -869,12 +957,6 @@ The code node.
 **type**
 
 The node type.
-
-**shaderStage**
-
-The shader stage.
-
-Default is `this.shaderStage`.
 
 **Returns:** The node code.
 
@@ -936,6 +1018,16 @@ Default is `null`.
 
 **Returns:** The node data.
 
+### .getDeclarationName( node : Object ) : string
+
+Returns the identifier the given node declares in the shader. It is used by [NodeBuilder#registerDeclaration](NodeBuilder.html#registerDeclaration) to detect name collisions.
+
+**node**
+
+The node.
+
+**Returns:** The declaration name.
+
 ### .getDrawIndex() : string (abstract)
 
 Returns the drawIndex input variable as a native shader string. Only relevant for WebGL and its `WEBGL_multi_draw` extension.
@@ -978,6 +1070,16 @@ Returns the frontFacing input variable as a native shader string.
 
 **Returns:** The frontFacing shader string.
 
+### .getFunctionNode( functionNode : FunctionNode ) : FunctionNode
+
+Returns the function node to call in the current shader stage. A call of a TSL function can be set up in another stage, and the code of TSL functions is built per stage.
+
+**functionNode**
+
+The function node of the call.
+
+**Returns:** The function node of the current stage.
+
 ### .getFunctionOperator( op : string ) : string (abstract)
 
 Returns the native shader operator name for a given generic name. It is a similar type of method like [NodeBuilder#getMethod](NodeBuilder.html#getMethod).
@@ -1010,6 +1112,12 @@ The type.
 
 **Returns:** The integer type.
 
+### .getInvocationSubgroupIndex() : string (abstract)
+
+Returns a builtin representing the index of an invocation within its subgroup.
+
+**Returns:** The invocation subgroup index shader string.
+
 ### .getMethod( method : string ) : string (abstract)
 
 Returns the native shader method name for a given generic name. E.g. the method name `textureDimensions` matches the WGSL name but must be resolved to `textureSize` in GLSL.
@@ -1020,7 +1128,7 @@ The method name to resolve.
 
 **Returns:** The resolved method name.
 
-### .getNodeFromHash( hash : number ) : Node
+### .getNodeFromHash( hash : number | string ) : Node
 
 Returns a node for the given hash, see [NodeBuilder#setHashNode](NodeBuilder.html#setHashNode).
 
@@ -1094,6 +1202,16 @@ Default is `0`.
 
 **Returns:** The type.
 
+### .getPromotedComponentType( …nodes : Node ) : string
+
+Returns the common component type of the input nodes. Explicit types are promoted first, then weak constants adopt that type, being truncated like other integer constants. Only weak constants out of the integer range promote it. Inputs consisting only of weak constants default to float.
+
+**nodes**
+
+The input nodes.
+
+**Returns:** The promoted component type.
+
 ### .getPropertyName( node : Node, shaderStage : 'vertex' | 'fragment' | 'compute' | 'any' ) : string
 
 Returns for the given node and shader stage the property name for the shader.
@@ -1119,16 +1237,6 @@ Returns the current shader stage.
 Gets a context used in shader construction that can be shared across different materials. This is necessary since the renderer cache can reuse shaders generated in one material and use them in another.
 
 **Returns:** The builder's current context without material.
-
-### .getSharedDataFromNode( node : Node ) : Object
-
-Returns shared data object for the given node.
-
-**node**
-
-The node to get shared data from.
-
-**Returns:** The shared data.
 
 ### .getSignature() : string
 
@@ -1162,21 +1270,15 @@ Default is `this.shaderStage`.
 
 **Returns:** The struct type attribute.
 
-### .getStructTypeNode( name : string, shaderStage : 'vertex' | 'fragment' | 'compute' | 'any' ) : StructType
+### .getStructTypeNode( name : string ) : StructTypeNode
 
-Returns an instance of StructType for the given struct name and shader stage or null if not found.
+Returns an instance of [StructTypeNode](StructTypeNode.html) for the given struct name or null if not found.
 
 **name**
 
 The name of the struct.
 
-**shaderStage**
-
-The shader stage.
-
-Default is `this.shaderStage`.
-
-**Returns:** The struct type or null if not found.
+**Returns:** The struct type node or null if not found.
 
 ### .getSubBuildOutput( node : Node ) : string
 
@@ -1206,6 +1308,18 @@ Default is `null`.
 
 **Returns:** The sub-build property name.
 
+### .getSubgroupIndex() : string (abstract)
+
+Returns a builtin representing the index of the current invocation's subgroup within its workgroup.
+
+**Returns:** The subgroup index shader string.
+
+### .getSubgroupSize() : string (abstract)
+
+Returns a builtin representing the size of a subgroup within the current shader.
+
+**Returns:** The subgroup size shader string.
+
 ### .getTernary( condSnippet : string, ifSnippet : string, elseSnippet : string ) : string (abstract)
 
 Returns the native snippet for a ternary operation. E.g. GLSL would output a ternary op as `cond ? x : y` whereas WGSL would output it as `select(y, x, cond)`
@@ -1223,6 +1337,20 @@ The expression to resolve to if the condition is true.
 The expression to resolve to if the condition is false.
 
 **Returns:** The resolved method name.
+
+### .getTextureParameters( name : string, textureNode : TextureNode ) : Object.<string, Node>
+
+Returns the parameters that pass a texture to a function: the texture node, and the nodes the backend needs to sample it, e.g. its sampler. The parameters are passed in this order, with the given names in the code of the function.
+
+**name**
+
+The name of the texture parameter.
+
+**textureNode**
+
+The texture node.
+
+**Returns:** The nodes of the parameters, by name.
 
 ### .getType( type : string ) : string
 
@@ -1286,7 +1414,7 @@ Returns the maximum number of bytes available for uniform buffers.
 
 **Returns:** The maximum number of bytes available for uniform buffers.
 
-### .getUniformFromNode( node : UniformNode, type : string, shaderStage : 'vertex' | 'fragment' | 'compute' | 'any', name : string ) : NodeUniform
+### .getUniformFromNode( node : UniformNode, type : string, shaderStage : 'vertex' | 'fragment' | 'compute' | 'any', name : string ) : NodeUniform | ParameterNode
 
 Returns an instance of [NodeUniform](NodeUniform.html) for the given uniform node.
 
@@ -1310,7 +1438,7 @@ The name of the uniform.
 
 Default is `null`.
 
-**Returns:** The node uniform.
+**Returns:** The node uniform, or the parameter that replaces it in the code of a function.
 
 ### .getUniforms( shaderStage : 'vertex' | 'fragment' | 'compute' | 'any' ) : string (abstract)
 
@@ -1342,7 +1470,7 @@ Default is `null`.
 
 **Returns:** The shader string.
 
-### .getVarFromNode( node : VarNode, name : string, type : string, shaderStage : 'vertex' | 'fragment' | 'compute' | 'any', readOnly : boolean ) : NodeVar
+### .getVarFromNode( node : VarNode, name : string, type : string, shaderStage : 'vertex' | 'fragment' | 'compute' | 'any', readOnly : boolean, local : boolean, property : string, addressSpace : string ) : NodeVar
 
 Returns an instance of [NodeVar](NodeVar.html) for the given variable node.
 
@@ -1373,6 +1501,24 @@ Default is `this.shaderStage`.
 Whether the variable is read-only or not.
 
 Default is `false`.
+
+**local**
+
+Whether the variable is declared locally in the flow instead of the variable section.
+
+Default is `false`.
+
+**property**
+
+The node data property that holds the variable. Allows a node to own more than one variable.
+
+Default is `'variable'`.
+
+**addressSpace**
+
+The address space of the variable. A variable with an address space is declared in module scope.
+
+Default is `null`.
 
 **Returns:** The node variable.
 
@@ -1446,6 +1592,28 @@ The matrix type.
 
 **Returns:** The vector type.
 
+### .getVectorSelect( condSnippet : string, ifSnippet : string, elseSnippet : string, type : string ) : string
+
+Returns the native snippet for a per-component vector select. The default implementation uses [NodeBuilder#getTernary](NodeBuilder.html#getTernary); renderers can override this when their ternary operation does not accept vectors.
+
+**condSnippet**
+
+The per-component boolean (`bvecN`) condition.
+
+**ifSnippet**
+
+The vector expression selected where `condSnippet` is `true`.
+
+**elseSnippet**
+
+The vector expression selected where `condSnippet` is `false`.
+
+**type**
+
+The (vector) type of `ifSnippet`/`elseSnippet`.
+
+**Returns:** The resolved method name.
+
 ### .getVectorType( type : string ) : string
 
 Returns the vector type for a given type.
@@ -1471,6 +1639,16 @@ Whether the given attribute name is defined in the geometry or not.
 The attribute name.
 
 **Returns:** Whether the given attribute name is defined in the geometry.
+
+### .hasReadUsage( node : Node ) : boolean
+
+Returns whether the given node has been read in any shader stage.
+
+**node**
+
+The node to check.
+
+**Returns:** Whether the node has been read.
 
 ### .hasWriteUsage( node : Node ) : boolean
 
@@ -1550,6 +1728,16 @@ Whether to flip texture data along its vertical axis or not. WebGL needs this me
 
 **Returns:** Whether to flip texture data along its vertical axis or not.
 
+### .isGlobalVariable( node : Node ) : boolean
+
+Returns whether the given node is a global variable for the TSL function that is being built: the function uses the variable but does not declare it, since `toVar()` was not called in a stack of the function. What makes a variable global is where it is declared, not where it is used.
+
+**node**
+
+The node to check.
+
+**Returns:** Whether the node is a variable declared outside of the function that is being built.
+
 ### .isInteger( type : string ) : boolean
 
 Returns the type is an integer type.
@@ -1595,6 +1783,16 @@ Returns whether the given name is a reserved keyword of the backend's shading la
 The name to test.
 
 **Returns:** Whether the name is a reserved keyword or not.
+
+### .isScalar( type : string ) : boolean
+
+Whether the given type is a scalar type or not.
+
+**type**
+
+The type to check.
+
+**Returns:** Whether the given type is a scalar type or not.
 
 ### .isVector( type : string ) : boolean
 
@@ -1668,6 +1866,24 @@ Removes the last sub-build layer from the node builder.
 
 **Returns:** The removed sub-build layer.
 
+### .resolveNode( node : Node, isTarget : function, callback : function ) : Node
+
+Follows the setup output of the given node until a node accepted by `isTarget()` is found and returns the result of `callback( target )`. A stack keeps its statements, e.g. the statements of a function whose returned node is the target.
+
+**node**
+
+The node to resolve.
+
+**isTarget**
+
+Whether the given node is the target.
+
+**callback**
+
+Returns the result for the target.
+
+**Returns:** The result, or `null` if no target is found.
+
 ### .setActiveStack( stack : StackNode )
 
 Adds an active stack to the internal stack.
@@ -1700,7 +1916,7 @@ Sets builder's context.
 
 The context to set.
 
-### .setHashNode( node : Node, hash : number )
+### .setHashNode( node : Node, hash : number | string )
 
 The builder maintains each node in a hash-based dictionary. This method sets the given node (value) with the given hash (key) into this dictionary.
 

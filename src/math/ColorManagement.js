@@ -57,7 +57,7 @@ function createColorManagement() {
 
 			}
 
-			if ( this.spaces[ sourceColorSpace ].primaries !== this.spaces[ targetColorSpace ].primaries ) {
+			if ( ! this.equalsGamut( sourceColorSpace, targetColorSpace ) ) {
 
 				color.applyMatrix3( this.spaces[ sourceColorSpace ].toXYZ );
 				color.applyMatrix3( this.spaces[ targetColorSpace ].fromXYZ );
@@ -114,6 +114,30 @@ function createColorManagement() {
 
 		},
 
+		/**
+		 * Returns true if two color spaces are equivalent, by shallow equality
+		 * of primaries, white point, and transfer functions. Derived config
+		 * properties are not compared, for performance reasons.
+		 */
+		equals: function ( a, b ) {
+
+			return this.spaces[ a ].primaries === this.spaces[ b ].primaries
+				&& this.spaces[ a ].whitePoint === this.spaces[ b ].whitePoint
+				&& this.spaces[ a ].transfer === this.spaces[ b ].transfer;
+
+		},
+
+		/**
+		 * Returns true if two color spaces are equivalent, exclusive of their
+		 * transfer functions. See {@link ColorManagement#equals}.
+		 */
+		equalsGamut: function ( a, b ) {
+
+			return this.spaces[ a ].primaries === this.spaces[ b ].primaries
+				&& this.spaces[ a ].whitePoint === this.spaces[ b ].whitePoint;
+
+		},
+
 		define: function ( colorSpaces ) {
 
 			Object.assign( this.spaces, colorSpaces );
@@ -125,8 +149,8 @@ function createColorManagement() {
 		_getMatrix: function ( targetMatrix, sourceColorSpace, targetColorSpace ) {
 
 			return targetMatrix
-				.copy( this.spaces[ sourceColorSpace ].toXYZ )
-				.multiply( this.spaces[ targetColorSpace ].fromXYZ );
+				.copy( this.spaces[ targetColorSpace ].fromXYZ )
+				.multiply( this.spaces[ sourceColorSpace ].toXYZ );
 
 		},
 

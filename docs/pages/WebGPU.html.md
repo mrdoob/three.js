@@ -24,6 +24,12 @@ Returns `true` if WebGPU is available.
 
 **Returns:** Whether WebGPU is available or not.
 
+### .isCompatibilityAvailable() : boolean
+
+Returns `true` if WebGPU is available, at least in compatibility mode.
+
+**Returns:** Whether WebGPU is available in compatibility mode or not.
+
 ## Source
 
 [examples/jsm/capabilities/WebGPU.js](https://github.com/mrdoob/three.js/blob/master/examples/jsm/capabilities/WebGPU.js)

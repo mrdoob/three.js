@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - parallax occlusion mapping</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - parallax occlusion mapping">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_parallax_occlusion_mapping.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_parallax_occlusion_mapping.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Parallax Occlusion Mapping</span>
+			</div>
+
+			<small>Parallax occlusion mapping renders deep surface detail from a height map on low-poly meshes, by <a href="https://ben3d.ca" target="_blank" rel="noopener">Ben Houston</a>.</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { Fn, cameraFar, cameraNear, cos, mix, normalMap, normalViewGeometry, parallaxUV, positionView, positionViewDirection, rtt, select, sin, subBuild, uniform, uv, vec2, vec3, vec4, viewZToPerspectiveDepth } from 'three/tsl';
+
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { parallaxOcclusionMapping } from 'three/addons/tsl/utils/parallaxOcclusionMapping.js';
+
+			const renderer = new THREE.WebGPURenderer( { antialias: true } );
+			renderer.setPixelRatio( window.devicePixelRatio );
+			renderer.setSize( window.innerWidth, window.innerHeight );
+			renderer.inspector = new Inspector();
+			document.body.appendChild( renderer.domElement );
+
+			const scene = new THREE.Scene();
+			scene.background = new THREE.Color( 0x0b0d1a );
+
+			const camera = new THREE.PerspectiveCamera( 40, window.innerWidth / window.innerHeight, 0.01, 50 );
+			camera.position.set( 0.7, - 1.5, 1.0 );
+
+			const controls = new OrbitControls( camera, renderer.domElement );
+			controls.minDistance = 0.4;
+			controls.maxDistance = 7;
+			controls.minAzimuthAngle = - Math.PI * 0.48;
+			controls.maxAzimuthAngle = Math.PI * 0.48;
+			controls.enablePan = false;
+			controls.update();
+
+			const light = new THREE.DirectionalLight( 0xffffff, 3 );
+			light.position.set( - 2, 3, 2 );
+			scene.add( light, new THREE.HemisphereLight( 0xddeeff, 0x8866cc, 1.5 ) );
+
+			// Bake a hexagonal grid of domes, raised by moving ripples: height in red, ripple in green.
+
+			const time = uniform( 0 );
+
+			const heightField = Fn( () => {
+
+				const cell = vec2( 1, Math.sqrt( 3 ) );
+				const p = uv().mul( 14 ).toConst();
+				const a = p.mod( cell ).sub( cell.mul( 0.5 ) ).toConst();
+				const b = p.add( cell.mul( 0.5 ) ).mod( cell ).sub( cell.mul( 0.5 ) ).toConst();
+				const local = select( a.dot( a ).lessThan( b.dot( b ) ), a, b ).toConst();
+				const center = p.sub( local ).sub( 7 ).toConst();
+
+				const ripple = sin( center.length().mul( 1.1 ).sub( time.mul( 1.5 ) ) ).add( sin( center.x.mul( 0.7 ).add( center.y.mul( 0.4 ) ).add( time ) ) ).mul( 0.25 ).add( 0.5 );
+				const dome = local.dot( local ).mul( 4.4 ).oneMinus().saturate().sqrt();
+
+				return vec4( dome.mul( mix( 0.25, 1, ripple ) ), ripple, 0, 1 );
+
+			} );
+
+			const heightMap = rtt( heightField(), 1024, 1024, {
+				type: THREE.HalfFloatType,
+				format: THREE.RGFormat,
+				wrapS: THREE.MirroredRepeatWrapping,
+				wrapT: THREE.MirroredRepeatWrapping,
+				minFilter: THREE.LinearMipmapLinearFilter,
+				generateMipmaps: true,
+				depthBuffer: false
+			} );
+
+			const size = 4;
+			const height = uniform( 0.2 );
+			const scale = height.div( size );
+			const layers = uniform( 32, 'int' );
+			const coords = uv();
+
+			// Use the same material maps and height-derived normals for all techniques.
+
+			function createMaterial( p ) {
+
+				const material = new THREE.MeshStandardNodeMaterial();
+				const sample = ( point ) => heightMap.sample( point ).grad( coords.dFdx(), coords.dFdy() );
+
+				const surface = sample( p );
+				const palette = cos( vec3( 0, 0.33, 0.6 ).add( surface.g.mul( 0.9 ) ).mul( Math.PI * 2 ) ).mul( 0.5 ).add( 0.5 );
+
+				const coverage = surface.r.smoothstep( 0, 0.5 );
+
+				material.colorNode = mix( vec3( 0.01, 0.01, 0.04 ), palette, coverage );
+				material.roughnessNode = mix( 1, 0.35, coverage );
+
+				const width = heightMap.width;
+				const dx = vec2( 1 / width, 0 );
+				const dy = dx.yx;
+				const slope = ( d ) => sample( p.sub( d ) ).r.sub( sample( p.add( d ) ).r );
+				const normal = vec3( vec2( slope( dx ), slope( dy ) ).mul( scale.mul( width / 2 ) ), 1 ).normalize();
+
+				material.normalNode = normalMap( normal.mul( 0.5 ).add( 0.5 ) );
+
+				return material;
+
+			}
+
+			const offset = parallaxUV( coords, vec2( heightMap.r.oneMinus().mul( scale ) ) ).xy;
+			const displacement = createMaterial( coords );
+			displacement.displacementMap = heightMap.value;
+
+			function createOcclusionMaterials( binaryRefine ) {
+
+				const hit = parallaxOcclusionMapping( heightMap, coords, scale, { layers, binaryRefine } ).toVar();
+
+				// Move the depth test along the view ray to the hit inside the wall.
+
+				const occlusion = createMaterial( hit.xy );
+				const distance = hit.z.mul( height ).div( positionViewDirection.dot( normalViewGeometry ).max( 0.05 ) );
+				const viewZ = positionView.z.sub( positionViewDirection.z.mul( distance ) );
+				occlusion.depthNode = viewZToPerspectiveDepth( viewZ, cameraNear, cameraFar );
+
+				return {
+					'Parallax occlusion': createMaterial( hit.xy ),
+					'Parallax occlusion + depth': occlusion
+				};
+
+			}
+
+			const materials = {
+				'Bump mapping': createMaterial( coords ),
+				'Parallax UV': createMaterial( subBuild( offset, 'NORMAL', 'vec2' ) ),
+				'Displacement map': displacement
+			};
+
+			const interpolated = createOcclusionMaterials( false );
+			const refined = createOcclusionMaterials( true );
+
+			let grid;
+
+			const plane = new THREE.PlaneGeometry( size, size );
+			const wall = new THREE.Mesh( plane );
+			scene.add( wall );
+
+			// Rings wobble through the relief to show how each technique intersects other objects.
+
+			const rings = new THREE.Group();
+			const ringMaterial = new THREE.MeshStandardNodeMaterial( { color: 0xff7a1a, emissive: 0xc83200, roughness: 0.3 } );
+
+			for ( const radius of [ 0.25, 0.5, 0.75 ] ) {
+
+				rings.add( new THREE.Mesh( new THREE.TorusGeometry( radius, 0.02, 16, 128 ), ringMaterial ) );
+
+			}
+
+			scene.add( rings );
+
+			function updateHeight() {
+
+				displacement.displacementScale = height.value;
+				displacement.displacementBias = - height.value;
+				rings.position.z = - height.value * 0.4;
+
+			}
+
+			updateHeight();
+
+			function updateMaterial() {
+
+				wall.material = materials[ settings.method ] || ( settings.binaryRefine ? refined : interpolated )[ settings.method ];
+
+				if ( wall.material === displacement && grid === undefined ) {
+
+					grid = new THREE.PlaneGeometry( size, size, 512, 512 );
+
+				}
+
+				wall.geometry = wall.material === displacement ? grid : plane;
+
+			}
+
+			const settings = { method: 'Parallax occlusion + depth', binaryRefine: true, animate: true };
+
+			updateMaterial();
+
+			const gui = renderer.inspector.createParameters( 'Surface' );
+			gui.add( settings, 'method', [ 'Bump mapping', 'Parallax UV', 'Parallax occlusion', 'Parallax occlusion + depth', 'Displacement map' ] ).name( 'Method' ).onChange( updateMaterial );
+			gui.add( layers, 'value', 8, 64, 1 ).name( 'Max layers' );
+			gui.add( settings, 'binaryRefine' ).name( 'Binary refine' ).onChange( updateMaterial );
+			gui.add( height, 'value', 0, 0.4, 0.001 ).name( 'Height' ).onChange( updateHeight );
+			gui.add( settings, 'animate' ).name( 'Animate' );
+
+			window.addEventListener( 'resize', function () {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			} );
+
+			const timer = new THREE.Timer();
+
+			renderer.setAnimationLoop( function () {
+
+				timer.update();
+
+				if ( settings.animate ) time.value += timer.getDelta();
+
+				rings.children.forEach( ( ring, i ) => {
+
+					const angle = time.value * 0.8 + i * 2;
+					ring.rotation.set( Math.sin( angle ) * 0.2, Math.cos( angle ) * 0.2, 0 );
+
+				} );
+
+				renderer.render( scene, camera );
+
+			} );
+
+		</script>
+	</body>
+</html>

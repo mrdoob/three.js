@@ -20,61 +20,28 @@
 				<pre><code class="language-js">import { LightProbeGenerator } from 'three/addons/lights/LightProbeGenerator.js';</code></pre>
 				<div class="container-overview">
 					<div class="method">
+						<dl class="details">
+							<dt class="important tag-deprecated"><strong>Deprecated:</strong> since r188. Use <a href="LightProbeGrid.html">LightProbeGrid</a> or <a href="Scene.html#environment">Scene#environment</a> instead.</dt>
+						</dl>
 					</div>
 				</div>
 				<h2 class="subsection-title">Static Methods</h2>
-					<h3 class="name name-method" id=".fromCubeRenderTarget" translate="no">.<a href="#.fromCubeRenderTarget">fromCubeRenderTarget</a><span class="signature">( renderer : <span class="param-type"><a href="WebGPURenderer.html">WebGPURenderer</a> | <a href="WebGLRenderer.html">WebGLRenderer</a></span>, cubeRenderTarget : <span class="param-type"><a href="CubeRenderTarget.html">CubeRenderTarget</a> | <a href="WebGLCubeRenderTarget.html">WebGLCubeRenderTarget</a></span> )</span><span class="type-signature"> : Promise.&lt;<a href="LightProbe.html">LightProbe</a>></span> <span class="type-signature">(async) </span></h3>
+					<h3 class="name name-method" id=".fromCubeRenderTarget" translate="no">.<a href="#.fromCubeRenderTarget">fromCubeRenderTarget</a><span class="signature">()</span><span class="type-signature"> : Promise.&lt;<a href="LightProbe.html">LightProbe</a>></span> <span class="type-signature">(async) </span></h3>
 					<div class="method">
-						<div class="description">
-							<p>Creates a light probe from the given (radiance) environment map.
-The method expects that the environment map is represented as a cube render target.</p>
-<p>The cube render target must be in RGBA so <code>cubeRenderTarget.texture.format</code> must be
-set to <a href="global.html#RGBAFormat">RGBAFormat</a>.</p>
-						</div>
-						<table class="params">
-							<tbody>
-								<tr>
-									<td class="name">
-										<strong translate="no">renderer</strong>
-									</td>
-									<td class="description last">
-										<p>The renderer.</p>
-									</td>
-								</tr>
-								<tr>
-									<td class="name">
-										<strong translate="no">cubeRenderTarget</strong>
-									</td>
-									<td class="description last">
-										<p>The environment map.</p>
-									</td>
-								</tr>
-							</tbody>
-						</table>
 						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> A Promise that resolves with the created light probe.</dt>
+							<dt class="important tag-deprecated"><strong>Deprecated:</strong> since r188. Use <a href="LightProbeGrid.html">LightProbeGrid</a> or <a href="Scene.html#environment">Scene#environment</a> instead.</dt>
+						</dl>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> A Promise that resolves with an empty light probe.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id=".fromCubeTexture" translate="no">.<a href="#.fromCubeTexture">fromCubeTexture</a><span class="signature">( cubeTexture : <span class="param-type"><a href="CubeTexture.html">CubeTexture</a></span> )</span><span class="type-signature"> : <a href="LightProbe.html">LightProbe</a></span> </h3>
+					<h3 class="name name-method" id=".fromCubeTexture" translate="no">.<a href="#.fromCubeTexture">fromCubeTexture</a><span class="signature">()</span><span class="type-signature"> : <a href="LightProbe.html">LightProbe</a></span> </h3>
 					<div class="method">
-						<div class="description">
-							<p>Creates a light probe from the given (radiance) environment map.
-The method expects that the environment map is represented as a cube texture.</p>
-						</div>
-						<table class="params">
-							<tbody>
-								<tr>
-									<td class="name">
-										<strong translate="no">cubeTexture</strong>
-									</td>
-									<td class="description last">
-										<p>The environment map.</p>
-									</td>
-								</tr>
-							</tbody>
-						</table>
 						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The created light probe.</dt>
+							<dt class="important tag-deprecated"><strong>Deprecated:</strong> since r188. Use <a href="LightProbeGrid.html">LightProbeGrid</a> or <a href="Scene.html#environment">Scene#environment</a> instead.</dt>
+						</dl>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> An empty light probe.</dt>
 						</dl>
 					</div>
 				<h2 class="subsection-title">Source</h2>

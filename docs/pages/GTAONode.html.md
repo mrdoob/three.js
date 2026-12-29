@@ -1,4 +1,4 @@
-*Inheritance: EventDispatcher → Node → TempNode →*
+*Inheritance: EventDispatcher → Node →*
 
 # GTAONode
 
@@ -12,6 +12,7 @@ Reference: [Practical Real-Time Strategies for Accurate Indirect Occlusion](http
 const renderPipeline = new THREE.RenderPipeline( renderer );
 // pre-pass for normals and depth
 const prePass = pass( scene, camera );
+prePass.transparent = false;
 prePass.setMRT( mrt( {
 	output: normalView
 } ) );
@@ -93,7 +94,7 @@ The scale of the ambient occlusion.
 
 ### .thickness : UniformNode.<float>
 
-The thickness of the ambient occlusion.
+The maximum view-space depth difference between the shaded point and a sample for the sample to count as an occluder. Lower values keep thin foreground objects from darkening the background behind them. Samples farther away than `radius` are always ignored, so this only has an effect when it is smaller than `radius`.
 
 ### .updateBeforeType : string
 
@@ -101,7 +102,7 @@ The `updateBeforeType` is set to `NodeUpdateType.FRAME` since the node renders i
 
 Default is `'frame'`.
 
-**Overrides:** [TempNode#updateBeforeType](TempNode.html#updateBeforeType)
+**Overrides:** [Node#updateBeforeType](Node.html#updateBeforeType)
 
 ### .useTemporalFiltering : boolean
 
@@ -117,7 +118,7 @@ Default is `false`.
 
 Frees internal resources. This method should be called when the effect is no longer required.
 
-**Overrides:** [TempNode#dispose](TempNode.html#dispose)
+**Overrides:** [Node#dispose](Node.html#dispose)
 
 ### .getTextureNode() : PassTextureNode
 
@@ -145,7 +146,7 @@ This method is used to setup the effect's TSL code.
 
 The current node builder.
 
-**Overrides:** [TempNode#setup](TempNode.html#setup)
+**Overrides:** [Node#setup](Node.html#setup)
 
 ### .updateBefore( frame : NodeFrame )
 
@@ -155,7 +156,7 @@ This method is used to render the effect once per frame.
 
 The current node frame.
 
-**Overrides:** [TempNode#updateBefore](TempNode.html#updateBefore)
+**Overrides:** [Node#updateBefore](Node.html#updateBefore)
 
 ## Source
 

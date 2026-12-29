@@ -41,12 +41,12 @@ class Frustum {
 	/**
 	 * Sets the frustum planes by copying the given planes.
 	 *
-	 * @param {Plane} [p0] - The first plane that encloses the frustum.
-	 * @param {Plane} [p1] - The second plane that encloses the frustum.
-	 * @param {Plane} [p2] - The third plane that encloses the frustum.
-	 * @param {Plane} [p3] - The fourth plane that encloses the frustum.
-	 * @param {Plane} [p4] - The fifth plane that encloses the frustum.
-	 * @param {Plane} [p5] - The sixth plane that encloses the frustum.
+	 * @param {Plane} p0 - The first plane that encloses the frustum.
+	 * @param {Plane} p1 - The second plane that encloses the frustum.
+	 * @param {Plane} p2 - The third plane that encloses the frustum.
+	 * @param {Plane} p3 - The fourth plane that encloses the frustum.
+	 * @param {Plane} p4 - The fifth plane that encloses the frustum.
+	 * @param {Plane} p5 - The sixth plane that encloses the frustum.
 	 * @return {Frustum} A reference to this frustum.
 	 */
 	set( p0, p1, p2, p3, p4, p5 ) {
@@ -85,10 +85,12 @@ class Frustum {
 	}
 
 	/**
-	 * Sets the frustum planes from the given projection matrix.
+	 * Sets the frustum planes from the given projection matrix. The planes are expressed
+	 * in the space the matrix maps from, so pass `camera.projectionMatrix` multiplied by
+	 * `camera.matrixWorldInverse` to get world space planes.
 	 *
 	 * @param {Matrix4} m - The projection matrix.
-	 * @param {(WebGLCoordinateSystem|WebGPUCoordinateSystem)} coordinateSystem - The coordinate system.
+	 * @param {(WebGLCoordinateSystem|WebGPUCoordinateSystem)} [coordinateSystem=WebGLCoordinateSystem] - The coordinate system.
 	 * @param {boolean} [reversedDepth=false] - Whether to use a reversed depth.
 	 * @return {Frustum} A reference to this frustum.
 	 */

@@ -273,7 +273,15 @@ class SelectionBox {
 
 					// skip invalid instances in the batchedMesh
 
-					if ( object.validateInstanceId( instanceId ) === false ) continue;
+					try {
+
+						object.validateInstanceId( instanceId );
+
+					} catch ( e ) {
+
+						continue;
+
+					}
 
 					count ++;
 

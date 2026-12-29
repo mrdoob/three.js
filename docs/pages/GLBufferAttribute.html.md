@@ -68,9 +68,9 @@ The item size, see [BufferAttribute#itemSize](BufferAttribute.html#itemSize).
 
 The name of the buffer attribute.
 
-### .needsUpdate : number
+### .needsUpdate : boolean
 
-Flag to indicate that this attribute has changed and should be re-sent to the GPU. Set this to `true` when you modify the value of the array.
+Flag to indicate that this attribute has changed. Setting it to `true` increments [GLBufferAttribute#version](GLBufferAttribute.html#version).
 
 Default is `false`.
 
@@ -88,7 +88,7 @@ A version number, incremented every time the `needsUpdate` is set to `true`.
 
 ## Methods
 
-### .setBuffer( buffer : WebGLBuffer ) : BufferAttribute
+### .setBuffer( buffer : WebGLBuffer ) : GLBufferAttribute
 
 Sets the given native WebGL buffer.
 
@@ -98,7 +98,7 @@ The buffer to set.
 
 **Returns:** A reference to this instance.
 
-### .setCount( count : number ) : BufferAttribute
+### .setCount( count : number ) : GLBufferAttribute
 
 Sets the count (the expected number of vertices in VBO).
 
@@ -108,7 +108,7 @@ The count.
 
 **Returns:** A reference to this instance.
 
-### .setItemSize( itemSize : number ) : BufferAttribute
+### .setItemSize( itemSize : number ) : GLBufferAttribute
 
 Sets the item size.
 
@@ -118,7 +118,7 @@ The item size.
 
 **Returns:** A reference to this instance.
 
-### .setType( type : number, elementSize : number ) : BufferAttribute
+### .setType( type : number, elementSize : number ) : GLBufferAttribute
 
 Sets the given native data type and element size.
 

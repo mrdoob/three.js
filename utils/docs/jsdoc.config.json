@@ -22,8 +22,9 @@
         ],
         "exclude": [
             "src/extras/lib",
+            "src/renderers/common/Uniform.js",
+            "src/renderers/common/UniformsGroup.js",
             "src/renderers/common/extras/PMREMGenerator.js",
-            "src/renderers/webgpu/WebGPURenderer.Nodes.js",
             "examples/jsm/helpers/LightProbeHelperGPU.js",
             "examples/jsm/helpers/TextureHelperGPU.js",
             "examples/jsm/libs",
@@ -32,7 +33,6 @@
             "examples/jsm/materials/LDrawConditionalLineNodeMaterial.js",
             "examples/jsm/misc/ProgressiveLightMapGPU.js",
             "examples/jsm/modifiers/CurveModifierGPU.js",
-            "examples/jsm/objects/Water2.js",
             "examples/jsm/objects/Water2Mesh.js",
             "examples/jsm/offscreen",
             "examples/jsm/utils/ShadowMapViewerGPU.js"

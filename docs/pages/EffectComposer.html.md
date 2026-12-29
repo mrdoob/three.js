@@ -2,7 +2,7 @@
 
 Used to implement post-processing effects in three.js. The class manages a chain of post-processing passes to produce the final visual result. Post-processing passes are executed in order of their addition/insertion. The last pass is automatically rendered to screen.
 
-This module can only be used with [WebGLRenderer](WebGLRenderer.html).
+This module can only be used with [WebGLRenderer](WebGLRenderer.html). For modern post-processing and screen-space effects such as ambient occlusion ([GTAONode](GTAONode.html), [SSAONode](SSAONode.html)), use [WebGPURenderer](WebGPURenderer.html) (which automatically falls back to WebGL 2) with [RenderPipeline](RenderPipeline.html).
 
 ## Code Example
 

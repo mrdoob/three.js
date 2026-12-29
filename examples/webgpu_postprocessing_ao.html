@@ -61,10 +61,10 @@
 				samples: 16,
 				radius: 0.4,
 				resolutionScale: 0.5,
-				scale: 0.8, // GTAO
+				scale: 1.5, // GTAO
 				thickness: 1, // GTAO
 				temporalFiltering: true, // GTAO
-				intensity: 2, // SSAO
+				intensity: 3, // SSAO
 				bias: 0.025, // SSAO
 				blurEnabled: true, // SSAO
 				blurSharpness: 2, // SSAO
@@ -116,7 +116,7 @@
 
 				// pre-pass
 
-				const prePass = pass( scene, camera ).toInspector( 'Normal', ( inspectNode ) => colorSpaceToWorking( inspectNode, THREE.SRGBColorSpace ) );
+				const prePass = pass( scene, camera, { type: THREE.UnsignedByteType } ).toInspector( 'Normal', ( inspectNode ) => colorSpaceToWorking( inspectNode, THREE.SRGBColorSpace ) );
 				prePass.name = 'Pre-Pass';
 				prePass.transparent = false;
 
@@ -134,10 +134,11 @@
 				const prePassDepth = prePass.getTextureNode( 'depth' ).toInspector( 'Depth', () => prePass.getLinearDepthNode() );
 				const prePassVelocity = prePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
-				// pre-pass - bandwidth optimization
+				// pre-pass - bandwidth optimization: 8-bit normals, 16-bit RG velocity
 
-				const normalTexture = prePass.getTexture( 'output' );
-				normalTexture.type = THREE.UnsignedByteType;
+				const velocityTexture = prePass.getTexture( 'velocity' );
+				velocityTexture.type = THREE.HalfFloatType;
+				velocityTexture.format = THREE.RGFormat;
 
 				// scene pass
 
@@ -542,7 +543,7 @@
 				gui.add( params, 'radius', 0.1, 1 ).onChange( updateParameters );
 
 				const gtaoControls = [
-					gui.add( params, 'scale', 0.01, 1 ).onChange( updateParameters ),
+					gui.add( params, 'scale', 0.01, 2 ).onChange( updateParameters ),
 					gui.add( params, 'thickness', 0.01, 2 ).onChange( updateParameters ),
 					gui.add( params, 'temporalFiltering' ).name( 'temporal filtering' ).onChange( updateParameters )
 				];

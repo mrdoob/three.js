@@ -1,4 +1,6 @@
-import { BufferAttribute, BufferGeometry } from 'three';
+import { assert, describe, test } from 'vitest';
+
+import { Bone, BufferAttribute, BufferGeometry, DynamicDrawUsage, Float16BufferAttribute, InstancedInterleavedBuffer, IntType, InterleavedBuffer, InterleavedBufferAttribute, Skeleton, SkinnedMesh, Uint16BufferAttribute, Uint32BufferAttribute, Vector3 } from 'three';
 import * as BufferGeometryUtils from '../../../../examples/jsm/utils/BufferGeometryUtils.js';
 import { CONSOLE_LEVEL } from '../../utils/console-wrapper.js';
 
@@ -31,15 +33,73 @@ const getGeometry = () => {
 
 };
 
-export default QUnit.module( 'Addons', () => {
+describe( 'Addons', () => {
 
-	QUnit.module( 'Utils', () => {
+	describe( 'Utils', () => {
 
-		QUnit.module( 'BufferGeometryUtils', () => {
+		describe( 'BufferGeometryUtils', () => {
 
-			QUnit.module( 'mergeGeometries', () => {
+			test( 'remapAttribute preserves raw values and metadata', () => {
 
-				QUnit.test( 'rejects missing morph attributes', ( assert ) => {
+				const attribute = new BufferAttribute( new Int16Array( [ - 32768, 32767, - 1, 1 ] ), 2, true );
+				attribute.name = 'weights';
+				attribute.setUsage( DynamicDrawUsage );
+				attribute.gpuType = IntType;
+				const result = BufferGeometryUtils.remapAttribute( attribute, [ 1, 0, 1 ] );
+				assert.deepEqual( Array.from( result.array ), [ - 1, 1, - 32768, 32767, - 1, 1 ] );
+				assert.strictEqual( result.normalized, true );
+				assert.strictEqual( result.name, attribute.name );
+				assert.strictEqual( result.usage, DynamicDrawUsage );
+				assert.strictEqual( result.gpuType, IntType );
+				const half = new Float16BufferAttribute( [ - 1, 1, 0.5 ], 1 );
+				const remappedHalf = BufferGeometryUtils.remapAttribute( half, [ 2, 0, 1 ] );
+				assert.isTrue( remappedHalf.isFloat16BufferAttribute );
+				assert.deepEqual( Array.from( remappedHalf.array ), [ 0.5, - 1, 1 ] );
+				assert.notStrictEqual( result.array, attribute.array );
+
+			} );
+
+			test( 'remapAttribute preserves shared interleaved buffers', () => {
+
+				const data = new InterleavedBuffer( new Float32Array( [ 1, 2, 3, 4, 5, 6 ] ), 3 ).setUsage( DynamicDrawUsage );
+				const position = new InterleavedBufferAttribute( data, 2, 0 );
+				const weight = new InterleavedBufferAttribute( data, 1, 2 );
+				const buffers = new Map(), source = [ 1, 0, 1 ];
+				const p = BufferGeometryUtils.remapAttribute( position, source, buffers );
+				const w = BufferGeometryUtils.remapAttribute( weight, source, buffers );
+				assert.strictEqual( p.data, w.data );
+				assert.notStrictEqual( p.data, data );
+				assert.strictEqual( p.data.usage, DynamicDrawUsage );
+				assert.deepEqual( Array.from( p.data.array ), [ 4, 5, 6, 1, 2, 3, 4, 5, 6 ] );
+				assert.strictEqual( w.getX( 2 ), 6 );
+				assert.isFalse( 'gpuType' in p, 'interleaved attributes do not acquire gpuType' );
+				assert.isFalse( 'gpuType' in w, 'shared interleaved attributes do not acquire gpuType' );
+
+			} );
+
+			test( 'mergeVertices remaps half-float morphs without conversion', () => {
+
+				const geometry = new BufferGeometry();
+				geometry.setAttribute( 'position', new BufferAttribute( new Float32Array( [ 1, 0, 0, 2, 0, 0, 1, 0, 0 ] ), 3 ) );
+				const morph = new Float16BufferAttribute( [ - 1, 0.5, 1, 2, 3, 4, 0, 0, 0 ], 3 );
+				morph.name = 'pose';
+				morph.setUsage( DynamicDrawUsage );
+				geometry.morphAttributes.position = [ morph ];
+				geometry.setIndex( [ 1, 0, 2 ] );
+				const result = BufferGeometryUtils.mergeVertices( geometry );
+				assert.deepEqual( Array.from( result.index.array ), [ 0, 1, 1 ] );
+				const output = result.morphAttributes.position[ 0 ];
+				assert.isTrue( output.isFloat16BufferAttribute );
+				assert.deepEqual( Array.from( output.array ), [ 2, 3, 4, - 1, 0.5, 1 ] );
+				assert.strictEqual( output.name, 'pose' );
+				assert.strictEqual( output.usage, DynamicDrawUsage );
+				assert.strictEqual( morph.count, 3 );
+
+			} );
+
+			describe( 'mergeGeometries', () => {
+
+				test( 'rejects missing morph attributes', () => {
 
 					const geometry1 = getGeometry();
 					const geometry2 = getGeometry();
@@ -54,7 +114,7 @@ export default QUnit.module( 'Addons', () => {
 
 				for ( const [ count1, count2 ] of [[ 2, 1 ], [ 1, 2 ], [ 0, 1 ], [ 1, 0 ]] ) {
 
-					QUnit.test( `rejects inconsistent morph target counts (${count1}, ${count2})`, ( assert ) => {
+					test( `rejects inconsistent morph target counts (${count1}, ${count2})`, () => {
 
 						const geometry1 = getGeometry();
 						const geometry2 = getGeometry();
@@ -70,7 +130,7 @@ export default QUnit.module( 'Addons', () => {
 
 				}
 
-				QUnit.test( 'merges compatible morph targets', ( assert ) => {
+				test( 'merges compatible morph targets', () => {
 
 					const geometry1 = getGeometry();
 					const geometry2 = getGeometry();
@@ -116,7 +176,7 @@ export default QUnit.module( 'Addons', () => {
 
 				} );
 
-				QUnit.test( 'merges geometries without morph attributes', ( assert ) => {
+				test( 'merges geometries without morph attributes', () => {
 
 					const geometry = getGeometry();
 					delete geometry.morphAttributes.position;
@@ -128,7 +188,7 @@ export default QUnit.module( 'Addons', () => {
 
 				} );
 
-				QUnit.test( 'merges geometries with empty morph target arrays', ( assert ) => {
+				test( 'merges geometries with empty morph target arrays', () => {
 
 					const geometry = getGeometry();
 					geometry.morphAttributes.position = [];
@@ -142,9 +202,9 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.module( 'mergeVertices', () => {
+			describe( 'mergeVertices', () => {
 
-				QUnit.test( 'can handle morphAttributes without crashing', ( assert ) => {
+				test( 'can handle morphAttributes without crashing', () => {
 
 					const geometry = getGeometry();
 
@@ -155,7 +215,7 @@ export default QUnit.module( 'Addons', () => {
 
 				} );
 
-				QUnit.test( 'preserves distinct vertices with zero tolerance', ( assert ) => {
+				test( 'preserves distinct vertices with zero tolerance', () => {
 
 					const geometry = new BufferGeometry();
 					geometry.setAttribute( 'position', new BufferAttribute( new Float32Array( [
@@ -168,6 +228,210 @@ export default QUnit.module( 'Addons', () => {
 
 					assert.strictEqual( indexedGeometry.getAttribute( 'position' ).count, 2, 'keeps distinct positions' );
 					assert.deepEqual( Array.from( indexedGeometry.index.array ), [ 0, 1, 0 ], 'merges only identical positions' );
+
+				} );
+
+				test( 'preserves interleaved attributes', () => {
+
+					const geometry = new BufferGeometry();
+
+					const interleavedBuffer = new InterleavedBuffer( new Float32Array( [
+						0, 0, 0, 0, 0, 1,
+						1, 0, 0, 0, 0, 1,
+						0, 0, 0, 0, 0, 1
+					] ), 6 );
+
+					geometry.setAttribute( 'position', new InterleavedBufferAttribute( interleavedBuffer, 3, 0 ) );
+					geometry.setAttribute( 'normal', new InterleavedBufferAttribute( interleavedBuffer, 3, 3 ) );
+
+					const morphBuffer = new InterleavedBuffer( new Float32Array( [
+						0, 1, 0, 9,
+						1, 1, 0, 9,
+						0, 1, 0, 9
+					] ), 4 );
+
+					geometry.morphAttributes.position = [ new InterleavedBufferAttribute( morphBuffer, 3, 0 ) ];
+
+					const indexedGeometry = BufferGeometryUtils.mergeVertices( geometry );
+
+					const position = indexedGeometry.getAttribute( 'position' );
+					const normal = indexedGeometry.getAttribute( 'normal' );
+					const morphPosition = indexedGeometry.morphAttributes.position[ 0 ];
+
+					const getComponents = ( attribute ) => {
+
+						const components = [];
+
+						for ( let i = 0; i < attribute.count; i ++ ) {
+
+							for ( let j = 0; j < attribute.itemSize; j ++ ) {
+
+								components.push( attribute.getComponent( i, j ) );
+
+							}
+
+						}
+
+						return components;
+
+					};
+
+					assert.deepEqual( Array.from( indexedGeometry.index.array ), [ 0, 1, 0 ], 'merges identical vertices' );
+
+					assert.ok( position.isInterleavedBufferAttribute && normal.isInterleavedBufferAttribute, 'keeps attributes interleaved' );
+					assert.strictEqual( position.data, normal.data, 'attributes share an interleaved buffer' );
+					assert.strictEqual( position.data.stride, 6, 'keeps stride' );
+					assert.strictEqual( normal.offset, 3, 'keeps offset' );
+
+					assert.ok( morphPosition.isInterleavedBufferAttribute, 'keeps morph attributes interleaved' );
+					assert.strictEqual( morphPosition.data.stride, 4, 'keeps morph stride' );
+
+					assert.deepEqual( getComponents( position ), [ 0, 0, 0, 1, 0, 0 ], 'has merged positions' );
+					assert.deepEqual( getComponents( normal ), [ 0, 0, 1, 0, 0, 1 ], 'has merged normals' );
+					assert.deepEqual( getComponents( morphPosition ), [ 0, 1, 0, 1, 1, 0 ], 'has merged morph positions' );
+
+				} );
+
+				test( 'merges vertices across zero bin boundary and omits unreferenced indexed vertices', () => {
+
+					const geometry = new BufferGeometry();
+					geometry.setAttribute( 'position', new BufferAttribute( new Float32Array( [
+						99, 99, 99, // unreferenced
+						- 0.00006, 0, 0, // trunc( -0.6 + 0.5 ) = -0
+						0.00001, 0, 0, // trunc( +0.1 + 0.5 ) = +0
+						1, 0, 0
+					] ), 3 ) );
+					geometry.setAttribute( 'color', new BufferAttribute( new Uint8Array( [
+						0, 0, 0,
+						255, 128, 0,
+						255, 128, 0,
+						0, 255, 0
+					] ), 3, true ) );
+					geometry.setIndex( [ 1, 2, 3, 1 ] );
+
+					const merged = BufferGeometryUtils.mergeVertices( geometry, 1e-4 );
+
+					assert.strictEqual( merged.getAttribute( 'position' ).count, 2, 'merges -0/+0 bucket and drops unreferenced vertex' );
+					assert.deepEqual( Array.from( merged.index.array ), [ 0, 0, 1, 0 ] );
+					assert.isTrue( merged.index instanceof Uint16BufferAttribute, 'uses Uint16BufferAttribute below 65536 vertices' );
+
+				} );
+
+				test( 'selects Uint32BufferAttribute when merged vertex count exceeds 65535', () => {
+
+					const count = 65536;
+					const positions = new Float32Array( count * 3 );
+
+					for ( let i = 0; i < count; i ++ ) {
+
+						positions[ i * 3 ] = i;
+
+					}
+
+					const geometry = new BufferGeometry();
+					geometry.setAttribute( 'position', new BufferAttribute( positions, 3 ) );
+
+					const merged = BufferGeometryUtils.mergeVertices( geometry );
+
+					assert.strictEqual( merged.getAttribute( 'position' ).count, count );
+					assert.isTrue( merged.index instanceof Uint32BufferAttribute, 'uses Uint32BufferAttribute at 65536 vertices' );
+
+				} );
+
+			} );
+
+			describe( 'deinterleaveGeometry', () => {
+
+				test( 'deinterleaves attributes and morph attributes', () => {
+
+					const geometry = new BufferGeometry();
+
+					const interleavedBuffer = new InterleavedBuffer( new Float32Array( [
+						0, 0, 0, 0, 0, 1,
+						1, 0, 0, 0, 0, 1
+					] ), 6 );
+
+					geometry.setAttribute( 'position', new InterleavedBufferAttribute( interleavedBuffer, 3, 0 ) );
+					geometry.setAttribute( 'normal', new InterleavedBufferAttribute( interleavedBuffer, 3, 3 ) );
+
+					const morphBuffer = new InterleavedBuffer( new Float32Array( [
+						0, 1, 0, 0, 2, 0,
+						1, 1, 0, 1, 2, 0
+					] ), 6 );
+
+					geometry.morphAttributes.position = [
+						new InterleavedBufferAttribute( morphBuffer, 3, 0 ),
+						new InterleavedBufferAttribute( morphBuffer, 3, 3 )
+					];
+
+					BufferGeometryUtils.deinterleaveGeometry( geometry );
+
+					const position = geometry.getAttribute( 'position' );
+					const normal = geometry.getAttribute( 'normal' );
+					const [ morphPosition0, morphPosition1 ] = geometry.morphAttributes.position;
+
+					assert.ok( ! position.isInterleavedBufferAttribute && ! normal.isInterleavedBufferAttribute, 'deinterleaves attributes' );
+					assert.ok( ! morphPosition0.isInterleavedBufferAttribute && ! morphPosition1.isInterleavedBufferAttribute, 'deinterleaves morph attributes' );
+
+					assert.deepEqual( Array.from( position.array ), [ 0, 0, 0, 1, 0, 0 ], 'keeps positions' );
+					assert.deepEqual( Array.from( normal.array ), [ 0, 0, 1, 0, 0, 1 ], 'keeps normals' );
+					assert.deepEqual( Array.from( morphPosition0.array ), [ 0, 1, 0, 1, 1, 0 ], 'keeps first morph target' );
+					assert.deepEqual( Array.from( morphPosition1.array ), [ 0, 2, 0, 1, 2, 0 ], 'keeps second morph target' );
+
+				} );
+
+				test( 'keeps instanced interleaved attributes instanced', () => {
+
+					const geometry = new BufferGeometry();
+
+					const instanceBuffer = new InstancedInterleavedBuffer( new Float32Array( [
+						0, 0, 0, 1, 1, 1,
+						2, 2, 2, 3, 3, 3
+					] ), 6, 2 );
+
+					geometry.setAttribute( 'instanceStart', new InterleavedBufferAttribute( instanceBuffer, 3, 0 ) );
+					geometry.setAttribute( 'instanceEnd', new InterleavedBufferAttribute( instanceBuffer, 3, 3 ) );
+
+					BufferGeometryUtils.deinterleaveGeometry( geometry );
+
+					const instanceStart = geometry.getAttribute( 'instanceStart' );
+					const instanceEnd = geometry.getAttribute( 'instanceEnd' );
+
+					assert.ok( instanceStart.isInstancedBufferAttribute && instanceEnd.isInstancedBufferAttribute, 'keeps attributes instanced' );
+					assert.strictEqual( instanceStart.meshPerAttribute, 2, 'keeps meshPerAttribute' );
+					assert.deepEqual( Array.from( instanceStart.array ), [ 0, 0, 0, 2, 2, 2 ], 'keeps start values' );
+					assert.deepEqual( Array.from( instanceEnd.array ), [ 1, 1, 1, 3, 3, 3 ], 'keeps end values' );
+
+				} );
+
+			} );
+
+			describe( 'computeMorphedAttributes', () => {
+
+				test( 'transforms skinned normals as directions', () => {
+
+					const geometry = new BufferGeometry();
+					geometry.setAttribute( 'position', new BufferAttribute( new Float32Array( [ 0, 0, 0, 1, 0, 0, 0, 0, 1 ] ), 3 ) );
+					geometry.setAttribute( 'normal', new BufferAttribute( new Float32Array( [ 0, 1, 0, 0, 1, 0, 0, 1, 0 ] ), 3 ) );
+					geometry.setAttribute( 'skinIndex', new BufferAttribute( new Uint16Array( 12 ), 4 ) );
+					geometry.setAttribute( 'skinWeight', new BufferAttribute( new Float32Array( [ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 ] ), 4 ) );
+
+					const bone = new Bone();
+					const mesh = new SkinnedMesh( geometry );
+					mesh.add( bone );
+					mesh.bind( new Skeleton( [ bone ] ) );
+
+					bone.position.set( 5, 0, 0 );
+					bone.rotation.z = Math.PI / 2;
+					mesh.updateMatrixWorld( true );
+
+					const { morphedPositionAttribute, morphedNormalAttribute } = BufferGeometryUtils.computeMorphedAttributes( mesh );
+
+					const position = new Vector3().fromBufferAttribute( morphedPositionAttribute, 1 );
+					const normal = new Vector3().fromBufferAttribute( morphedNormalAttribute, 1 );
+
+					assert.ok( position.distanceTo( new Vector3( 5, 1, 0 ) ) < 1e-6, 'positions are rotated and translated' );
+					assert.ok( normal.distanceTo( new Vector3( - 1, 0, 0 ) ) < 1e-6, 'normals are only rotated' );
 
 				} );
 

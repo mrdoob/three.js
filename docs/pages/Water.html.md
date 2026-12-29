@@ -42,6 +42,14 @@ This flag can be used for type testing.
 
 Default is `true`.
 
+## Methods
+
+### .dispose()
+
+Frees the GPU-related resources allocated by this instance. Call this method whenever this instance is no longer used in your app.
+
+**Overrides:** [Mesh#dispose](Mesh.html#dispose)
+
 ## Type Definitions
 
 ### .Options

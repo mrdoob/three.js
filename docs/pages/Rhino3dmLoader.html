@@ -18,10 +18,10 @@
 animate, and translate NURBS curves, surfaces, breps, extrusions, point clouds,
 as well as polygon meshes and SubD objects. <code>rhino3dm.js</code> is compiled to WebAssembly
 from the open source geometry library <code>openNURBS</code>. The loader currently uses
-<code>rhino3dm.js 8.32.1</code>.</p></div>
+<code>rhino3dm.js 9.2.0</code>; it needs 9.2 or later, whose API is generated from RhinoCommon.</p></div>
 				<h2>Code Example</h2>
 				<div translate="no"><pre><code class="language-js">const loader = new Rhino3dmLoader();
-loader.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@8.32.1/' );
+loader.setLibraryPath( 'https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0/' );
 const object = await loader.loadAsync( 'models/3dm/Rhino_Logo.3dm' );
 scene.add( object );
 </code></pre></div>
@@ -55,10 +55,8 @@ scene.add( object );
 					<h3 class="name name-method" id="_geometryFromData" translate="no">.<a href="#_geometryFromData">_geometryFromData</a><span class="signature">()</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Builds a BufferGeometry from a worker payload. Meshes decoded via the fast path
-arrive as transferable typed arrays (<code>format: 'buffers'</code>) and are assembled directly;
-everything else falls back to the three.js BufferGeometry JSON produced by
-<code>toThreejsJSON()</code> (older rhino3dm, point clouds, curves, …).</p>
+							<p>Builds a BufferGeometry from a worker payload: meshes, point clouds, curves and points
+arrive as transferable typed arrays (<code>format: 'buffers'</code>).</p>
 						</div>
 					</div>
 					<h3 class="name name-method" id="debug" translate="no">.<a href="#debug">debug</a><span class="signature">()</span> </h3>

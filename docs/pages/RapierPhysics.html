@@ -110,7 +110,7 @@ to use the component with an active Internet connection.</p></div>
 							<dt class="tag-returns"><strong>Returns:</strong> The created Rapier rigid body for the heightfield.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="addMesh" translate="no">.<a href="#addMesh">addMesh</a><span class="signature">( mesh : <span class="param-type"><a href="Mesh.html">Mesh</a></span>, mass : <span class="param-type">number</span>, restitution : <span class="param-type">number</span> )</span> </h3>
+					<h3 class="name name-method" id="addMesh" translate="no">.<a href="#addMesh">addMesh</a><span class="signature">( mesh : <span class="param-type"><a href="Mesh.html">Mesh</a></span>, mass : <span class="param-type">number</span>, restitution : <span class="param-type">number</span>, friction : <span class="param-type">number</span>, linearDamping : <span class="param-type">number</span>, angularDamping : <span class="param-type">number</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Adds the given mesh to this physics simulation.</p>
@@ -143,6 +143,33 @@ to use the component with an active Internet connection.</p></div>
 										<p>Default is <code>0</code>.</p>
 									</td>
 								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">friction</strong>
+									</td>
+									<td class="description last">
+										<p>The friction of the mesh, usually from 0 to 1.</p>
+										<p>Default is <code>0.5</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">linearDamping</strong>
+									</td>
+									<td class="description last">
+										<p>The linear damping of the mesh. Represents how quickly its translation slows down.</p>
+										<p>Default is <code>0</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">angularDamping</strong>
+									</td>
+									<td class="description last">
+										<p>The angular damping of the mesh. Represents how quickly its rotation slows down.</p>
+										<p>Default is <code>0</code>.</p>
+									</td>
+								</tr>
 							</tbody>
 						</table>
 					</div>
@@ -151,8 +178,9 @@ to use the component with an active Internet connection.</p></div>
 						<div class="description">
 							<p>Adds the given scene to this physics simulation. Only meshes with a
 <code>physics</code> object in their <a href="Object3D.html#userData">Object3D#userData</a> field will be honored.
-The object can be used to store the mass and restitution of the mesh. E.g.:</p>
-<pre><code class="language-js">box.userData.physics = { mass: 1, restitution: 0 };
+The object can be used to store the mass, restitution, friction, linear damping and
+angular damping of the mesh. E.g.:</p>
+<pre><code class="language-js">box.userData.physics = { mass: 1, restitution: 0, friction: 0.5, linearDamping: 0.1, angularDamping: 0.1 };
 </code></pre>
 						</div>
 						<table class="params">

@@ -4,7 +4,7 @@ let _color4 = null;
 import Color4 from './Color4.js';
 import { Vector2 } from '../../math/Vector2.js';
 import { createCanvasElement, warnOnce } from '../../utils.js';
-import { REVISION, TimestampQuery } from '../../constants.js';
+import { REVISION } from '../../constants.js';
 
 /**
  * Most of the rendering related logic is implemented in the
@@ -58,22 +58,18 @@ class Backend {
 		this.domElement = null;
 
 		/**
-		 * A reference to the timestamp query pool.
-   		 *
-   		 * @type {{render: ?TimestampQueryPool, compute: ?TimestampQueryPool}}
-		 */
-		this.timestampQueryPool = {
-			[ TimestampQuery.RENDER ]: null,
-			[ TimestampQuery.COMPUTE ]: null
-		};
-
-		/**
-		 * Whether to track timestamps with a Timestamp Query API or not.
+		 * The timestamp query pool of the GPU timers, created on first use.
 		 *
-		 * @type {boolean}
-		 * @default false
+		 * @type {?TimestampQueryPool}
+		 * @default null
 		 */
-		this.trackTimestamp = ( parameters.trackTimestamp === true );
+		this.timestampQueryPool = null;
+
+		if ( parameters.trackTimestamp === true ) {
+
+			warnOnce( 'WebGPURenderer: "trackTimestamp" has been removed. Use "GPUTimer" instead.' ); // @deprecated r188
+
+		}
 
 	}
 
@@ -182,7 +178,7 @@ class Backend {
 	 * @param {Array<BindGroup>} bindings - The bindings.
 	 * @param {ComputePipeline} computePipeline - The compute pipeline.
 	 */
-	compute( /*computeGroup, computeNode, computeBindings, computePipeline*/ ) { }
+	compute( /*computeGroup, computeNode, bindings, computePipeline*/ ) { }
 
 	// program
 
@@ -315,6 +311,24 @@ class Backend {
 	destroySampler( /*binding*/ ) { }
 
 	/**
+	 * Returns a cache key that is used to share GPU textures between textures with the same source.
+	 *
+	 * @param {Texture} texture - The texture.
+	 * @param {Object} options - The texture's size information.
+	 * @return {string} The cache key.
+	 */
+	getTextureCacheKey( texture, options ) {
+
+		return [
+			options.width, options.height, options.depth,
+			texture.internalFormat, texture.format, texture.type, texture.normalized, texture.colorSpace,
+			texture.mipmaps.length, texture.generateMipmaps, texture.mipmapsAutoUpdate,
+			texture.premultiplyAlpha, texture.flipY
+		].join();
+
+	}
+
+	/**
 	 * Creates a default texture for the given texture that can be used
 	 * as a placeholder until the actual texture is ready for usage.
 	 *
@@ -354,9 +368,8 @@ class Backend {
 	 *
 	 * @abstract
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( /*texture, isDefaultTexture*/ ) { }
+	destroyTexture( /*texture*/ ) { }
 
 	/**
 	 * Returns texture data as a typed array.
@@ -423,6 +436,14 @@ class Backend {
 	createStorageAttribute( /*attribute*/ ) { }
 
 	/**
+	 * Creates the GPU buffer of an indirect storage attribute.
+	 *
+	 * @abstract
+	 * @param {BufferAttribute} attribute - The buffer attribute.
+	 */
+	createIndirectStorageAttribute( /*attribute*/ ) { }
+
+	/**
 	 * Creates a uniform buffer.
 	 *
 	 * @abstract
@@ -454,6 +475,21 @@ class Backend {
 	 */
 	destroyAttribute( /*attribute*/ ) { }
 
+	/**
+	 * Utility method for handling interleaved buffer attributes correctly.
+	 * To process them, their `InterleavedBuffer` is returned.
+	 *
+	 * @param {BufferAttribute|InterleavedBufferAttribute} attribute - The attribute.
+	 * @return {BufferAttribute|InterleavedBuffer}
+	 */
+	getBufferAttribute( attribute ) {
+
+		if ( attribute.isInterleavedBufferAttribute ) attribute = attribute.data;
+
+		return attribute;
+
+	}
+
 	// canvas
 
 	/**
@@ -480,11 +516,19 @@ class Backend {
 	 */
 	updateViewport( /*renderContext*/ ) {}
 
+	/**
+	 * Frees the GPU resources of the given canvas target.
+	 *
+	 * @abstract
+	 * @param {CanvasTarget} canvasTarget - The canvas target.
+	 */
+	destroyCanvasTarget( /*canvasTarget*/ ) {}
+
 	// utils
 
 	/**
-	 * Updates a unique identifier for the given render context that can be used
-	 * to allocate resources like occlusion queries or timestamp queries.
+	 * Updates a unique identifier for the given render or compute call. The inspector
+	 * uses it to identify the call across frames.
 	 *
 	 * @param {RenderContext|ComputeNode|Array<ComputeNode>} abstractRenderContext - The render context.
 	 */
@@ -518,8 +562,7 @@ class Backend {
 	}
 
 	/**
-	 * Returns a unique identifier for the given render context that can be used
-	 * to allocate resources like occlusion queries or timestamp queries.
+	 * Returns the unique identifier of the given render or compute call.
 	 *
 	 * @param {RenderContext|ComputeNode} abstractRenderContext - The render context.
 	 * @return {string} The unique identifier.
@@ -527,49 +570,6 @@ class Backend {
 	getTimestampUID( abstractRenderContext ) {
 
 		return this.get( abstractRenderContext ).timestampUID;
-
-	}
-
-	/**
-	 * Returns all timestamp frames for the given type.
-	 *
-	 * @param {string} type - The type of the time stamp.
-	 * @return {Array<number>} The timestamp frames.
-	 */
-	getTimestampFrames( type ) {
-
-		const queryPool = this.timestampQueryPool[ type ];
-
-		return queryPool ? queryPool.getTimestampFrames() : [];
-
-	}
-
-	/**
-	 * Returns the query pool for the given uid.
-	 *
-	 * @param {string} uid - The unique identifier.
-	 * @return {TimestampQueryPool} The query pool.
-	 */
-	_getQueryPool( uid ) {
-
-		const type = uid.startsWith( 'c:' ) ? TimestampQuery.COMPUTE : TimestampQuery.RENDER;
-		const queryPool = this.timestampQueryPool[ type ];
-
-		return queryPool;
-
-	}
-
-	/**
-	 * Returns the timestamp for the given uid.
-	 *
-	 * @param {string} uid - The unique identifier.
-	 * @return {number} The timestamp.
-	 */
-	getTimestamp( uid ) {
-
-		const queryPool = this._getQueryPool( uid );
-
-		return queryPool.getTimestamp( uid );
 
 	}
 
@@ -586,16 +586,71 @@ class Backend {
 	}
 
 	/**
-	 * Returns `true` if a timestamp for the given uid is available.
+	 * Creates the timestamp query pool of the GPU timers.
 	 *
-	 * @param {string} uid - The unique identifier.
-	 * @return {boolean} Whether the timestamp is available or not.
+	 * @abstract
+	 * @return {TimestampQueryPool} The timestamp query pool.
 	 */
-	hasTimestampQuery( uid ) {
+	createTimestampQueryPool() {}
 
-		const queryPool = this._getQueryPool( uid );
+	/**
+	 * Starts a GPU timer measurement. While a timer is active, the render and compute calls
+	 * allocate timestamp queries.
+	 *
+	 * @return {?Object} The timer, or `null` without timestamp queries.
+	 */
+	beginTimer() {
 
-		return queryPool.hasTimestampQuery( uid );
+		if ( this.hasTimestamp === false ) return null;
+
+		if ( this.timestampQueryPool === null ) this.timestampQueryPool = this.createTimestampQueryPool();
+
+		return this.timestampQueryPool.beginTimer();
+
+	}
+
+	/**
+	 * Ends the given measurement and returns its GPU start and end times and their difference in
+	 * milliseconds once its queries are read back, or `null` when the backend doesn't support timing.
+	 *
+	 * @async
+	 * @param {?Object} timer - The value returned by {@link Backend#beginTimer}.
+	 * @return {Promise<?{start: ?number, end: ?number, delta: number}>} The GPU times in milliseconds.
+	 */
+	async endTimer( timer ) {
+
+		if ( timer === null ) return null;
+
+		const timestampQueryPool = this.timestampQueryPool;
+
+		await timestampQueryPool.endTimer( timer );
+
+		const delta = timestampQueryPool.getDuration( timer );
+
+		if ( delta === null ) return null;
+
+		// WebGL only measures the duration
+
+		let start = null;
+		let end = null;
+
+		if ( timer.begin !== null ) {
+
+			start = Number( timer.begin ) / 1e6;
+			end = Number( timer.finish ) / 1e6;
+
+		}
+
+		return { start, end, delta };
+
+	}
+
+	/**
+	 * Reads back the timestamp queries. The renderer calls this method once per frame.
+	 */
+	resolveTimestamps() {
+
+		if ( this.timestampQueryPool !== null ) this.timestampQueryPool.resolveQueries();
 
 	}
 
@@ -612,35 +667,27 @@ class Backend {
 	isOccluded( /*renderContext, object*/ ) {}
 
 	/**
-	 * Resolves the time stamp for the given render context and type.
+	 * Returns the occlusion query data of the given render context for its current camera.
 	 *
-	 * @async
-	 * @abstract
-	 * @param {string} [type='render'] - The type of the time stamp.
-	 * @return {Promise<number>} A Promise that resolves with the time stamp.
+	 * @param {RenderContext} renderContext - The render context.
+	 * @return {Object} The occlusion query data.
 	 */
-	async resolveTimestampsAsync( type = 'render' ) {
+	getOcclusionData( renderContext ) {
 
-		if ( ! this.trackTimestamp ) {
+		const renderContextData = this.get( renderContext );
 
-			warnOnce( 'WebGPURenderer: Timestamp tracking is disabled.' );
-			return;
+		if ( renderContextData.occlusionData === undefined ) renderContextData.occlusionData = new WeakMap();
 
-		}
+		let occlusionData = renderContextData.occlusionData.get( renderContext.camera );
 
-		const queryPool = this.timestampQueryPool[ type ];
+		if ( occlusionData === undefined ) {
 
-		if ( ! queryPool ) {
-
-			return;
+			occlusionData = {};
+			renderContextData.occlusionData.set( renderContext.camera, occlusionData );
 
 		}
 
-		const duration = await queryPool.resolveQueriesAsync();
-
-		this.renderer.info[ type ].timestamp = duration;
-
-		return duration;
+		return occlusionData;
 
 	}
 
@@ -649,10 +696,13 @@ class Backend {
 	 * a storage buffer attribute from the GPU to the CPU.
 	 *
 	 * @async
-	 * @param {StorageBufferAttribute} attribute - The storage buffer attribute.
-	 * @return {Promise<ArrayBuffer>} A promise that resolves with the buffer data when the data are ready.
+	 * @param {BufferAttribute} attribute - The storage buffer attribute to read from.
+	 * @param {?(ReadbackBuffer|ArrayBuffer)} [target=null] - The readback buffer or array buffer that receives the data. If `null`, a new array buffer is returned.
+	 * @param {number} [offset=0] - The byte offset to start reading from. Must be a multiple of 4.
+	 * @param {number} [count=-1] - The number of bytes to read. Must be a multiple of 4, or `-1` to read to the end of the buffer.
+	 * @return {Promise<ArrayBuffer|ReadbackBuffer>} A promise that resolves with the buffer data when the data are ready.
 	 */
-	async getArrayBufferAsync( /* attribute */ ) {}
+	async getArrayBufferAsync( /* attribute, target, offset, count */ ) {}
 
 	/**
 	 * Checks if the given feature is supported by the backend.
@@ -840,15 +890,7 @@ class Backend {
 	 */
 	async dispose() {
 
-		for ( const queryPool of Object.values( this.timestampQueryPool ) ) {
-
-			if ( queryPool !== null ) {
-
-				await queryPool.dispose();
-
-			}
-
-		}
+		if ( this.timestampQueryPool !== null ) await this.timestampQueryPool.dispose();
 
 	}
 

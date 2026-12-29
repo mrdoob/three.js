@@ -347,7 +347,6 @@
 
 			// Total number of elements and the dimensions of the display grid.
 			const size = 262144;
-			const vecSize = divRoundUp( size, 4 );
 			// Grid display is gridDim x gridDim
 			const gridDim = Math.sqrt( size );
 			let maxWorkgroupSize = 64;
@@ -467,13 +466,7 @@
 				val.assign( val.bitOr( val.shiftRight( 16 ) ) );
 				return val.add( 1 );
 
-			} ).setLayout( {
-				name: 'pow2Ceil',
-				type: 'uint',
-				inputs: [
-					{ name: 'x', type: 'uint' }
-				]
-			} );
+			}, { x: 'uint', return: 'uint' } );
 
 			// ALGORITHM CONSTRUCTORS
 
@@ -525,7 +518,7 @@
 					inputBuffer.element( instanceIndex ).assign( tSum );
 
 
-				} )().compute( dispatchSize, [ workgroupSize ] );
+				} )().compute( dispatchSize, [ workgroupSize ] ).setName( 'Reduction / Naive Accumulation' );
 
 				return fnDef;
 
@@ -576,7 +569,7 @@
 
 					} );
 
-				} )().compute( dispatchSize, [ workgroupSize ] );
+				} )().compute( dispatchSize, [ workgroupSize ] ).setName( 'Reduction / Workgroup' );
 
 				return fnDef;
 
@@ -681,7 +674,8 @@
 
 				const fnDef = Fn( () => {
 
-					const inputSize = uint( inputBuffer.bufferCount );
+					// TODO: read the length in the shader once TSL supports WGSL's "arrayLength"
+					const inputSize = uint( inputBuffer.value.count );
 					const rowOffset = workgroupId.x.mul( rowSize );
 
 					// If the current rows elements exceed the bounds of the input
@@ -895,7 +889,7 @@
 
 					} );
 
-				} )().compute( numInvocations, [ maxWorkgroupSize ] );
+				} )().compute( numInvocations, [ maxWorkgroupSize ] ).setName( 'Reduction / Vectorized Subgroup' );
 
 				return fnDef;
 
@@ -943,7 +937,7 @@
 				const inputStorage = instancedArray( array, 'uint' ).setPBO( true ).setName( `Current_${leftSideDisplay ? 'Left' : 'Right'}` );
 				// Represents array of data as vec4s in compute shader;
 				const inputVec4BufferAttribute = new THREE.StorageInstancedBufferAttribute( array, 4 );
-				const inputVectorizedStorage = storage( inputVec4BufferAttribute, 'uvec4', vecSize ).setPBO( true ).setName( `CurrentVectorized_${leftSideDisplay ? 'Left' : 'Right'}` );
+				const inputVectorizedStorage = storage( inputVec4BufferAttribute, 'uvec4' ).setPBO( true ).setName( `CurrentVectorized_${leftSideDisplay ? 'Left' : 'Right'}` );
 
 				// Reduce 3 Calculations
 				const workPerThread = 4;
@@ -955,27 +949,40 @@
 				const debugArray = new Uint32Array( 1024 );
 				const debugStorage = instancedArray( debugArray, 'uint' ).setPBO( true ).setName( `Debug_${leftSideDisplay ? 'Left' : 'Right'}` );
 
-				const buffers = {
+				const storageNodes = {
 					'Input Buffer': inputStorage,
 					'Input Vectorized Buffer': inputVectorizedStorage,
 					'Workgroup Sums Buffer': workgroupSumsStorage,
 					'Debug Buffer': debugStorage,
 				};
 
+				let readbackBufferSize = 0;
+				const readbackBufferSizes = {};
+
+				for ( const [ key, storageNode ] of Object.entries( storageNodes ) ) {
+
+					const byteLength = storageNode.value.array.byteLength;
+					readbackBufferSize = Math.max( readbackBufferSize, byteLength );
+					readbackBufferSizes[ key ] = byteLength;
+
+				}
+
+				const readbackBuffer = new THREE.ReadbackBuffer( readbackBufferSize );
+
 				const logFunctionName = `Log ${leftSideDisplay ? 'Left' : 'Right'} Side`;
 				const functionObj = {};
 				functionObj[ logFunctionName ] = async() => {
 
-					const selectedBuffer = buffers[ unifiedEffectController.loggedBuffer ];
-					const readbackBuffer = new THREE.ReadbackBuffer( selectedBuffer.value );
+					const selectedStorageNode = storageNodes[ unifiedEffectController.loggedBuffer ];
+					const size = readbackBufferSizes[ unifiedEffectController.loggedBuffer ];
 
-					const result = new Uint32Array( await renderer.getArrayBufferAsync( readbackBuffer ) );
+					await renderer.getArrayBufferAsync( selectedStorageNode.value, readbackBuffer, 0, size );
 
-					console.log( result );
+					console.log( new Uint32Array( readbackBuffer.buffer ) );
 
-					// Remove GPU/CPU readback buffer from memory
+					// Release GPU/CPU readback buffer so it can be remapped for next log.
 
-					readbackBuffer.dispose();
+					readbackBuffer.release();
 
 				};
 
@@ -995,10 +1002,10 @@
 
 
 				// Re-initialize compute buffer
-				const computeResetBuffer = computeResetBufferFn().compute( size );
-				const computeResetWorkgroupSums = computeResetWorkgroupSumsFn().compute( 256 );
+				const computeResetBuffer = computeResetBufferFn().compute( size ).setName( 'Reduction / Reset Buffer' );
+				const computeResetWorkgroupSums = computeResetWorkgroupSumsFn().compute( 256 ).setName( 'Reduction / Reset Workgroup Sums' );
 
-				const renderer = new THREE.WebGPURenderer( { antialias: false, trackTimestamp: true } );
+				const renderer = new THREE.WebGPURenderer( { antialias: false } );
 				renderer.setPixelRatio( window.devicePixelRatio );
 				renderer.setSize( window.innerWidth / 2, window.innerHeight );
 
@@ -1028,7 +1035,7 @@
 
 				for ( let i = size / 2; i >= 1; i /= 2 ) {
 
-					const reduce0 = computeReduce0Fn.compute( i, [ maxWorkgroupSize ] );
+					const reduce0 = computeReduce0Fn.compute( i, [ maxWorkgroupSize ] ).setName( 'Reduction / Pairwise' );
 					reduce0Calls.push( reduce0 );
 
 				}
@@ -1082,7 +1089,7 @@
 						workPerThread: 4,
 						rowSize: rowSize,
 						vectorized: false,
-					} ).compute( maxWorkgroupSize * numRows, [ maxWorkgroupSize ] ),
+					} ).compute( maxWorkgroupSize * numRows, [ maxWorkgroupSize ] ).setName( 'Reduction / Reduce Workgroups' ),
 					createReduce3Fn( {
 						inputBuffer: workgroupSumsStorage,
 						intermediateBuffer: inputStorage,
@@ -1090,7 +1097,7 @@
 						workPerThread: 4,
 						rowSize: rowSize,
 						vectorized: false
-					} ).compute( 32, [ 32 ] )
+					} ).compute( 32, [ 32 ] ).setName( 'Reduction / Reduce Workgroup Sums' )
 				];
 
 				const reduce4Calls = [
@@ -1108,13 +1115,13 @@
 						workPerThread: 4,
 						rowSize: rowSize,
 						vectorized: false
-					} ).compute( 32, [ 32 ] )
+					} ).compute( 32, [ 32 ] ).setName( 'Reduction / Reduce Workgroup Sums' )
 				];
 
 				const incorrectBaselineCalls = [
 					createIncorrectBaselineFn( {
 						inputBuffer: inputStorage,
-					} ).compute( size ),
+					} ).compute( size ).setName( 'Reduction / Baseline' ),
 				];
 
 				const calls = {
@@ -1260,6 +1267,8 @@
 
 				renderer.info.autoReset = false;
 
+				const computeTimer = new THREE.GPUTimer( renderer );
+
 				const stepAnimation = async function () {
 
 					const currentAlgorithm = effectController.algo;
@@ -1277,6 +1286,8 @@
 
 						const cpuTime = 0;
 
+						computeTimer.begin();
+
 						switch ( currentAlgorithm ) {
 
 							case 'Reduce 0 (N/2)': {
@@ -1290,7 +1301,6 @@
 									const reduce0 = reduce0Calls[ i ];
 									// Do a reduction step
 									renderer.compute( reduce0 );
-									renderer.resolveTimestampsAsync( THREE.TimestampQuery.COMPUTE );
 
 									m /= 2;
 
@@ -1308,7 +1318,6 @@
 								for ( let i = 0; i < currentAlgoCalls.length; i ++ ) {
 
 									renderer.compute( currentAlgoCalls[ i ] );
-									renderer.resolveTimestampsAsync( THREE.TimestampQuery.COMPUTE );
 
 								}
 
@@ -1317,6 +1326,8 @@
 							}
 
 						}
+
+						const computeTime = await computeTimer.end();
 
 						// DEBUG: const reductionResult = new Uint32Array( await renderer.getArrayBufferAsync( currentBuffer ) )[0];
 
@@ -1328,7 +1339,8 @@
 
 						} else {
 
-							passInfoString = `${renderer.info.compute.frameCalls} pass in ${renderer.info.compute.timestamp.toFixed( 6 )}ms<br>`;
+							const computeTimeText = computeTime === null ? 'N/A' : `${computeTime.delta.toFixed( 6 )}ms`;
+							passInfoString = `${renderer.info.compute.frameCalls} pass in ${computeTimeText}<br>`;
 
 						}
 
@@ -1342,7 +1354,6 @@
 					}
 
 					renderer.render( scene, camera );
-					renderer.resolveTimestampsAsync( THREE.TimestampQuery.RENDER );
 
 					// Validate next state
 

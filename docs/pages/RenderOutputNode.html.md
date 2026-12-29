@@ -1,4 +1,4 @@
-*Inheritance: EventDispatcher → Node → TempNode →*
+*Inheritance: EventDispatcher → Node →*
 
 # RenderOutputNode
 
@@ -18,7 +18,7 @@ postProcessing.outputNode = outputPass;
 
 ## Constructor
 
-### new RenderOutputNode( colorNode : Node, toneMapping : number, outputColorSpace : string )
+### new RenderOutputNode( colorNode : Node, toneMapping : number, outputColorSpace : string, dithering : boolean )
 
 Constructs a new render output node.
 
@@ -34,11 +34,23 @@ The tone mapping type.
 
 The output color space.
 
+**dithering**
+
+Whether to apply dithering or not.
+
+Default is `null`.
+
 ## Properties
 
 ### .colorNode : Node
 
 The color node to process.
+
+### .dithering : boolean
+
+Whether to apply dithering or not.
+
+Default is `null`.
 
 ### .isRenderOutputNode : boolean (readonly)
 
@@ -50,6 +62,12 @@ Default is `true`.
 
 The output color space.
 
+### .premultipliedAlpha : boolean
+
+Whether the color node uses premultiplied alpha. The output uses the same alpha mode.
+
+Default is `true`.
+
 ## Methods
 
 ### .getToneMapping() : number
@@ -58,7 +76,7 @@ Gets the tone mapping type.
 
 **Returns:** The tone mapping type.
 
-### .setToneMapping( value : number ) : ToneMappingNode
+### .setToneMapping( value : number ) : RenderOutputNode
 
 Sets the tone mapping type.
 

@@ -1,4 +1,4 @@
-*Inheritance: EventDispatcher → Node → TempNode →*
+*Inheritance: EventDispatcher → Node →*
 
 # TRAANode
 
@@ -85,7 +85,7 @@ The `updateBeforeType` is set to `NodeUpdateType.FRAME` since the node renders i
 
 Default is `'frame'`.
 
-**Overrides:** [TempNode#updateBeforeType](TempNode.html#updateBeforeType)
+**Overrides:** [Node#updateBeforeType](Node.html#updateBeforeType)
 
 ### .useSubpixelCorrection : boolean
 
@@ -101,13 +101,13 @@ A node that represents the scene's velocity.
 
 ### .clearViewOffset()
 
-Clears the view offset from the scene's camera.
+Restores the original projection matrix of the scene's camera.
 
 ### .dispose()
 
 Frees internal resources. This method should be called when the effect is no longer required.
 
-**Overrides:** [TempNode#dispose](TempNode.html#dispose)
+**Overrides:** [Node#dispose](Node.html#dispose)
 
 ### .getTextureNode() : PassTextureNode
 
@@ -129,7 +129,7 @@ The height of the effect.
 
 ### .setViewOffset( width : number, height : number )
 
-Defines the TRAA's current jitter as a view offset to the scene's camera.
+Applies the TRAA's current jitter to the projection matrix of the scene's camera.
 
 **width**
 
@@ -147,7 +147,7 @@ This method is used to setup the effect's render targets and TSL code.
 
 The current node builder.
 
-**Overrides:** [TempNode#setup](TempNode.html#setup)
+**Overrides:** [Node#setup](Node.html#setup)
 
 ### .updateBefore( frame : NodeFrame )
 
@@ -157,7 +157,7 @@ This method is used to render the effect once per frame.
 
 The current node frame.
 
-**Overrides:** [TempNode#updateBefore](TempNode.html#updateBefore)
+**Overrides:** [Node#updateBefore](Node.html#updateBefore)
 
 ## Source
 

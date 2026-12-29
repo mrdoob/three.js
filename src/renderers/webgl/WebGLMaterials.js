@@ -500,14 +500,22 @@ function WebGLMaterials( renderer, properties ) {
 
 			uniforms.retroreflectivity.value = material.retroreflectivity;
 
+			if ( material.retroreflectivityMap ) {
+
+				uniforms.retroreflectivityMap.value = material.retroreflectivityMap;
+
+				refreshTransformUniform( material.retroreflectivityMap, uniforms.retroreflectivityMapTransform );
+
+			}
+
 		}
 
 		if ( material.iridescence > 0 ) {
 
 			uniforms.iridescence.value = material.iridescence;
 			uniforms.iridescenceIOR.value = material.iridescenceIOR;
-			uniforms.iridescenceThicknessMinimum.value = material.iridescenceThicknessRange[ 0 ];
-			uniforms.iridescenceThicknessMaximum.value = material.iridescenceThicknessRange[ 1 ];
+			uniforms.iridescenceThicknessMinimum.value = material.iridescenceThicknessMinimum;
+			uniforms.iridescenceThicknessMaximum.value = material.iridescenceThicknessMaximum;
 
 			if ( material.iridescenceMap ) {
 

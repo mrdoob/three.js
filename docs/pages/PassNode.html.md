@@ -1,4 +1,4 @@
-*Inheritance: EventDispatcher → Node → TempNode →*
+*Inheritance: EventDispatcher → Node →*
 
 # PassNode
 
@@ -74,7 +74,7 @@ This flag is used for global cache.
 
 Default is `true`.
 
-**Overrides:** [TempNode#global](TempNode.html#global)
+**Overrides:** [Node#global](Node.html#global)
 
 ### .isPassNode : boolean (readonly)
 
@@ -112,7 +112,7 @@ The scope of the pass. The scope determines whether the node outputs color or de
 
 Whether the pass is transparent.
 
-Default is `false`.
+Default is `true`.
 
 ### .updateBeforeType : string
 
@@ -120,7 +120,9 @@ The `updateBeforeType` is set to `NodeUpdateType.FRAME` since the node renders t
 
 Default is `'frame'`.
 
-**Overrides:** [TempNode#updateBeforeType](TempNode.html#updateBeforeType)
+**Overrides:** [Node#updateBeforeType](Node.html#updateBeforeType)
+
+## Static Properties
 
 ### .COLOR : 'color'
 
@@ -148,7 +150,7 @@ See:
 
 Frees internal resources. Should be called when the node is no longer in use.
 
-**Overrides:** [TempNode#dispose](TempNode.html#dispose)
+**Overrides:** [Node#dispose](Node.html#dispose)
 
 ### .getLayers() : Layers
 
@@ -292,11 +294,11 @@ This method allows to define the pass's scissor rectangle. By default, the sciss
 
 **x**
 
-The horizontal coordinate for the lower left corner of the box in logical pixel unit. Instead of passing four arguments, the method also works with a single four-dimensional vector.
+The horizontal coordinate for the upper left corner of the box in logical pixel unit. Instead of passing four arguments, the method also works with a single four-dimensional vector.
 
 **y**
 
-The vertical coordinate for the lower left corner of the box in logical pixel unit.
+The vertical coordinate for the upper left corner of the box in logical pixel unit.
 
 **width**
 
@@ -308,7 +310,7 @@ The height of the scissor box in logical pixel unit.
 
 ### .setSize( width : number, height : number )
 
-Sets the size of the pass's render target. Honors the pixel ratio.
+Sets the size of the pass's render target in physical pixels. The size is multiplied by the resolution scale.
 
 **width**
 
@@ -324,11 +326,11 @@ This method allows to define the pass's viewport. By default, the viewport is ke
 
 **x**
 
-The horizontal coordinate for the lower left corner of the viewport origin in logical pixel unit.
+The horizontal coordinate for the upper left corner of the viewport origin in logical pixel unit.
 
 **y**
 
-The vertical coordinate for the lower left corner of the viewport origin in logical pixel unit.
+The vertical coordinate for the upper left corner of the viewport origin in logical pixel unit.
 
 **width**
 

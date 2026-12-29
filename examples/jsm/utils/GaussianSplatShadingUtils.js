@@ -10,10 +10,12 @@ import {
 
 import {
 	Discard,
+	EPSILON,
 	Fn,
 	If,
 	atan,
 	cameraProjectionMatrix,
+	cameraViewport,
 	cos,
 	covarianceFromMatrix,
 	covarianceToMatrix,
@@ -28,7 +30,7 @@ import {
 	min,
 	normalize,
 	positionGeometry,
-	screenSize,
+	select,
 	sin,
 	sphericalHarmonicsRadianceBand1,
 	sphericalHarmonicsRadianceBand2,
@@ -54,12 +56,18 @@ import { SH_BAND_COMPONENTS, SH_BAND_WORDS } from './GaussianSplatUtils.js';
 const BIN_COUNT = 4096;
 const WORKGROUP_SIZE = 256;
 const SORT_DIRECTION_THRESHOLD = 0.9995;
-const KERNEL_2D_SIZE = 0.3;
+const ANTIALIASED_FILTER_SIZE = 0.1;
+const STANDARD_FILTER_SIZE = 0.3;
 const SPLAT_KERNEL_CUTOFF = 2;
 const COVARIANCE_FLATNESS = 1e-4;
 const MIN_RAYCAST_OPACITY = 0.2;
 const MAX_SCREEN_SPACE_SPLAT_SIZE = 1024;
 const CLIP_XY = 1.4;
+
+// Per-cloud flags in the record buffer of `GaussianSplatGroup`.
+const RECORD_HIDDEN = 0;
+const RECORD_ANTIALIASED = 1;
+const RECORD_STANDARD = 2;
 
 const _vector = /*@__PURE__*/ new Vector3();
 const _covarianceMatrix = /*@__PURE__*/ new Matrix3();
@@ -283,9 +291,9 @@ function createStorageBuffers( count, centers, covariances, colors, sphericalHar
 		count,
 		sphericalHarmonicsDegree,
 		webGLBuffersEnabled: false,
-		centerRead: storage( centerAttribute, 'vec4', count ).toReadOnly(),
-		covarianceRead: storage( covarianceAttribute, 'vec4', count * 2 ).toReadOnly(),
-		colorRead: storage( colorAttribute, 'uint', count ).toReadOnly()
+		centerRead: storage( centerAttribute, 'vec4' ).toReadOnly(),
+		covarianceRead: storage( covarianceAttribute, 'vec4' ).toReadOnly(),
+		colorRead: storage( colorAttribute, 'uint' ).toReadOnly()
 	};
 
 	for ( let degree = 1; degree <= sphericalHarmonicsDegree; degree ++ ) {
@@ -294,7 +302,7 @@ function createStorageBuffers( count, centers, covariances, colors, sphericalHar
 		const attribute = new StorageBufferAttribute( sphericalHarmonics[ `sh${ degree }` ], 1 );
 
 		buffers[ `sphericalHarmonics${ degree }Attribute` ] = attribute;
-		buffers[ `sphericalHarmonics${ degree }Read` ] = storage( attribute, 'uint', count * words ).toReadOnly();
+		buffers[ `sphericalHarmonics${ degree }Read` ] = storage( attribute, 'uint' ).toReadOnly();
 		buffers[ `sphericalHarmonics${ degree }Words` ] = words;
 
 	}
@@ -344,8 +352,8 @@ function ensureSphericalHarmonicsContributionBuffer( buffers ) {
 	// this additional buffer lazily only when the WebGPU pre-pass runs.
 	const attribute = new StorageBufferAttribute( new Float32Array( buffers.count * 4 ), 4 );
 
-	buffers.sphericalHarmonicsContributionRead = storage( attribute, 'vec4', buffers.count ).toReadOnly();
-	buffers.sphericalHarmonicsContributionWrite = storage( attribute, 'vec4', buffers.count );
+	buffers.sphericalHarmonicsContributionRead = storage( attribute, 'vec4' ).toReadOnly();
+	buffers.sphericalHarmonicsContributionWrite = storage( attribute, 'vec4' );
 
 }
 
@@ -536,7 +544,7 @@ function createSphericalHarmonicsComputeNode( buffers, localCameraPosition ) {
 		applySphericalHarmonics( rgb, center, localCameraPosition, splatIndex, buffers );
 		buffers.sphericalHarmonicsContributionWrite.element( splatIndex ).assign( vec4( rgb, 0 ) );
 
-	} )().compute( buffers.count, [ WORKGROUP_SIZE ] ).setName( 'GaussianSplatSphericalHarmonics' );
+	} )().compute( buffers.count, [ WORKGROUP_SIZE ] ).setName( 'Gaussian Splats / Spherical Harmonics' );
 
 }
 
@@ -548,10 +556,13 @@ function createSphericalHarmonicsComputeNode( buffers, localCameraPosition ) {
  * @param {Object} buffers - A storage buffer state returned by {@link createStorageBuffers}.
  * @param {CountingSort} sort - The sort whose `orderRead` determines draw order (back-to-front).
  * @param {UniformNode<vec3>} localCameraPosition - The camera position, in the same local space as `buffers.centerRead`. Only read when `usePrecomputedSphericalHarmonics` is `false`.
- * @param {?Object} [recordTransform=null] - Optional per-splat record transform storage used by `GaussianSplatGroup`.
+ * @param {Object} [options] - Options.
+ * @param {boolean} [options.antialiased=true] - Whether to scale opacities to compensate for the filter (Mip-Splatting).
+ * @param {number} [options.filterSize=0.1] - The filter size of the 2D splat kernel.
+ * @param {?Object} [options.recordTransform=null] - Optional per-cloud record storage used by `GaussianSplatGroup`. Each record's flag then replaces `antialiased` and `filterSize`.
  * @return {{vertexNode: Node, sphericalHarmonicsVertexNode: ?Node, fragmentNode: Node}} The material nodes. `sphericalHarmonicsVertexNode` is `null` for degree-0 buffers.
  */
-function createMaterialNodes( buffers, sort, localCameraPosition, recordTransform = null ) {
+function createMaterialNodes( buffers, sort, localCameraPosition, { antialiased = true, filterSize = ANTIALIASED_FILTER_SIZE, recordTransform = null } = {} ) {
 
 	const splatUv = varyingProperty( 'vec2', 'vSplatUv' );
 	const splatColor = varyingProperty( 'vec4', 'vSplatColor' );
@@ -568,6 +579,8 @@ function createMaterialNodes( buffers, sort, localCameraPosition, recordTransfor
 		const rgb = color.rgb.toVar( 'splatRgb' );
 		let shLocalCameraPosition = localCameraPosition;
 		let shCenter = center;
+		let kernelSize = float( filterSize );
+		let isAntialiased = null;
 
 		if ( recordTransform !== null ) {
 
@@ -585,7 +598,12 @@ function createMaterialNodes( buffers, sort, localCameraPosition, recordTransfor
 			center = recordTransformMatrix.mul( vec4( localCenter, 1 ) ).xyz.toVar( 'transformedCenter' );
 			covA = transformedCovariance.covA;
 			covB = transformedCovariance.covB;
-			shLocalCameraPosition = recordTransform.recordDataRead.element( recordDataIndex.add( 3 ) ).xyz;
+
+			const cameraRecord = recordTransform.recordDataRead.element( recordDataIndex.add( 3 ) ).toVar( 'cameraRecord' );
+
+			shLocalCameraPosition = cameraRecord.xyz;
+			isAntialiased = cameraRecord.w.lessThan( ( RECORD_ANTIALIASED + RECORD_STANDARD ) / 2 );
+			kernelSize = select( isAntialiased, ANTIALIASED_FILTER_SIZE, STANDARD_FILTER_SIZE ).toVar( 'kernelSize' );
 
 		}
 
@@ -615,7 +633,7 @@ function createMaterialNodes( buffers, sort, localCameraPosition, recordTransfor
 		const z = min( viewCenter.z, - 0.01 ).toVar( 'z' );
 		const invZ = float( 1 ).div( z ).toVar( 'invZ' );
 		const invZ2 = invZ.mul( invZ ).toVar( 'invZ2' );
-		const focal = screenSize.mul( 0.5 ).mul( vec2( cameraProjectionMatrix[ 0 ].x, cameraProjectionMatrix[ 1 ].y ) ).toVar( 'focal' );
+		const focal = cameraViewport.zw.mul( 0.5 ).mul( vec2( cameraProjectionMatrix[ 0 ].x, cameraProjectionMatrix[ 1 ].y ) ).toVar( 'focal' );
 
 		const j00 = focal.x.negate().mul( invZ ).toVar( 'j00' );
 		const j11 = focal.y.negate().mul( invZ ).toVar( 'j11' );
@@ -630,18 +648,27 @@ function createMaterialNodes( buffers, sort, localCameraPosition, recordTransfor
 		const aBase = covariance2d[ 0 ].x.toVar( 'cov2dABase' );
 		const b = covariance2d[ 1 ].x.toVar( 'cov2dB' );
 		const cBase = covariance2d[ 1 ].y.toVar( 'cov2dCBase' );
-		const a = aBase.add( KERNEL_2D_SIZE ).toVar( 'cov2dA' );
-		const c = cBase.add( KERNEL_2D_SIZE ).toVar( 'cov2dC' );
-		const detBase = aBase.mul( cBase ).sub( b.mul( b ) ).toVar( 'detBase' );
-		const det = a.mul( c ).sub( b.mul( b ) ).toVar( 'det' );
-		const alphaScale = sqrt( max( detBase.div( max( det, 0.000001 ) ), 0 ) ).toVar( 'alphaScale' );
+		const a = aBase.add( kernelSize ).toVar( 'cov2dA' );
+		const c = cBase.add( kernelSize ).toVar( 'cov2dC' );
 
-		splatColor.assign( vec4( rgb.clamp( 0, 1 ), color.a.mul( alphaScale ) ) );
+		let alpha = color.a;
+
+		if ( antialiased === true || isAntialiased !== null ) {
+
+			const detBase = aBase.mul( cBase ).sub( b.mul( b ) ).toVar( 'detBase' );
+			const det = a.mul( c ).sub( b.mul( b ) ).toVar( 'det' );
+			const alphaScale = sqrt( max( detBase.div( max( det, EPSILON ) ), 0 ) ).toVar( 'alphaScale' );
+
+			alpha = alpha.mul( isAntialiased !== null ? select( isAntialiased, alphaScale, 1 ) : alphaScale );
+
+		}
+
+		splatColor.assign( vec4( rgb.clamp( 0, 1 ), alpha ) );
 
 		const halfTrace = a.add( c ).mul( 0.5 ).toVar( 'halfTrace' );
-		const radius = sqrt( max( a.sub( c ).mul( 0.5 ).pow2().add( b.mul( b ) ), 0.0000001 ) ).toVar( 'radius' );
-		const lambda1 = max( halfTrace.add( radius ), 0.0000001 ).toVar( 'lambda1' );
-		const lambda2 = max( halfTrace.sub( radius ), 0.0000001 ).toVar( 'lambda2' );
+		const radius = sqrt( max( a.sub( c ).mul( 0.5 ).pow2().add( b.mul( b ) ), EPSILON ) ).toVar( 'radius' );
+		const lambda1 = max( halfTrace.add( radius ), EPSILON ).toVar( 'lambda1' );
+		const lambda2 = max( halfTrace.sub( radius ), EPSILON ).toVar( 'lambda2' );
 		const axis1 = vec2( 1, 0 ).toVar( 'axis1' );
 
 		If( radius.greaterThan( 0.00001 ), () => {
@@ -656,7 +683,7 @@ function createMaterialNodes( buffers, sort, localCameraPosition, recordTransfor
 		const scale1 = min( sqrt( lambda1 ), MAX_SCREEN_SPACE_SPLAT_SIZE ).toVar( 'scale1' );
 		const scale2 = min( sqrt( lambda2 ), MAX_SCREEN_SPACE_SPLAT_SIZE ).toVar( 'scale2' );
 		const offsetPixels = axis1.mul( positionGeometry.x ).mul( scale1 ).add( axis2.mul( positionGeometry.y ).mul( scale2 ) ).toVar( 'offsetPixels' );
-		const offsetNdc = offsetPixels.mul( 2 ).div( screenSize ).toVar( 'offsetNdc' );
+		const offsetNdc = offsetPixels.mul( 2 ).div( cameraViewport.zw ).toVar( 'offsetNdc' );
 		const clip = centerClip.add( vec4( offsetNdc.mul( centerClip.w ), 0, 0 ) ).toVar( 'clip' );
 
 		const clipLimit = centerClip.w.mul( CLIP_XY ).toVar( 'clipLimit' );
@@ -863,6 +890,9 @@ export {
 	packSplatStorage,
 	BIN_COUNT,
 	WORKGROUP_SIZE,
+	RECORD_HIDDEN,
+	RECORD_ANTIALIASED,
+	RECORD_STANDARD,
 	SORT_DIRECTION_THRESHOLD,
 	SPLAT_KERNEL_CUTOFF,
 	MIN_RAYCAST_OPACITY,

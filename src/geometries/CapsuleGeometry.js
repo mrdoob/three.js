@@ -123,11 +123,11 @@ class CapsuleGeometry extends BufferGeometry {
 
 			if ( iy === 0 ) {
 
-				uOffset = 0.5 / radialSegments;
+				uOffset = - 0.5 / radialSegments;
 
 			} else if ( iy === numVerticalSegments ) {
 
-				uOffset = - 0.5 / radialSegments;
+				uOffset = 0.5 / radialSegments;
 
 			}
 

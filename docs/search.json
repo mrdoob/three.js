@@ -373,15 +373,35 @@
 			"kind": "member"
 		},
 		{
+			"title": "ArrayCamera#perCameraFrustumCulled",
+			"kind": "member"
+		},
+		{
 			"title": "ArrayElementNode",
 			"kind": "class"
+		},
+		{
+			"title": "ArrayElementNode#generateAccess",
+			"kind": "function"
 		},
 		{
 			"title": "ArrayElementNode#generateNodeType",
 			"kind": "function"
 		},
 		{
+			"title": "ArrayElementNode#generateStorageAccess",
+			"kind": "function"
+		},
+		{
+			"title": "ArrayElementNode#generateUniformArrayAccess",
+			"kind": "function"
+		},
+		{
 			"title": "ArrayElementNode#getMemberType",
+			"kind": "function"
+		},
+		{
+			"title": "ArrayElementNode#getOutputNode",
 			"kind": "function"
 		},
 		{
@@ -457,7 +477,7 @@
 			"kind": "class"
 		},
 		{
-			"title": "AssignNode#hasDependencies",
+			"title": "AssignNode#isCacheable",
 			"kind": "function"
 		},
 		{
@@ -506,6 +526,14 @@
 		},
 		{
 			"title": "AttributeNode#getAttributeName",
+			"kind": "function"
+		},
+		{
+			"title": "AttributeNode#getContextAttribute",
+			"kind": "function"
+		},
+		{
+			"title": "AttributeNode#getShared",
 			"kind": "function"
 		},
 		{
@@ -781,15 +809,15 @@
 			"kind": "class"
 		},
 		{
-			"title": "Backend#_getQueryPool",
-			"kind": "function"
-		},
-		{
 			"title": "Backend#beginCompute",
 			"kind": "function"
 		},
 		{
 			"title": "Backend#beginRender",
+			"kind": "function"
+		},
+		{
+			"title": "Backend#beginTimer",
 			"kind": "function"
 		},
 		{
@@ -833,6 +861,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "Backend#createIndirectStorageAttribute",
+			"kind": "function"
+		},
+		{
 			"title": "Backend#createNodeBuilder",
 			"kind": "function"
 		},
@@ -853,6 +885,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "Backend#createTimestampQueryPool",
+			"kind": "function"
+		},
+		{
 			"title": "Backend#createUniformBuffer",
 			"kind": "function"
 		},
@@ -869,7 +905,19 @@
 			"kind": "function"
 		},
 		{
+			"title": "Backend#deleteVertexState",
+			"kind": "function"
+		},
+		{
 			"title": "Backend#destroyAttribute",
+			"kind": "function"
+		},
+		{
+			"title": "Backend#destroyCanvasTarget",
+			"kind": "function"
+		},
+		{
+			"title": "Backend#destroyPipeline",
 			"kind": "function"
 		},
 		{
@@ -901,6 +949,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "Backend#endTimer",
+			"kind": "function"
+		},
+		{
 			"title": "Backend#finishCompute",
 			"kind": "function"
 		},
@@ -921,6 +973,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "Backend#getBufferAttribute",
+			"kind": "function"
+		},
+		{
 			"title": "Backend#getClearColor",
 			"kind": "function"
 		},
@@ -937,15 +993,11 @@
 			"kind": "function"
 		},
 		{
+			"title": "Backend#getOcclusionData",
+			"kind": "function"
+		},
+		{
 			"title": "Backend#getRenderCacheKey",
-			"kind": "function"
-		},
-		{
-			"title": "Backend#getTimestamp",
-			"kind": "function"
-		},
-		{
-			"title": "Backend#getTimestampFrames",
 			"kind": "function"
 		},
 		{
@@ -971,10 +1023,6 @@
 		{
 			"title": "Backend#hasTimestamp",
 			"kind": "member"
-		},
-		{
-			"title": "Backend#hasTimestampQuery",
-			"kind": "function"
 		},
 		{
 			"title": "Backend#init",
@@ -1005,7 +1053,7 @@
 			"kind": "function"
 		},
 		{
-			"title": "Backend#resolveTimestampsAsync",
+			"title": "Backend#resolveTimestamps",
 			"kind": "function"
 		},
 		{
@@ -1022,10 +1070,6 @@
 		},
 		{
 			"title": "Backend#timestampQueryPool",
-			"kind": "member"
-		},
-		{
-			"title": "Backend#trackTimestamp",
 			"kind": "member"
 		},
 		{
@@ -1805,6 +1849,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "BufferAttributeNode#getObjectAttribute",
+			"kind": "function"
+		},
+		{
 			"title": "BufferAttributeNode#global",
 			"kind": "member"
 		},
@@ -2071,6 +2119,10 @@
 		{
 			"title": "BumpMapNode",
 			"kind": "class"
+		},
+		{
+			"title": "BumpMapNode#normalNode",
+			"kind": "member"
 		},
 		{
 			"title": "BumpMapNode#scaleNode",
@@ -2773,7 +2825,7 @@
 			"kind": "function"
 		},
 		{
-			"title": "ContextNode#getScope",
+			"title": "ContextNode#isDeadCode",
 			"kind": "function"
 		},
 		{
@@ -2945,12 +2997,12 @@
 			"kind": "function"
 		},
 		{
-			"title": "CubeTextureNode#setUpdateMatrix",
+			"title": "CubeTextureNode#setupUV",
 			"kind": "function"
 		},
 		{
-			"title": "CubeTextureNode#setupUV",
-			"kind": "function"
+			"title": "CubeTextureNode#updateMatrix",
+			"kind": "member"
 		},
 		{
 			"title": "CubicBezierCurve",
@@ -3106,6 +3158,14 @@
 		},
 		{
 			"title": "CurvePath#getPoint",
+			"kind": "function"
+		},
+		{
+			"title": "CurvePath#getPoints",
+			"kind": "function"
+		},
+		{
+			"title": "CurvePath#getSpacedPoints",
 			"kind": "function"
 		},
 		{
@@ -3271,6 +3331,26 @@
 		{
 			"title": "DataUtils",
 			"kind": "class"
+		},
+		{
+			"title": "DeferredNode",
+			"kind": "class"
+		},
+		{
+			"title": "DeferredNode#getOutputNode",
+			"kind": "function"
+		},
+		{
+			"title": "DeferredNode#name",
+			"kind": "member"
+		},
+		{
+			"title": "DeferredNode#node",
+			"kind": "member"
+		},
+		{
+			"title": "DeferredNode#params",
+			"kind": "member"
 		},
 		{
 			"title": "DepthTexture",
@@ -3713,6 +3793,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "FrustumArray#getFrustum",
+			"kind": "function"
+		},
+		{
 			"title": "FrustumArray#intersectsBox",
 			"kind": "function"
 		},
@@ -3753,6 +3837,14 @@
 			"kind": "function"
 		},
 		{
+			"title": "FunctionCallNode#isPure",
+			"kind": "function"
+		},
+		{
+			"title": "FunctionCallNode#isSetup",
+			"kind": "function"
+		},
+		{
 			"title": "FunctionCallNode#parameters",
 			"kind": "member"
 		},
@@ -3778,6 +3870,10 @@
 		},
 		{
 			"title": "FunctionNode#getNodeFunction",
+			"kind": "function"
+		},
+		{
+			"title": "FunctionNode#isPure",
 			"kind": "function"
 		},
 		{
@@ -3869,6 +3965,10 @@
 			"kind": "class"
 		},
 		{
+			"title": "GLSLNodeBuilder#addSamplerNode",
+			"kind": "function"
+		},
+		{
 			"title": "GLSLNodeBuilder#buildCode",
 			"kind": "function"
 		},
@@ -3879,6 +3979,10 @@
 		{
 			"title": "GLSLNodeBuilder#builtins",
 			"kind": "member"
+		},
+		{
+			"title": "GLSLNodeBuilder#enableDualSourceBlending",
+			"kind": "function"
 		},
 		{
 			"title": "GLSLNodeBuilder#enableExtension",
@@ -3893,8 +3997,20 @@
 			"kind": "function"
 		},
 		{
+			"title": "GLSLNodeBuilder#enableShaderF16",
+			"kind": "function"
+		},
+		{
+			"title": "GLSLNodeBuilder#enableSubGroups",
+			"kind": "function"
+		},
+		{
 			"title": "GLSLNodeBuilder#extensions",
 			"kind": "member"
+		},
+		{
+			"title": "GLSLNodeBuilder#generateConstStatement",
+			"kind": "function"
 		},
 		{
 			"title": "GLSLNodeBuilder#generatePBO",
@@ -3934,6 +4050,10 @@
 		},
 		{
 			"title": "GLSLNodeBuilder#generateTextureSize",
+			"kind": "function"
+		},
+		{
+			"title": "GLSLNodeBuilder#generateVarStatement",
 			"kind": "function"
 		},
 		{
@@ -4021,11 +4141,19 @@
 			"kind": "function"
 		},
 		{
+			"title": "GLSLNodeBuilder#getTextureParameters",
+			"kind": "function"
+		},
+		{
 			"title": "GLSLNodeBuilder#getTransforms",
 			"kind": "function"
 		},
 		{
 			"title": "GLSLNodeBuilder#getTypeFromAttribute",
+			"kind": "function"
+		},
+		{
+			"title": "GLSLNodeBuilder#getUniformBufferName",
 			"kind": "function"
 		},
 		{
@@ -4038,6 +4166,10 @@
 		},
 		{
 			"title": "GLSLNodeBuilder#getVaryings",
+			"kind": "function"
+		},
+		{
+			"title": "GLSLNodeBuilder#getVectorSelect",
 			"kind": "function"
 		},
 		{
@@ -4091,6 +4223,22 @@
 		{
 			"title": "GLSLNodeParser#parseFunction",
 			"kind": "function"
+		},
+		{
+			"title": "GPUTimer",
+			"kind": "class"
+		},
+		{
+			"title": "GPUTimer#begin",
+			"kind": "function"
+		},
+		{
+			"title": "GPUTimer#end",
+			"kind": "function"
+		},
+		{
+			"title": "GPUTimer#renderer",
+			"kind": "member"
 		},
 		{
 			"title": "GridHelper",
@@ -4241,6 +4389,14 @@
 			"kind": "member"
 		},
 		{
+			"title": "Info#beginCompute",
+			"kind": "function"
+		},
+		{
+			"title": "Info#beginRender",
+			"kind": "function"
+		},
+		{
 			"title": "Info#calls",
 			"kind": "member"
 		},
@@ -4281,6 +4437,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "Info#currentCall",
+			"kind": "member"
+		},
+		{
 			"title": "Info#destroyAttribute",
 			"kind": "function"
 		},
@@ -4305,6 +4465,14 @@
 			"kind": "function"
 		},
 		{
+			"title": "Info#finishCompute",
+			"kind": "function"
+		},
+		{
+			"title": "Info#finishRender",
+			"kind": "function"
+		},
+		{
 			"title": "Info#frame",
 			"kind": "member"
 		},
@@ -4321,7 +4489,15 @@
 			"kind": "function"
 		},
 		{
+			"title": "Info#resources",
+			"kind": "member"
+		},
+		{
 			"title": "Info#update",
+			"kind": "function"
+		},
+		{
+			"title": "Info#updateTexture",
 			"kind": "function"
 		},
 		{
@@ -4425,10 +4601,6 @@
 			"kind": "function"
 		},
 		{
-			"title": "InspectorNode#setup",
-			"kind": "function"
-		},
-		{
 			"title": "InspectorNode#update",
 			"kind": "function"
 		},
@@ -4506,6 +4678,10 @@
 		},
 		{
 			"title": "InstancedMesh#morphTexture",
+			"kind": "member"
+		},
+		{
+			"title": "InstancedMesh#previousMorphTexture",
 			"kind": "member"
 		},
 		{
@@ -4901,6 +5077,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "LOD#getTransitionProgress",
+			"kind": "function"
+		},
+		{
 			"title": "LOD#levels",
 			"kind": "member"
 		},
@@ -4911,6 +5091,10 @@
 		{
 			"title": "LOD#removeLevel",
 			"kind": "function"
+		},
+		{
+			"title": "LOD#transition",
+			"kind": "member"
 		},
 		{
 			"title": "LOD#update",
@@ -4989,14 +5173,6 @@
 			"kind": "class"
 		},
 		{
-			"title": "LightProbeNode#lightProbe",
-			"kind": "member"
-		},
-		{
-			"title": "LightProbeNode#update",
-			"kind": "function"
-		},
-		{
 			"title": "LightShadow",
 			"kind": "class"
 		},
@@ -5031,6 +5207,10 @@
 		{
 			"title": "LightShadow#dispose",
 			"kind": "function"
+		},
+		{
+			"title": "LightShadow#filterNode",
+			"kind": "member"
 		},
 		{
 			"title": "LightShadow#getCamera",
@@ -5086,6 +5266,10 @@
 		},
 		{
 			"title": "LightShadow#radius",
+			"kind": "member"
+		},
+		{
+			"title": "LightShadow#shadowNode",
 			"kind": "member"
 		},
 		{
@@ -5145,6 +5329,14 @@
 			"kind": "function"
 		},
 		{
+			"title": "LightingModel#indirectRadiance",
+			"kind": "function"
+		},
+		{
+			"title": "LightingModel#isRequired",
+			"kind": "function"
+		},
+		{
 			"title": "LightingModel#start",
 			"kind": "function"
 		},
@@ -5155,10 +5347,6 @@
 		{
 			"title": "LightsNode",
 			"kind": "class"
-		},
-		{
-			"title": "LightsNode#analyze",
-			"kind": "function"
 		},
 		{
 			"title": "LightsNode#customCacheKey",
@@ -5505,6 +5693,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "Loader#cache",
+			"kind": "member"
+		},
+		{
 			"title": "Loader#crossOrigin",
 			"kind": "member"
 		},
@@ -5529,6 +5721,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "Loader#priority",
+			"kind": "member"
+		},
+		{
 			"title": "Loader#requestHeader",
 			"kind": "member"
 		},
@@ -5537,11 +5733,19 @@
 			"kind": "member"
 		},
 		{
+			"title": "Loader#setCache",
+			"kind": "function"
+		},
+		{
 			"title": "Loader#setCrossOrigin",
 			"kind": "function"
 		},
 		{
 			"title": "Loader#setPath",
+			"kind": "function"
+		},
+		{
+			"title": "Loader#setPriority",
 			"kind": "function"
 		},
 		{
@@ -6341,6 +6545,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "Mesh#getVertexAttribute",
+			"kind": "function"
+		},
+		{
 			"title": "Mesh#getVertexPosition",
 			"kind": "function"
 		},
@@ -6665,6 +6873,10 @@
 			"kind": "class"
 		},
 		{
+			"title": "MeshLambertNodeMaterial#emissiveNode",
+			"kind": "member"
+		},
+		{
 			"title": "MeshLambertNodeMaterial#lights",
 			"kind": "member"
 		},
@@ -6949,6 +7161,10 @@
 			"kind": "class"
 		},
 		{
+			"title": "MeshPhongNodeMaterial#emissiveNode",
+			"kind": "member"
+		},
+		{
 			"title": "MeshPhongNodeMaterial#lights",
 			"kind": "member"
 		},
@@ -7021,6 +7237,14 @@
 			"kind": "member"
 		},
 		{
+			"title": "MeshPhysicalMaterial#diffuseRoughness",
+			"kind": "member"
+		},
+		{
+			"title": "MeshPhysicalMaterial#diffuseRoughnessMap",
+			"kind": "member"
+		},
+		{
 			"title": "MeshPhysicalMaterial#dispersion",
 			"kind": "member"
 		},
@@ -7042,6 +7266,14 @@
 		},
 		{
 			"title": "MeshPhysicalMaterial#iridescenceThicknessMap",
+			"kind": "member"
+		},
+		{
+			"title": "MeshPhysicalMaterial#iridescenceThicknessMaximum",
+			"kind": "member"
+		},
+		{
+			"title": "MeshPhysicalMaterial#iridescenceThicknessMinimum",
 			"kind": "member"
 		},
 		{
@@ -7137,6 +7369,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "MeshPhysicalNodeMaterial#diffuseRoughnessNode",
+			"kind": "member"
+		},
+		{
 			"title": "MeshPhysicalNodeMaterial#dispersionNode",
 			"kind": "member"
 		},
@@ -7206,6 +7442,10 @@
 		},
 		{
 			"title": "MeshPhysicalNodeMaterial#useClearcoat",
+			"kind": "member"
+		},
+		{
+			"title": "MeshPhysicalNodeMaterial#useDiffuseRoughness",
 			"kind": "member"
 		},
 		{
@@ -7533,6 +7773,10 @@
 			"kind": "class"
 		},
 		{
+			"title": "MeshToonNodeMaterial#emissiveNode",
+			"kind": "member"
+		},
+		{
 			"title": "MeshToonNodeMaterial#lights",
 			"kind": "member"
 		},
@@ -7555,6 +7799,10 @@
 		{
 			"title": "Node#analyze",
 			"kind": "function"
+		},
+		{
+			"title": "Node#assignable",
+			"kind": "member"
 		},
 		{
 			"title": "Node#build",
@@ -7609,10 +7857,6 @@
 			"kind": "function"
 		},
 		{
-			"title": "Node#getScope",
-			"kind": "function"
-		},
-		{
 			"title": "Node#getSerializeChildren",
 			"kind": "function"
 		},
@@ -7639,6 +7883,22 @@
 		{
 			"title": "Node#id",
 			"kind": "member"
+		},
+		{
+			"title": "Node#isAssign",
+			"kind": "function"
+		},
+		{
+			"title": "Node#isAssignable",
+			"kind": "function"
+		},
+		{
+			"title": "Node#isCacheable",
+			"kind": "function"
+		},
+		{
+			"title": "Node#isDeadCode",
+			"kind": "function"
 		},
 		{
 			"title": "Node#isGlobal",
@@ -7691,6 +7951,10 @@
 		{
 			"title": "Node#stackTrace",
 			"kind": "member"
+		},
+		{
+			"title": "Node#toAssignable",
+			"kind": "function"
 		},
 		{
 			"title": "Node#toJSON",
@@ -7769,6 +8033,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "NodeBuilder#addCode",
+			"kind": "function"
+		},
+		{
 			"title": "NodeBuilder#addContext",
 			"kind": "function"
 		},
@@ -7778,10 +8046,6 @@
 		},
 		{
 			"title": "NodeBuilder#addFlowCode",
-			"kind": "function"
-		},
-		{
-			"title": "NodeBuilder#addFlowCodeHierarchy",
 			"kind": "function"
 		},
 		{
@@ -7797,11 +8061,11 @@
 			"kind": "function"
 		},
 		{
-			"title": "NodeBuilder#addLineFlowCodeBlock",
+			"title": "NodeBuilder#addNode",
 			"kind": "function"
 		},
 		{
-			"title": "NodeBuilder#addNode",
+			"title": "NodeBuilder#addSamplerNode",
 			"kind": "function"
 		},
 		{
@@ -7838,10 +8102,6 @@
 		},
 		{
 			"title": "NodeBuilder#build",
-			"kind": "function"
-		},
-		{
-			"title": "NodeBuilder#buildAsync",
 			"kind": "function"
 		},
 		{
@@ -7901,6 +8161,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "NodeBuilder#createBlock",
+			"kind": "function"
+		},
+		{
 			"title": "NodeBuilder#createCubeRenderTarget",
 			"kind": "function"
 		},
@@ -7921,11 +8185,31 @@
 			"kind": "member"
 		},
 		{
+			"title": "NodeBuilder#declareBeforeBlock",
+			"kind": "function"
+		},
+		{
+			"title": "NodeBuilder#enableDualSourceBlending",
+			"kind": "function"
+		},
+		{
+			"title": "NodeBuilder#enableShaderF16",
+			"kind": "function"
+		},
+		{
+			"title": "NodeBuilder#enableSubGroups",
+			"kind": "function"
+		},
+		{
 			"title": "NodeBuilder#environmentNode",
 			"kind": "member"
 		},
 		{
 			"title": "NodeBuilder#flow",
+			"kind": "member"
+		},
+		{
+			"title": "NodeBuilder#flowBlock",
 			"kind": "member"
 		},
 		{
@@ -7989,6 +8273,14 @@
 			"kind": "function"
 		},
 		{
+			"title": "NodeBuilder#generateConstStatement",
+			"kind": "function"
+		},
+		{
+			"title": "NodeBuilder#generateLetStatement",
+			"kind": "function"
+		},
+		{
 			"title": "NodeBuilder#generateStruct",
 			"kind": "function"
 		},
@@ -8002,6 +8294,10 @@
 		},
 		{
 			"title": "NodeBuilder#generateTextureSize",
+			"kind": "function"
+		},
+		{
+			"title": "NodeBuilder#generateVarStatement",
 			"kind": "function"
 		},
 		{
@@ -8081,6 +8377,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "NodeBuilder#getDeclarationName",
+			"kind": "function"
+		},
+		{
 			"title": "NodeBuilder#getDrawIndex",
 			"kind": "function"
 		},
@@ -8101,6 +8401,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "NodeBuilder#getFunctionNode",
+			"kind": "function"
+		},
+		{
 			"title": "NodeBuilder#getFunctionOperator",
 			"kind": "function"
 		},
@@ -8114,6 +8418,10 @@
 		},
 		{
 			"title": "NodeBuilder#getIntegerType",
+			"kind": "function"
+		},
+		{
+			"title": "NodeBuilder#getInvocationSubgroupIndex",
 			"kind": "function"
 		},
 		{
@@ -8145,6 +8453,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "NodeBuilder#getPromotedComponentType",
+			"kind": "function"
+		},
+		{
 			"title": "NodeBuilder#getPropertyName",
 			"kind": "function"
 		},
@@ -8154,10 +8466,6 @@
 		},
 		{
 			"title": "NodeBuilder#getSharedContext",
-			"kind": "function"
-		},
-		{
-			"title": "NodeBuilder#getSharedDataFromNode",
 			"kind": "function"
 		},
 		{
@@ -8181,7 +8489,19 @@
 			"kind": "function"
 		},
 		{
+			"title": "NodeBuilder#getSubgroupIndex",
+			"kind": "function"
+		},
+		{
+			"title": "NodeBuilder#getSubgroupSize",
+			"kind": "function"
+		},
+		{
 			"title": "NodeBuilder#getTernary",
+			"kind": "function"
+		},
+		{
+			"title": "NodeBuilder#getTextureParameters",
 			"kind": "function"
 		},
 		{
@@ -8241,6 +8561,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "NodeBuilder#getVectorSelect",
+			"kind": "function"
+		},
+		{
 			"title": "NodeBuilder#getVectorType",
 			"kind": "function"
 		},
@@ -8253,11 +8577,19 @@
 			"kind": "member"
 		},
 		{
+			"title": "NodeBuilder#globalVars",
+			"kind": "member"
+		},
+		{
 			"title": "NodeBuilder#hardwareClipping",
 			"kind": "member"
 		},
 		{
 			"title": "NodeBuilder#hasGeometryAttribute",
+			"kind": "function"
+		},
+		{
+			"title": "NodeBuilder#hasReadUsage",
 			"kind": "function"
 		},
 		{
@@ -8301,6 +8633,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "NodeBuilder#isGlobalVariable",
+			"kind": "function"
+		},
+		{
 			"title": "NodeBuilder#isInteger",
 			"kind": "function"
 		},
@@ -8318,6 +8654,10 @@
 		},
 		{
 			"title": "NodeBuilder#isReservedKeyword",
+			"kind": "function"
+		},
+		{
+			"title": "NodeBuilder#isScalar",
 			"kind": "function"
 		},
 		{
@@ -8346,6 +8686,10 @@
 		},
 		{
 			"title": "NodeBuilder#object",
+			"kind": "member"
+		},
+		{
+			"title": "NodeBuilder#objectSpecific",
 			"kind": "member"
 		},
 		{
@@ -8391,6 +8735,10 @@
 		{
 			"title": "NodeBuilder#renderer",
 			"kind": "member"
+		},
+		{
+			"title": "NodeBuilder#resolveNode",
+			"kind": "function"
 		},
 		{
 			"title": "NodeBuilder#scene",
@@ -8765,6 +9113,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "NodeMaterial#lightMapNode",
+			"kind": "member"
+		},
+		{
 			"title": "NodeMaterial#lights",
 			"kind": "member"
 		},
@@ -8913,6 +9265,34 @@
 			"kind": "member"
 		},
 		{
+			"title": "NodeMaterialInstance",
+			"kind": "class"
+		},
+		{
+			"title": "NodeMaterialInstance#build",
+			"kind": "function"
+		},
+		{
+			"title": "NodeMaterialInstance#clone",
+			"kind": "function"
+		},
+		{
+			"title": "NodeMaterialInstance#copy",
+			"kind": "function"
+		},
+		{
+			"title": "NodeMaterialInstance#customProgramCacheKey",
+			"kind": "function"
+		},
+		{
+			"title": "NodeMaterialInstance#nodeMaterial",
+			"kind": "member"
+		},
+		{
+			"title": "NodeMaterialInstance#version",
+			"kind": "member"
+		},
+		{
 			"title": "NodeMaterialLoader",
 			"kind": "class"
 		},
@@ -8953,6 +9333,14 @@
 			"kind": "function"
 		},
 		{
+			"title": "NodeMaterialObserver#equalsMaterialData",
+			"kind": "function"
+		},
+		{
+			"title": "NodeMaterialObserver#equalsTextureTransform",
+			"kind": "function"
+		},
+		{
 			"title": "NodeMaterialObserver#firstInitialization",
 			"kind": "function"
 		},
@@ -8977,6 +9365,18 @@
 			"kind": "function"
 		},
 		{
+			"title": "NodeMaterialObserver#getOutputTarget",
+			"kind": "function"
+		},
+		{
+			"title": "NodeMaterialObserver#getOutputTargetData",
+			"kind": "function"
+		},
+		{
+			"title": "NodeMaterialObserver#getPropertyData",
+			"kind": "function"
+		},
+		{
 			"title": "NodeMaterialObserver#getRenderObjectData",
 			"kind": "function"
 		},
@@ -8985,8 +9385,20 @@
 			"kind": "function"
 		},
 		{
+			"title": "NodeMaterialObserver#getTexturePropertyData",
+			"kind": "function"
+		},
+		{
+			"title": "NodeMaterialObserver#getTextureTransformData",
+			"kind": "function"
+		},
+		{
 			"title": "NodeMaterialObserver#hasAnimation",
 			"kind": "member"
+		},
+		{
+			"title": "NodeMaterialObserver#hasDisposedAttributes",
+			"kind": "function"
 		},
 		{
 			"title": "NodeMaterialObserver#hasDynamicInstancing",
@@ -9093,7 +9505,15 @@
 			"kind": "class"
 		},
 		{
+			"title": "NodeVar#addressSpace",
+			"kind": "member"
+		},
+		{
 			"title": "NodeVar#count",
+			"kind": "member"
+		},
+		{
+			"title": "NodeVar#local",
 			"kind": "member"
 		},
 		{
@@ -9629,10 +10049,6 @@
 			"kind": "class"
 		},
 		{
-			"title": "OverrideContextNode#getFlowContextData",
-			"kind": "function"
-		},
-		{
 			"title": "PMREMGenerator",
 			"kind": "class"
 		},
@@ -9893,6 +10309,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "PassTextureNode#updateMatrix",
+			"kind": "member"
+		},
+		{
 			"title": "Path",
 			"kind": "class"
 		},
@@ -10069,6 +10489,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "PhysicalLightingModel#diffuseRoughness",
+			"kind": "member"
+		},
+		{
 			"title": "PhysicalLightingModel#direct",
 			"kind": "function"
 		},
@@ -10081,6 +10505,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "PhysicalLightingModel#eonDirectionalAlbedo",
+			"kind": "member"
+		},
+		{
 			"title": "PhysicalLightingModel#finish",
 			"kind": "function"
 		},
@@ -10090,6 +10518,10 @@
 		},
 		{
 			"title": "PhysicalLightingModel#indirectDiffuse",
+			"kind": "function"
+		},
+		{
+			"title": "PhysicalLightingModel#indirectRadiance",
 			"kind": "function"
 		},
 		{
@@ -10135,6 +10567,10 @@
 		{
 			"title": "PhysicalLightingModel#start",
 			"kind": "function"
+		},
+		{
+			"title": "PhysicalLightingModel#totalScatteringDielectric",
+			"kind": "member"
 		},
 		{
 			"title": "PhysicalLightingModel#transmission",
@@ -11093,16 +11529,44 @@
 			"kind": "member"
 		},
 		{
+			"title": "ReferenceAttributeNode",
+			"kind": "class"
+		},
+		{
+			"title": "ReferenceAttributeNode#generateNodeType",
+			"kind": "function"
+		},
+		{
+			"title": "ReferenceAttributeNode#getAttribute",
+			"kind": "function"
+		},
+		{
+			"title": "ReferenceAttributeNode#getValueFromReference",
+			"kind": "function"
+		},
+		{
+			"title": "ReferenceAttributeNode#object",
+			"kind": "member"
+		},
+		{
+			"title": "ReferenceAttributeNode#properties",
+			"kind": "member"
+		},
+		{
+			"title": "ReferenceAttributeNode#property",
+			"kind": "member"
+		},
+		{
+			"title": "ReferenceAttributeNode#setup",
+			"kind": "function"
+		},
+		{
 			"title": "ReferenceBaseNode",
 			"kind": "class"
 		},
 		{
 			"title": "ReferenceBaseNode#count",
 			"kind": "member"
-		},
-		{
-			"title": "ReferenceBaseNode#element",
-			"kind": "function"
 		},
 		{
 			"title": "ReferenceBaseNode#generateNodeType",
@@ -11169,28 +11633,12 @@
 			"kind": "function"
 		},
 		{
-			"title": "ReferenceElementNode",
-			"kind": "class"
-		},
-		{
-			"title": "ReferenceElementNode#generateNodeType",
-			"kind": "function"
-		},
-		{
-			"title": "ReferenceElementNode#referenceNode",
-			"kind": "member"
-		},
-		{
 			"title": "ReferenceNode",
 			"kind": "class"
 		},
 		{
 			"title": "ReferenceNode#count",
 			"kind": "member"
-		},
-		{
-			"title": "ReferenceNode#element",
-			"kind": "function"
 		},
 		{
 			"title": "ReferenceNode#generateNodeType",
@@ -11289,6 +11737,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "ReflectorNode#updateMatrix",
+			"kind": "member"
+		},
+		{
 			"title": "RenderOutputNode",
 			"kind": "class"
 		},
@@ -11297,11 +11749,19 @@
 			"kind": "member"
 		},
 		{
+			"title": "RenderOutputNode#dithering",
+			"kind": "member"
+		},
+		{
 			"title": "RenderOutputNode#getToneMapping",
 			"kind": "function"
 		},
 		{
 			"title": "RenderOutputNode#outputColorSpace",
+			"kind": "member"
+		},
+		{
+			"title": "RenderOutputNode#premultipliedAlpha",
 			"kind": "member"
 		},
 		{
@@ -11545,6 +12005,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "Renderer#currentDithering",
+			"kind": "member"
+		},
+		{
 			"title": "Renderer#currentSamples",
 			"kind": "member"
 		},
@@ -11565,7 +12029,19 @@
 			"kind": "function"
 		},
 		{
+			"title": "Renderer#dithering",
+			"kind": "member"
+		},
+		{
 			"title": "Renderer#domElement",
+			"kind": "member"
+		},
+		{
+			"title": "Renderer#drawingPipeline",
+			"kind": "member"
+		},
+		{
+			"title": "Renderer#frameAutoUpdate",
 			"kind": "member"
 		},
 		{
@@ -11582,6 +12058,10 @@
 		},
 		{
 			"title": "Renderer#getArrayBufferAsync",
+			"kind": "function"
+		},
+		{
+			"title": "Renderer#getBackgroundBlurGenerator",
 			"kind": "function"
 		},
 		{
@@ -11630,6 +12110,10 @@
 		},
 		{
 			"title": "Renderer#getOutputRenderTarget",
+			"kind": "function"
+		},
+		{
+			"title": "Renderer#getPMREMGenerator",
 			"kind": "function"
 		},
 		{
@@ -11769,6 +12253,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "Renderer#resolveTimestampsAsync",
+			"kind": "function"
+		},
+		{
 			"title": "Renderer#reversedDepthBuffer",
 			"kind": "member"
 		},
@@ -11871,6 +12359,10 @@
 		{
 			"title": "Renderer#transparent",
 			"kind": "member"
+		},
+		{
+			"title": "Renderer#updateFrame",
+			"kind": "function"
 		},
 		{
 			"title": "Renderer#waitForGPU",
@@ -11997,22 +12489,6 @@
 			"kind": "member"
 		},
 		{
-			"title": "ScreenNode",
-			"kind": "class"
-		},
-		{
-			"title": "ScreenNode#generateNodeType",
-			"kind": "function"
-		},
-		{
-			"title": "ScreenNode#scope",
-			"kind": "member"
-		},
-		{
-			"title": "ScreenNode#update",
-			"kind": "function"
-		},
-		{
 			"title": "SetNode",
 			"kind": "class"
 		},
@@ -12129,12 +12605,28 @@
 			"kind": "member"
 		},
 		{
+			"title": "ShadowBaseNode#needsRefresh",
+			"kind": "function"
+		},
+		{
 			"title": "ShadowBaseNode#setupShadowPosition",
+			"kind": "function"
+		},
+		{
+			"title": "ShadowBaseNode#shadow",
+			"kind": "member"
+		},
+		{
+			"title": "ShadowBaseNode#updateBefore",
 			"kind": "function"
 		},
 		{
 			"title": "ShadowBaseNode#updateBeforeType",
 			"kind": "member"
+		},
+		{
+			"title": "ShadowBaseNode#updateShadow",
+			"kind": "function"
 		},
 		{
 			"title": "ShadowMaskModel",
@@ -12205,16 +12697,8 @@
 			"kind": "function"
 		},
 		{
-			"title": "ShadowNode#shadow",
-			"kind": "member"
-		},
-		{
 			"title": "ShadowNode#shadowMap",
 			"kind": "member"
-		},
-		{
-			"title": "ShadowNode#updateBefore",
-			"kind": "function"
 		},
 		{
 			"title": "ShadowNode#updateShadow",
@@ -12383,6 +12867,14 @@
 		{
 			"title": "Skeleton#pose",
 			"kind": "function"
+		},
+		{
+			"title": "Skeleton#previousBoneMatrices",
+			"kind": "member"
+		},
+		{
+			"title": "Skeleton#previousBoneTexture",
+			"kind": "member"
 		},
 		{
 			"title": "Skeleton#toJSON",
@@ -12693,10 +13185,6 @@
 			"kind": "function"
 		},
 		{
-			"title": "SplitNode#getScope",
-			"kind": "function"
-		},
-		{
 			"title": "SplitNode#getVectorLength",
 			"kind": "function"
 		},
@@ -12933,6 +13421,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "StackNode#isPure",
+			"kind": "function"
+		},
+		{
 			"title": "StackNode#nodes",
 			"kind": "member"
 		},
@@ -12942,6 +13434,10 @@
 		},
 		{
 			"title": "StackNode#parent",
+			"kind": "member"
+		},
+		{
+			"title": "StackNode#unusedCalls",
 			"kind": "member"
 		},
 		{
@@ -12958,6 +13454,62 @@
 		},
 		{
 			"title": "StackTrace#stack",
+			"kind": "member"
+		},
+		{
+			"title": "StandardDrawingPipeline",
+			"kind": "class"
+		},
+		{
+			"title": "StandardDrawingPipeline#_bundleDepth",
+			"kind": "member"
+		},
+		{
+			"title": "StandardDrawingPipeline#_frustum",
+			"kind": "member"
+		},
+		{
+			"title": "StandardDrawingPipeline#_frustumArray",
+			"kind": "member"
+		},
+		{
+			"title": "StandardDrawingPipeline#_projScreenMatrix",
+			"kind": "member"
+		},
+		{
+			"title": "StandardDrawingPipeline#begin",
+			"kind": "function"
+		},
+		{
+			"title": "StandardDrawingPipeline#beginRenderList",
+			"kind": "function"
+		},
+		{
+			"title": "StandardDrawingPipeline#dispose",
+			"kind": "function"
+		},
+		{
+			"title": "StandardDrawingPipeline#finishRenderList",
+			"kind": "function"
+		},
+		{
+			"title": "StandardDrawingPipeline#isCulled",
+			"kind": "function"
+		},
+		{
+			"title": "StandardDrawingPipeline#prepareAsync",
+			"kind": "function"
+		},
+		{
+			"title": "StandardDrawingPipeline#project",
+			"kind": "function"
+		},
+		{
+			"title": "StandardDrawingPipeline#pushRenderItem",
+			"kind": "function"
+		},
+		{
+			"title": "StandardDrawingPipeline#renderer",
 			"kind": "member"
 		},
 		{
@@ -13013,19 +13565,15 @@
 			"kind": "member"
 		},
 		{
+			"title": "Storage3DTexture#mipmapsAutoUpdate",
+			"kind": "member"
+		},
+		{
 			"title": "Storage3DTexture#setSize",
 			"kind": "function"
 		},
 		{
 			"title": "Storage3DTexture#wrapR",
-			"kind": "member"
-		},
-		{
-			"title": "StorageArrayElementNode",
-			"kind": "class"
-		},
-		{
-			"title": "StorageArrayElementNode#storageBufferNode",
 			"kind": "member"
 		},
 		{
@@ -13045,6 +13593,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "StorageArrayTexture#mipmapsAutoUpdate",
+			"kind": "member"
+		},
+		{
 			"title": "StorageArrayTexture#setSize",
 			"kind": "function"
 		},
@@ -13061,10 +13613,6 @@
 			"kind": "member"
 		},
 		{
-			"title": "StorageBufferNode#element",
-			"kind": "function"
-		},
-		{
 			"title": "StorageBufferNode#generate",
 			"kind": "function"
 		},
@@ -13074,10 +13622,6 @@
 		},
 		{
 			"title": "StorageBufferNode#getAttributeData",
-			"kind": "function"
-		},
-		{
-			"title": "StorageBufferNode#getHash",
 			"kind": "function"
 		},
 		{
@@ -13125,6 +13669,10 @@
 			"kind": "class"
 		},
 		{
+			"title": "StorageStructNode",
+			"kind": "class"
+		},
+		{
 			"title": "StorageTexture",
 			"kind": "class"
 		},
@@ -13138,10 +13686,6 @@
 		},
 		{
 			"title": "StorageTexture#minFilter",
-			"kind": "member"
-		},
-		{
-			"title": "StorageTexture#mipmapsAutoUpdate",
 			"kind": "member"
 		},
 		{
@@ -13162,10 +13706,6 @@
 		},
 		{
 			"title": "StorageTexture3DNode#getDefaultUV",
-			"kind": "function"
-		},
-		{
-			"title": "StorageTexture3DNode#setUpdateMatrix",
 			"kind": "function"
 		},
 		{
@@ -13227,6 +13767,10 @@
 		{
 			"title": "StorageTextureNode#toWriteOnly",
 			"kind": "function"
+		},
+		{
+			"title": "StorageTextureNode#updateMatrix",
+			"kind": "member"
 		},
 		{
 			"title": "StringKeyframeTrack",
@@ -13409,6 +13953,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "Texture#mipmapsAutoUpdate",
+			"kind": "member"
+		},
+		{
 			"title": "Texture#name",
 			"kind": "member"
 		},
@@ -13533,8 +14081,8 @@
 			"kind": "function"
 		},
 		{
-			"title": "Texture3DNode#setUpdateMatrix",
-			"kind": "function"
+			"title": "Texture3DNode#updateMatrix",
+			"kind": "member"
 		},
 		{
 			"title": "TextureLoader",
@@ -13571,6 +14119,10 @@
 		{
 			"title": "TextureNode#compareNode",
 			"kind": "member"
+		},
+		{
+			"title": "TextureNode#customCacheKey",
+			"kind": "function"
 		},
 		{
 			"title": "TextureNode#depth",
@@ -13657,6 +14209,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "TextureNode#mergeable",
+			"kind": "member"
+		},
+		{
 			"title": "TextureNode#offset",
 			"kind": "function"
 		},
@@ -13697,20 +14253,12 @@
 			"kind": "function"
 		},
 		{
-			"title": "TextureNode#update",
-			"kind": "function"
-		},
-		{
 			"title": "TextureNode#updateMatrix",
 			"kind": "member"
 		},
 		{
 			"title": "TextureNode#updateReference",
 			"kind": "function"
-		},
-		{
-			"title": "TextureNode#updateType",
-			"kind": "member"
 		},
 		{
 			"title": "TextureNode#uvNode",
@@ -13817,31 +14365,27 @@
 			"kind": "class"
 		},
 		{
-			"title": "TimestampQueryPool#allocateQueriesForContext",
+			"title": "TimestampQueryPool#_releaseTimers",
 			"kind": "function"
 		},
 		{
-			"title": "TimestampQueryPool#currentQueryIndex",
-			"kind": "member"
+			"title": "TimestampQueryPool#_retainTimers",
+			"kind": "function"
+		},
+		{
+			"title": "TimestampQueryPool#beginTimer",
+			"kind": "function"
 		},
 		{
 			"title": "TimestampQueryPool#dispose",
 			"kind": "function"
 		},
 		{
-			"title": "TimestampQueryPool#frames",
-			"kind": "member"
-		},
-		{
-			"title": "TimestampQueryPool#getTimestamp",
+			"title": "TimestampQueryPool#endTimer",
 			"kind": "function"
 		},
 		{
-			"title": "TimestampQueryPool#getTimestampFrames",
-			"kind": "function"
-		},
-		{
-			"title": "TimestampQueryPool#hasTimestampQuery",
+			"title": "TimestampQueryPool#getDuration",
 			"kind": "function"
 		},
 		{
@@ -13849,31 +14393,15 @@
 			"kind": "member"
 		},
 		{
-			"title": "TimestampQueryPool#lastValue",
-			"kind": "member"
-		},
-		{
 			"title": "TimestampQueryPool#maxQueries",
 			"kind": "member"
 		},
 		{
-			"title": "TimestampQueryPool#pendingResolve",
-			"kind": "member"
-		},
-		{
-			"title": "TimestampQueryPool#queryOffsets",
-			"kind": "member"
-		},
-		{
-			"title": "TimestampQueryPool#resolveQueriesAsync",
+			"title": "TimestampQueryPool#resolveQueries",
 			"kind": "function"
 		},
 		{
-			"title": "TimestampQueryPool#timestamps",
-			"kind": "member"
-		},
-		{
-			"title": "TimestampQueryPool#trackTimestamp",
+			"title": "TimestampQueryPool#timers",
 			"kind": "member"
 		},
 		{
@@ -13923,6 +14451,10 @@
 		{
 			"title": "ToonOutlinePassNode#colorNode",
 			"kind": "member"
+		},
+		{
+			"title": "ToonOutlinePassNode#dispose",
+			"kind": "function"
 		},
 		{
 			"title": "ToonOutlinePassNode#name",
@@ -14033,7 +14565,19 @@
 			"kind": "class"
 		},
 		{
+			"title": "TubeGeometry#binormals",
+			"kind": "member"
+		},
+		{
+			"title": "TubeGeometry#normals",
+			"kind": "member"
+		},
+		{
 			"title": "TubeGeometry#parameters",
+			"kind": "member"
+		},
+		{
+			"title": "TubeGeometry#tangents",
 			"kind": "member"
 		},
 		{
@@ -14057,48 +14601,12 @@
 			"kind": "class"
 		},
 		{
-			"title": "Uniform#boundary",
-			"kind": "member"
-		},
-		{
 			"title": "Uniform#clone",
 			"kind": "function"
 		},
 		{
-			"title": "Uniform#getValue",
-			"kind": "function"
-		},
-		{
-			"title": "Uniform#index",
-			"kind": "member"
-		},
-		{
-			"title": "Uniform#itemSize",
-			"kind": "member"
-		},
-		{
-			"title": "Uniform#name",
-			"kind": "member"
-		},
-		{
-			"title": "Uniform#offset",
-			"kind": "member"
-		},
-		{
-			"title": "Uniform#setValue",
-			"kind": "function"
-		},
-		{
 			"title": "Uniform#value",
 			"kind": "member"
-		},
-		{
-			"title": "Uniform#value",
-			"kind": "member"
-		},
-		{
-			"title": "UniformArrayElementNode",
-			"kind": "class"
 		},
 		{
 			"title": "UniformArrayNode",
@@ -14107,10 +14615,6 @@
 		{
 			"title": "UniformArrayNode#array",
 			"kind": "member"
-		},
-		{
-			"title": "UniformArrayNode#element",
-			"kind": "function"
 		},
 		{
 			"title": "UniformArrayNode#elementType",
@@ -14131,10 +14635,6 @@
 		{
 			"title": "UniformArrayNode#onUpdate",
 			"kind": "function"
-		},
-		{
-			"title": "UniformArrayNode#paddedType",
-			"kind": "member"
 		},
 		{
 			"title": "UniformArrayNode#setup",
@@ -14225,26 +14725,6 @@
 			"kind": "function"
 		},
 		{
-			"title": "UniformsGroup#addUniform",
-			"kind": "function"
-		},
-		{
-			"title": "UniformsGroup#addUniformUpdateRange",
-			"kind": "function"
-		},
-		{
-			"title": "UniformsGroup#buffer",
-			"kind": "member"
-		},
-		{
-			"title": "UniformsGroup#byteLength",
-			"kind": "member"
-		},
-		{
-			"title": "UniformsGroup#clearUpdateRanges",
-			"kind": "function"
-		},
-		{
 			"title": "UniformsGroup#clone",
 			"kind": "function"
 		},
@@ -14265,15 +14745,7 @@
 			"kind": "member"
 		},
 		{
-			"title": "UniformsGroup#release",
-			"kind": "function"
-		},
-		{
 			"title": "UniformsGroup#remove",
-			"kind": "function"
-		},
-		{
-			"title": "UniformsGroup#removeUniform",
 			"kind": "function"
 		},
 		{
@@ -14289,51 +14761,7 @@
 			"kind": "member"
 		},
 		{
-			"title": "UniformsGroup#uniforms",
-			"kind": "member"
-		},
-		{
-			"title": "UniformsGroup#update",
-			"kind": "function"
-		},
-		{
-			"title": "UniformsGroup#updateByType",
-			"kind": "function"
-		},
-		{
-			"title": "UniformsGroup#updateColor",
-			"kind": "function"
-		},
-		{
-			"title": "UniformsGroup#updateMatrix3",
-			"kind": "function"
-		},
-		{
-			"title": "UniformsGroup#updateMatrix4",
-			"kind": "function"
-		},
-		{
-			"title": "UniformsGroup#updateNumber",
-			"kind": "function"
-		},
-		{
-			"title": "UniformsGroup#updateVector2",
-			"kind": "function"
-		},
-		{
-			"title": "UniformsGroup#updateVector3",
-			"kind": "function"
-		},
-		{
-			"title": "UniformsGroup#updateVector4",
-			"kind": "function"
-		},
-		{
 			"title": "UniformsGroup#usage",
-			"kind": "member"
-		},
-		{
-			"title": "UniformsGroup#values",
 			"kind": "member"
 		},
 		{
@@ -14369,20 +14797,20 @@
 			"kind": "class"
 		},
 		{
-			"title": "VarNode#getIntent",
+			"title": "VarNode#addressSpace",
+			"kind": "member"
+		},
+		{
+			"title": "VarNode#assignable",
+			"kind": "member"
+		},
+		{
+			"title": "VarNode#getAssignable",
 			"kind": "function"
 		},
 		{
 			"title": "VarNode#global",
 			"kind": "member"
-		},
-		{
-			"title": "VarNode#intent",
-			"kind": "member"
-		},
-		{
-			"title": "VarNode#isIntent",
-			"kind": "function"
 		},
 		{
 			"title": "VarNode#name",
@@ -14401,7 +14829,7 @@
 			"kind": "member"
 		},
 		{
-			"title": "VarNode#setIntent",
+			"title": "VarNode#setAssignable",
 			"kind": "function"
 		},
 		{
@@ -15197,6 +15625,10 @@
 			"kind": "class"
 		},
 		{
+			"title": "VelocityNode#currentProjectionMatrix",
+			"kind": "member"
+		},
+		{
 			"title": "VelocityNode#previousCameraViewMatrix",
 			"kind": "member"
 		},
@@ -15223,14 +15655,6 @@
 		{
 			"title": "VelocityNode#update",
 			"kind": "function"
-		},
-		{
-			"title": "VelocityNode#updateAfter",
-			"kind": "function"
-		},
-		{
-			"title": "VelocityNode#updateAfterType",
-			"kind": "member"
 		},
 		{
 			"title": "VelocityNode#updateType",
@@ -15305,6 +15729,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "ViewportTextureNode#dispose",
+			"kind": "function"
+		},
+		{
 			"title": "ViewportTextureNode#generateMipmaps",
 			"kind": "member"
 		},
@@ -15325,6 +15753,14 @@
 			"kind": "member"
 		},
 		{
+			"title": "VolumeNodeMaterial#scatteringAnisotropyNode",
+			"kind": "member"
+		},
+		{
+			"title": "VolumeNodeMaterial#scatteringEmissiveNode",
+			"kind": "member"
+		},
+		{
 			"title": "VolumeNodeMaterial#scatteringNode",
 			"kind": "member"
 		},
@@ -15337,8 +15773,16 @@
 			"kind": "class"
 		},
 		{
+			"title": "VolumetricLightingModel#isRequired",
+			"kind": "function"
+		},
+		{
 			"title": "WGSLNodeBuilder",
 			"kind": "class"
+		},
+		{
+			"title": "WGSLNodeBuilder#addSamplerNode",
+			"kind": "function"
 		},
 		{
 			"title": "WGSLNodeBuilder#allowEarlyReturns",
@@ -15389,15 +15833,19 @@
 			"kind": "function"
 		},
 		{
-			"title": "WGSLNodeBuilder#enableSubgroupsF16",
-			"kind": "function"
-		},
-		{
 			"title": "WGSLNodeBuilder#generateArrayDeclaration",
 			"kind": "function"
 		},
 		{
+			"title": "WGSLNodeBuilder#generateConstStatement",
+			"kind": "function"
+		},
+		{
 			"title": "WGSLNodeBuilder#generateFilteredTexture",
+			"kind": "function"
+		},
+		{
+			"title": "WGSLNodeBuilder#generateLetStatement",
 			"kind": "function"
 		},
 		{
@@ -15453,6 +15901,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "WGSLNodeBuilder#generateVarStatement",
+			"kind": "function"
+		},
+		{
 			"title": "WGSLNodeBuilder#generateWrapFunction",
 			"kind": "function"
 		},
@@ -15474,6 +15926,10 @@
 		},
 		{
 			"title": "WGSLNodeBuilder#getClipDistance",
+			"kind": "function"
+		},
+		{
+			"title": "WGSLNodeBuilder#getDeclarationName",
 			"kind": "function"
 		},
 		{
@@ -15569,6 +16025,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "WGSLNodeBuilder#getTextureParameters",
+			"kind": "function"
+		},
+		{
 			"title": "WGSLNodeBuilder#getType",
 			"kind": "function"
 		},
@@ -15619,6 +16079,14 @@
 		{
 			"title": "WGSLNodeBuilder#isUnfilterable",
 			"kind": "function"
+		},
+		{
+			"title": "WGSLNodeBuilder#isUnfilterableFormat",
+			"kind": "function"
+		},
+		{
+			"title": "WGSLNodeBuilder#samplerNodes",
+			"kind": "member"
 		},
 		{
 			"title": "WGSLNodeBuilder#scopedArrays",
@@ -15973,11 +16441,11 @@
 			"kind": "class"
 		},
 		{
-			"title": "WebGLTimestampQueryPool#allocateQueriesForContext",
-			"kind": "function"
+			"title": "WebGLTimestampQueryPool#activeQuery",
+			"kind": "member"
 		},
 		{
-			"title": "WebGLTimestampQueryPool#beginQuery",
+			"title": "WebGLTimestampQueryPool#beginTimer",
 			"kind": "function"
 		},
 		{
@@ -15985,15 +16453,19 @@
 			"kind": "function"
 		},
 		{
-			"title": "WebGLTimestampQueryPool#endQuery",
+			"title": "WebGLTimestampQueryPool#endTimer",
 			"kind": "function"
 		},
 		{
-			"title": "WebGLTimestampQueryPool#resolveQueriesAsync",
+			"title": "WebGLTimestampQueryPool#getDuration",
 			"kind": "function"
 		},
 		{
-			"title": "WebGLTimestampQueryPool#resolveQuery",
+			"title": "WebGLTimestampQueryPool#queries",
+			"kind": "member"
+		},
+		{
+			"title": "WebGLTimestampQueryPool#resolveQueries",
 			"kind": "function"
 		},
 		{
@@ -16009,15 +16481,43 @@
 			"kind": "class"
 		},
 		{
-			"title": "WebGPUTimestampQueryPool#allocateQueriesForContext",
+			"title": "WebGPUTimestampQueryPool#allocateQueries",
 			"kind": "function"
+		},
+		{
+			"title": "WebGPUTimestampQueryPool#currentQueryIndex",
+			"kind": "member"
 		},
 		{
 			"title": "WebGPUTimestampQueryPool#dispose",
 			"kind": "function"
 		},
 		{
-			"title": "WebGPUTimestampQueryPool#resolveQueriesAsync",
+			"title": "WebGPUTimestampQueryPool#freeQuerySets",
+			"kind": "member"
+		},
+		{
+			"title": "WebGPUTimestampQueryPool#fullQuerySets",
+			"kind": "member"
+		},
+		{
+			"title": "WebGPUTimestampQueryPool#getDuration",
+			"kind": "function"
+		},
+		{
+			"title": "WebGPUTimestampQueryPool#pendingResolve",
+			"kind": "member"
+		},
+		{
+			"title": "WebGPUTimestampQueryPool#querySet",
+			"kind": "member"
+		},
+		{
+			"title": "WebGPUTimestampQueryPool#queryTimers",
+			"kind": "member"
+		},
+		{
+			"title": "WebGPUTimestampQueryPool#resolveQueries",
 			"kind": "function"
 		},
 		{
@@ -16165,10 +16665,6 @@
 			"kind": "member"
 		},
 		{
-			"title": "WorkgroupInfoElementNode",
-			"kind": "class"
-		},
-		{
 			"title": "WorkgroupInfoNode",
 			"kind": "class"
 		},
@@ -16179,10 +16675,6 @@
 		{
 			"title": "WorkgroupInfoNode#bufferType",
 			"kind": "member"
-		},
-		{
-			"title": "WorkgroupInfoNode#element",
-			"kind": "function"
 		},
 		{
 			"title": "WorkgroupInfoNode#elementType",
@@ -17395,10 +17887,6 @@
 			"kind": "class"
 		},
 		{
-			"title": "CityGenerator#buildProxy",
-			"kind": "function"
-		},
-		{
 			"title": "CityGenerator#seedNode",
 			"kind": "member"
 		},
@@ -17439,7 +17927,19 @@
 			"kind": "class"
 		},
 		{
+			"title": "ClusteredLighting#beginRender",
+			"kind": "function"
+		},
+		{
 			"title": "ClusteredLighting#createNode",
+			"kind": "function"
+		},
+		{
+			"title": "ClusteredLighting#finishRender",
+			"kind": "function"
+		},
+		{
+			"title": "ClusteredLighting#getNode",
 			"kind": "function"
 		},
 		{
@@ -17447,7 +17947,39 @@
 			"kind": "class"
 		},
 		{
+			"title": "ClusteredLightsNode#customCacheKey",
+			"kind": "function"
+		},
+		{
 			"title": "ClusteredLightsNode#dispose",
+			"kind": "function"
+		},
+		{
+			"title": "ClusteredLightsNode#getBuiltinLights",
+			"kind": "function"
+		},
+		{
+			"title": "ClusteredLightsNode#getClusterLightCount",
+			"kind": "function"
+		},
+		{
+			"title": "ClusteredLightsNode#setLights",
+			"kind": "function"
+		},
+		{
+			"title": "ClusteredLightsNode#setSize",
+			"kind": "function"
+		},
+		{
+			"title": "ClusteredLightsNode#setupLights",
+			"kind": "function"
+		},
+		{
+			"title": "ClusteredLightsNode#updateBefore",
+			"kind": "function"
+		},
+		{
+			"title": "ClusteredLightsNode#updateSize",
 			"kind": "function"
 		},
 		{
@@ -17561,6 +18093,10 @@
 		{
 			"title": "CountingSort#count",
 			"kind": "member"
+		},
+		{
+			"title": "CountingSort#dispose",
+			"kind": "function"
 		},
 		{
 			"title": "CountingSort#enableWebGLBuffers",
@@ -17731,11 +18267,23 @@
 			"kind": "class"
 		},
 		{
-			"title": "DenoiseNode#depthNode",
+			"title": "DenoiseNode#alpha",
 			"kind": "member"
 		},
 		{
-			"title": "DenoiseNode#depthPhi",
+			"title": "DenoiseNode#autoUpdate",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#camera",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#coverage",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#depthNode",
 			"kind": "member"
 		},
 		{
@@ -17743,15 +18291,31 @@
 			"kind": "function"
 		},
 		{
-			"title": "DenoiseNode#index",
+			"title": "DenoiseNode#getTexture",
+			"kind": "function"
+		},
+		{
+			"title": "DenoiseNode#getTextureNode",
+			"kind": "function"
+		},
+		{
+			"title": "DenoiseNode#hitDistanceNode",
 			"kind": "member"
 		},
 		{
-			"title": "DenoiseNode#lumaPhi",
+			"title": "DenoiseNode#inputNode",
 			"kind": "member"
 		},
 		{
-			"title": "DenoiseNode#noiseNode",
+			"title": "DenoiseNode#iterations",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#luminancePhi",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#maxFrames",
 			"kind": "member"
 		},
 		{
@@ -17763,15 +18327,43 @@
 			"kind": "member"
 		},
 		{
-			"title": "DenoiseNode#radius",
+			"title": "DenoiseNode#planePhi",
 			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#positionNode",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#quality",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#relativeNoise",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#reset",
+			"kind": "function"
+		},
+		{
+			"title": "DenoiseNode#roughnessNode",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#setSize",
+			"kind": "function"
 		},
 		{
 			"title": "DenoiseNode#setup",
 			"kind": "function"
 		},
 		{
-			"title": "DenoiseNode#textureNode",
+			"title": "DenoiseNode#temporal",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#textureNeedsUpdate",
 			"kind": "member"
 		},
 		{
@@ -17780,6 +18372,14 @@
 		},
 		{
 			"title": "DenoiseNode#updateBeforeType",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#varianceNode",
+			"kind": "member"
+		},
+		{
+			"title": "DenoiseNode#velocityNode",
 			"kind": "member"
 		},
 		{
@@ -18041,10 +18641,6 @@
 		{
 			"title": "EffectComposer#writeBuffer",
 			"kind": "member"
-		},
-		{
-			"title": "EnvMapCDFGenerator",
-			"kind": "class"
 		},
 		{
 			"title": "FBXLoader",
@@ -18555,82 +19151,6 @@
 			"kind": "member"
 		},
 		{
-			"title": "GTAOPass",
-			"kind": "class"
-		},
-		{
-			"title": "GTAOPass#blendIntensity",
-			"kind": "member"
-		},
-		{
-			"title": "GTAOPass#camera",
-			"kind": "member"
-		},
-		{
-			"title": "GTAOPass#clear",
-			"kind": "member"
-		},
-		{
-			"title": "GTAOPass#dispose",
-			"kind": "function"
-		},
-		{
-			"title": "GTAOPass#gtaoMap",
-			"kind": "member"
-		},
-		{
-			"title": "GTAOPass#height",
-			"kind": "member"
-		},
-		{
-			"title": "GTAOPass#output",
-			"kind": "member"
-		},
-		{
-			"title": "GTAOPass#pdRadiusExponent",
-			"kind": "member"
-		},
-		{
-			"title": "GTAOPass#pdRings",
-			"kind": "member"
-		},
-		{
-			"title": "GTAOPass#pdSamples",
-			"kind": "member"
-		},
-		{
-			"title": "GTAOPass#render",
-			"kind": "function"
-		},
-		{
-			"title": "GTAOPass#scene",
-			"kind": "member"
-		},
-		{
-			"title": "GTAOPass#setGBuffer",
-			"kind": "function"
-		},
-		{
-			"title": "GTAOPass#setSceneClipBox",
-			"kind": "function"
-		},
-		{
-			"title": "GTAOPass#setSize",
-			"kind": "function"
-		},
-		{
-			"title": "GTAOPass#updateGtaoMaterial",
-			"kind": "function"
-		},
-		{
-			"title": "GTAOPass#updatePdMaterial",
-			"kind": "function"
-		},
-		{
-			"title": "GTAOPass#width",
-			"kind": "member"
-		},
-		{
 			"title": "GaussianBlurNode",
 			"kind": "class"
 		},
@@ -18704,6 +19224,10 @@
 		},
 		{
 			"title": "GaussianSplat#computeBoundingSphere",
+			"kind": "function"
+		},
+		{
+			"title": "GaussianSplat#dispose",
 			"kind": "function"
 		},
 		{
@@ -18823,6 +19347,22 @@
 			"kind": "class"
 		},
 		{
+			"title": "GutterFillGenerator",
+			"kind": "class"
+		},
+		{
+			"title": "GutterFillGenerator#dispose",
+			"kind": "function"
+		},
+		{
+			"title": "GutterFillGenerator#generate",
+			"kind": "function"
+		},
+		{
+			"title": "GutterFillGenerator#renderer",
+			"kind": "member"
+		},
+		{
 			"title": "Gyroscope",
 			"kind": "class"
 		},
@@ -18939,24 +19479,120 @@
 			"kind": "member"
 		},
 		{
-			"title": "ImportanceSampledEnvironment",
+			"title": "Impostor",
 			"kind": "class"
 		},
 		{
-			"title": "ImportanceSampledEnvironment#sampleEnvironmentBRDF",
+			"title": "Impostor#atlas",
+			"kind": "member"
+		},
+		{
+			"title": "Impostor#material",
+			"kind": "member"
+		},
+		{
+			"title": "Impostor#onBeforeRender",
 			"kind": "function"
 		},
 		{
-			"title": "ImportanceSampledEnvironment#sampleEnvironmentMIS",
+			"title": "ImpostorAtlas",
+			"kind": "class"
+		},
+		{
+			"title": "ImpostorAtlas#alphaTest",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#azimuths",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#bake",
 			"kind": "function"
 		},
 		{
-			"title": "ImportanceSampledEnvironment#sampleReflect",
+			"title": "ImpostorAtlas#boundingSphere",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#center",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#dispose",
 			"kind": "function"
 		},
 		{
-			"title": "ImportanceSampledEnvironment#updateFrom",
+			"title": "ImpostorAtlas#elevations",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#halfHeights",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#halfWidth",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#impostorBlendNode",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#material",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#maxElevation",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#needsUpdate",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#object",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#outputs",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#sample",
 			"kind": "function"
+		},
+		{
+			"title": "ImpostorAtlas#sampleRow",
+			"kind": "function"
+		},
+		{
+			"title": "ImpostorAtlas#samples",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#screenRadius",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#shadowScreenRadius",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#textures",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#tileSize",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#tileWidth",
+			"kind": "member"
+		},
+		{
+			"title": "ImpostorAtlas#uuid",
+			"kind": "member"
 		},
 		{
 			"title": "ImprovedNoise",
@@ -19057,6 +19693,22 @@
 		{
 			"title": "InteractiveGroup#raycaster",
 			"kind": "member"
+		},
+		{
+			"title": "JXLLoader",
+			"kind": "class"
+		},
+		{
+			"title": "JXLLoader#load",
+			"kind": "function"
+		},
+		{
+			"title": "JXLLoader#parse",
+			"kind": "function"
+		},
+		{
+			"title": "JXLLoader#parseAsync",
+			"kind": "function"
 		},
 		{
 			"title": "JoltPhysics",
@@ -19431,6 +20083,66 @@
 			"kind": "member"
 		},
 		{
+			"title": "LightMapper",
+			"kind": "class"
+		},
+		{
+			"title": "LightMapper#addObjects",
+			"kind": "function"
+		},
+		{
+			"title": "LightMapper#dispose",
+			"kind": "function"
+		},
+		{
+			"title": "LightMapper#getTexture",
+			"kind": "function"
+		},
+		{
+			"title": "LightMapper#getTextureNode",
+			"kind": "function"
+		},
+		{
+			"title": "LightMapper#irradianceNode",
+			"kind": "member"
+		},
+		{
+			"title": "LightMapper#normalTexture",
+			"kind": "member"
+		},
+		{
+			"title": "LightMapper#positionTexture",
+			"kind": "member"
+		},
+		{
+			"title": "LightMapper#renderer",
+			"kind": "member"
+		},
+		{
+			"title": "LightMapper#reset",
+			"kind": "function"
+		},
+		{
+			"title": "LightMapper#samples",
+			"kind": "member"
+		},
+		{
+			"title": "LightMapper#size",
+			"kind": "member"
+		},
+		{
+			"title": "LightMapper#texture",
+			"kind": "member"
+		},
+		{
+			"title": "LightMapper#update",
+			"kind": "function"
+		},
+		{
+			"title": "LightMapper#varianceTexture",
+			"kind": "member"
+		},
+		{
 			"title": "LightProbeGenerator",
 			"kind": "class"
 		},
@@ -19455,15 +20167,15 @@
 			"kind": "function"
 		},
 		{
-			"title": "LightProbeGrid#falloff",
-			"kind": "member"
-		},
-		{
 			"title": "LightProbeGrid#getProbePosition",
 			"kind": "function"
 		},
 		{
 			"title": "LightProbeGrid#height",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGrid#priority",
 			"kind": "member"
 		},
 		{
@@ -19499,6 +20211,82 @@
 			"kind": "function"
 		},
 		{
+			"title": "LightProbeGridVoxelBaker",
+			"kind": "class"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#bounces",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#dispose",
+			"kind": "function"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#grid",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#layersPerFrame",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#progress",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#rays",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#seeds",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#startBake",
+			"kind": "function"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#state",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#stats",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#step",
+			"kind": "function"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#updateBounds",
+			"kind": "function"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#updateProbeValidity",
+			"kind": "function"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#voxelSize",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#voxelTexture",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#voxelizeBoxes",
+			"kind": "function"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#voxelizeScene",
+			"kind": "function"
+		},
+		{
+			"title": "LightProbeGridVoxelBaker#voxels",
+			"kind": "member"
+		},
+		{
 			"title": "LightProbeGridWebGL",
 			"kind": "class"
 		},
@@ -19524,6 +20312,10 @@
 		},
 		{
 			"title": "LightProbeGridWebGL#height",
+			"kind": "member"
+		},
+		{
+			"title": "LightProbeGridWebGL#priority",
 			"kind": "member"
 		},
 		{
@@ -19673,6 +20465,30 @@
 		{
 			"title": "LineSegmentsGeometry#setPositions",
 			"kind": "function"
+		},
+		{
+			"title": "LoadingScreen",
+			"kind": "class"
+		},
+		{
+			"title": "LoadingScreen#dispose",
+			"kind": "function"
+		},
+		{
+			"title": "LoadingScreen#domElement",
+			"kind": "member"
+		},
+		{
+			"title": "LoadingScreen#renderer",
+			"kind": "member"
+		},
+		{
+			"title": "LoadingScreen#show",
+			"kind": "function"
+		},
+		{
+			"title": "LoadingScreen#visible",
+			"kind": "member"
 		},
 		{
 			"title": "LoftGeometry",
@@ -20059,6 +20875,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "MarchingCubes#init",
+			"kind": "function"
+		},
+		{
 			"title": "MarchingCubes#reset",
 			"kind": "function"
 		},
@@ -20140,6 +20960,94 @@
 		},
 		{
 			"title": "MeshSurfaceSampler#setWeightAttribute",
+			"kind": "function"
+		},
+		{
+			"title": "MeshletDrawingPipeline",
+			"kind": "class"
+		},
+		{
+			"title": "MeshletDrawingPipeline#_getBatchKey",
+			"kind": "function"
+		},
+		{
+			"title": "MeshletDrawingPipeline#coarseScreenRadius",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#createBatch",
+			"kind": "function"
+		},
+		{
+			"title": "MeshletDrawingPipeline#createView",
+			"kind": "function"
+		},
+		{
+			"title": "MeshletDrawingPipeline#dag",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#debug",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#depthPrepass",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#dispose",
+			"kind": "function"
+		},
+		{
+			"title": "MeshletDrawingPipeline#getImpostor",
+			"kind": "function"
+		},
+		{
+			"title": "MeshletDrawingPipeline#impostorTransition",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#info",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#lodThreshold",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#lodTransition",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#maxInstances",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#minScreenRadius",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#occlusionCulling",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#prepareAsync",
+			"kind": "function"
+		},
+		{
+			"title": "MeshletDrawingPipeline#setImpostor",
+			"kind": "function"
+		},
+		{
+			"title": "MeshletDrawingPipeline#shadowLodThreshold",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#transitionScreenRadius",
+			"kind": "member"
+		},
+		{
+			"title": "MeshletDrawingPipeline#updateView",
 			"kind": "function"
 		},
 		{
@@ -21183,46 +22091,6 @@
 			"kind": "class"
 		},
 		{
-			"title": "PixelationNode",
-			"kind": "class"
-		},
-		{
-			"title": "PixelationNode#depthEdgeStrength",
-			"kind": "member"
-		},
-		{
-			"title": "PixelationNode#depthNode",
-			"kind": "member"
-		},
-		{
-			"title": "PixelationNode#normalEdgeStrength",
-			"kind": "member"
-		},
-		{
-			"title": "PixelationNode#normalNode",
-			"kind": "member"
-		},
-		{
-			"title": "PixelationNode#pixelSize",
-			"kind": "member"
-		},
-		{
-			"title": "PixelationNode#setup",
-			"kind": "function"
-		},
-		{
-			"title": "PixelationNode#textureNode",
-			"kind": "member"
-		},
-		{
-			"title": "PixelationNode#update",
-			"kind": "function"
-		},
-		{
-			"title": "PixelationNode#updateType",
-			"kind": "member"
-		},
-		{
 			"title": "PixelationPassNode",
 			"kind": "class"
 		},
@@ -21327,32 +22195,56 @@
 			"kind": "function"
 		},
 		{
-			"title": "ProgressiveLightMap",
+			"title": "PrefixSum",
 			"kind": "class"
 		},
 		{
-			"title": "ProgressiveLightMap#addObjectsToLightMap",
-			"kind": "function"
-		},
-		{
-			"title": "ProgressiveLightMap#dispose",
-			"kind": "function"
-		},
-		{
-			"title": "ProgressiveLightMap#renderer",
+			"title": "PrefixSum#compute",
 			"kind": "member"
 		},
 		{
-			"title": "ProgressiveLightMap#res",
+			"title": "PrefixSum#count",
 			"kind": "member"
 		},
 		{
-			"title": "ProgressiveLightMap#showDebugLightmap",
+			"title": "PrefixSum#dispatchSize",
+			"kind": "member"
+		},
+		{
+			"title": "PrefixSum#dispose",
 			"kind": "function"
 		},
 		{
-			"title": "ProgressiveLightMap#update",
-			"kind": "function"
+			"title": "PrefixSum#numWorkgroups",
+			"kind": "member"
+		},
+		{
+			"title": "PrefixSum#partitionSize",
+			"kind": "member"
+		},
+		{
+			"title": "PrefixSum#type",
+			"kind": "member"
+		},
+		{
+			"title": "PrefixSum#unvectorizedWorkPerInvocation",
+			"kind": "member"
+		},
+		{
+			"title": "PrefixSum#vecCount",
+			"kind": "member"
+		},
+		{
+			"title": "PrefixSum#vecType",
+			"kind": "member"
+		},
+		{
+			"title": "PrefixSum#workPerInvocation",
+			"kind": "member"
+		},
+		{
+			"title": "PrefixSum#workgroupSize",
+			"kind": "member"
 		},
 		{
 			"title": "Projector",
@@ -21431,6 +22323,38 @@
 			"kind": "function"
 		},
 		{
+			"title": "RayTracedRadiosity",
+			"kind": "class"
+		},
+		{
+			"title": "RayTracedRadiosity#bias",
+			"kind": "member"
+		},
+		{
+			"title": "RayTracedRadiosity#bounces",
+			"kind": "member"
+		},
+		{
+			"title": "RayTracedRadiosity#cacheSamples",
+			"kind": "member"
+		},
+		{
+			"title": "RayTracedRadiosity#cacheSize",
+			"kind": "member"
+		},
+		{
+			"title": "RayTracedRadiosity#dispose",
+			"kind": "function"
+		},
+		{
+			"title": "RayTracedRadiosity#rays",
+			"kind": "member"
+		},
+		{
+			"title": "RayTracedRadiosity#update",
+			"kind": "function"
+		},
+		{
 			"title": "RectAreaLightHelper",
 			"kind": "class"
 		},
@@ -21467,6 +22391,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "RecurrentDenoiseNode#frameWeightNode",
+			"kind": "member"
+		},
+		{
 			"title": "RecurrentDenoiseNode#getRenderTarget",
 			"kind": "function"
 		},
@@ -21492,34 +22420,6 @@
 		},
 		{
 			"title": "Reflector#getRenderTarget",
-			"kind": "function"
-		},
-		{
-			"title": "ReflectorForSSRPass",
-			"kind": "class"
-		},
-		{
-			"title": "ReflectorForSSRPass#dispose",
-			"kind": "function"
-		},
-		{
-			"title": "ReflectorForSSRPass#getRenderTarget",
-			"kind": "function"
-		},
-		{
-			"title": "Refractor",
-			"kind": "class"
-		},
-		{
-			"title": "Refractor#camera",
-			"kind": "member"
-		},
-		{
-			"title": "Refractor#dispose",
-			"kind": "function"
-		},
-		{
-			"title": "Refractor#getRenderTarget",
 			"kind": "function"
 		},
 		{
@@ -21659,6 +22559,18 @@
 			"kind": "function"
 		},
 		{
+			"title": "ReprojectedBeautyNode",
+			"kind": "class"
+		},
+		{
+			"title": "ReprojectedBeautyNode#beautyPass",
+			"kind": "member"
+		},
+		{
+			"title": "ReprojectedBeautyNode#prePass",
+			"kind": "member"
+		},
+		{
 			"title": "RetroPassNode",
 			"kind": "class"
 		},
@@ -21733,46 +22645,6 @@
 		{
 			"title": "RoundedBoxGeometry#parameters",
 			"kind": "member"
-		},
-		{
-			"title": "SAOPass",
-			"kind": "class"
-		},
-		{
-			"title": "SAOPass#camera",
-			"kind": "member"
-		},
-		{
-			"title": "SAOPass#clear",
-			"kind": "member"
-		},
-		{
-			"title": "SAOPass#dispose",
-			"kind": "function"
-		},
-		{
-			"title": "SAOPass#needsSwap",
-			"kind": "member"
-		},
-		{
-			"title": "SAOPass#params",
-			"kind": "member"
-		},
-		{
-			"title": "SAOPass#render",
-			"kind": "function"
-		},
-		{
-			"title": "SAOPass#resolution",
-			"kind": "member"
-		},
-		{
-			"title": "SAOPass#scene",
-			"kind": "member"
-		},
-		{
-			"title": "SAOPass#setSize",
-			"kind": "function"
 		},
 		{
 			"title": "SMAANode",
@@ -21995,62 +22867,6 @@
 			"kind": "member"
 		},
 		{
-			"title": "SSAOPass",
-			"kind": "class"
-		},
-		{
-			"title": "SSAOPass#camera",
-			"kind": "member"
-		},
-		{
-			"title": "SSAOPass#clear",
-			"kind": "member"
-		},
-		{
-			"title": "SSAOPass#dispose",
-			"kind": "function"
-		},
-		{
-			"title": "SSAOPass#height",
-			"kind": "member"
-		},
-		{
-			"title": "SSAOPass#kernelRadius",
-			"kind": "member"
-		},
-		{
-			"title": "SSAOPass#maxDistance",
-			"kind": "member"
-		},
-		{
-			"title": "SSAOPass#minDistance",
-			"kind": "member"
-		},
-		{
-			"title": "SSAOPass#needsSwap",
-			"kind": "member"
-		},
-		{
-			"title": "SSAOPass#output",
-			"kind": "member"
-		},
-		{
-			"title": "SSAOPass#render",
-			"kind": "function"
-		},
-		{
-			"title": "SSAOPass#scene",
-			"kind": "member"
-		},
-		{
-			"title": "SSAOPass#setSize",
-			"kind": "function"
-		},
-		{
-			"title": "SSAOPass#width",
-			"kind": "member"
-		},
-		{
 			"title": "SSGINode",
 			"kind": "class"
 		},
@@ -22096,6 +22912,10 @@
 		},
 		{
 			"title": "SSGINode#radius",
+			"kind": "member"
+		},
+		{
+			"title": "SSGINode#resolutionScale",
 			"kind": "member"
 		},
 		{
@@ -22155,10 +22975,6 @@
 			"kind": "member"
 		},
 		{
-			"title": "SSRNode#_screenEdgeFadeBlack",
-			"kind": "member"
-		},
-		{
 			"title": "SSRNode#_stepExponent",
 			"kind": "member"
 		},
@@ -22183,36 +22999,20 @@
 			"kind": "member"
 		},
 		{
-			"title": "SSRNode#diffuseNode",
-			"kind": "member"
-		},
-		{
 			"title": "SSRNode#dispose",
 			"kind": "function"
 		},
 		{
-			"title": "SSRNode#envImportanceSampling",
-			"kind": "member"
+			"title": "SSRNode#getBlurredTextureNode",
+			"kind": "function"
 		},
 		{
-			"title": "SSRNode#envMapIntensity",
-			"kind": "member"
-		},
-		{
-			"title": "SSRNode#environmentIntensity",
-			"kind": "member"
-		},
-		{
-			"title": "SSRNode#environmentNode",
-			"kind": "member"
+			"title": "SSRNode#getHitDistanceNode",
+			"kind": "function"
 		},
 		{
 			"title": "SSRNode#getTextureNode",
 			"kind": "function"
-		},
-		{
-			"title": "SSRNode#historyTexture",
-			"kind": "member"
 		},
 		{
 			"title": "SSRNode#intensity",
@@ -22259,18 +23059,6 @@
 			"kind": "member"
 		},
 		{
-			"title": "SSRNode#screenEdgeFadeBlack",
-			"kind": "member"
-		},
-		{
-			"title": "SSRNode#setEnvMap",
-			"kind": "function"
-		},
-		{
-			"title": "SSRNode#setHistory",
-			"kind": "function"
-		},
-		{
 			"title": "SSRNode#setSize",
 			"kind": "function"
 		},
@@ -22296,102 +23084,6 @@
 		},
 		{
 			"title": "SSRNode#updateBeforeType",
-			"kind": "member"
-		},
-		{
-			"title": "SSRNode#velocityTexture",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass",
-			"kind": "class"
-		},
-		{
-			"title": "SSRPass#blur",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#bouncing",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#camera",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#clear",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#dispose",
-			"kind": "function"
-		},
-		{
-			"title": "SSRPass#distanceAttenuation",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#fresnel",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#groundReflector",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#height",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#infiniteThick",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#maxDistance",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#opacity",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#output",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#render",
-			"kind": "function"
-		},
-		{
-			"title": "SSRPass#renderer",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#resolutionScale",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#scene",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#selective",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#selects",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#setSize",
-			"kind": "function"
-		},
-		{
-			"title": "SSRPass#thickness",
-			"kind": "member"
-		},
-		{
-			"title": "SSRPass#width",
 			"kind": "member"
 		},
 		{
@@ -22559,38 +23251,6 @@
 			"kind": "member"
 		},
 		{
-			"title": "SavePass",
-			"kind": "class"
-		},
-		{
-			"title": "SavePass#dispose",
-			"kind": "function"
-		},
-		{
-			"title": "SavePass#material",
-			"kind": "member"
-		},
-		{
-			"title": "SavePass#needsSwap",
-			"kind": "member"
-		},
-		{
-			"title": "SavePass#render",
-			"kind": "function"
-		},
-		{
-			"title": "SavePass#renderTarget",
-			"kind": "member"
-		},
-		{
-			"title": "SavePass#setSize",
-			"kind": "function"
-		},
-		{
-			"title": "SavePass#uniforms",
-			"kind": "member"
-		},
-		{
 			"title": "SceneOptimizer",
 			"kind": "class"
 		},
@@ -22707,6 +23367,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "Sculptor#mirrorAxis",
+			"kind": "member"
+		},
+		{
 			"title": "Sculptor#pickFromPointer",
 			"kind": "function"
 		},
@@ -22736,6 +23400,34 @@
 		},
 		{
 			"title": "Sculptor#strokeFromRay",
+			"kind": "function"
+		},
+		{
+			"title": "SeamStitchGenerator",
+			"kind": "class"
+		},
+		{
+			"title": "SeamStitchGenerator#channel",
+			"kind": "member"
+		},
+		{
+			"title": "SeamStitchGenerator#dispose",
+			"kind": "function"
+		},
+		{
+			"title": "SeamStitchGenerator#generate",
+			"kind": "function"
+		},
+		{
+			"title": "SeamStitchGenerator#iterations",
+			"kind": "member"
+		},
+		{
+			"title": "SeamStitchGenerator#renderer",
+			"kind": "member"
+		},
+		{
+			"title": "SeamStitchGenerator#setGeometry",
 			"kind": "function"
 		},
 		{
@@ -22943,12 +23635,24 @@
 			"kind": "class"
 		},
 		{
+			"title": "Sky#dispose",
+			"kind": "function"
+		},
+		{
 			"title": "SkyGeometry",
 			"kind": "class"
 		},
 		{
 			"title": "SkyMesh",
 			"kind": "class"
+		},
+		{
+			"title": "SkyMesh#absorptionColor",
+			"kind": "member"
+		},
+		{
+			"title": "SkyMesh#absorptionScale",
+			"kind": "member"
 		},
 		{
 			"title": "SkyMesh#cloudCoverage",
@@ -22971,11 +23675,27 @@
 			"kind": "member"
 		},
 		{
+			"title": "SkyMesh#dispose",
+			"kind": "function"
+		},
+		{
+			"title": "SkyMesh#mieAlbedo",
+			"kind": "member"
+		},
+		{
 			"title": "SkyMesh#mieCoefficient",
 			"kind": "member"
 		},
 		{
+			"title": "SkyMesh#mieColor",
+			"kind": "member"
+		},
+		{
 			"title": "SkyMesh#mieDirectionalG",
+			"kind": "member"
+		},
+		{
+			"title": "SkyMesh#mieDirectionalGSpread",
 			"kind": "member"
 		},
 		{
@@ -22987,11 +23707,99 @@
 			"kind": "member"
 		},
 		{
+			"title": "SkyMesh#skyNode",
+			"kind": "member"
+		},
+		{
 			"title": "SkyMesh#sunPosition",
 			"kind": "member"
 		},
 		{
+			"title": "SkyMesh#sunSize",
+			"kind": "member"
+		},
+		{
 			"title": "SkyMesh#turbidity",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode",
+			"kind": "class"
+		},
+		{
+			"title": "SkyNode#absorptionColor",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#absorptionScale",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#cloudCoverage",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#cloudDensity",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#cloudElevation",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#cloudScale",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#cloudSpeed",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#directionNode",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#dispose",
+			"kind": "function"
+		},
+		{
+			"title": "SkyNode#mieAlbedo",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#mieCoefficient",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#mieColor",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#mieDirectionalG",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#mieDirectionalGSpread",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#rayleigh",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#showSunDisc",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#sunPosition",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#sunSize",
+			"kind": "member"
+		},
+		{
+			"title": "SkyNode#turbidity",
 			"kind": "member"
 		},
 		{
@@ -23137,30 +23945,6 @@
 		{
 			"title": "SunShadowNode#vsmPass",
 			"kind": "function"
-		},
-		{
-			"title": "TAARenderPass",
-			"kind": "class"
-		},
-		{
-			"title": "TAARenderPass#accumulate",
-			"kind": "member"
-		},
-		{
-			"title": "TAARenderPass#accumulateIndex",
-			"kind": "member"
-		},
-		{
-			"title": "TAARenderPass#dispose",
-			"kind": "function"
-		},
-		{
-			"title": "TAARenderPass#render",
-			"kind": "function"
-		},
-		{
-			"title": "TAARenderPass#sampleLevel",
-			"kind": "member"
 		},
 		{
 			"title": "TAAUNode",
@@ -23363,6 +24147,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "TemporalReprojectNode#getFrameWeightNode",
+			"kind": "function"
+		},
+		{
 			"title": "TemporalReprojectNode#mode",
 			"kind": "member"
 		},
@@ -23500,10 +24288,6 @@
 		},
 		{
 			"title": "TileShadowNode#update",
-			"kind": "function"
-		},
-		{
-			"title": "TileShadowNode#updateBefore",
 			"kind": "function"
 		},
 		{
@@ -23929,6 +24713,10 @@
 		{
 			"title": "USDComposer",
 			"kind": "class"
+		},
+		{
+			"title": "USDComposer#_applyDisplayPrimvars",
+			"kind": "function"
 		},
 		{
 			"title": "USDComposer#_applyMaterialBinding",
@@ -24483,6 +25271,18 @@
 			"kind": "function"
 		},
 		{
+			"title": "VisibilityBufferDrawingPipeline",
+			"kind": "class"
+		},
+		{
+			"title": "VisibilityBufferDrawingPipeline#_getBatchKey",
+			"kind": "function"
+		},
+		{
+			"title": "VisibilityBufferDrawingPipeline#maxRasterSize",
+			"kind": "member"
+		},
+		{
 			"title": "VivianiCurve",
 			"kind": "class"
 		},
@@ -24649,6 +25449,10 @@
 		{
 			"title": "Water",
 			"kind": "class"
+		},
+		{
+			"title": "Water#dispose",
+			"kind": "function"
 		},
 		{
 			"title": "WaterMesh",
@@ -24931,27 +25735,11 @@
 			"kind": "function"
 		},
 		{
-			"title": "module-ACESFilmicToneMappingShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-ACESFilmicToneMappingShader~ACESFilmicToneMappingShader",
-			"kind": "member"
-		},
-		{
 			"title": "module-AfterimageShader",
 			"kind": "module"
 		},
 		{
 			"title": "module-AfterimageShader~AfterimageShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-BasicShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-BasicShader~BasicShader",
 			"kind": "member"
 		},
 		{
@@ -24964,14 +25752,6 @@
 		},
 		{
 			"title": "module-BleachBypassShader~BleachBypassShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-BlendShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-BlendShader~BlendShader",
 			"kind": "member"
 		},
 		{
@@ -25047,6 +25827,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "module-BufferGeometryUtils~remapAttribute",
+			"kind": "function"
+		},
+		{
 			"title": "module-BufferGeometryUtils~toCreasedNormals",
 			"kind": "function"
 		},
@@ -25115,22 +25899,6 @@
 			"kind": "member"
 		},
 		{
-			"title": "module-DOFMipMapShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-DOFMipMapShader~DOFMipMapShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-DepthLimitedBlurShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-DepthLimitedBlurShader~DepthLimitedBlurShader",
-			"kind": "member"
-		},
-		{
 			"title": "module-DigitalGlitch",
 			"kind": "module"
 		},
@@ -25144,14 +25912,6 @@
 		},
 		{
 			"title": "module-DotScreenShader~DotScreenShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-ExposureShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-ExposureShader~ExposureShader",
 			"kind": "member"
 		},
 		{
@@ -25176,38 +25936,6 @@
 		},
 		{
 			"title": "module-FocusShader~FocusShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-FreiChenShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-FreiChenShader~FreiChenShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-GTAOShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-GTAOShader~GTAOBlendShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-GTAOShader~GTAODepthShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-GTAOShader~GTAOShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-GammaCorrectionShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-GammaCorrectionShader~GammaCorrectionShader",
 			"kind": "member"
 		},
 		{
@@ -25255,6 +25983,18 @@
 			"kind": "member"
 		},
 		{
+			"title": "module-Halton",
+			"kind": "module"
+		},
+		{
+			"title": "module-Halton~halton",
+			"kind": "function"
+		},
+		{
+			"title": "module-Halton~haltonSequence",
+			"kind": "function"
+		},
+		{
 			"title": "module-HorizontalBlurShader",
 			"kind": "module"
 		},
@@ -25279,6 +26019,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "module-ImpostorUtils",
+			"kind": "module"
+		},
+		{
 			"title": "module-KaleidoShader",
 			"kind": "module"
 		},
@@ -25301,6 +26045,10 @@
 		{
 			"title": "module-LuminosityShader~LuminosityShader",
 			"kind": "member"
+		},
+		{
+			"title": "module-MeshletGeometryUtils",
+			"kind": "module"
 		},
 		{
 			"title": "module-MirrorShader",
@@ -25355,14 +26103,6 @@
 			"kind": "function"
 		},
 		{
-			"title": "module-NormalMapShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-NormalMapShader~NormalMapShader",
-			"kind": "member"
-		},
-		{
 			"title": "module-OutputShader",
 			"kind": "module"
 		},
@@ -25391,14 +26131,6 @@
 			"kind": "function"
 		},
 		{
-			"title": "module-PoissonDenoiseShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-PoissonDenoiseShader~PoissonDenoiseShader",
-			"kind": "member"
-		},
-		{
 			"title": "module-RGBShiftShader",
 			"kind": "module"
 		},
@@ -25409,14 +26141,6 @@
 		{
 			"title": "module-Raymarching",
 			"kind": "module"
-		},
-		{
-			"title": "module-SAOShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-SAOShader~SAOShader",
-			"kind": "member"
 		},
 		{
 			"title": "module-SMAAShader",
@@ -25435,38 +26159,6 @@
 			"kind": "member"
 		},
 		{
-			"title": "module-SSAOShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-SSAOShader~SSAOBlurShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-SSAOShader~SSAODepthShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-SSAOShader~SSAOShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-SSRShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-SSRShader~SSRBlurShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-SSRShader~SSRDepthShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-SSRShader~SSRShader",
-			"kind": "member"
-		},
-		{
 			"title": "module-SceneUtils",
 			"kind": "module"
 		},
@@ -25480,6 +26172,10 @@
 		},
 		{
 			"title": "module-SceneUtils~createMultiMaterialObject",
+			"kind": "function"
+		},
+		{
+			"title": "module-SceneUtils~isInstancedAttribute",
 			"kind": "function"
 		},
 		{
@@ -25543,11 +26239,11 @@
 			"kind": "module"
 		},
 		{
-			"title": "module-SubsurfaceScatteringShader",
+			"title": "module-TechnicolorShader",
 			"kind": "module"
 		},
 		{
-			"title": "module-SubsurfaceScatteringShader~SubsurfaceScatteringShader",
+			"title": "module-TechnicolorShader~TechnicolorShader",
 			"kind": "member"
 		},
 		{
@@ -25559,36 +26255,28 @@
 			"kind": "function"
 		},
 		{
-			"title": "module-TriangleBlurShader",
+			"title": "module-ToonShader",
 			"kind": "module"
 		},
 		{
+			"title": "module-ToonShader~ToonShader1",
+			"kind": "member"
+		},
+		{
+			"title": "module-ToonShader~ToonShader2",
+			"kind": "member"
+		},
+		{
+			"title": "module-ToonShader~ToonShaderDotted",
+			"kind": "member"
+		},
+		{
+			"title": "module-ToonShader~ToonShaderHatching",
+			"kind": "member"
+		},
+		{
 			"title": "module-TriangleBlurShader",
 			"kind": "module"
-		},
-		{
-			"title": "module-TriangleBlurShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-TriangleBlurShader~TechnicolorShader",
-			"kind": "member"
-		},
-		{
-			"title": "module-TriangleBlurShader~ToonShader1",
-			"kind": "member"
-		},
-		{
-			"title": "module-TriangleBlurShader~ToonShader2",
-			"kind": "member"
-		},
-		{
-			"title": "module-TriangleBlurShader~ToonShaderDotted",
-			"kind": "member"
-		},
-		{
-			"title": "module-TriangleBlurShader~ToonShaderHatching",
-			"kind": "member"
 		},
 		{
 			"title": "module-TriangleBlurShader~TriangleBlurShader",
@@ -25601,14 +26289,6 @@
 		{
 			"title": "module-UVsDebug~UVsDebug",
 			"kind": "function"
-		},
-		{
-			"title": "module-UnpackDepthRGBAShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-UnpackDepthRGBAShader~UnpackDepthRGBAShader",
-			"kind": "member"
 		},
 		{
 			"title": "module-VelocityShader",
@@ -25653,14 +26333,6 @@
 		{
 			"title": "module-VoronoiNoise",
 			"kind": "module"
-		},
-		{
-			"title": "module-WaterRefractionShader",
-			"kind": "module"
-		},
-		{
-			"title": "module-WaterRefractionShader~WaterRefractionShader",
-			"kind": "member"
 		},
 		{
 			"title": "module-WebGLTextureUtils",
@@ -25953,10 +26625,6 @@
 			"kind": "member"
 		},
 		{
-			"title": "CubeUVReflectionMapping",
-			"kind": "member"
-		},
-		{
 			"title": "CullFaceBack",
 			"kind": "member"
 		},
@@ -26095,10 +26763,6 @@
 		{
 			"title": "ExtrudeGeometry.fromJSON",
 			"kind": "function"
-		},
-		{
-			"title": "F_Schlick",
-			"kind": "member"
 		},
 		{
 			"title": "FloatType",
@@ -26243,6 +26907,10 @@
 		{
 			"title": "LessStencilFunc",
 			"kind": "member"
+		},
+		{
+			"title": "Light.registerNode",
+			"kind": "function"
 		},
 		{
 			"title": "LightProbeGenerator.fromCubeRenderTarget",
@@ -26625,6 +27293,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "PMREMGenerator.lodToRoughness",
+			"kind": "function"
+		},
+		{
 			"title": "PassNode.COLOR",
 			"kind": "member"
 		},
@@ -26670,6 +27342,10 @@
 		},
 		{
 			"title": "R11_EAC_Format",
+			"kind": "member"
+		},
+		{
+			"title": "R1_STEPS",
 			"kind": "member"
 		},
 		{
@@ -27209,6 +27885,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "WebGPU.isCompatibilityAvailable",
+			"kind": "function"
+		},
+		{
 			"title": "WebGPUCoordinateSystem",
 			"kind": "member"
 		},
@@ -27257,6 +27937,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "addDeferredMethod",
+			"kind": "function"
+		},
+		{
 			"title": "addParapet",
 			"kind": "function"
 		},
@@ -27267,6 +27951,10 @@
 		{
 			"title": "addStorefront",
 			"kind": "function"
+		},
+		{
+			"title": "applyIndirectCoverage",
+			"kind": "member"
 		},
 		{
 			"title": "bakeGroups",
@@ -27289,7 +27977,7 @@
 			"kind": "function"
 		},
 		{
-			"title": "bindTemporalCameraUniforms",
+			"title": "bindHierarchicalHashedWeyl",
 			"kind": "function"
 		},
 		{
@@ -27317,6 +28005,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "canReferenceInstanceData",
+			"kind": "function"
+		},
+		{
 			"title": "ceilPowerOfTwo",
 			"kind": "function"
 		},
@@ -27325,15 +28017,15 @@
 			"kind": "function"
 		},
 		{
-			"title": "closestLineToLine",
-			"kind": "member"
-		},
-		{
 			"title": "collectSceneTriangles",
 			"kind": "function"
 		},
 		{
 			"title": "computeSceneBounds",
+			"kind": "function"
+		},
+		{
+			"title": "computeSolidVoxels",
 			"kind": "function"
 		},
 		{
@@ -27417,10 +28109,6 @@
 			"kind": "function"
 		},
 		{
-			"title": "equirectUvToDir",
-			"kind": "member"
-		},
-		{
 			"title": "error",
 			"kind": "function"
 		},
@@ -27445,6 +28133,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "gather",
+			"kind": "function"
+		},
+		{
 			"title": "generateMagicSquare",
 			"kind": "function"
 		},
@@ -27454,6 +28146,10 @@
 		},
 		{
 			"title": "generateUUID",
+			"kind": "function"
+		},
+		{
+			"title": "getBaseInfluence",
 			"kind": "function"
 		},
 		{
@@ -27505,8 +28201,20 @@
 			"kind": "function"
 		},
 		{
+			"title": "getIndirectDiffuseNode",
+			"kind": "member"
+		},
+		{
 			"title": "getIndirectIndex",
 			"kind": "member"
+		},
+		{
+			"title": "getIndirectSpecularNode",
+			"kind": "member"
+		},
+		{
+			"title": "getIndirectTexture",
+			"kind": "function"
 		},
 		{
 			"title": "getKeyframeOrder",
@@ -27521,15 +28229,39 @@
 			"kind": "member"
 		},
 		{
+			"title": "getNodeDefNames",
+			"kind": "function"
+		},
+		{
+			"title": "getNormalizationScale",
+			"kind": "function"
+		},
+		{
+			"title": "getPreviousBindMatrixInverseNode",
+			"kind": "function"
+		},
+		{
+			"title": "getPreviousBoneMatricesNode",
+			"kind": "function"
+		},
+		{
 			"title": "getPreviousInstance",
 			"kind": "function"
 		},
 		{
-			"title": "getPreviousNode",
+			"title": "getPreviousMatricesTexture",
 			"kind": "function"
 		},
 		{
-			"title": "getPreviousSkinnedPosition",
+			"title": "getPreviousMatrix",
+			"kind": "function"
+		},
+		{
+			"title": "getPreviousMorphInfluences",
+			"kind": "function"
+		},
+		{
+			"title": "getPreviousMorphTexture",
 			"kind": "function"
 		},
 		{
@@ -27549,10 +28281,6 @@
 			"kind": "function"
 		},
 		{
-			"title": "getTextureIndex",
-			"kind": "function"
-		},
-		{
 			"title": "getUniforms",
 			"kind": "function"
 		},
@@ -27565,16 +28293,12 @@
 			"kind": "function"
 		},
 		{
-			"title": "ggxReflectionSample",
-			"kind": "member"
-		},
-		{
-			"title": "ggxReflectionStruct",
-			"kind": "member"
-		},
-		{
 			"title": "hasTangents",
 			"kind": "function"
+		},
+		{
+			"title": "hierarchicalHashedWeyl",
+			"kind": "member"
 		},
 		{
 			"title": "instanceColor",
@@ -27603,10 +28327,6 @@
 		{
 			"title": "lerp",
 			"kind": "function"
-		},
-		{
-			"title": "lineDistance",
-			"kind": "member"
 		},
 		{
 			"title": "log",
@@ -27653,6 +28373,30 @@
 			"kind": "member"
 		},
 		{
+			"title": "module-MeshletGeometryUtils.CHUNK_STRIDE",
+			"kind": "member"
+		},
+		{
+			"title": "module-MeshletGeometryUtils.MAX_LODS",
+			"kind": "member"
+		},
+		{
+			"title": "module-MeshletGeometryUtils.MESHLET_SIZE",
+			"kind": "member"
+		},
+		{
+			"title": "module-MeshletGeometryUtils.ROOT_ERROR",
+			"kind": "member"
+		},
+		{
+			"title": "module-MeshletGeometryUtils.createMeshlets",
+			"kind": "function"
+		},
+		{
+			"title": "module-MeshletGeometryUtils.ready",
+			"kind": "member"
+		},
+		{
 			"title": "module-SortUtils.radixSort",
 			"kind": "function"
 		},
@@ -27673,7 +28417,23 @@
 			"kind": "function"
 		},
 		{
+			"title": "morphBase",
+			"kind": "member"
+		},
+		{
+			"title": "morphColorSum",
+			"kind": "member"
+		},
+		{
 			"title": "normalize",
+			"kind": "function"
+		},
+		{
+			"title": "onPreviousInstanceDispose",
+			"kind": "function"
+		},
+		{
+			"title": "onPreviousMatrixDispose",
 			"kind": "function"
 		},
 		{
@@ -27687,6 +28447,10 @@
 		{
 			"title": "pingpong",
 			"kind": "function"
+		},
+		{
+			"title": "rSequence",
+			"kind": "member"
 		},
 		{
 			"title": "radToDeg",
@@ -27705,7 +28469,15 @@
 			"kind": "function"
 		},
 		{
+			"title": "rayTracedRadiosityIrradiance",
+			"kind": "function"
+		},
+		{
 			"title": "replaceSunLights",
+			"kind": "function"
+		},
+		{
+			"title": "resolveNodeDef",
 			"kind": "function"
 		},
 		{
@@ -27733,11 +28505,11 @@
 			"kind": "function"
 		},
 		{
-			"title": "setProjectionFromUnion",
+			"title": "setQuaternionFromProperEuler",
 			"kind": "function"
 		},
 		{
-			"title": "setQuaternionFromProperEuler",
+			"title": "setupPreviousBoneData",
 			"kind": "function"
 		},
 		{
@@ -27781,8 +28553,16 @@
 			"kind": "member"
 		},
 		{
-			"title": "trimSegmentAlpha",
-			"kind": "member"
+			"title": "traceLinear",
+			"kind": "function"
+		},
+		{
+			"title": "transformInstance",
+			"kind": "function"
+		},
+		{
+			"title": "unwrapUVs",
+			"kind": "function"
 		},
 		{
 			"title": "updateCamera",
@@ -27799,18 +28579,6 @@
 		{
 			"title": "warnOnce",
 			"kind": "function"
-		},
-		{
-			"title": "worldEnd",
-			"kind": "member"
-		},
-		{
-			"title": "worldPos",
-			"kind": "member"
-		},
-		{
-			"title": "worldStart",
-			"kind": "member"
 		},
 		{
 			"title": "ycocgToRGB",
@@ -27887,10 +28655,6 @@
 			"kind": "function"
 		},
 		{
-			"title": "VarIntent",
-			"kind": "function"
-		},
-		{
 			"title": "abs",
 			"kind": "function"
 		},
@@ -27921,10 +28685,6 @@
 		{
 			"title": "all",
 			"kind": "function"
-		},
-		{
-			"title": "alphaLine",
-			"kind": "member"
 		},
 		{
 			"title": "alphaT",
@@ -27996,6 +28756,10 @@
 		},
 		{
 			"title": "atomicAnd",
+			"kind": "function"
+		},
+		{
+			"title": "atomicExchange",
 			"kind": "function"
 		},
 		{
@@ -28084,7 +28848,7 @@
 		},
 		{
 			"title": "bentNormalView",
-			"kind": "function"
+			"kind": "member"
 		},
 		{
 			"title": "bilateralBlur",
@@ -28183,7 +28947,11 @@
 			"kind": "function"
 		},
 		{
-			"title": "builtinGIContext",
+			"title": "builtinIndirectDiffuseContext",
+			"kind": "function"
+		},
+		{
+			"title": "builtinIndirectSpecularContext",
 			"kind": "function"
 		},
 		{
@@ -28383,6 +29151,14 @@
 			"kind": "function"
 		},
 		{
+			"title": "createSampleBilinearTap",
+			"kind": "function"
+		},
+		{
+			"title": "createSampleHistory4Tap",
+			"kind": "function"
+		},
+		{
 			"title": "createVar",
 			"kind": "function"
 		},
@@ -28463,6 +29239,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "depthToViewZ",
+			"kind": "function"
+		},
+		{
 			"title": "determinant",
 			"kind": "function"
 		},
@@ -28483,6 +29263,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "diffuseRoughness",
+			"kind": "member"
+		},
+		{
 			"title": "directionToColor",
 			"kind": "function"
 		},
@@ -28496,6 +29280,10 @@
 		},
 		{
 			"title": "distance",
+			"kind": "function"
+		},
+		{
+			"title": "dither",
 			"kind": "function"
 		},
 		{
@@ -28548,6 +29336,10 @@
 		},
 		{
 			"title": "equirectUV",
+			"kind": "function"
+		},
+		{
+			"title": "evaluateGridIrradiance",
 			"kind": "function"
 		},
 		{
@@ -28647,6 +29439,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "getScreenPositionAndDepth",
+			"kind": "function"
+		},
+		{
 			"title": "getScreenPositionFromClip",
 			"kind": "function"
 		},
@@ -28661,6 +29457,10 @@
 		{
 			"title": "getViewPosition",
 			"kind": "function"
+		},
+		{
+			"title": "ggxReflectionSample",
+			"kind": "member"
 		},
 		{
 			"title": "globalId",
@@ -28787,6 +29587,14 @@
 			"kind": "member"
 		},
 		{
+			"title": "isBackgroundDepth",
+			"kind": "function"
+		},
+		{
+			"title": "isDepthInFront",
+			"kind": "function"
+		},
+		{
 			"title": "isolate",
 			"kind": "function"
 		},
@@ -28808,6 +29616,10 @@
 		},
 		{
 			"title": "lengthSq",
+			"kind": "function"
+		},
+		{
+			"title": "lensDirt",
 			"kind": "function"
 		},
 		{
@@ -28871,6 +29683,18 @@
 			"kind": "member"
 		},
 		{
+			"title": "lodDither",
+			"kind": "function"
+		},
+		{
+			"title": "lodTransition",
+			"kind": "member"
+		},
+		{
+			"title": "lodTransitionState",
+			"kind": "member"
+		},
+		{
 			"title": "log",
 			"kind": "function"
 		},
@@ -28896,7 +29720,7 @@
 		},
 		{
 			"title": "matcapUV",
-			"kind": "function"
+			"kind": "member"
 		},
 		{
 			"title": "materialAO",
@@ -28936,6 +29760,10 @@
 		},
 		{
 			"title": "materialColor",
+			"kind": "member"
+		},
+		{
+			"title": "materialDiffuseRoughness",
 			"kind": "member"
 		},
 		{
@@ -29091,10 +29919,6 @@
 			"kind": "function"
 		},
 		{
-			"title": "misPowerHeuristic",
-			"kind": "member"
-		},
-		{
 			"title": "mix",
 			"kind": "function"
 		},
@@ -29159,6 +29983,14 @@
 			"kind": "function"
 		},
 		{
+			"title": "module-ImpostorUtils.impostorBlendDither",
+			"kind": "function"
+		},
+		{
+			"title": "module-ImpostorUtils.impostorBlendLinear",
+			"kind": "function"
+		},
+		{
 			"title": "module-Raymarching.RaymarchingBox",
 			"kind": "function"
 		},
@@ -29183,6 +30015,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "morphColor",
+			"kind": "function"
+		},
+		{
 			"title": "morphReference",
 			"kind": "function"
 		},
@@ -29197,10 +30033,6 @@
 		{
 			"title": "mul",
 			"kind": "function"
-		},
-		{
-			"title": "mvpLine",
-			"kind": "member"
 		},
 		{
 			"title": "negate",
@@ -29307,6 +30139,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "orthonormalBasis",
+			"kind": "function"
+		},
+		{
 			"title": "oscSawtooth",
 			"kind": "function"
 		},
@@ -29364,6 +30200,10 @@
 		},
 		{
 			"title": "packHalf2x16",
+			"kind": "function"
+		},
+		{
+			"title": "packNormalToOctahedral",
 			"kind": "function"
 		},
 		{
@@ -29511,6 +30351,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "projectionDepth",
+			"kind": "function"
+		},
+		{
 			"title": "property",
 			"kind": "function"
 		},
@@ -29564,6 +30408,10 @@
 		},
 		{
 			"title": "reference",
+			"kind": "function"
+		},
+		{
+			"title": "referenceAttribute",
 			"kind": "function"
 		},
 		{
@@ -29635,6 +30483,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "reprojectedBeauty",
+			"kind": "function"
+		},
+		{
 			"title": "reprojectionStretchConfidence",
 			"kind": "member"
 		},
@@ -29663,6 +30515,10 @@
 			"kind": "member"
 		},
 		{
+			"title": "roughnessToMip",
+			"kind": "function"
+		},
+		{
 			"title": "round",
 			"kind": "function"
 		},
@@ -29679,12 +30535,8 @@
 			"kind": "function"
 		},
 		{
-			"title": "sampleBilinearTap",
-			"kind": "member"
-		},
-		{
-			"title": "sampleHistory4Tap",
-			"kind": "member"
+			"title": "safeHalfFloat",
+			"kind": "function"
 		},
 		{
 			"title": "sampler",
@@ -29795,6 +30647,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "sky",
+			"kind": "function"
+		},
+		{
 			"title": "smaa",
 			"kind": "function"
 		},
@@ -29891,7 +30747,7 @@
 			"kind": "function"
 		},
 		{
-			"title": "storageElement",
+			"title": "storageStruct",
 			"kind": "function"
 		},
 		{
@@ -30043,6 +30899,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "temporalDenoise",
+			"kind": "function"
+		},
+		{
 			"title": "texture",
 			"kind": "function"
 		},
@@ -30076,6 +30936,10 @@
 		},
 		{
 			"title": "textureLoad",
+			"kind": "function"
+		},
+		{
+			"title": "textureMatrix",
 			"kind": "function"
 		},
 		{
@@ -30129,18 +30993,6 @@
 		{
 			"title": "transformNormalToView",
 			"kind": "function"
-		},
-		{
-			"title": "transformedClearcoatNormalView",
-			"kind": "member"
-		},
-		{
-			"title": "transformedNormalView",
-			"kind": "member"
-		},
-		{
-			"title": "transformedNormalWorld",
-			"kind": "member"
 		},
 		{
 			"title": "transition",
@@ -30215,6 +31067,10 @@
 			"kind": "function"
 		},
 		{
+			"title": "unpackOctahedralToNormal",
+			"kind": "function"
+		},
+		{
 			"title": "unpackRGBToNormal",
 			"kind": "function"
 		},
@@ -30259,7 +31115,7 @@
 			"kind": "member"
 		},
 		{
-			"title": "velocityToUVOffset",
+			"title": "velocityViewZ",
 			"kind": "member"
 		},
 		{
@@ -30372,6 +31228,10 @@
 		},
 		{
 			"title": "workgroupId",
+			"kind": "member"
+		},
+		{
+			"title": "workingLuminanceCoefficients",
 			"kind": "member"
 		},
 		{

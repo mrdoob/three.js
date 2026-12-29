@@ -1,13 +1,17 @@
+import { assert, describe, test } from 'vitest';
+
 import { Object3D } from '../../../../src/core/Object3D.js';
+import { BufferGeometry } from '../../../../src/core/BufferGeometry.js';
+import { Float32BufferAttribute } from '../../../../src/core/BufferAttribute.js';
 import { Material } from '../../../../src/materials/Material.js';
 import { Points } from '../../../../src/objects/Points.js';
 
-export default QUnit.module( 'Objects', () => {
+describe( 'Objects', () => {
 
-	QUnit.module( 'Points', () => {
+	describe( 'Points', () => {
 
 		// INHERITANCE
-		QUnit.test( 'Extending', ( assert ) => {
+		test( 'Extending', () => {
 
 			const points = new Points();
 			assert.strictEqual(
@@ -18,7 +22,7 @@ export default QUnit.module( 'Objects', () => {
 		} );
 
 		// INSTANCING
-		QUnit.test( 'Instancing', ( assert ) => {
+		test( 'Instancing', () => {
 
 			const object = new Points();
 			assert.ok( object, 'Can instantiate a Points.' );
@@ -26,7 +30,7 @@ export default QUnit.module( 'Objects', () => {
 		} );
 
 		// PROPERTIES
-		QUnit.test( 'type', ( assert ) => {
+		test( 'type', () => {
 
 			const object = new Points();
 			assert.ok(
@@ -37,7 +41,7 @@ export default QUnit.module( 'Objects', () => {
 		} );
 
 		// PUBLIC
-		QUnit.test( 'isPoints', ( assert ) => {
+		test( 'isPoints', () => {
 
 			const object = new Points();
 			assert.ok(
@@ -47,7 +51,7 @@ export default QUnit.module( 'Objects', () => {
 
 		} );
 
-		QUnit.test( 'copy/material', ( assert ) => {
+		test( 'copy/material', () => {
 
 			// Material arrays are cloned
 			const mesh1 = new Points();
@@ -61,6 +65,24 @@ export default QUnit.module( 'Objects', () => {
 			mesh1.material = new Material();
 			const copy2 = mesh2.clone();
 			assert.strictEqual( mesh2.material, copy2.material );
+
+		} );
+
+		test( 'copy/morphTargets', () => {
+
+			const geometry = new BufferGeometry();
+			geometry.setAttribute( 'position', new Float32BufferAttribute( [ 0, 0, 0, 1, 1, 1 ], 3 ) );
+			geometry.morphAttributes.position = [ new Float32BufferAttribute( [ 1, 0, 0, 0, 1, 0 ], 3 ) ];
+			geometry.morphAttributes.position[ 0 ].name = 'target';
+
+			const points = new Points( geometry );
+			points.morphTargetInfluences[ 0 ] = 0.5;
+
+			const copy = points.clone();
+			assert.deepEqual( copy.morphTargetInfluences, [ 0.5 ], 'morphTargetInfluences are copied' );
+			assert.notStrictEqual( copy.morphTargetInfluences, points.morphTargetInfluences, 'morphTargetInfluences are not shared' );
+			assert.deepEqual( copy.morphTargetDictionary, { target: 0 }, 'morphTargetDictionary is copied' );
+			assert.notStrictEqual( copy.morphTargetDictionary, points.morphTargetDictionary, 'morphTargetDictionary is not shared' );
 
 		} );
 

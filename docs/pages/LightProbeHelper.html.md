@@ -2,16 +2,7 @@
 
 # LightProbeHelper
 
-Renders a sphere to visualize a light probe in the scene.
-
-This helper can only be used with [WebGLRenderer](WebGLRenderer.html). When using [WebGPURenderer](WebGPURenderer.html), import from `LightProbeHelperGPU.js`.
-
-## Code Example
-
-```js
-const helper = new LightProbeHelper( lightProbe );
-scene.add( helper );
-```
+This helper no longer renders anything.
 
 ## Import
 
@@ -29,7 +20,7 @@ Constructs a new light probe helper.
 
 **lightProbe**
 
-The light probe to visualize.
+The light probe.
 
 **size**
 
@@ -37,11 +28,13 @@ The size of the helper.
 
 Default is `1`.
 
+**Deprecated:** since r188. Use [LightProbeGridHelperWebGL](LightProbeGridHelperWebGL.html) instead.
+
 ## Properties
 
 ### .lightProbe : LightProbe
 
-The light probe to visualize.
+The light probe.
 
 ### .size : number
 

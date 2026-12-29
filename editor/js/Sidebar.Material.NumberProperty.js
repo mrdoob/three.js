@@ -1,15 +1,19 @@
+import * as THREE from 'three';
+
 import { UINumber, UIRow, UIText } from './libs/ui.js';
 import { SetMaterialValueCommand } from './commands/SetMaterialValueCommand.js';
 
-function SidebarMaterialNumberProperty( editor, property, name, range = [ - Infinity, Infinity ], precision = 2 ) {
+function SidebarMaterialNumberProperty( editor, property, name, range = [ - Infinity, Infinity ], precision = 2, step = 1, nudge = 0.01, unit = '' ) {
 
 	const signals = editor.signals;
 
 	const container = new UIRow();
 	container.add( new UIText( name ).setClass( 'Label' ) );
 
-	const number = new UINumber().setWidth( '60px' ).setRange( range[ 0 ], range[ 1 ] ).setPrecision( precision ).onChange( onChange );
+	const number = new UINumber().setWidth( '60px' ).setRange( range[ 0 ], range[ 1 ] ).setPrecision( precision ).setStep( step ).setNudge( nudge ).setUnit( unit ).onChange( onChange );
 	container.add( number );
+
+	const scale = ( unit === '°' ) ? THREE.MathUtils.RAD2DEG : 1;
 
 	let object = null;
 	let materialSlot = null;
@@ -17,9 +21,11 @@ function SidebarMaterialNumberProperty( editor, property, name, range = [ - Infi
 
 	function onChange() {
 
-		if ( material[ property ] !== number.getValue() ) {
+		const value = number.getValue() / scale;
 
-			editor.execute( new SetMaterialValueCommand( editor, object, property, number.getValue(), materialSlot ) );
+		if ( material[ property ] !== value ) {
+
+			editor.execute( new SetMaterialValueCommand( editor, object, property, value, materialSlot ) );
 
 		}
 
@@ -37,7 +43,7 @@ function SidebarMaterialNumberProperty( editor, property, name, range = [ - Infi
 
 		if ( property in material ) {
 
-			number.setValue( material[ property ] );
+			number.setValue( material[ property ] * scale );
 			container.setDisplay( '' );
 
 		} else {

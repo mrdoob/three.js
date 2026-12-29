@@ -1,5 +1,8 @@
 import DataMap from './DataMap.js';
 import { AttributeType } from './Constants.js';
+import { hashString } from '../../nodes/core/NodeUtils.js';
+
+const _cacheKeyIds = [];
 
 /**
  * This renderer module manages the bindings of the renderer.
@@ -65,7 +68,18 @@ class Bindings extends DataMap {
 		 */
 		this.info = info;
 
-		this.pipelines.bindings = this; // assign bindings to pipelines
+		/**
+		 * Shared bind groups per render context.
+		 *
+		 * @private
+		 * @type {WeakMap<RenderContext|Renderer,Map<number,BindGroup>>}
+		 */
+		this._sharedBindGroups = new WeakMap();
+
+		// assign bindings to pipelines and textures
+
+		this.pipelines.bindings = this;
+		this.textures.bindings = this;
 
 	}
 
@@ -128,6 +142,82 @@ class Bindings extends DataMap {
 	}
 
 	/**
+	 * Returns the shared bind group of the given render context that corresponds to the given bind group.
+	 *
+	 * @param {BindGroup} bindGroup - The bind group.
+	 * @param {?RenderContext} [renderContext=null] - The render context. If not set, the current render context is used.
+	 * @return {BindGroup} The shared bind group.
+	 */
+	getSharedBindGroup( bindGroup, renderContext = null ) {
+
+		if ( renderContext === null ) {
+
+			const renderer = this.backend.renderer;
+			renderContext = renderer._currentRenderContext || renderer; // use renderer as fallback until we have a compute context
+
+		}
+
+		// build cache key
+
+		let cacheKeyString = '';
+
+		for ( const binding of bindGroup.bindings ) {
+
+			if ( binding.isNodeUniformsGroup ) {
+
+				binding.uniforms.sort( ( a, b ) => a.nodeUniform.node.id - b.nodeUniform.node.id );
+
+				for ( const uniform of binding.uniforms ) {
+
+					cacheKeyString += uniform.nodeUniform.node.id + ',';
+
+				}
+
+			} else {
+
+				cacheKeyString += binding.nodeUniform.id + ',';
+
+			}
+
+		}
+
+		const cacheKey = hashString( cacheKeyString );
+
+		// lookup bind group cache
+
+		let bindGroupsCache = this._sharedBindGroups.get( renderContext );
+
+		if ( bindGroupsCache === undefined ) {
+
+			bindGroupsCache = new Map();
+
+			this._sharedBindGroups.set( renderContext, bindGroupsCache );
+
+		}
+
+		// lookup bind group
+
+		let sharedBindGroup = bindGroupsCache.get( cacheKey );
+
+		if ( sharedBindGroup === undefined ) {
+
+			// make sure shared bindings are cloned per render context
+
+			sharedBindGroup = this.has( bindGroup ) ? bindGroup.clone() : bindGroup;
+
+			bindGroupsCache.set( cacheKey, sharedBindGroup );
+
+			const groupData = this.get( sharedBindGroup );
+			groupData.renderContext = renderContext;
+			groupData.cacheKey = cacheKey;
+
+		}
+
+		return sharedBindGroup;
+
+	}
+
+	/**
 	 * Updates the bindings for the given compute node.
 	 *
 	 * @param {Node} computeNode - The compute node.
@@ -150,7 +240,7 @@ class Bindings extends DataMap {
 	}
 
 	/**
-	 * Updates only the shared uniform buffers of the given render object.
+	 * Updates only the shared uniform and storage buffers of the given render object.
 	 *
 	 * @param {RenderObject} renderObject - The render object.
 	 */
@@ -162,21 +252,23 @@ class Bindings extends DataMap {
 
 			for ( const binding of bindGroup.bindings ) {
 
-				if ( ( binding.isNodeUniformsGroup === true || binding.isNodeUniformBuffer === true ) && binding.groupNode.shared === true ) {
+				const isSharedBinding = ( binding.isNodeUniformsGroup === true || binding.isNodeUniformBuffer === true || binding.isNodeStorageBuffer === true ) && binding.groupNode.shared === true;
 
-					const updatedGroup = this.nodes.updateGroup( binding );
+				if ( isSharedBinding ) {
 
-					if ( updatedGroup === false ) continue;
+					if ( binding.isNodeStorageBuffer === true ) {
 
-					const updated = binding.update();
+						this._updateStorageBuffer( binding );
 
-					if ( updated ) {
+					} else {
 
-						this.backend.updateBinding( binding );
+						if ( this.nodes.updateGroup( binding ) === true ) {
+
+							this._updateUniformBuffer( binding );
+
+						}
 
 					}
-
-					if ( binding.updateRanges.length > 0 ) binding.clearUpdateRanges();
 
 				}
 
@@ -243,18 +335,15 @@ class Bindings extends DataMap {
 
 					} else if ( binding.isSampledTexture ) {
 
-						this.textures.updateTexture( binding.texture );
+						binding.generation = this.textures.updateTexture( binding.texture );
 
 					} else if ( binding.isSampler ) {
 
-						this.textures.updateSampler( binding );
+						binding.samplerKey = this.textures.updateSampler( binding );
 
 					} else if ( binding.isStorageBuffer ) {
 
-						const attribute = binding.attribute;
-						const attributeType = attribute.isIndirectStorageBufferAttribute ? AttributeType.INDIRECT : AttributeType.STORAGE;
-
-						this.attributes.update( attribute, attributeType );
+						this._updateStorageBuffer( binding );
 
 					}
 
@@ -266,6 +355,7 @@ class Bindings extends DataMap {
 
 				groupData.bindGroup = bindGroup;
 				groupData.usedTimes = 1;
+				groupData.textures = new Set();
 
 			} else {
 
@@ -308,18 +398,31 @@ class Bindings extends DataMap {
 
 							this.backend.destroySampler( binding );
 
-						} else if ( binding.texture !== null ) {
-
-							// untrack destroyed bind group from its texture
-
-							const textureData = this.textures.get( binding.texture );
-							if ( textureData.bindGroups !== undefined ) textureData.bindGroups.delete( bindGroup );
-
 						}
 
 						binding.release();
 
 					}
+
+				}
+
+				// untrack the destroyed bind group from all textures it was used with
+
+				for ( const texture of groupData.textures ) {
+
+					if ( this.textures.has( texture ) === true ) {
+
+						const textureData = this.textures.get( texture );
+						textureData.bindGroups.delete( bindGroup );
+
+					}
+
+				}
+
+				if ( groupData.cacheKey !== undefined ) {
+
+					const bindGroupsCache = this._sharedBindGroups.get( groupData.renderContext );
+					bindGroupsCache.delete( groupData.cacheKey );
 
 				}
 
@@ -329,6 +432,41 @@ class Bindings extends DataMap {
 			}
 
 		}
+
+	}
+
+	/**
+	 * Updates the attribute of the given storage buffer binding.
+	 *
+	 * @private
+	 * @param {NodeStorageBuffer} binding - The storage buffer binding.
+	 */
+	_updateStorageBuffer( binding ) {
+
+		const attribute = binding.attribute;
+		const attributeType = attribute.isIndirectStorageBufferAttribute ? AttributeType.INDIRECT : AttributeType.STORAGE;
+
+		this.attributes.update( attribute, attributeType );
+
+	}
+
+	/**
+	 * Updates the given uniform buffer binding.
+	 *
+	 * @private
+	 * @param {UniformBuffer} binding - The uniform buffer binding.
+	 */
+	_updateUniformBuffer( binding ) {
+
+		const updated = binding.update();
+
+		if ( updated ) {
+
+			this.backend.updateBinding( binding );
+
+		}
+
+		if ( binding.updateRanges.length > 0 ) binding.clearUpdateRanges();
 
 	}
 
@@ -359,7 +497,7 @@ class Bindings extends DataMap {
 
 		let needsBindingsUpdate = false;
 		let cacheBindings = true;
-		let cacheKey = '';
+		let cacheKeyLength = 0;
 		let version = 0;
 
 		// iterate over all bindings and check if buffer updates or a new binding group is required
@@ -378,33 +516,33 @@ class Bindings extends DataMap {
 			if ( binding.isStorageBuffer ) {
 
 				const attribute = binding.attribute;
-				const attributeType = attribute.isIndirectStorageBufferAttribute ? AttributeType.INDIRECT : AttributeType.STORAGE;
-
 				const bindingData = backend.get( binding );
 
-				this.attributes.update( attribute, attributeType );
+				this._updateStorageBuffer( binding );
 
-				if ( bindingData.attribute !== attribute ) {
+				// generation: a new buffer is created if the attribute has been disposed while in use
+
+				const generation = this.attributes.get( attribute ).generation;
+
+				if ( bindingData.attribute !== attribute || bindingData.generation !== generation ) {
 
 					bindingData.attribute = attribute;
+					bindingData.generation = generation;
 
 					needsBindingsUpdate = true;
 
 				}
 
-				cacheKey += attribute.id + ',';
+				// the generation is part of the version so a re-created buffer replaces the cached bind group
+
+				_cacheKeyIds[ cacheKeyLength ++ ] = attribute.id;
+				version += generation;
 
 			}
 
 			if ( binding.isUniformBuffer ) {
 
-				const updated = binding.update();
-
-				if ( updated ) {
-
-					backend.updateBinding( binding );
-
-				}
+				this._updateUniformBuffer( binding );
 
 			} else if ( binding.isSampledTexture ) {
 
@@ -413,39 +551,42 @@ class Bindings extends DataMap {
 				// get the texture data after the update, to sync the texture reference from node
 
 				const texture = binding.texture;
-				const texturesTextureData = this.textures.get( texture );
+				const textureData = this.textures.get( texture );
 
 				if ( updated ) {
 
 					// version: update the texture data or create a new one
 
-					this.textures.updateTexture( texture );
+					const generation = this.textures.updateTexture( texture );
 
 					// generation: update the bindings if the binding refers to a different texture object
 
-					if ( binding.generation !== texturesTextureData.generation ) {
+					if ( binding.generation !== generation ) {
 
-						binding.generation = texturesTextureData.generation;
+						binding.generation = generation;
 
 						needsBindingsUpdate = true;
 
 					}
 
-					// keep track which bind groups refer to the current texture (this is needed for dispose)
+					// keep track which bind groups refer to the current texture and vice versa (this is needed for dispose)
 
-					texturesTextureData.bindGroups.add( bindGroup );
+					const bindGroupData = this.get( bindGroup );
+
+					textureData.bindGroups.add( bindGroup );
+					bindGroupData.textures.add( texture );
 
 				}
 
-				const textureData = backend.get( texture );
+				const { isXRTexture, isDefaultTexture } = backend.get( texture );
 
-				if ( textureData.externalTexture !== undefined || texturesTextureData.isDefaultTexture ) {
+				if ( isXRTexture === true || isDefaultTexture === true ) {
 
 					cacheBindings = false;
 
 				} else {
 
-					cacheKey += texture.id + ',';
+					_cacheKeyIds[ cacheKeyLength ++ ] = texture.id;
 					version += texture.version;
 
 				}
@@ -488,17 +629,15 @@ class Bindings extends DataMap {
 
 			}
 
-			if ( binding.isBuffer && binding.updateRanges.length > 0 ) {
-
-				binding.clearUpdateRanges();
-
-			}
-
 		}
 
 		if ( needsBindingsUpdate === true ) {
 
-			this.backend.updateBindings( bindGroup, bindings, cacheBindings ? cacheKey : '', version );
+			_cacheKeyIds.length = cacheKeyLength;
+
+			const cacheKey = cacheBindings ? _cacheKeyIds.join( ',' ) : '';
+
+			this.backend.updateBindings( bindGroup, bindings, cacheKey, version );
 
 		}
 

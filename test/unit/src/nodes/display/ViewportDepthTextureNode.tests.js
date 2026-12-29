@@ -1,17 +1,20 @@
+import { assert, describe, test } from 'vitest';
+
 import { viewportDepthTexture } from '../../../../../src/nodes/display/ViewportDepthTextureNode.js';
 import { DepthTexture } from '../../../../../src/textures/DepthTexture.js';
 import { RenderTarget } from '../../../../../src/core/RenderTarget.js';
+import CanvasTarget from '../../../../../src/renderers/common/CanvasTarget.js';
 
-export default QUnit.module( 'Nodes', () => {
+describe( 'Nodes', () => {
 
-	QUnit.module( 'Display', () => {
+	describe( 'Display', () => {
 
-		QUnit.module( 'ViewportDepthTextureNode', () => {
+		describe( 'ViewportDepthTextureNode', () => {
 
 			// DEPTH TEXTURE CACHING
-			QUnit.module( 'Depth Texture Caching', () => {
+			describe( 'Depth Texture Caching', () => {
 
-				QUnit.test( 'getTextureForReference returns shared buffer for null reference', ( assert ) => {
+				test( 'getTextureForReference returns shared buffer for null reference', () => {
 
 					const node = viewportDepthTexture();
 					const texture = node.getTextureForReference( null );
@@ -23,13 +26,13 @@ export default QUnit.module( 'Nodes', () => {
 
 				} );
 
-				QUnit.test( 'different references get independent cached depth textures', ( assert ) => {
+				test( 'different references get independent cached depth textures', () => {
 
 					const node = viewportDepthTexture();
 
 					// Create mock canvas targets (simulating different canvases)
-					const canvasTarget1 = { isCanvasTarget: true, id: 1 };
-					const canvasTarget2 = { isCanvasTarget: true, id: 2 };
+					const canvasTarget1 = new CanvasTarget( document.createElement( 'canvas' ) );
+					const canvasTarget2 = new CanvasTarget( document.createElement( 'canvas' ) );
 
 					// Get depth textures for each reference
 					const depthTex1 = node.getTextureForReference( canvasTarget1 );
@@ -63,11 +66,11 @@ export default QUnit.module( 'Nodes', () => {
 
 				} );
 
-				QUnit.test( 'same reference returns same cached depth texture', ( assert ) => {
+				test( 'same reference returns same cached depth texture', () => {
 
 					const node = viewportDepthTexture();
 
-					const canvasTarget = { isCanvasTarget: true };
+					const canvasTarget = new CanvasTarget( document.createElement( 'canvas' ) );
 
 					// Get texture twice for same reference
 					const depthTex1 = node.getTextureForReference( canvasTarget );
@@ -81,7 +84,7 @@ export default QUnit.module( 'Nodes', () => {
 				} );
 
 				// Test with RenderTargets
-				QUnit.test( 'RenderTargets get independent cached depth textures', ( assert ) => {
+				test( 'RenderTargets get independent cached depth textures', () => {
 
 					const node = viewportDepthTexture();
 
@@ -103,11 +106,11 @@ export default QUnit.module( 'Nodes', () => {
 				} );
 
 				// Test mixed CanvasTarget and RenderTarget references
-				QUnit.test( 'CanvasTarget and RenderTarget get independent caches', ( assert ) => {
+				test( 'CanvasTarget and RenderTarget get independent caches', () => {
 
 					const node = viewportDepthTexture();
 
-					const canvasTarget = { isCanvasTarget: true };
+					const canvasTarget = new CanvasTarget( document.createElement( 'canvas' ) );
 					const renderTarget = new RenderTarget( 512, 512 );
 
 					const canvasDepthTex = node.getTextureForReference( canvasTarget );

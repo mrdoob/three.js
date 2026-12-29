@@ -99,6 +99,44 @@ detected in the geometry.</p>
 					</div>
 				</div>
 				<h2 class="subsection-title">Methods</h2>
+					<h3 class="name name-method" id="getVertexAttribute" translate="no">.<a href="#getVertexAttribute">getVertexAttribute</a><span class="signature">( name : <span class="param-type">string</span>, index : <span class="param-type">number</span>, target : <span class="param-type"><a href="Vector2.html">Vector2</a> | <a href="Vector3.html">Vector3</a> | <a href="Vector4.html">Vector4</a></span> )</span><span class="type-signature"> : <a href="Vector2.html">Vector2</a> | <a href="Vector3.html">Vector3</a> | <a href="Vector4.html">Vector4</a></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the local-space value of the given vertex attribute at the given index,
+taking into account the current animation state of both morph targets and skinning.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">name</strong>
+									</td>
+									<td class="description last">
+										<p>The attribute name.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">index</strong>
+									</td>
+									<td class="description last">
+										<p>The vertex index.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">target</strong>
+									</td>
+									<td class="description last">
+										<p>The target object that is used to store the method's result.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The vertex attribute value in local space.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="getVertexPosition" translate="no">.<a href="#getVertexPosition">getVertexPosition</a><span class="signature">( index : <span class="param-type">number</span>, target : <span class="param-type"><a href="Vector3.html">Vector3</a></span> )</span><span class="type-signature"> : <a href="Vector3.html">Vector3</a></span> </h3>
 					<div class="method">
 						<div class="description">
@@ -156,7 +194,7 @@ account the current animation state of both morph targets and skinning.</p>
 					<h3 class="name name-method" id="raycast" translate="no">.<a href="#raycast">raycast</a><span class="signature">( raycaster : <span class="param-type"><a href="Raycaster.html">Raycaster</a></span>, intersects : <span class="param-type">Array.&lt;Object></span> )</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Computes intersection points between a casted ray and this line.</p>
+							<p>Computes intersection points between a casted ray and this mesh.</p>
 						</div>
 						<table class="params">
 							<tbody>

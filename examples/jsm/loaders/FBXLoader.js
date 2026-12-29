@@ -114,6 +114,8 @@ class FBXLoader extends Loader {
 		const path = ( scope.path === '' ) ? LoaderUtils.extractUrlBase( url ) : scope.path;
 
 		const loader = new FileLoader( this.manager );
+		loader.setPriority( this.priority );
+		loader.setCache( this.cache );
 		loader.setPath( scope.path );
 		loader.setResponseType( 'arraybuffer' );
 		loader.setRequestHeader( scope.requestHeader );
@@ -181,6 +183,8 @@ class FBXLoader extends Loader {
 		// console.log( fbxTree );
 
 		const textureLoader = new TextureLoader( this.manager ).setPath( this.resourcePath || path ).setCrossOrigin( this.crossOrigin );
+		textureLoader.setPriority( this.priority );
+		textureLoader.setCache( this.cache );
 
 		return new FBXTreeParser( textureLoader, this.manager, this.trimAnimationClips ).parse( fbxTree );
 
@@ -269,7 +273,7 @@ class FBXTreeParser {
 	parseImages() {
 
 		const images = {};
-		const blobs = {};
+		const blobs = new Map();
 
 		if ( 'Video' in fbxTree.Objects ) {
 
@@ -293,7 +297,7 @@ class FBXTreeParser {
 
 						const image = this.parseImage( videoNodes[ nodeID ] );
 
-						blobs[ videoNode.RelativeFilename || videoNode.Filename ] = image;
+						blobs.set( videoNode.RelativeFilename || videoNode.Filename, image );
 
 					}
 
@@ -307,7 +311,7 @@ class FBXTreeParser {
 
 			const filename = images[ id ];
 
-			if ( blobs[ filename ] !== undefined ) images[ id ] = blobs[ filename ];
+			if ( blobs.has( filename ) ) images[ id ] = blobs.get( filename );
 			else images[ id ] = images[ id ].split( '\\' ).pop();
 
 		}
@@ -2738,6 +2742,8 @@ class AnimationParser {
 				const animationCurveID = relationships.parents[ 0 ].ID;
 				const animationCurveRelationship = relationships.parents[ 0 ].relationship;
 
+				if ( ! curveNodesMap.has( animationCurveID ) ) continue;
+
 				if ( animationCurveRelationship.match( /X/ ) ) {
 
 					curveNodesMap.get( animationCurveID ).curves[ 'x' ] = animationCurve;
@@ -2750,7 +2756,7 @@ class AnimationParser {
 
 					curveNodesMap.get( animationCurveID ).curves[ 'z' ] = animationCurve;
 
-				} else if ( animationCurveRelationship.match( /DeformPercent/ ) && curveNodesMap.has( animationCurveID ) ) {
+				} else if ( animationCurveRelationship.match( /DeformPercent/ ) ) {
 
 					curveNodesMap.get( animationCurveID ).curves[ 'morph' ] = animationCurve;
 
@@ -3494,7 +3500,7 @@ class TextParser {
 
 		this.currentIndent = 0;
 
-		this.allNodes = new FBXTree();
+		this.allNodes = Object.create( null );
 		this.nodeStack = [];
 		this.currentProp = [];
 		this.currentPropName = '';
@@ -3550,7 +3556,9 @@ class TextParser {
 
 		} );
 
-		const node = { name: nodeName };
+		const node = Object.create( null );
+		node.name = nodeName;
+
 		const attrs = this.parseNodeAttr( nodeAttrs );
 
 		const currentNode = this.getCurrentNode();
@@ -3558,7 +3566,7 @@ class TextParser {
 		// a top node
 		if ( this.currentIndent === 0 ) {
 
-			this.allNodes.add( nodeName, node );
+			this.allNodes[ nodeName ] = node;
 
 		} else { // a subnode
 
@@ -3572,7 +3580,7 @@ class TextParser {
 
 				} else if ( currentNode[ nodeName ].id !== undefined ) {
 
-					currentNode[ nodeName ] = {};
+					currentNode[ nodeName ] = Object.create( null );
 					currentNode[ nodeName ][ currentNode[ nodeName ].id ] = currentNode[ nodeName ];
 
 				}
@@ -3581,7 +3589,7 @@ class TextParser {
 
 			} else if ( typeof attrs.id === 'number' ) {
 
-				currentNode[ nodeName ] = {};
+				currentNode[ nodeName ] = Object.create( null );
 				currentNode[ nodeName ][ attrs.id ] = node;
 
 			} else if ( nodeName !== 'Properties70' ) {
@@ -3798,12 +3806,12 @@ class BinaryParser {
 
 		}
 
-		const allNodes = new FBXTree();
+		const allNodes = Object.create( null );
 
 		while ( ! this.endOfContent( reader ) ) {
 
 			const node = this.parseNode( reader, version );
-			if ( node !== null ) allNodes.add( node.name, node );
+			if ( node !== null ) allNodes[ node.name ] = node;
 
 		}
 
@@ -3837,7 +3845,7 @@ class BinaryParser {
 	// recursively parse nodes until the end of the file is reached
 	parseNode( reader, version ) {
 
-		const node = {};
+		const node = Object.create( null );
 
 		// The first three data sizes depends on version.
 		const endOffset = ( version >= 7500 ) ? reader.getUint64() : reader.getUint32();
@@ -3974,7 +3982,7 @@ class BinaryParser {
 
 			if ( typeof subNode.id === 'number' ) {
 
-				node[ subNode.name ] = {};
+				node[ subNode.name ] = Object.create( null );
 				node[ subNode.name ][ subNode.id ] = subNode;
 
 			} else {
@@ -4073,7 +4081,12 @@ class BinaryParser {
 
 				}
 
-				const data = unzlibSync( new Uint8Array( reader.getArrayBuffer( compressedLength ) ) );
+				const elementSize = ( type === 'b' || type === 'c' ) ? 1 : ( type === 'f' || type === 'i' ) ? 4 : 8;
+
+				const compressed = new Uint8Array( reader.getArrayBuffer( compressedLength ) );
+				const out = new Uint8Array( arrayLength * elementSize );
+
+				const data = unzlibSync( compressed, { out } );
 				const reader2 = new BinaryReader( data.buffer );
 
 				switch ( type ) {
@@ -4342,18 +4355,6 @@ class BinaryReader {
 		if ( nullByte >= 0 ) a = new Uint8Array( this.dv.buffer, start, nullByte );
 
 		return this._textDecoder.decode( a );
-
-	}
-
-}
-
-// FBXTree holds a representation of the FBX data, returned by the TextParser ( FBX ASCII format)
-// and BinaryParser( FBX Binary format)
-class FBXTree {
-
-	add( key, val ) {
-
-		this[ key ] = val;
 
 	}
 

@@ -68,16 +68,6 @@ The address space the buffer is scoped to. Currently only `'Workgroup'` is used.
 
 ## Methods
 
-### .element( indexNode : IndexNode ) : WorkgroupInfoElementNode
-
-This method can be used to access elements via an index node.
-
-**indexNode**
-
-indexNode.
-
-**Returns:** A reference to an element.
-
 ### .getElementType() : string
 
 The data type of the array buffer.

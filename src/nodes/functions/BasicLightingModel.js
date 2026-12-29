@@ -25,6 +25,19 @@ class BasicLightingModel extends LightingModel {
 	}
 
 	/**
+	 * Lights have no effect on basic materials, so the model is only evaluated
+	 * for material lightings like environment maps, light maps or AO.
+	 *
+	 * @param {LightsNode} lightsNode - The lights node.
+	 * @return {boolean} Whether the lighting model is required or not.
+	 */
+	isRequired( /*lightsNode*/ ) {
+
+		return false;
+
+	}
+
+	/**
 	 * Implements the baked indirect lighting with its modulation.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.

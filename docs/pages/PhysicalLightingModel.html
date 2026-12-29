@@ -18,7 +18,7 @@
 			<article>
 				<div class="container-overview">
 					<h2>Constructor</h2>
-					<h3 class="name name-method" id="PhysicalLightingModel" translate="no">new <a href="#PhysicalLightingModel">PhysicalLightingModel</a><span class="signature">( clearcoat : <span class="param-type">boolean</span>, sheen : <span class="param-type">boolean</span>, iridescence : <span class="param-type">boolean</span>, anisotropy : <span class="param-type">boolean</span>, transmission : <span class="param-type">boolean</span>, dispersion : <span class="param-type">boolean</span>, retroreflection : <span class="param-type">boolean</span> )</span> </h3>
+					<h3 class="name name-method" id="PhysicalLightingModel" translate="no">new <a href="#PhysicalLightingModel">PhysicalLightingModel</a><span class="signature">( clearcoat : <span class="param-type">boolean</span>, sheen : <span class="param-type">boolean</span>, iridescence : <span class="param-type">boolean</span>, anisotropy : <span class="param-type">boolean</span>, transmission : <span class="param-type">boolean</span>, dispersion : <span class="param-type">boolean</span>, retroreflection : <span class="param-type">boolean</span>, diffuseRoughness : <span class="param-type">boolean</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Constructs a new physical lighting model.</p>
@@ -88,6 +88,15 @@
 										<p>Default is <code>false</code>.</p>
 									</td>
 								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">diffuseRoughness</strong>
+									</td>
+									<td class="description last">
+										<p>Whether EON rough diffuse reflection is supported or not.</p>
+										<p>Default is <code>false</code>.</p>
+									</td>
+								</tr>
 							</tbody>
 						</table>
 					</div>
@@ -136,10 +145,24 @@
 					</div>
 				</div>
 				<div class="member">
+					<h3 class="name" id="diffuseRoughness" translate="no">.<a href="#diffuseRoughness">diffuseRoughness</a><span class="type-signature"> : boolean</span> </h3>
+					<div class="description">
+						<p>Whether EON rough diffuse reflection is supported or not.</p>
+						<p>Default is <code>false</code>.</p>
+					</div>
+				</div>
+				<div class="member">
 					<h3 class="name" id="dispersion" translate="no">.<a href="#dispersion">dispersion</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
 						<p>Whether dispersion is supported or not.</p>
 						<p>Default is <code>false</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="eonDirectionalAlbedo" translate="no">.<a href="#eonDirectionalAlbedo">eonDirectionalAlbedo</a><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
+					<div class="description">
+						<p>The EON directional albedo, shared by the indirect lighting paths.</p>
+						<p>Default is <code>null</code>.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -202,6 +225,13 @@
 					<h3 class="name" id="sheenSpecularIndirect" translate="no">.<a href="#sheenSpecularIndirect">sheenSpecularIndirect</a><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
 					<div class="description">
 						<p>The sheen specular indirect.</p>
+						<p>Default is <code>null</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="totalScatteringDielectric" translate="no">.<a href="#totalScatteringDielectric">totalScatteringDielectric</a><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
+					<div class="description">
+						<p>The dielectric single- plus multi-scattering term, shared by the indirect lighting paths.</p>
 						<p>Default is <code>null</code>.</p>
 					</div>
 				</div>
@@ -352,6 +382,35 @@ rect area light nodes.</p>
 								</tr>
 							</tbody>
 						</table>
+					</div>
+					<h3 class="name name-method" id="indirectRadiance" translate="no">.<a href="#indirectRadiance">indirectRadiance</a><span class="signature">( radianceAt : <span class="param-type">function</span>, builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Reflects ambient and hemisphere lights as a distant environment.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">radianceAt</strong>
+									</td>
+									<td class="description last">
+										<p>Returns the light's prefiltered radiance for a world space direction and roughness.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="LightingModel.html#indirectRadiance">LightingModel#indirectRadiance</a></dt>
+						</dl>
 					</div>
 					<h3 class="name name-method" id="indirectSpecular" translate="no">.<a href="#indirectSpecular">indirectSpecular</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span> </h3>
 					<div class="method">

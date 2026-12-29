@@ -75,10 +75,12 @@ const KHR_mesh_quantization_ExtraAttrTypes = {
  *
  * - KHR_lights_punctual
  * - KHR_materials_clearcoat
+ * - KHR_materials_diffuse_roughness
  * - KHR_materials_dispersion
  * - KHR_materials_emissive_strength
  * - KHR_materials_ior
  * - KHR_materials_iridescence
+ * - KHR_materials_retroreflection
  * - KHR_materials_specular
  * - KHR_materials_sheen
  * - KHR_materials_transmission
@@ -162,7 +164,19 @@ class GLTFExporter {
 
 		this.register( function ( writer ) {
 
+			return new GLTFMaterialsDiffuseRoughnessExtension( writer );
+
+		} );
+
+		this.register( function ( writer ) {
+
 			return new GLTFMaterialsDispersionExtension( writer );
+
+		} );
+
+		this.register( function ( writer ) {
+
+			return new GLTFMaterialsRetroreflectionExtension( writer );
 
 		} );
 
@@ -2265,8 +2279,8 @@ class GLTFWriter {
 		if ( isOrtho ) {
 
 			cameraDef.orthographic = {
-				xmag: camera.right * 2,
-				ymag: camera.top * 2,
+				xmag: ( camera.right - camera.left ) / ( 2 * camera.zoom ),
+				ymag: ( camera.top - camera.bottom ) / ( 2 * camera.zoom ),
 				zfar: camera.far <= 0 ? 0.001 : camera.far,
 				znear: camera.near < 0 ? 0 : camera.near
 			};
@@ -2275,15 +2289,14 @@ class GLTFWriter {
 
 			cameraDef.perspective = {
 				aspectRatio: camera.aspect,
-				yfov: MathUtils.degToRad( camera.fov ),
+				yfov: MathUtils.degToRad( camera.getEffectiveFOV() ),
 				zfar: camera.far <= 0 ? 0.001 : camera.far,
 				znear: camera.near < 0 ? 0 : camera.near
 			};
 
 		}
 
-		// Question: Is saving "type" as name intentional?
-		if ( camera.name !== '' ) cameraDef.name = camera.type;
+		if ( camera.name !== '' ) cameraDef.name = camera.name;
 
 		return json.cameras.push( cameraDef ) - 1;
 
@@ -3052,6 +3065,53 @@ class GLTFMaterialsClearcoatExtension {
 }
 
 /**
+ * Diffuse Roughness Materials Extension
+ *
+ * Specification: https://github.com/MiiBond/glTF/tree/mbond/EXT_materials_diffuse_roughness/extensions/2.0/Khronos/KHR_materials_diffuse_roughness
+ *
+ * @private
+ */
+class GLTFMaterialsDiffuseRoughnessExtension {
+
+	constructor( writer ) {
+
+		this.writer = writer;
+		this.name = 'KHR_materials_diffuse_roughness';
+
+	}
+
+	async writeMaterialAsync( material, materialDef ) {
+
+		if ( ! material.isMeshPhysicalMaterial || material.diffuseRoughness === 0 ) return;
+
+		const writer = this.writer;
+		const extensionsUsed = writer.extensionsUsed;
+
+		const extensionDef = {};
+
+		extensionDef.diffuseRoughnessFactor = material.diffuseRoughness;
+
+		if ( material.diffuseRoughnessMap ) {
+
+			const diffuseRoughnessMapDef = {
+				index: await writer.processTextureAsync( material.diffuseRoughnessMap ),
+				texCoord: material.diffuseRoughnessMap.channel
+			};
+			writer.applyTextureTransform( diffuseRoughnessMapDef, material.diffuseRoughnessMap );
+			extensionDef.diffuseRoughnessTexture = diffuseRoughnessMapDef;
+
+		}
+
+		materialDef.extensions = materialDef.extensions || {};
+		materialDef.extensions[ this.name ] = extensionDef;
+
+		extensionsUsed[ this.name ] = true;
+
+	}
+
+}
+
+/**
  * Materials dispersion Extension
  *
  * Specification: https://github.com/KhronosGroup/glTF/tree/master/extensions/2.0/Khronos/KHR_materials_dispersion
@@ -3077,6 +3137,53 @@ class GLTFMaterialsDispersionExtension {
 		const extensionDef = {};
 
 		extensionDef.dispersion = material.dispersion;
+
+		materialDef.extensions = materialDef.extensions || {};
+		materialDef.extensions[ this.name ] = extensionDef;
+
+		extensionsUsed[ this.name ] = true;
+
+	}
+
+}
+
+/**
+ * Retroreflection Materials Extension
+ *
+ * Specification: https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_retroreflection
+ *
+ * @private
+ */
+class GLTFMaterialsRetroreflectionExtension {
+
+	constructor( writer ) {
+
+		this.writer = writer;
+		this.name = 'KHR_materials_retroreflection';
+
+	}
+
+	async writeMaterialAsync( material, materialDef ) {
+
+		if ( ! material.isMeshPhysicalMaterial || material.retroreflectivity === 0 ) return;
+
+		const writer = this.writer;
+		const extensionsUsed = writer.extensionsUsed;
+
+		const extensionDef = {};
+
+		extensionDef.retroreflectionFactor = material.retroreflectivity;
+
+		if ( material.retroreflectivityMap ) {
+
+			const retroreflectivityMapDef = {
+				index: await writer.processTextureAsync( material.retroreflectivityMap ),
+				texCoord: material.retroreflectivityMap.channel
+			};
+			writer.applyTextureTransform( retroreflectivityMapDef, material.retroreflectivityMap );
+			extensionDef.retroreflectionTexture = retroreflectivityMapDef;
+
+		}
 
 		materialDef.extensions = materialDef.extensions || {};
 		materialDef.extensions[ this.name ] = extensionDef;
@@ -3126,8 +3233,8 @@ class GLTFMaterialsIridescenceExtension {
 		}
 
 		extensionDef.iridescenceIor = material.iridescenceIOR;
-		extensionDef.iridescenceThicknessMinimum = material.iridescenceThicknessRange[ 0 ];
-		extensionDef.iridescenceThicknessMaximum = material.iridescenceThicknessRange[ 1 ];
+		extensionDef.iridescenceThicknessMinimum = material.iridescenceThicknessMinimum;
+		extensionDef.iridescenceThicknessMaximum = material.iridescenceThicknessMaximum;
 
 		if ( material.iridescenceThicknessMap ) {
 
@@ -3396,7 +3503,7 @@ class GLTFMaterialsSheenExtension {
 		}
 
 		extensionDef.sheenRoughnessFactor = material.sheenRoughness;
-		extensionDef.sheenColorFactor = material.sheenColor.toArray();
+		extensionDef.sheenColorFactor = material.sheenColor.clone().multiplyScalar( material.sheen ).toArray();
 
 		materialDef.extensions = materialDef.extensions || {};
 		materialDef.extensions[ this.name ] = extensionDef;
@@ -3434,7 +3541,10 @@ class GLTFMaterialsAnisotropyExtension {
 
 		if ( material.anisotropyMap ) {
 
-			const anisotropyMapDef = { index: await writer.processTextureAsync( material.anisotropyMap ) };
+			const anisotropyMapDef = {
+				index: await writer.processTextureAsync( material.anisotropyMap ),
+				texCoord: material.anisotropyMap.channel
+			};
 			writer.applyTextureTransform( anisotropyMapDef, material.anisotropyMap );
 			extensionDef.anisotropyTexture = anisotropyMapDef;
 
@@ -3565,11 +3675,13 @@ class GLTFMeshGpuInstancing {
 		const translationAttr = new Float32Array( mesh.count * 3 );
 		const rotationAttr = new Float32Array( mesh.count * 4 );
 		const scaleAttr = new Float32Array( mesh.count * 3 );
+		const colorAttr = mesh.instanceColor ? new Float32Array( mesh.count * 3 ) : null;
 
 		const matrix = new Matrix4();
 		const position = new Vector3();
 		const quaternion = new Quaternion();
 		const scale = new Vector3();
+		const color = new Color();
 
 		for ( let i = 0; i < mesh.count; i ++ ) {
 
@@ -3580,6 +3692,13 @@ class GLTFMeshGpuInstancing {
 			quaternion.toArray( rotationAttr, i * 4 );
 			scale.toArray( scaleAttr, i * 3 );
 
+			if ( colorAttr !== null ) {
+
+				mesh.getColorAt( i, color );
+				color.toArray( colorAttr, i * 3 );
+
+			}
+
 		}
 
 		const attributes = {
@@ -3588,8 +3707,8 @@ class GLTFMeshGpuInstancing {
 			SCALE: writer.processAccessor( new BufferAttribute( scaleAttr, 3 ) ),
 		};
 
-		if ( mesh.instanceColor )
-			attributes._COLOR_0 = writer.processAccessor( mesh.instanceColor );
+		if ( colorAttr !== null )
+			attributes._COLOR_0 = writer.processAccessor( new BufferAttribute( colorAttr, 3 ) );
 
 		nodeDef.extensions = nodeDef.extensions || {};
 		nodeDef.extensions[ this.name ] = { attributes };

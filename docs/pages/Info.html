@@ -30,17 +30,18 @@ and monitoring.</p></div>
 				<div class="member">
 					<h3 class="name" id="autoReset" translate="no">.<a href="#autoReset">autoReset</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
-						<p>Whether frame related metrics should automatically
-be resetted or not. This property should be set to <code>false</code>
-by apps which manage their own animation loop. They must
-then call <code>renderer.info.reset()</code> once per frame manually.</p>
+						<p>Whether frame related metrics should automatically be reset at the
+start of each animation frame or not. The renderer runs its internal
+animation loop once <code>render()</code> or <code>compute()</code> has been called, even
+when the app manages its own animation loop. When set to <code>false</code>, the
+app must call <code>renderer.info.reset()</code> manually.</p>
 						<p>Default is <code>true</code>.</p>
 					</div>
 				</div>
 				<div class="member">
 					<h3 class="name" id="calls" translate="no">.<a href="#calls">calls</a><span class="type-signature"> : number</span> <span class="type-signature">(readonly) </span></h3>
 					<div class="description">
-						<p>The number of render calls since the
+						<p>The number of render and compute calls since the
 app has been started.</p>
 						<p>Default is <code>0</code>.</p>
 					</div>
@@ -72,18 +73,15 @@ app has been started.</p>
 				<p>The number of compute calls of the current frame.</p>
 			</td>
 		</tr>
-		<tr>
-				<td class="name">
-					<strong>timestamp</strong>
-						<br>
-<span class="param-type">number</span>
-				</td>
-			<td class="description last">
-				<p>The timestamp of the frame when using <code>renderer.computeAsync()</code>.</p>
-			</td>
-		</tr>
 	</tbody>
 </table>
+				</div>
+				<div class="member">
+					<h3 class="name" id="currentCall" translate="no">.<a href="#currentCall">currentCall</a><span class="type-signature"> : Object</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The render or compute call in progress, <code>null</code> outside of them.
+The calls are the entries of the <code>creator</code> of <a href="Info.html#resources">Info#resources</a>.</p>
+					</div>
 				</div>
 				<div class="member">
 					<h3 class="name" id="frame" translate="no">.<a href="#frame">frame</a><span class="type-signature"> : number</span> <span class="type-signature">(readonly) </span></h3>
@@ -360,20 +358,86 @@ by <code>NodeFrame</code>.</p>
 				<p>The number of rendered line primitives of the current frame.</p>
 			</td>
 		</tr>
-		<tr>
-				<td class="name">
-					<strong>timestamp</strong>
-						<br>
-<span class="param-type">number</span>
-				</td>
-			<td class="description last">
-				<p>The timestamp of the frame.</p>
-			</td>
-		</tr>
 	</tbody>
 </table>
 				</div>
+				<div class="member">
+					<h3 class="name" id="resources" translate="no">.<a href="#resources">resources</a><span class="type-signature"> : Set.&lt;{type: string, name: string, size: number, creator: ?Array.&lt;Object>}></span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The tracked GPU resources. <code>creator</code> is the stack of the render and compute calls
+the resource was created in, see <a href="Info.html#beginRender">Info#beginRender</a> and <a href="Info.html#beginCompute">Info#beginCompute</a>,
+or <code>null</code> outside of them.</p>
+					</div>
+				</div>
 				<h2 class="subsection-title">Methods</h2>
+					<h3 class="name name-method" id="beginCompute" translate="no">.<a href="#beginCompute">beginCompute</a><span class="signature">( computeNode : <span class="param-type"><a href="Node.html">Node</a> | Array.&lt;<a href="Node.html">Node</a>></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Called when a compute call begins.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">computeNode</strong>
+									</td>
+									<td class="description last">
+										<p>The compute node(s).</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<h3 class="name name-method" id="beginRender" translate="no">.<a href="#beginRender">beginRender</a><span class="signature">( scene : <span class="param-type"><a href="Object3D.html">Object3D</a></span>, camera : <span class="param-type"><a href="Camera.html">Camera</a></span>, renderTarget : <span class="param-type"><a href="RenderTarget.html">RenderTarget</a></span>, activeCubeFace : <span class="param-type">number</span>, activeMipmapLevel : <span class="param-type">number</span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Called when a render call begins.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">scene</strong>
+									</td>
+									<td class="description last">
+										<p>The scene or 3D object to render.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">camera</strong>
+									</td>
+									<td class="description last">
+										<p>The camera.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">renderTarget</strong>
+									</td>
+									<td class="description last">
+										<p>The render target.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">activeCubeFace</strong>
+									</td>
+									<td class="description last">
+										<p>The active cube face.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">activeMipmapLevel</strong>
+									</td>
+									<td class="description last">
+										<p>The active mipmap level.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
 					<h3 class="name name-method" id="createAttribute" translate="no">.<a href="#createAttribute">createAttribute</a><span class="signature">( attribute : <span class="param-type"><a href="BufferAttribute.html">BufferAttribute</a></span> )</span> </h3>
 					<div class="method">
 						<div class="description">
@@ -482,7 +546,7 @@ by <code>NodeFrame</code>.</p>
 							</tbody>
 						</table>
 					</div>
-					<h3 class="name name-method" id="createTexture" translate="no">.<a href="#createTexture">createTexture</a><span class="signature">( texture : <span class="param-type"><a href="Texture.html">Texture</a></span> )</span> </h3>
+					<h3 class="name name-method" id="createTexture" translate="no">.<a href="#createTexture">createTexture</a><span class="signature">( texture : <span class="param-type"><a href="Texture.html">Texture</a></span>, options : <span class="param-type">Object</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Tracks texture memory explicitly, updating counts and byte tracking.</p>
@@ -494,6 +558,14 @@ by <code>NodeFrame</code>.</p>
 										<strong translate="no">texture</strong>
 									</td>
 									<td class="description last">
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">options</strong>
+									</td>
+									<td class="description last">
+										<p>The texture's size and level information.</p>
 									</td>
 								</tr>
 							</tbody>
@@ -611,6 +683,18 @@ by <code>NodeFrame</code>.</p>
 							<p>Performs a complete reset of the object.</p>
 						</div>
 					</div>
+					<h3 class="name name-method" id="finishCompute" translate="no">.<a href="#finishCompute">finishCompute</a><span class="signature">()</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Called when a compute call ends.</p>
+						</div>
+					</div>
+					<h3 class="name name-method" id="finishRender" translate="no">.<a href="#finishRender">finishRender</a><span class="signature">()</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Called when a render call ends.</p>
+						</div>
+					</div>
 					<h3 class="name name-method" id="reset" translate="no">.<a href="#reset">reset</a><span class="signature">()</span> </h3>
 					<div class="method">
 						<div class="description">
@@ -646,6 +730,31 @@ by <code>NodeFrame</code>.</p>
 									</td>
 									<td class="description last">
 										<p>The instance count.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<h3 class="name name-method" id="updateTexture" translate="no">.<a href="#updateTexture">updateTexture</a><span class="signature">( texture : <span class="param-type"><a href="Texture.html">Texture</a></span>, options : <span class="param-type">Object</span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Updates the tracked memory of a texture when its allocation changes.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">texture</strong>
+									</td>
+									<td class="description last">
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">options</strong>
+									</td>
+									<td class="description last">
+										<p>The texture's size and level information.</p>
 									</td>
 								</tr>
 							</tbody>

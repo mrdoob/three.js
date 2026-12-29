@@ -2,7 +2,6 @@
 .DS_Store
 .idea/
 .project
-.puppeteer_profile/
 .vs/
 .vscode/
 
@@ -15,10 +14,13 @@ test/treeshake/index.bundle.js
 test/treeshake/index.bundle.min.js
 test/treeshake/index.webgpu.bundle.js
 test/treeshake/index.webgpu.bundle.min.js
-test/treeshake/index.webgpu.nodes.bundle.js
-test/treeshake/index.webgpu.nodes.bundle.min.js
 test/treeshake/index.webgpu.tsl.bundle.js
 test/treeshake/index.webgpu.tsl.bundle.min.js
+test/treeshake/three.module.bundle.min.js
+test/treeshake/three.webgpu.bundle.min.js
 test/unit/build
 
 **/node_modules
+
+/test/e2e/results/
+/playwright-report/

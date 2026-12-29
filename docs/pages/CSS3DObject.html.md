@@ -28,8 +28,6 @@ The DOM element.
 
 The DOM element which defines the appearance of this 3D object.
 
-Default is `true`.
-
 ### .isCSS3DObject : boolean (readonly)
 
 This flag can be used for type testing.

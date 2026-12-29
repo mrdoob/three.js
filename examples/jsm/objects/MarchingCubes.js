@@ -8,11 +8,113 @@ import {
 	Vector3
 } from 'three';
 
+const _color = new Color();
+const _cellEdges = new Int32Array( 12 );
+const _boundingRadius = Math.sqrt( 3 );
+const _inv3 = 1.0 / 3.0;
+
+function createDynamicAttribute( array, itemSize ) {
+
+	const attribute = new BufferAttribute( array, itemSize );
+	attribute.setUsage( DynamicDrawUsage );
+	return attribute;
+
+}
+
+function markAttributeUpdated( attribute, count ) {
+
+	attribute.clearUpdateRanges();
+	attribute.addUpdateRange( 0, count );
+	attribute.needsUpdate = true;
+
+}
+
+function resolveBallColor( ballx, bally, ballz, colors, target ) {
+
+	if ( colors !== undefined && colors !== null ) {
+
+		if ( colors.isColor === true ) return colors;
+
+		if ( Array.isArray( colors ) ) {
+
+			return target.setRGB(
+				Math.min( Math.abs( colors[ 0 ] ), 1 ),
+				Math.min( Math.abs( colors[ 1 ] ), 1 ),
+				Math.min( Math.abs( colors[ 2 ] ), 1 )
+			);
+
+		}
+
+		try {
+
+			return target.set( colors );
+
+		} catch ( _ ) {
+
+			// fall back to position-based color
+
+		}
+
+	}
+
+	return target.setRGB( ballx, bally, ballz );
+
+}
+
+function ensureNormal( field, q, yd, zd, xy, slice, stamps, stamp ) {
+
+	const n = xy * 3;
+
+	if ( stamps[ xy ] !== stamp ) {
+
+		stamps[ xy ] = stamp;
+
+		let nx = field[ q - 1 ] - field[ q + 1 ];
+		let ny = field[ q - yd ] - field[ q + yd ];
+		let nz = field[ q - zd ] - field[ q + zd ];
+
+		const lenSq = nx * nx + ny * ny + nz * nz;
+
+		if ( lenSq > 0 ) {
+
+			const invLen = 1.0 / Math.sqrt( lenSq );
+			nx *= invLen;
+			ny *= invLen;
+			nz *= invLen;
+
+		}
+
+		slice[ n ] = nx;
+		slice[ n + 1 ] = ny;
+		slice[ n + 2 ] = nz;
+
+	}
+
+	return n;
+
+}
+
+function packWord32( field, b, isol ) {
+
+	return (
+		( field[ b ] < isol ) | ( ( field[ b + 1 ] < isol ) << 1 ) | ( ( field[ b + 2 ] < isol ) << 2 ) | ( ( field[ b + 3 ] < isol ) << 3 ) |
+		( ( field[ b + 4 ] < isol ) << 4 ) | ( ( field[ b + 5 ] < isol ) << 5 ) | ( ( field[ b + 6 ] < isol ) << 6 ) | ( ( field[ b + 7 ] < isol ) << 7 ) |
+		( ( field[ b + 8 ] < isol ) << 8 ) | ( ( field[ b + 9 ] < isol ) << 9 ) | ( ( field[ b + 10 ] < isol ) << 10 ) | ( ( field[ b + 11 ] < isol ) << 11 ) |
+		( ( field[ b + 12 ] < isol ) << 12 ) | ( ( field[ b + 13 ] < isol ) << 13 ) | ( ( field[ b + 14 ] < isol ) << 14 ) | ( ( field[ b + 15 ] < isol ) << 15 ) |
+		( ( field[ b + 16 ] < isol ) << 16 ) | ( ( field[ b + 17 ] < isol ) << 17 ) | ( ( field[ b + 18 ] < isol ) << 18 ) | ( ( field[ b + 19 ] < isol ) << 19 ) |
+		( ( field[ b + 20 ] < isol ) << 20 ) | ( ( field[ b + 21 ] < isol ) << 21 ) | ( ( field[ b + 22 ] < isol ) << 22 ) | ( ( field[ b + 23 ] < isol ) << 23 ) |
+		( ( field[ b + 24 ] < isol ) << 24 ) | ( ( field[ b + 25 ] < isol ) << 25 ) | ( ( field[ b + 26 ] < isol ) << 26 ) | ( ( field[ b + 27 ] < isol ) << 27 ) |
+		( ( field[ b + 28 ] < isol ) << 28 ) | ( ( field[ b + 29 ] < isol ) << 29 ) | ( ( field[ b + 30 ] < isol ) << 30 ) | ( ( field[ b + 31 ] < isol ) << 31 )
+	);
+
+}
+
 /**
  * A marching cubes implementation.
  *
- * Port of: {@link http://webglsamples.org/blob/blob.html}
+ * Based on: {@link http://webglsamples.org/blob/blob.html}
  *
+ * @augments Mesh
  * @three_import import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
  */
 class MarchingCubes extends Mesh {
@@ -22,13 +124,15 @@ class MarchingCubes extends Mesh {
 	 *
 	 * @param {number} resolution - The effect's resolution.
 	 * @param {Material} material - The cube's material.
-	 * @param {boolean} [enableUvs=false] - Whether texture coordinates should be animated or not.
-	 * @param {boolean} [enableColors=false] - Whether colors should be animated or not.
-	 * @param {number} [maxPolyCount=10000] - The maximum size of the geometry buffers.
+	 * @param {boolean} [enableUvs=false] - Whether texture coordinates should be generated or not.
+	 * @param {boolean} [enableColors=false] - Whether vertex colors should be generated or not.
+	 * @param {number} [maxPolyCount=10000] - The maximum number of triangles in the geometry buffers.
 	 */
 	constructor( resolution, material, enableUvs = false, enableColors = false, maxPolyCount = 10000 ) {
 
 		const geometry = new BufferGeometry();
+		geometry.boundingSphere = new Sphere( new Vector3(), _boundingRadius );
+		geometry.setDrawRange( 0, 0 );
 
 		super( geometry, material );
 
@@ -41,918 +145,1063 @@ class MarchingCubes extends Mesh {
 		 */
 		this.isMarchingCubes = true;
 
-		const scope = this;
-
-		// temp buffers used in polygonize
-
-		const vlist = new Float32Array( 12 * 3 );
-		const nlist = new Float32Array( 12 * 3 );
-		const clist = new Float32Array( 12 * 3 );
-
 		/**
-		 * Whether texture coordinates should be animated or not.
+		 * The isosurface threshold.
 		 *
-		 * @type {boolean}
-		 * @default false
+		 * @type {number}
+		 * @default 80
 		 */
+		this.isolation = 80.0;
+
+		this.resolution = 0;
+		this.size = 0;
+		this.size2 = 0;
+		this.size3 = 0;
+		this.halfsize = 0;
+		this.delta = 0;
+		this.yd = 0;
+		this.zd = 0;
+
+		this.field = new Float32Array( 0 );
+		this.palette = null;
+
+		const maxIndexCount = maxPolyCount * 3;
+		const maxVertexCount = maxPolyCount * 3;
+		const IndexArray = maxVertexCount >= 65535 ? Uint32Array : Uint16Array;
+
+		this.indexArray = new IndexArray( maxIndexCount );
+		this.positionArray = new Float32Array( maxVertexCount * 3 );
+		this.normalArray = new Float32Array( maxVertexCount * 3 );
+		this.uvArray = null;
+		this.colorArray = null;
+
+		geometry.setIndex( createDynamicAttribute( this.indexArray, 1 ) );
+		geometry.setAttribute( 'position', createDynamicAttribute( this.positionArray, 3 ) );
+		geometry.setAttribute( 'normal', createDynamicAttribute( this.normalArray, 3 ) );
+
+		this._enableUvs = false;
+		this._enableColors = false;
+
+		this._maxIndexCount = maxIndexCount;
+		this._maxVertexCount = maxVertexCount;
+
+		this._vertexCount = 0;
+		this._indexCount = 0;
+		this._overflow = false;
+
+		this._paletteWeight = null;
+		this._paletteDirty = false;
+		this._planeValues = new Float32Array( 0 );
+
+		// 2-slice working buffers reused across frames to avoid O(n^3) caches
+
+		this._wordsPerRow = 0;
+		this._bits0 = new Uint32Array( 0 );
+		this._bits1 = new Uint32Array( 0 );
+		this._packedSliceOr = 0;
+		this._packedSliceAnd = - 1;
+
+		this._edgeX0 = new Int32Array( 0 );
+		this._edgeX1 = new Int32Array( 0 );
+		this._edgeY0 = new Int32Array( 0 );
+		this._edgeY1 = new Int32Array( 0 );
+		this._edgeZ0 = new Int32Array( 0 );
+
+		this._normalSlice0 = new Float32Array( 0 );
+		this._normalSlice1 = new Float32Array( 0 );
+		this._normalStamp0 = new Int32Array( 0 );
+		this._normalStamp1 = new Int32Array( 0 );
+		this._stamp = 0;
+		this._stamp0 = 0;
+		this._stamp1 = 0;
+
+		this._blurBuffer = null;
+		this._blurRow0 = null;
+		this._blurRow1 = null;
+
+		this.init( resolution );
+
 		this.enableUvs = enableUvs;
-
-		/**
-		 * Whether colors should be animated or not.
-		 *
-		 * @type {boolean}
-		 * @default false
-		 */
 		this.enableColors = enableColors;
 
-		// functions have to be object properties
-		// prototype functions kill performance
-		// (tested and it was 4x slower !!!)
+	}
 
-		this.init = function ( resolution ) {
+	/**
+	 * Whether texture coordinates should be generated or not.
+	 *
+	 * @type {boolean}
+	 * @default false
+	 */
+	get enableUvs() {
 
-			this.resolution = resolution;
+		return this._enableUvs;
 
-			// parameters
+	}
 
-			this.isolation = 80.0;
+	set enableUvs( value ) {
 
-			// size of field, 32 is pushing it in Javascript :)
+		this._enableUvs = Boolean( value );
 
-			this.size = resolution;
-			this.size2 = this.size * this.size;
-			this.size3 = this.size2 * this.size;
-			this.halfsize = this.size / 2.0;
+		if ( this._enableUvs && this.uvArray === null ) {
 
-			// deltas
+			this.uvArray = new Float32Array( this._maxVertexCount * 2 );
+			this.geometry.setAttribute( 'uv', createDynamicAttribute( this.uvArray, 2 ) );
 
-			this.delta = 2.0 / this.size;
-			this.yd = this.size;
-			this.zd = this.size2;
+		}
 
-			this.field = new Float32Array( this.size3 );
-			this.normal_cache = new Float32Array( this.size3 * 3 );
-			this.palette = new Float32Array( this.size3 * 3 );
+	}
 
-			//
+	/**
+	 * Whether vertex colors should be generated or not.
+	 *
+	 * @type {boolean}
+	 * @default false
+	 */
+	get enableColors() {
 
-			this.count = 0;
+		return this._enableColors;
 
-			const maxVertexCount = maxPolyCount * 3;
+	}
 
-			this.positionArray = new Float32Array( maxVertexCount * 3 );
-			const positionAttribute = new BufferAttribute( this.positionArray, 3 );
-			positionAttribute.setUsage( DynamicDrawUsage );
-			geometry.setAttribute( 'position', positionAttribute );
+	set enableColors( value ) {
 
-			this.normalArray = new Float32Array( maxVertexCount * 3 );
-			const normalAttribute = new BufferAttribute( this.normalArray, 3 );
-			normalAttribute.setUsage( DynamicDrawUsage );
-			geometry.setAttribute( 'normal', normalAttribute );
+		this._enableColors = Boolean( value );
 
-			if ( this.enableUvs ) {
+		if ( this._enableColors ) {
 
-				this.uvArray = new Float32Array( maxVertexCount * 2 );
-				const uvAttribute = new BufferAttribute( this.uvArray, 2 );
-				uvAttribute.setUsage( DynamicDrawUsage );
-				geometry.setAttribute( 'uv', uvAttribute );
+			if ( this.colorArray === null ) {
+
+				this.colorArray = new Float32Array( this._maxVertexCount * 3 );
+				this.geometry.setAttribute( 'color', createDynamicAttribute( this.colorArray, 3 ) );
 
 			}
 
-			if ( this.enableColors ) {
+			if ( this.palette === null && this.size3 > 0 ) {
 
-				this.colorArray = new Float32Array( maxVertexCount * 3 );
-				const colorAttribute = new BufferAttribute( this.colorArray, 3 );
-				colorAttribute.setUsage( DynamicDrawUsage );
-				geometry.setAttribute( 'color', colorAttribute );
-
-			}
-
-			geometry.boundingSphere = new Sphere( new Vector3(), 1 );
-
-		};
-
-		///////////////////////
-		// Polygonization
-		///////////////////////
-
-		function lerp( a, b, t ) {
-
-			return a + ( b - a ) * t;
-
-		}
-
-		function VIntX( q, offset, isol, x, y, z, valp1, valp2, c_offset1, c_offset2 ) {
-
-			const mu = ( isol - valp1 ) / ( valp2 - valp1 ),
-				nc = scope.normal_cache;
-
-			vlist[ offset + 0 ] = x + mu * scope.delta;
-			vlist[ offset + 1 ] = y;
-			vlist[ offset + 2 ] = z;
-
-			nlist[ offset + 0 ] = lerp( nc[ q + 0 ], nc[ q + 3 ], mu );
-			nlist[ offset + 1 ] = lerp( nc[ q + 1 ], nc[ q + 4 ], mu );
-			nlist[ offset + 2 ] = lerp( nc[ q + 2 ], nc[ q + 5 ], mu );
-
-			clist[ offset + 0 ] = lerp( scope.palette[ c_offset1 * 3 + 0 ], scope.palette[ c_offset2 * 3 + 0 ], mu );
-			clist[ offset + 1 ] = lerp( scope.palette[ c_offset1 * 3 + 1 ], scope.palette[ c_offset2 * 3 + 1 ], mu );
-			clist[ offset + 2 ] = lerp( scope.palette[ c_offset1 * 3 + 2 ], scope.palette[ c_offset2 * 3 + 2 ], mu );
-
-		}
-
-		function VIntY( q, offset, isol, x, y, z, valp1, valp2, c_offset1, c_offset2 ) {
-
-			const mu = ( isol - valp1 ) / ( valp2 - valp1 ),
-				nc = scope.normal_cache;
-
-			vlist[ offset + 0 ] = x;
-			vlist[ offset + 1 ] = y + mu * scope.delta;
-			vlist[ offset + 2 ] = z;
-
-			const q2 = q + scope.yd * 3;
-
-			nlist[ offset + 0 ] = lerp( nc[ q + 0 ], nc[ q2 + 0 ], mu );
-			nlist[ offset + 1 ] = lerp( nc[ q + 1 ], nc[ q2 + 1 ], mu );
-			nlist[ offset + 2 ] = lerp( nc[ q + 2 ], nc[ q2 + 2 ], mu );
-
-			clist[ offset + 0 ] = lerp( scope.palette[ c_offset1 * 3 + 0 ], scope.palette[ c_offset2 * 3 + 0 ], mu );
-			clist[ offset + 1 ] = lerp( scope.palette[ c_offset1 * 3 + 1 ], scope.palette[ c_offset2 * 3 + 1 ], mu );
-			clist[ offset + 2 ] = lerp( scope.palette[ c_offset1 * 3 + 2 ], scope.palette[ c_offset2 * 3 + 2 ], mu );
-
-		}
-
-		function VIntZ( q, offset, isol, x, y, z, valp1, valp2, c_offset1, c_offset2 ) {
-
-			const mu = ( isol - valp1 ) / ( valp2 - valp1 ),
-				nc = scope.normal_cache;
-
-			vlist[ offset + 0 ] = x;
-			vlist[ offset + 1 ] = y;
-			vlist[ offset + 2 ] = z + mu * scope.delta;
-
-			const q2 = q + scope.zd * 3;
-
-			nlist[ offset + 0 ] = lerp( nc[ q + 0 ], nc[ q2 + 0 ], mu );
-			nlist[ offset + 1 ] = lerp( nc[ q + 1 ], nc[ q2 + 1 ], mu );
-			nlist[ offset + 2 ] = lerp( nc[ q + 2 ], nc[ q2 + 2 ], mu );
-
-			clist[ offset + 0 ] = lerp( scope.palette[ c_offset1 * 3 + 0 ], scope.palette[ c_offset2 * 3 + 0 ], mu );
-			clist[ offset + 1 ] = lerp( scope.palette[ c_offset1 * 3 + 1 ], scope.palette[ c_offset2 * 3 + 1 ], mu );
-			clist[ offset + 2 ] = lerp( scope.palette[ c_offset1 * 3 + 2 ], scope.palette[ c_offset2 * 3 + 2 ], mu );
-
-		}
-
-		function compNorm( q ) {
-
-			const q3 = q * 3;
-
-			if ( scope.normal_cache[ q3 ] === 0.0 ) {
-
-				scope.normal_cache[ q3 + 0 ] = scope.field[ q - 1 ] - scope.field[ q + 1 ];
-				scope.normal_cache[ q3 + 1 ] =
-					scope.field[ q - scope.yd ] - scope.field[ q + scope.yd ];
-				scope.normal_cache[ q3 + 2 ] =
-					scope.field[ q - scope.zd ] - scope.field[ q + scope.zd ];
+				this.palette = new Float32Array( this.size3 * 3 );
+				this._paletteWeight = new Float32Array( this.size3 );
 
 			}
 
 		}
 
-		// Returns total number of triangles. Fills triangles.
-		// (this is where most of time is spent - it's inner work of O(n3) loop )
+	}
 
-		function polygonize( fx, fy, fz, q, isol ) {
+	/**
+	 * Initializes or resizes the scalar field and working slices for the given resolution.
+	 *
+	 * @param {number} resolution - The voxel grid resolution along each axis.
+	 */
+	init( resolution ) {
 
-			// cache indices
-			const q1 = q + 1,
-				qy = q + scope.yd,
-				qz = q + scope.zd,
-				q1y = q1 + scope.yd,
-				q1z = q1 + scope.zd,
-				qyz = q + scope.yd + scope.zd,
-				q1yz = q1 + scope.yd + scope.zd;
+		if ( resolution === this.resolution && this.size3 > 0 ) {
 
-			let cubeindex = 0;
-			const field0 = scope.field[ q ],
-				field1 = scope.field[ q1 ],
-				field2 = scope.field[ qy ],
-				field3 = scope.field[ q1y ],
-				field4 = scope.field[ qz ],
-				field5 = scope.field[ q1z ],
-				field6 = scope.field[ qyz ],
-				field7 = scope.field[ q1yz ];
-
-			if ( field0 < isol ) cubeindex |= 1;
-			if ( field1 < isol ) cubeindex |= 2;
-			if ( field2 < isol ) cubeindex |= 8;
-			if ( field3 < isol ) cubeindex |= 4;
-			if ( field4 < isol ) cubeindex |= 16;
-			if ( field5 < isol ) cubeindex |= 32;
-			if ( field6 < isol ) cubeindex |= 128;
-			if ( field7 < isol ) cubeindex |= 64;
-
-			// if cube is entirely in/out of the surface - bail, nothing to draw
-
-			const bits = edgeTable[ cubeindex ];
-			if ( bits === 0 ) return 0;
-
-			const d = scope.delta,
-				fx2 = fx + d,
-				fy2 = fy + d,
-				fz2 = fz + d;
-
-			// top of the cube
-
-			if ( bits & 1 ) {
-
-				compNorm( q );
-				compNorm( q1 );
-				VIntX( q * 3, 0, isol, fx, fy, fz, field0, field1, q, q1 );
-
-			}
-
-			if ( bits & 2 ) {
-
-				compNorm( q1 );
-				compNorm( q1y );
-				VIntY( q1 * 3, 3, isol, fx2, fy, fz, field1, field3, q1, q1y );
-
-			}
-
-			if ( bits & 4 ) {
-
-				compNorm( qy );
-				compNorm( q1y );
-				VIntX( qy * 3, 6, isol, fx, fy2, fz, field2, field3, qy, q1y );
-
-			}
-
-			if ( bits & 8 ) {
-
-				compNorm( q );
-				compNorm( qy );
-				VIntY( q * 3, 9, isol, fx, fy, fz, field0, field2, q, qy );
-
-			}
-
-			// bottom of the cube
-
-			if ( bits & 16 ) {
-
-				compNorm( qz );
-				compNorm( q1z );
-				VIntX( qz * 3, 12, isol, fx, fy, fz2, field4, field5, qz, q1z );
-
-			}
-
-			if ( bits & 32 ) {
-
-				compNorm( q1z );
-				compNorm( q1yz );
-				VIntY(
-					q1z * 3,
-					15,
-					isol,
-					fx2,
-					fy,
-					fz2,
-					field5,
-					field7,
-					q1z,
-					q1yz
-				);
-
-			}
-
-			if ( bits & 64 ) {
-
-				compNorm( qyz );
-				compNorm( q1yz );
-				VIntX(
-					qyz * 3,
-					18,
-					isol,
-					fx,
-					fy2,
-					fz2,
-					field6,
-					field7,
-					qyz,
-					q1yz
-				);
-
-			}
-
-			if ( bits & 128 ) {
-
-				compNorm( qz );
-				compNorm( qyz );
-				VIntY( qz * 3, 21, isol, fx, fy, fz2, field4, field6, qz, qyz );
-
-			}
-
-			// vertical lines of the cube
-			if ( bits & 256 ) {
-
-				compNorm( q );
-				compNorm( qz );
-				VIntZ( q * 3, 24, isol, fx, fy, fz, field0, field4, q, qz );
-
-			}
-
-			if ( bits & 512 ) {
-
-				compNorm( q1 );
-				compNorm( q1z );
-				VIntZ( q1 * 3, 27, isol, fx2, fy, fz, field1, field5, q1, q1z );
-
-			}
-
-			if ( bits & 1024 ) {
-
-				compNorm( q1y );
-				compNorm( q1yz );
-				VIntZ(
-					q1y * 3,
-					30,
-					isol,
-					fx2,
-					fy2,
-					fz,
-					field3,
-					field7,
-					q1y,
-					q1yz
-				);
-
-			}
-
-			if ( bits & 2048 ) {
-
-				compNorm( qy );
-				compNorm( qyz );
-				VIntZ( qy * 3, 33, isol, fx, fy2, fz, field2, field6, qy, qyz );
-
-			}
-
-			cubeindex <<= 4; // re-purpose cubeindex into an offset into triTable
-
-			let o1,
-				o2,
-				o3,
-				numtris = 0,
-				i = 0;
-
-			// here is where triangles are created
-
-			while ( triTable[ cubeindex + i ] != - 1 ) {
-
-				o1 = cubeindex + i;
-				o2 = o1 + 1;
-				o3 = o1 + 2;
-
-				posnormtriv(
-					vlist,
-					nlist,
-					clist,
-					3 * triTable[ o1 ],
-					3 * triTable[ o2 ],
-					3 * triTable[ o3 ]
-				);
-
-				i += 3;
-				numtris ++;
-
-			}
-
-			return numtris;
+			this.reset();
+			this.geometry.setDrawRange( 0, 0 );
+			return;
 
 		}
 
-		function posnormtriv( pos, norm, colors, o1, o2, o3 ) {
+		const size = resolution;
+		const size2 = size * size;
+		const size3 = size2 * size;
 
-			const c = scope.count * 3;
+		this.resolution = size;
+		this.size = size;
+		this.size2 = size2;
+		this.size3 = size3;
+		this.halfsize = size * 0.5;
 
-			// positions
+		this.delta = size > 0 ? 2.0 / size : 0;
+		this.yd = size;
+		this.zd = size2;
 
-			scope.positionArray[ c + 0 ] = pos[ o1 ];
-			scope.positionArray[ c + 1 ] = pos[ o1 + 1 ];
-			scope.positionArray[ c + 2 ] = pos[ o1 + 2 ];
+		this.field = new Float32Array( size3 );
+		this._planeValues = new Float32Array( size );
 
-			scope.positionArray[ c + 3 ] = pos[ o2 ];
-			scope.positionArray[ c + 4 ] = pos[ o2 + 1 ];
-			scope.positionArray[ c + 5 ] = pos[ o2 + 2 ];
+		if ( this._enableColors && size3 > 0 ) {
 
-			scope.positionArray[ c + 6 ] = pos[ o3 ];
-			scope.positionArray[ c + 7 ] = pos[ o3 + 1 ];
-			scope.positionArray[ c + 8 ] = pos[ o3 + 2 ];
+			this.palette = new Float32Array( size3 * 3 );
+			this._paletteWeight = new Float32Array( size3 );
 
-			// normals
+		} else {
 
-			if ( scope.material.flatShading === true ) {
+			this.palette = null;
+			this._paletteWeight = null;
 
-				const nx = ( norm[ o1 + 0 ] + norm[ o2 + 0 ] + norm[ o3 + 0 ] ) / 3;
-				const ny = ( norm[ o1 + 1 ] + norm[ o2 + 1 ] + norm[ o3 + 1 ] ) / 3;
-				const nz = ( norm[ o1 + 2 ] + norm[ o2 + 2 ] + norm[ o3 + 2 ] ) / 3;
+		}
 
-				scope.normalArray[ c + 0 ] = nx;
-				scope.normalArray[ c + 1 ] = ny;
-				scope.normalArray[ c + 2 ] = nz;
+		this._paletteDirty = false;
 
-				scope.normalArray[ c + 3 ] = nx;
-				scope.normalArray[ c + 4 ] = ny;
-				scope.normalArray[ c + 5 ] = nz;
+		const activeCount = Math.max( 0, size - 2 );
+		const wordsPerRow = ( activeCount + 31 ) >>> 5;
+		// extra trailing zero word avoids branching on the cross-word shift
+		const bitsLength = activeCount * ( wordsPerRow + 1 );
 
-				scope.normalArray[ c + 6 ] = nx;
-				scope.normalArray[ c + 7 ] = ny;
-				scope.normalArray[ c + 8 ] = nz;
+		this._wordsPerRow = wordsPerRow;
+		this._bits0 = new Uint32Array( bitsLength );
+		this._bits1 = new Uint32Array( bitsLength );
+
+		this._edgeX0 = new Int32Array( size2 );
+		this._edgeX1 = new Int32Array( size2 );
+		this._edgeY0 = new Int32Array( size2 );
+		this._edgeY1 = new Int32Array( size2 );
+		this._edgeZ0 = new Int32Array( size2 );
+
+		this._normalSlice0 = new Float32Array( size2 * 3 );
+		this._normalSlice1 = new Float32Array( size2 * 3 );
+		this._normalStamp0 = new Int32Array( size2 );
+		this._normalStamp1 = new Int32Array( size2 );
+		this._stamp = 0;
+
+		this._blurBuffer = null;
+		this._blurRow0 = null;
+		this._blurRow1 = null;
+
+		this._vertexCount = 0;
+		this._indexCount = 0;
+		this.geometry.setDrawRange( 0, 0 );
+
+	}
+
+	/**
+	 * Adds a reciprocal ball (nice and blobby) that, to be fast, fades to zero after
+	 * a fixed distance, determined by strength and subtract.
+	 *
+	 * @param {number} ballx - The x-coordinate of the ball.
+	 * @param {number} bally - The y-coordinate of the ball.
+	 * @param {number} ballz - The z-coordinate of the ball.
+	 * @param {number} strength - The strength factor.
+	 * @param {number} subtract - The subtract factor.
+	 * @param {Color} colors - The color.
+	 */
+	addBall( ballx, bally, ballz, strength, subtract, colors ) {
+
+		if ( strength === 0 || subtract <= 0 ) return;
+
+		const sign = Math.sign( strength );
+		const absStrength = Math.abs( strength );
+
+		// solve absStrength / (1e-6 + r^2) - subtract = 0
+		const radiusSq = absStrength / subtract;
+		const maxD2 = radiusSq - 0.000001;
+
+		if ( maxD2 <= 0 ) return;
+
+		const size = this.size;
+		const size2 = this.size2;
+		const invSize = 1.0 / size;
+		const radiusNorm = Math.sqrt( radiusSq );
+		const radius = size * radiusNorm;
+
+		const xs = ballx * size;
+		const ys = bally * size;
+		const zs = ballz * size;
+
+		// keep the outer 1-voxel apron at zero so central-difference normals stay in bounds
+		const minX = Math.max( 1, Math.floor( xs - radius ) );
+		const maxX = Math.min( size - 1, Math.ceil( xs + radius ) );
+		const minY = Math.max( 1, Math.floor( ys - radius ) );
+		const maxY = Math.min( size - 1, Math.ceil( ys + radius ) );
+		const minZ = Math.max( 1, Math.floor( zs - radius ) );
+		const maxZ = Math.min( size - 1, Math.ceil( zs + radius ) );
+
+		if ( minX >= maxX || minY >= maxY || minZ >= maxZ ) return;
+
+		const field = this.field;
+		const useColor = this._enableColors && sign > 0;
+		const signedSubtract = subtract * sign;
+
+		let cr = 0;
+		let cg = 0;
+		let cb = 0;
+		let invRadiusNorm = 0;
+		let palette = null;
+		let weights = null;
+
+		if ( useColor ) {
+
+			const ballColor = resolveBallColor( ballx, bally, ballz, colors, _color );
+			cr = ballColor.r;
+			cg = ballColor.g;
+			cb = ballColor.b;
+			invRadiusNorm = 1.0 / radiusNorm;
+			palette = this.palette;
+			weights = this._paletteWeight;
+			this._paletteDirty = true;
+
+		}
+
+		for ( let z = minZ; z < maxZ; z ++ ) {
+
+			const fz = z * invSize - ballz;
+			const fz2 = fz * fz;
+			const remZ = maxD2 - fz2;
+			if ( remZ <= 0 ) continue;
+
+			const zOffset = z * size2;
+
+			for ( let y = minY; y < maxY; y ++ ) {
+
+				const fy = y * invSize - bally;
+				const fy2 = fy * fy;
+				const remY = remZ - fy2;
+				if ( remY <= 0 ) continue;
+
+				const dx = Math.sqrt( remY );
+				const xStart = Math.max( minX, Math.floor( ( ballx - dx ) * size ) );
+				const xEnd = Math.min( maxX, Math.ceil( ( ballx + dx ) * size ) );
+				const yOffset = zOffset + y * size;
+				const fy2fz2 = fy2 + fz2;
+
+				if ( useColor ) {
+
+					for ( let x = xStart; x < xEnd; x ++ ) {
+
+						const fx = x * invSize - ballx;
+						const d2 = fx * fx + fy2fz2;
+
+						if ( d2 < maxD2 ) {
+
+							const index = yOffset + x;
+							field[ index ] += absStrength / ( 0.000001 + d2 ) - subtract;
+
+							// quintic fade: http://www.geisswerks.com/ryan/BLOBS/blobs.html
+							const ratio = Math.sqrt( d2 ) * invRadiusNorm;
+							const contrib = 1.0 - ratio * ratio * ratio * ( ratio * ( ratio * 6.0 - 15.0 ) + 10.0 );
+							const p = index * 3;
+							palette[ p ] += cr * contrib;
+							palette[ p + 1 ] += cg * contrib;
+							palette[ p + 2 ] += cb * contrib;
+							weights[ index ] += contrib;
+
+						}
+
+					}
+
+				} else {
+
+					for ( let x = xStart; x < xEnd; x ++ ) {
+
+						const fx = x * invSize - ballx;
+						const d2 = fx * fx + fy2fz2;
+
+						if ( d2 < maxD2 ) {
+
+							field[ yOffset + x ] += strength / ( 0.000001 + d2 ) - signedSubtract;
+
+						}
+
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+	/**
+	 * Adds a plane along the x-axis.
+	 *
+	 * @param {number} strength - The strength factor.
+	 * @param {number} subtract - The subtract factor.
+	 */
+	addPlaneX( strength, subtract ) {
+
+		const count = this._computePlaneValues( strength, subtract );
+		if ( count === 0 ) return;
+
+		const size = this.size;
+		const size2 = this.size2;
+		const field = this.field;
+		const values = this._planeValues;
+
+		for ( let z = 0; z < size; z ++ ) {
+
+			const zOffset = z * size2;
+
+			for ( let y = 0; y < size; y ++ ) {
+
+				const base = zOffset + y * size;
+
+				for ( let x = 0; x < count; x ++ ) field[ base + x ] += values[ x ];
+
+			}
+
+		}
+
+	}
+
+	/**
+	 * Adds a plane along the y-axis.
+	 *
+	 * @param {number} strength - The strength factor.
+	 * @param {number} subtract - The subtract factor.
+	 */
+	addPlaneY( strength, subtract ) {
+
+		const count = this._computePlaneValues( strength, subtract );
+		if ( count === 0 ) return;
+
+		const size = this.size;
+		const size2 = this.size2;
+		const field = this.field;
+		const values = this._planeValues;
+
+		for ( let z = 0; z < size; z ++ ) {
+
+			const zOffset = z * size2;
+
+			for ( let y = 0; y < count; y ++ ) {
+
+				const val = values[ y ];
+				const base = zOffset + y * size;
+
+				for ( let x = 0; x < size; x ++ ) field[ base + x ] += val;
+
+			}
+
+		}
+
+	}
+
+	/**
+	 * Adds a plane along the z-axis.
+	 *
+	 * @param {number} strength - The strength factor.
+	 * @param {number} subtract - The subtract factor.
+	 */
+	addPlaneZ( strength, subtract ) {
+
+		const count = this._computePlaneValues( strength, subtract );
+		if ( count === 0 ) return;
+
+		const size2 = this.size2;
+		const field = this.field;
+		const values = this._planeValues;
+
+		for ( let z = 0; z < count; z ++ ) {
+
+			const val = values[ z ];
+			const start = z * size2;
+			const end = start + size2;
+
+			for ( let i = start; i < end; i ++ ) field[ i ] += val;
+
+		}
+
+	}
+
+	/**
+	 * Sets the cell value for the given coordinates.
+	 *
+	 * @param {number} x - The x value.
+	 * @param {number} y - The y value.
+	 * @param {number} z - The z value.
+	 * @param {number} value - The value to set.
+	 */
+	setCell( x, y, z, value ) {
+
+		this.field[ this.size2 * z + this.size * y + x ] = value;
+
+	}
+
+	/**
+	 * Returns the cell value for the given coordinates.
+	 *
+	 * @param {number} x - The x value.
+	 * @param {number} y - The y value.
+	 * @param {number} z - The z value.
+	 * @return {number} The value.
+	 */
+	getCell( x, y, z ) {
+
+		return this.field[ this.size2 * z + this.size * y + x ];
+
+	}
+
+	/**
+	 * Applies a symmetric 3x3x3 box blur blended with the original field by the given intensity.
+	 *
+	 * @param {number} [intensity=1] - The intensity of the blur.
+	 */
+	blur( intensity = 1 ) {
+
+		const size = this.size;
+		if ( size <= 1 || intensity === 0 ) return;
+
+		const size2 = this.size2;
+		const last = size - 1;
+		const field = this.field;
+
+		if ( this._blurBuffer === null ) {
+
+			this._blurBuffer = new Float32Array( this.size3 );
+			this._blurRow0 = new Float32Array( size );
+			this._blurRow1 = new Float32Array( size );
+
+		}
+
+		const tmp = this._blurBuffer;
+		let row0 = this._blurRow0;
+		let row1 = this._blurRow1;
+
+		// pass 1: blur along X (field -> tmp)
+
+		for ( let z = 0; z < size; z ++ ) {
+
+			const zOffset = z * size2;
+
+			for ( let y = 0; y < size; y ++ ) {
+
+				const base = zOffset + y * size;
+				tmp[ base ] = ( field[ base ] + field[ base + 1 ] ) * 0.5;
+
+				for ( let x = 1; x < last; x ++ ) {
+
+					const i = base + x;
+					tmp[ i ] = ( field[ i - 1 ] + field[ i ] + field[ i + 1 ] ) * _inv3;
+
+				}
+
+				tmp[ base + last ] = ( field[ base + last - 1 ] + field[ base + last ] ) * 0.5;
+
+			}
+
+		}
+
+		// pass 2: blur along Y in-place in tmp using two rolling row buffers
+
+		for ( let z = 0; z < size; z ++ ) {
+
+			const sliceBase = z * size2;
+
+			for ( let x = 0; x < size; x ++ ) {
+
+				const c = tmp[ sliceBase + x ];
+				row0[ x ] = c;
+				tmp[ sliceBase + x ] = ( c + tmp[ sliceBase + size + x ] ) * 0.5;
+
+			}
+
+			for ( let y = 1; y < last; y ++ ) {
+
+				const curr = sliceBase + y * size;
+				const next = curr + size;
+
+				for ( let x = 0; x < size; x ++ ) {
+
+					const c = tmp[ curr + x ];
+					row1[ x ] = c;
+					tmp[ curr + x ] = ( row0[ x ] + c + tmp[ next + x ] ) * _inv3;
+
+				}
+
+				const swap = row0;
+				row0 = row1;
+				row1 = swap;
+
+			}
+
+			const lastRow = sliceBase + last * size;
+
+			for ( let x = 0; x < size; x ++ ) {
+
+				tmp[ lastRow + x ] = ( row0[ x ] + tmp[ lastRow + x ] ) * 0.5;
+
+			}
+
+		}
+
+		// pass 3: blur along Z and blend back into field
+
+		for ( let z = 0; z < size; z ++ ) {
+
+			const curr = z * size2;
+
+			if ( z > 0 && z < last ) {
+
+				const prev = curr - size2;
+				const next = curr + size2;
+
+				if ( intensity === 1 ) {
+
+					for ( let i = 0; i < size2; i ++ ) field[ curr + i ] = ( tmp[ prev + i ] + tmp[ curr + i ] + tmp[ next + i ] ) * _inv3;
+
+				} else {
+
+					for ( let i = 0; i < size2; i ++ ) field[ curr + i ] += intensity * ( ( tmp[ prev + i ] + tmp[ curr + i ] + tmp[ next + i ] ) * _inv3 - field[ curr + i ] );
+
+				}
 
 			} else {
 
-				scope.normalArray[ c + 0 ] = norm[ o1 + 0 ];
-				scope.normalArray[ c + 1 ] = norm[ o1 + 1 ];
-				scope.normalArray[ c + 2 ] = norm[ o1 + 2 ];
+				const neighbor = curr + ( z === 0 ? size2 : - size2 );
 
-				scope.normalArray[ c + 3 ] = norm[ o2 + 0 ];
-				scope.normalArray[ c + 4 ] = norm[ o2 + 1 ];
-				scope.normalArray[ c + 5 ] = norm[ o2 + 2 ];
+				if ( intensity === 1 ) {
 
-				scope.normalArray[ c + 6 ] = norm[ o3 + 0 ];
-				scope.normalArray[ c + 7 ] = norm[ o3 + 1 ];
-				scope.normalArray[ c + 8 ] = norm[ o3 + 2 ];
+					for ( let i = 0; i < size2; i ++ ) field[ curr + i ] = ( tmp[ curr + i ] + tmp[ neighbor + i ] ) * 0.5;
 
-			}
+				} else {
 
-			// uvs
+					for ( let i = 0; i < size2; i ++ ) field[ curr + i ] += intensity * ( ( tmp[ curr + i ] + tmp[ neighbor + i ] ) * 0.5 - field[ curr + i ] );
 
-			if ( scope.enableUvs ) {
-
-				const d = scope.count * 2;
-
-				scope.uvArray[ d + 0 ] = pos[ o1 + 0 ];
-				scope.uvArray[ d + 1 ] = pos[ o1 + 2 ];
-
-				scope.uvArray[ d + 2 ] = pos[ o2 + 0 ];
-				scope.uvArray[ d + 3 ] = pos[ o2 + 2 ];
-
-				scope.uvArray[ d + 4 ] = pos[ o3 + 0 ];
-				scope.uvArray[ d + 5 ] = pos[ o3 + 2 ];
+				}
 
 			}
-
-			// colors
-
-			if ( scope.enableColors ) {
-
-				scope.colorArray[ c + 0 ] = colors[ o1 + 0 ];
-				scope.colorArray[ c + 1 ] = colors[ o1 + 1 ];
-				scope.colorArray[ c + 2 ] = colors[ o1 + 2 ];
-
-				scope.colorArray[ c + 3 ] = colors[ o2 + 0 ];
-				scope.colorArray[ c + 4 ] = colors[ o2 + 1 ];
-				scope.colorArray[ c + 5 ] = colors[ o2 + 2 ];
-
-				scope.colorArray[ c + 6 ] = colors[ o3 + 0 ];
-				scope.colorArray[ c + 7 ] = colors[ o3 + 1 ];
-				scope.colorArray[ c + 8 ] = colors[ o3 + 2 ];
-
-			}
-
-			scope.count += 3;
 
 		}
 
-		/////////////////////////////////////
-		// Metaballs
-		/////////////////////////////////////
-
-		/**
-		 * Adds a reciprocal ball (nice and blobby) that, to be fast, fades to zero after
-		 * a fixed distance, determined by strength and subtract.
-		 *
-		 * @param {number} ballx - The x-coordinate of the ball.
-		 * @param {number} bally - The y-coordinate of the ball.
-		 * @param {number} ballz - The z-coordinate of the ball.
-		 * @param {number} strength - The strength factor.
-		 * @param {number} subtract - The subtract factor.
-		 * @param {Color} colors - The color.
-		 */
-		this.addBall = function ( ballx, bally, ballz, strength, subtract, colors ) {
-
-			const sign = Math.sign( strength );
-			strength = Math.abs( strength );
-			const userDefineColor = ! ( colors === undefined || colors === null );
-			let ballColor = new Color( ballx, bally, ballz );
-
-			if ( userDefineColor ) {
-
-				try {
-
-					ballColor =
-						colors instanceof Color
-							? colors
-							: Array.isArray( colors )
-								? new Color(
-									Math.min( Math.abs( colors[ 0 ] ), 1 ),
-									Math.min( Math.abs( colors[ 1 ] ), 1 ),
-									Math.min( Math.abs( colors[ 2 ] ), 1 )
-							  )
-								: new Color( colors );
-
-				} catch ( err ) {
-
-					ballColor = new Color( ballx, bally, ballz );
-
-				}
-
-			}
-
-			// Let's solve the equation to find the radius:
-			// 1.0 / (0.000001 + radius^2) * strength - subtract = 0
-			// strength / (radius^2) = subtract
-			// strength = subtract * radius^2
-			// radius^2 = strength / subtract
-			// radius = sqrt(strength / subtract)
-
-			const radius = this.size * Math.sqrt( strength / subtract ),
-				zs = ballz * this.size,
-				ys = bally * this.size,
-				xs = ballx * this.size;
+	}
 
-			let min_z = Math.floor( zs - radius );
-			if ( min_z < 1 ) min_z = 1;
-			let max_z = Math.floor( zs + radius );
-			if ( max_z > this.size - 1 ) max_z = this.size - 1;
-			let min_y = Math.floor( ys - radius );
-			if ( min_y < 1 ) min_y = 1;
-			let max_y = Math.floor( ys + radius );
-			if ( max_y > this.size - 1 ) max_y = this.size - 1;
-			let min_x = Math.floor( xs - radius );
-			if ( min_x < 1 ) min_x = 1;
-			let max_x = Math.floor( xs + radius );
-			if ( max_x > this.size - 1 ) max_x = this.size - 1;
+	/**
+	 * Resets the effect.
+	 */
+	reset() {
 
-			// Don't polygonize in the outer layer because normals aren't
-			// well-defined there.
+		this.field.fill( 0 );
 
-			let x, y, z, y_offset, z_offset, fx, fy, fz, fz2, fy2, val;
+		if ( this.palette !== null && ( this._enableColors || this._paletteDirty ) ) {
 
-			for ( z = min_z; z < max_z; z ++ ) {
+			this.palette.fill( 0 );
+			this._paletteWeight.fill( 0 );
+			this._paletteDirty = false;
 
-				z_offset = this.size2 * z;
-				fz = z / this.size - ballz;
-				fz2 = fz * fz;
+		}
 
-				for ( y = min_y; y < max_y; y ++ ) {
+	}
 
-					y_offset = z_offset + this.size * y;
-					fy = y / this.size - bally;
-					fy2 = fy * fy;
-
-					for ( x = min_x; x < max_x; x ++ ) {
-
-						fx = x / this.size - ballx;
-						val = strength / ( 0.000001 + fx * fx + fy2 + fz2 ) - subtract;
-						if ( val > 0.0 ) {
+	/**
+	 * Updates the effect.
+	 */
+	update() {
 
-							this.field[ y_offset + x ] += val * sign;
+		const size = this.size;
+		const geometry = this.geometry;
 
-							// optimization
-							// http://www.geisswerks.com/ryan/BLOBS/blobs.html
-							const ratio =
-								Math.sqrt( ( x - xs ) * ( x - xs ) + ( y - ys ) * ( y - ys ) + ( z - zs ) * ( z - zs ) ) / radius;
-							const contrib =
-								1 - ratio * ratio * ratio * ( ratio * ( ratio * 6 - 15 ) + 10 );
-							this.palette[ ( y_offset + x ) * 3 + 0 ] += ballColor.r * contrib;
-							this.palette[ ( y_offset + x ) * 3 + 1 ] += ballColor.g * contrib;
-							this.palette[ ( y_offset + x ) * 3 + 2 ] += ballColor.b * contrib;
+		if ( size < 4 ) {
 
-						}
+			geometry.setDrawRange( 0, 0 );
+			return;
 
-					}
+		}
 
-				}
+		if ( this._stamp > 0x3fffffff - size ) {
 
-			}
+			this._normalStamp0.fill( 0 );
+			this._normalStamp1.fill( 0 );
+			this._stamp = 0;
 
-		};
+		}
 
-		/**
-		 * Adds a plane along the x-axis.
-		 *
-		 * @param {number} strength - The strength factor.
-		 * @param {number} subtract - The subtract factor.
-		 */
-		this.addPlaneX = function ( strength, subtract ) {
+		this._vertexCount = 0;
+		this._indexCount = 0;
+		this._overflow = false;
 
-			// cache attribute lookups
-			const size = this.size,
-				yd = this.yd,
-				zd = this.zd,
-				field = this.field;
+		const size2 = this.size2;
+		const smin2 = size - 2;
+		const cellCount = size - 3;
+		const cellWords = ( cellCount + 31 ) >>> 5;
+		const cellRem = cellCount & 31;
+		const lastCellMask = cellRem === 0 ? - 1 : ( ( 0xffffffff >>> ( 32 - cellRem ) ) | 0 );
+		const wordsStride = this._wordsPerRow + 1;
+		const delta = this.delta;
 
-			let x,
-				y,
-				z,
-				xx,
-				val,
-				xdiv,
-				cxy,
-				dist = size * Math.sqrt( strength / subtract );
+		let bits0 = this._bits0;
+		let bits1 = this._bits1;
 
-			if ( dist > size ) dist = size;
+		this._packSlice( 1, bits0 );
+		let slice0Or = this._packedSliceOr;
+		let slice0And = this._packedSliceAnd;
+		this._stamp0 = ++ this._stamp;
 
-			for ( x = 0; x < dist; x ++ ) {
+		outer: for ( let z = 1; z < smin2; z ++ ) {
 
-				xdiv = x / size;
-				xx = xdiv * xdiv;
-				val = strength / ( 0.0001 + xx ) - subtract;
+			this._packSlice( z + 1, bits1 );
+			const slice1Or = this._packedSliceOr;
+			const slice1And = this._packedSliceAnd;
+			this._stamp1 = ++ this._stamp;
 
-				if ( val > 0.0 ) {
+			if ( ( slice0Or | slice1Or ) !== 0 && ( slice0And & slice1And ) !== - 1 ) {
 
-					for ( y = 0; y < size; y ++ ) {
+				const zOffset = z * size2;
+				const fz = z * delta - 1.0;
 
-						cxy = x + y * yd;
+				for ( let y = 1; y < smin2; y ++ ) {
 
-						for ( z = 0; z < size; z ++ ) {
+					const r0 = ( y - 1 ) * wordsStride;
+					const r1 = r0 + wordsStride;
+					const xyRow = y * size;
+					const yOffset = zOffset + xyRow;
+					const fy = y * delta - 1.0;
 
-							field[ zd * z + cxy ] += val;
+					for ( let w = 0; w < cellWords; w ++ ) {
 
-						}
+						const a0 = bits0[ r0 + w ];
+						const b0 = bits0[ r1 + w ];
+						const c0 = bits1[ r0 + w ];
+						const d0 = bits1[ r1 + w ];
 
-					}
+						const a1 = ( a0 >>> 1 ) | ( bits0[ r0 + w + 1 ] << 31 );
+						const b1 = ( b0 >>> 1 ) | ( bits0[ r1 + w + 1 ] << 31 );
+						const c1 = ( c0 >>> 1 ) | ( bits1[ r0 + w + 1 ] << 31 );
+						const d1 = ( d0 >>> 1 ) | ( bits1[ r1 + w + 1 ] << 31 );
 
-				}
+						const any1 = a0 | b0 | c0 | d0 | a1 | b1 | c1 | d1;
+						const all1 = a0 & b0 & c0 & d0 & a1 & b1 & c1 & d1;
+						const mask = w === cellWords - 1 ? lastCellMask : - 1;
+						let active = any1 & ~ all1 & mask;
 
-			}
+						if ( active === 0 ) continue;
 
-		};
+						const xBase = ( w << 5 ) + 1;
 
-		/**
-		 * Adds a plane along the y-axis.
-		 *
-		 * @param {number} strength - The strength factor.
-		 * @param {number} subtract - The subtract factor.
-		 */
-		this.addPlaneY = function ( strength, subtract ) {
+						while ( active !== 0 ) {
 
-			// cache attribute lookups
-			const size = this.size,
-				yd = this.yd,
-				zd = this.zd,
-				field = this.field;
+							const lsb = active & - active;
+							const k = 31 - Math.clz32( lsb );
+							active ^= lsb;
 
-			let x,
-				y,
-				z,
-				yy,
-				val,
-				ydiv,
-				cy,
-				cxy,
-				dist = size * Math.sqrt( strength / subtract );
+							const cubeindex =
+								( ( a0 >>> k ) & 1 ) |
+								( ( ( a1 >>> k ) & 1 ) << 1 ) |
+								( ( ( b1 >>> k ) & 1 ) << 2 ) |
+								( ( ( b0 >>> k ) & 1 ) << 3 ) |
+								( ( ( c0 >>> k ) & 1 ) << 4 ) |
+								( ( ( c1 >>> k ) & 1 ) << 5 ) |
+								( ( ( d1 >>> k ) & 1 ) << 6 ) |
+								( ( ( d0 >>> k ) & 1 ) << 7 );
 
-			if ( dist > size ) dist = size;
+							const x = xBase + k;
 
-			for ( y = 0; y < dist; y ++ ) {
+							if ( ! this._polygonizeCell( x, y, z, x * delta - 1.0, fy, fz, yOffset + x, xyRow + x, cubeindex ) ) {
 
-				ydiv = y / size;
-				yy = ydiv * ydiv;
-				val = strength / ( 0.0001 + yy ) - subtract;
-
-				if ( val > 0.0 ) {
-
-					cy = y * yd;
-
-					for ( x = 0; x < size; x ++ ) {
-
-						cxy = cy + x;
-
-						for ( z = 0; z < size; z ++ ) field[ zd * z + cxy ] += val;
-
-					}
-
-				}
-
-			}
-
-		};
-
-		/**
-		 * Adds a plane along the z-axis.
-		 *
-		 * @param {number} strength - The strength factor.
-		 * @param {number} subtract - The subtract factor.
-		 */
-		this.addPlaneZ = function ( strength, subtract ) {
-
-			// cache attribute lookups
-
-			const size = this.size,
-				yd = this.yd,
-				zd = this.zd,
-				field = this.field;
-
-			let x,
-				y,
-				z,
-				zz,
-				val,
-				zdiv,
-				cz,
-				cyz,
-				dist = size * Math.sqrt( strength / subtract );
-
-			if ( dist > size ) dist = size;
-
-			for ( z = 0; z < dist; z ++ ) {
-
-				zdiv = z / size;
-				zz = zdiv * zdiv;
-				val = strength / ( 0.0001 + zz ) - subtract;
-				if ( val > 0.0 ) {
-
-					cz = zd * z;
-
-					for ( y = 0; y < size; y ++ ) {
-
-						cyz = cz + y * yd;
-
-						for ( x = 0; x < size; x ++ ) field[ cyz + x ] += val;
-
-					}
-
-				}
-
-			}
-
-		};
-
-		/////////////////////////////////////
-		// Updates
-		/////////////////////////////////////
-
-		/**
-		 * Sets the cell value for the given coordinates.
-		 *
-		 * @param {number} x - The x value.
-		 * @param {number} y - The y value.
-		 * @param {number} z - The z value.
-		 * @param {number} value - The value to set.
-		 */
-		this.setCell = function ( x, y, z, value ) {
-
-			const index = this.size2 * z + this.size * y + x;
-			this.field[ index ] = value;
-
-		};
-
-		/**
-		 * Returns the cell value for the given coordinates.
-		 *
-		 * @param {number} x - The x value.
-		 * @param {number} y - The y value.
-		 * @param {number} z - The z value.
-		 * @return {number} The value.
-		 */
-		this.getCell = function ( x, y, z ) {
-
-			const index = this.size2 * z + this.size * y + x;
-			return this.field[ index ];
-
-		};
-
-		/**
-		 * Applies a blur with the given intensity.
-		 *
-		 * @param {number} [intensity=1] - The intensity of the blur.
-		 */
-		this.blur = function ( intensity = 1 ) {
-
-			const field = this.field;
-			const fieldCopy = field.slice();
-			const size = this.size;
-			const size2 = this.size2;
-			for ( let x = 0; x < size; x ++ ) {
-
-				for ( let y = 0; y < size; y ++ ) {
-
-					for ( let z = 0; z < size; z ++ ) {
-
-						const index = size2 * z + size * y + x;
-						let val = fieldCopy[ index ];
-						let count = 1;
-
-						for ( let x2 = - 1; x2 <= 1; x2 += 2 ) {
-
-							const x3 = x2 + x;
-							if ( x3 < 0 || x3 >= size ) continue;
-
-							for ( let y2 = - 1; y2 <= 1; y2 += 2 ) {
-
-								const y3 = y2 + y;
-								if ( y3 < 0 || y3 >= size ) continue;
-
-								for ( let z2 = - 1; z2 <= 1; z2 += 2 ) {
-
-									const z3 = z2 + z;
-									if ( z3 < 0 || z3 >= size ) continue;
-
-									const index2 = size2 * z3 + size * y3 + x3;
-									const val2 = fieldCopy[ index2 ];
-
-									count ++;
-									val += intensity * ( val2 - val ) / count;
-
-								}
+								break outer;
 
 							}
 
 						}
 
-						field[ index ] = val;
-
 					}
 
 				}
 
 			}
 
-		};
+			// advance rolling 2-slice buffers
 
-		/**
-		 * Resets the effect.
-		 */
-		this.reset = function () {
+			const swapBits = bits0;
+			bits0 = bits1;
+			bits1 = swapBits;
+			slice0Or = slice1Or;
+			slice0And = slice1And;
 
-			// wipe the normal cache
+			this._swapSlices();
 
-			for ( let i = 0; i < this.size3; i ++ ) {
+		}
 
-				this.normal_cache[ i * 3 ] = 0.0;
-				this.field[ i ] = 0.0;
-				this.palette[ i * 3 ] = this.palette[ i * 3 + 1 ] = this.palette[
-					i * 3 + 2
-				] = 0.0;
+		this._bits0 = bits0;
+		this._bits1 = bits1;
+
+		const indexCount = this._indexCount;
+		const vertexCount = this._vertexCount;
+
+		geometry.setDrawRange( 0, indexCount );
+
+		if ( indexCount > 0 ) {
+
+			markAttributeUpdated( geometry.index, indexCount );
+			markAttributeUpdated( geometry.getAttribute( 'position' ), vertexCount * 3 );
+			markAttributeUpdated( geometry.getAttribute( 'normal' ), vertexCount * 3 );
+
+			if ( this._enableUvs ) markAttributeUpdated( geometry.getAttribute( 'uv' ), vertexCount * 2 );
+			if ( this._enableColors ) markAttributeUpdated( geometry.getAttribute( 'color' ), vertexCount * 3 );
+
+		}
+
+		if ( this._overflow ) {
+
+			console.warn( 'THREE.MarchingCubes: Geometry buffers too small for rendering. Please create an instance with a higher poly count.' );
+
+		}
+
+	}
+
+	_swapSlices() {
+
+		const edgeX = this._edgeX0;
+		this._edgeX0 = this._edgeX1;
+		this._edgeX1 = edgeX;
+
+		const edgeY = this._edgeY0;
+		this._edgeY0 = this._edgeY1;
+		this._edgeY1 = edgeY;
+
+		const normalSlice = this._normalSlice0;
+		this._normalSlice0 = this._normalSlice1;
+		this._normalSlice1 = normalSlice;
+
+		const normalStamp = this._normalStamp0;
+		this._normalStamp0 = this._normalStamp1;
+		this._normalStamp1 = normalStamp;
+
+		this._stamp0 = this._stamp1;
+
+	}
+
+	_computePlaneValues( strength, subtract ) {
+
+		if ( strength <= 0 || subtract <= 0 ) return 0;
+
+		const size = this.size;
+		const invSize = 1.0 / size;
+		const values = this._planeValues;
+		const limit = Math.min( Math.ceil( size * Math.sqrt( strength / subtract ) ), size );
+		let count = 0;
+
+		for ( let i = 0; i < limit; i ++ ) {
+
+			const d = i * invSize;
+			const val = strength / ( 0.0001 + d * d ) - subtract;
+
+			if ( val <= 0 ) break;
+
+			values[ count ++ ] = val;
+
+		}
+
+		return count;
+
+	}
+
+	_packSlice( z, targetBits ) {
+
+		const field = this.field;
+		const size = this.size;
+		const count = size - 2;
+		const wordsStride = this._wordsPerRow + 1;
+		const fullWords = count >>> 5;
+		const rem = count & 31;
+		const padMask = rem === 0 ? 0 : ~ ( ( 0xffffffff >>> ( 32 - rem ) ) | 0 );
+		const isol = this.isolation;
+		const zOffset = z * this.size2;
+
+		let sliceOr = 0;
+		let sliceAnd = - 1;
+
+		for ( let y = 1; y <= count; y ++ ) {
+
+			const rowBase = zOffset + y * size + 1;
+			const bitBase = ( y - 1 ) * wordsStride;
+
+			for ( let w = 0; w < fullWords; w ++ ) {
+
+				const word = packWord32( field, rowBase + ( w << 5 ), isol );
+				targetBits[ bitBase + w ] = word;
+				sliceOr |= word;
+				sliceAnd &= word;
 
 			}
 
-		};
+			if ( rem > 0 ) {
 
-		/**
-		 * Updates the effect.
-		 */
-		this.update = function () {
+				const b = rowBase + ( fullWords << 5 );
+				let word = 0;
 
-			this.count = 0;
+				for ( let i = 0; i < rem; i ++ ) {
 
-			// Triangulate. Yeah, this is slow.
-
-			const smin2 = this.size - 2;
-
-			for ( let z = 1; z < smin2; z ++ ) {
-
-				const z_offset = this.size2 * z;
-				const fz = ( z - this.halfsize ) / this.halfsize; //+ 1
-
-				for ( let y = 1; y < smin2; y ++ ) {
-
-					const y_offset = z_offset + this.size * y;
-					const fy = ( y - this.halfsize ) / this.halfsize; //+ 1
-
-					for ( let x = 1; x < smin2; x ++ ) {
-
-						const fx = ( x - this.halfsize ) / this.halfsize; //+ 1
-						const q = y_offset + x;
-
-						 polygonize( fx, fy, fz, q, this.isolation );
-
-					}
+					if ( field[ b + i ] < isol ) word |= 1 << i;
 
 				}
 
+				targetBits[ bitBase + fullWords ] = word;
+				sliceOr |= word;
+				sliceAnd &= word | padMask;
+
 			}
 
-			// set the draw range to only the processed triangles
+		}
 
-			this.geometry.setDrawRange( 0, this.count );
+		this._packedSliceOr = sliceOr;
+		this._packedSliceAnd = sliceAnd;
 
-			// update geometry data
+	}
 
-			geometry.getAttribute( 'position' ).needsUpdate = true;
-			geometry.getAttribute( 'normal' ).needsUpdate = true;
+	_polygonizeCell( x, y, z, fx, fy, fz, q0, xy0, cubeindex ) {
 
-			if ( this.enableUvs ) geometry.getAttribute( 'uv' ).needsUpdate = true;
-			if ( this.enableColors ) geometry.getAttribute( 'color' ).needsUpdate = true;
+		const bits = edgeTable[ cubeindex ];
+		const yd = this.yd;
+		const zd = this.zd;
+		const d = this.delta;
 
-			// safety check
+		const fx2 = fx + d;
+		const fy2 = fy + d;
+		const fz2 = fz + d;
 
-			if ( this.count / 3 > maxPolyCount ) console.warn( 'THREE.MarchingCubes: Geometry buffers too small for rendering. Please create an instance with a higher poly count.' );
+		const q1 = q0 + 1;
+		const q2 = q0 + yd;
+		const q3 = q1 + yd;
+		const q4 = q0 + zd;
+		const q5 = q1 + zd;
+		const q6 = q2 + zd;
 
-		};
+		const xy1 = xy0 + 1;
+		const xy2 = xy0 + yd;
+		const xy3 = xy1 + yd;
 
-		this.init( resolution );
+		const hasX = x > 1;
+		const hasY = y > 1;
+		const hasZ = z > 1;
+
+		const edgeX0 = this._edgeX0;
+		const edgeX1 = this._edgeX1;
+		const edgeY0 = this._edgeY0;
+		const edgeY1 = this._edgeY1;
+		const edgeZ0 = this._edgeZ0;
+
+		// reuse vertices already emitted by earlier (x - 1), (y - 1), or (z - 1) cells
+
+		if ( bits & 1 ) _cellEdges[ 0 ] = ( hasY || hasZ ) ? edgeX0[ xy0 ] : ( edgeX0[ xy0 ] = this._emitEdge( q0, xy0, fx, fy, fz, 0, false ) );
+		if ( bits & 2 ) _cellEdges[ 1 ] = hasZ ? edgeY0[ xy1 ] : ( edgeY0[ xy1 ] = this._emitEdge( q1, xy1, fx2, fy, fz, 1, false ) );
+		if ( bits & 4 ) _cellEdges[ 2 ] = hasZ ? edgeX0[ xy2 ] : ( edgeX0[ xy2 ] = this._emitEdge( q2, xy2, fx, fy2, fz, 0, false ) );
+		if ( bits & 8 ) _cellEdges[ 3 ] = ( hasX || hasZ ) ? edgeY0[ xy0 ] : ( edgeY0[ xy0 ] = this._emitEdge( q0, xy0, fx, fy, fz, 1, false ) );
+
+		if ( bits & 16 ) _cellEdges[ 4 ] = hasY ? edgeX1[ xy0 ] : ( edgeX1[ xy0 ] = this._emitEdge( q4, xy0, fx, fy, fz2, 0, true ) );
+		if ( bits & 32 ) _cellEdges[ 5 ] = edgeY1[ xy1 ] = this._emitEdge( q5, xy1, fx2, fy, fz2, 1, true );
+		if ( bits & 64 ) _cellEdges[ 6 ] = edgeX1[ xy2 ] = this._emitEdge( q6, xy2, fx, fy2, fz2, 0, true );
+		if ( bits & 128 ) _cellEdges[ 7 ] = hasX ? edgeY1[ xy0 ] : ( edgeY1[ xy0 ] = this._emitEdge( q4, xy0, fx, fy, fz2, 1, true ) );
+
+		if ( bits & 256 ) _cellEdges[ 8 ] = ( hasX || hasY ) ? edgeZ0[ xy0 ] : ( edgeZ0[ xy0 ] = this._emitEdge( q0, xy0, fx, fy, fz, 2, false ) );
+		if ( bits & 512 ) _cellEdges[ 9 ] = hasY ? edgeZ0[ xy1 ] : ( edgeZ0[ xy1 ] = this._emitEdge( q1, xy1, fx2, fy, fz, 2, false ) );
+		if ( bits & 1024 ) _cellEdges[ 10 ] = edgeZ0[ xy3 ] = this._emitEdge( q3, xy3, fx2, fy2, fz, 2, false );
+		if ( bits & 2048 ) _cellEdges[ 11 ] = hasX ? edgeZ0[ xy2 ] : ( edgeZ0[ xy2 ] = this._emitEdge( q2, xy2, fx, fy2, fz, 2, false ) );
+
+		if ( this._overflow ) return false;
+
+		const indexArray = this.indexArray;
+		const maxIndexCount = this._maxIndexCount;
+		const triOffset = cubeindex << 4;
+		let indexCount = this._indexCount;
+
+		for ( let i = 0; triTable[ triOffset + i ] !== - 1; i += 3 ) {
+
+			if ( indexCount + 3 > maxIndexCount ) {
+
+				this._indexCount = indexCount;
+				this._overflow = true;
+				return false;
+
+			}
+
+			indexArray[ indexCount ] = _cellEdges[ triTable[ triOffset + i ] ];
+			indexArray[ indexCount + 1 ] = _cellEdges[ triTable[ triOffset + i + 1 ] ];
+			indexArray[ indexCount + 2 ] = _cellEdges[ triTable[ triOffset + i + 2 ] ];
+			indexCount += 3;
+
+		}
+
+		this._indexCount = indexCount;
+		return true;
+
+	}
+
+	_emitEdge( q1, xy1, px, py, pz, axis, upper ) {
+
+		const vertexIndex = this._vertexCount;
+
+		if ( vertexIndex >= this._maxVertexCount ) {
+
+			this._overflow = true;
+			return - 1;
+
+		}
+
+		this._vertexCount = vertexIndex + 1;
+
+		const yd = this.yd;
+		const zd = this.zd;
+		const delta = this.delta;
+		const field = this.field;
+
+		const isZ = axis === 2;
+		const stride = axis === 0 ? 1 : yd;
+		const q2 = q1 + ( isZ ? zd : stride );
+		const xy2 = isZ ? xy1 : xy1 + stride;
+
+		const v1 = field[ q1 ];
+		const mu = ( this.isolation - v1 ) / ( field[ q2 ] - v1 );
+
+		const vx = axis === 0 ? px + mu * delta : px;
+		const vy = axis === 1 ? py + mu * delta : py;
+		const vz = isZ ? pz + mu * delta : pz;
+
+		const c = vertexIndex * 3;
+		const positionArray = this.positionArray;
+		positionArray[ c ] = vx;
+		positionArray[ c + 1 ] = vy;
+		positionArray[ c + 2 ] = vz;
+
+		const useUpper1 = ! isZ && upper;
+		const useUpper2 = isZ || upper;
+		const nSlice1 = useUpper1 ? this._normalSlice1 : this._normalSlice0;
+		const nSlice2 = useUpper2 ? this._normalSlice1 : this._normalSlice0;
+
+		const n1 = ensureNormal( field, q1, yd, zd, xy1, nSlice1, useUpper1 ? this._normalStamp1 : this._normalStamp0, useUpper1 ? this._stamp1 : this._stamp0 );
+		const n2 = ensureNormal( field, q2, yd, zd, xy2, nSlice2, useUpper2 ? this._normalStamp1 : this._normalStamp0, useUpper2 ? this._stamp1 : this._stamp0 );
+
+		let nx = nSlice1[ n1 ] + ( nSlice2[ n2 ] - nSlice1[ n1 ] ) * mu;
+		let ny = nSlice1[ n1 + 1 ] + ( nSlice2[ n2 + 1 ] - nSlice1[ n1 + 1 ] ) * mu;
+		let nz = nSlice1[ n1 + 2 ] + ( nSlice2[ n2 + 2 ] - nSlice1[ n1 + 2 ] ) * mu;
+
+		const lenSq = nx * nx + ny * ny + nz * nz;
+
+		if ( lenSq > 0 ) {
+
+			const invLen = 1.0 / Math.sqrt( lenSq );
+			nx *= invLen;
+			ny *= invLen;
+			nz *= invLen;
+
+		}
+
+		const normalArray = this.normalArray;
+		normalArray[ c ] = nx;
+		normalArray[ c + 1 ] = ny;
+		normalArray[ c + 2 ] = nz;
+
+		if ( this._enableUvs ) {
+
+			const u = vertexIndex * 2;
+			this.uvArray[ u ] = vx;
+			this.uvArray[ u + 1 ] = vz;
+
+		}
+
+		if ( this._enableColors ) {
+
+			const palette = this.palette;
+			const weights = this._paletteWeight;
+			const w1 = weights[ q1 ];
+			const w2 = weights[ q2 ];
+			const invW1 = w1 > 1.0 ? 1.0 / w1 : 1.0;
+			const invW2 = w2 > 1.0 ? 1.0 / w2 : 1.0;
+			const p1 = q1 * 3;
+			const p2 = q2 * 3;
+
+			const r1 = palette[ p1 ] * invW1;
+			const g1 = palette[ p1 + 1 ] * invW1;
+			const b1 = palette[ p1 + 2 ] * invW1;
+
+			const colorArray = this.colorArray;
+			colorArray[ c ] = r1 + ( palette[ p2 ] * invW2 - r1 ) * mu;
+			colorArray[ c + 1 ] = g1 + ( palette[ p2 + 1 ] * invW2 - g1 ) * mu;
+			colorArray[ c + 2 ] = b1 + ( palette[ p2 + 2 ] * invW2 - b1 ) * mu;
+
+		}
+
+		return vertexIndex;
 
 	}
 
@@ -966,7 +1215,7 @@ class MarchingCubes extends Mesh {
 // http://paulbourke.net/geometry/polygonise/
 // who in turn got them from Cory Gene Bloyd.
 
-const edgeTable = new Int32Array( [
+const edgeTable = new Uint16Array( [
 	0x0, 0x109, 0x203, 0x30a, 0x406, 0x50f, 0x605, 0x70c,
 	0x80c, 0x905, 0xa0f, 0xb06, 0xc0a, 0xd03, 0xe09, 0xf00,
 	0x190, 0x99, 0x393, 0x29a, 0x596, 0x49f, 0x795, 0x69c,
@@ -1000,7 +1249,7 @@ const edgeTable = new Int32Array( [
 	0xf00, 0xe09, 0xd03, 0xc0a, 0xb06, 0xa0f, 0x905, 0x80c,
 	0x70c, 0x605, 0x50f, 0x406, 0x30a, 0x203, 0x109, 0x0 ] );
 
-const triTable = new Int32Array( [
+const triTable = new Int8Array( [
 	- 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1,
 	0, 8, 3, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1,
 	0, 1, 9, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1, - 1,

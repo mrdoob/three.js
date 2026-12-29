@@ -65,6 +65,24 @@ Default is `undefined`.
 
 ## Methods
 
+### .getVertexAttribute( name : string, index : number, target : Vector2 | Vector3 | Vector4 ) : Vector2 | Vector3 | Vector4
+
+Returns the local-space value of the given vertex attribute at the given index, taking into account the current animation state of both morph targets and skinning.
+
+**name**
+
+The attribute name.
+
+**index**
+
+The vertex index.
+
+**target**
+
+The target object that is used to store the method's result.
+
+**Returns:** The vertex attribute value in local space.
+
 ### .getVertexPosition( index : number, target : Vector3 ) : Vector3
 
 Returns the local-space position of the vertex at the given index, taking into account the current animation state of both morph targets and skinning.
@@ -93,7 +111,7 @@ The frustum to test.
 
 ### .raycast( raycaster : Raycaster, intersects : Array.<Object> )
 
-Computes intersection points between a casted ray and this line.
+Computes intersection points between a casted ray and this mesh.
 
 **raycaster**
 

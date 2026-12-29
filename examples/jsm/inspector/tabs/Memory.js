@@ -2,7 +2,7 @@ import { Tab } from '../ui/Tab.js';
 import { List } from '../ui/List.js';
 import { Graph } from '../ui/Graph.js';
 import { Item } from '../ui/Item.js';
-import { createValueSpan, setText, formatBytes } from '../ui/utils.js';
+import { createValueSpan, setText, formatBytes, splitCamelCase } from '../ui/utils.js';
 
 class Memory extends Tab {
 
@@ -35,6 +35,7 @@ class Memory extends Tab {
 
 		const graphItem = new Item( graphContainer );
 		graphItem.itemRow.childNodes[ 0 ].style.gridColumn = '1 / -1';
+		graphItem.itemRow.classList.add( 'no-hover' ); // keep the background of the graph
 		graphStats.add( graphItem );
 
 		// info
@@ -73,7 +74,115 @@ class Memory extends Tab {
 		this.uniformBuffers = new Item( 'Uniform Buffers', createValueSpan(), createValueSpan() );
 		this.memoryStats.add( this.uniformBuffers );
 
+		// resources
+
+		this.resources = new Item( 'Resources', createValueSpan(), createValueSpan() );
+		this.resources.domElement.firstChild.classList.add( 'no-hover' );
+		memoryList.add( this.resources );
+
+		this.resourceItems = new Map();
+
 		this.graph = graph;
+
+	}
+
+	// tree of the render and compute calls which created the resources, the allocations are grouped by type and name
+
+	updateResources( inspector ) {
+
+		const createNode = () => ( { count: 0, size: 0, ownCount: 0, ownSize: 0, children: new Map() } );
+		const root = createNode();
+
+		for ( const { type, name, size, creator } of inspector.getRenderer().info.resources ) {
+
+			const path = creator !== null ? inspector.getCreatorPath( creator ) : [ 'Miscellaneous' ];
+			const labels = name.trim().split( /\s*\/\s*/ ).filter( ( key ) => key !== '' );
+			const keys = [ ...path, splitCamelCase( type[ 0 ].toUpperCase() + type.slice( 1, - 1 ) ), ...labels ];
+
+			let node = root;
+
+			for ( const key of keys ) {
+
+				node.count ++;
+				node.size += size;
+
+				if ( node.children.has( key ) === false ) node.children.set( key, createNode() );
+
+				node = node.children.get( key );
+
+			}
+
+			node.count ++;
+			node.size += size;
+			node.ownCount ++;
+			node.ownSize += size;
+
+		}
+
+		// returns the rows of a node, the unnamed allocations are listed apart if the node has named ones
+
+		const getRows = ( node ) => {
+
+			const rows = [ ...node.children ];
+
+			if ( node.ownCount > 0 && rows.length > 0 ) {
+
+				rows.push( [ 'Unnamed', { count: node.ownCount, size: node.ownSize, children: new Map() } ] );
+
+			}
+
+			return rows;
+
+		};
+
+		const unused = new Map( this.resourceItems );
+
+		const update = ( item, node, path ) => {
+
+			setText( item.data[ 1 ], node.count.toString() );
+			setText( item.data[ 2 ], formatBytes( node.size ) );
+
+			for ( const [ name, child ] of getRows( node ) ) {
+
+				const childPath = [ ...path, name ];
+				const childKey = JSON.stringify( childPath );
+
+				let childItem = this.resourceItems.get( childKey );
+
+				if ( childItem === undefined ) {
+
+					childItem = new Item( createValueSpan(), createValueSpan(), createValueSpan() );
+
+					// the calls are listed open, the resources of each call closed
+
+					if ( path.length > 0 ) childItem.close();
+
+					childItem.data[ 0 ].title = name;
+					setText( childItem.data[ 0 ], name );
+
+					item.add( childItem );
+					this.resourceItems.set( childKey, childItem );
+
+				}
+
+				childItem.itemRow.classList.toggle( 'group', child.children.size > 0 );
+
+				unused.delete( childKey );
+
+				update( childItem, child, childPath );
+
+			}
+
+		};
+
+		update( this.resources, root, [] );
+
+		for ( const [ path, item ] of unused ) {
+
+			item.parent.remove( item );
+			this.resourceItems.delete( path );
+
+		}
 
 	}
 
@@ -126,6 +235,8 @@ class Memory extends Tab {
 
 		setText( this.uniformBuffers.data[ 1 ], memory.uniformBuffers.toString() );
 		setText( this.uniformBuffers.data[ 2 ], formatBytes( memory.uniformBuffersSize ) );
+
+		this.updateResources( inspector );
 
 	}
 

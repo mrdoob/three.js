@@ -27,15 +27,7 @@ function WebGLAttributes( gl ) {
 
 		} else if ( array instanceof Uint16Array ) {
 
-			if ( attribute.isFloat16BufferAttribute ) {
-
-				type = gl.HALF_FLOAT;
-
-			} else {
-
-				type = gl.UNSIGNED_SHORT;
-
-			}
+			type = gl.UNSIGNED_SHORT;
 
 		} else if ( array instanceof Int16Array ) {
 
@@ -100,7 +92,7 @@ function WebGLAttributes( gl ) {
 			// update ranges in-place. This is safe because this method will clear the
 			// update ranges once updated.
 
-			updateRanges.sort( ( a, b ) => a.start - b.start );
+			updateRanges.sort( ascStartSort );
 
 			// To merge the update ranges in-place, we work from left to right in the
 			// existing updateRanges array, merging ranges. This may result in a final
@@ -153,6 +145,12 @@ function WebGLAttributes( gl ) {
 	}
 
 	//
+
+	function ascStartSort( a, b ) {
+
+		return a.start - b.start;
+
+	}
 
 	function get( attribute ) {
 

@@ -59,6 +59,7 @@
 				camera.position.z = 2.5;
 
 				scene = new THREE.Scene();
+				scene.background = new THREE.Color( 0x000000 );
 
 				const geometry = new THREE.BoxGeometry();
 				const material1 = new THREE.MeshBasicMaterial( { color: 0xffffff, wireframe: true } );
@@ -95,6 +96,9 @@
 
 				} );
 				const scenePassVelocity = scenePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
+
+				const velocityTexture = scenePass.getTexture( 'velocity' );
+				velocityTexture.format = THREE.RGFormat;
 
 				const traaNode = traa( scenePassColor, scenePassDepth, scenePassVelocity, camera );
 			

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="300" height="60" viewBox="0 0 300 60">
+	<g color="#ff0000">
+		<rect x="10" y="10" width="40" height="40" fill="currentColor"/>
+		<rect x="70" y="10" width="40" height="40" fill="none" stroke="CurrentColor" stroke-width="4"/>
+	</g>
+	<g style="color: #00ff00">
+		<rect x="130" y="10" width="40" height="40" fill="currentColor"/>
+	</g>
+	<g fill="currentColor">
+		<rect x="190" y="10" width="40" height="40"/>
+		<rect x="250" y="10" width="40" height="40" color="#0000ff"/>
+	</g>
+</svg>

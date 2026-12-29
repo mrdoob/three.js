@@ -12,7 +12,7 @@ const depth = sampleDepth( uvNode ).toVar( 'depth' );
 
 ## Constructor
 
-### new VarNode( node : Node, name : string, readOnly : boolean )
+### new VarNode( node : Node, name : string, readOnly : boolean, addressSpace : 'private' )
 
 Constructs a new variable node.
 
@@ -32,7 +32,27 @@ The read-only flag.
 
 Default is `false`.
 
+**addressSpace**
+
+The address space of the variable.
+
+Default is `null`.
+
 ## Properties
+
+### .addressSpace : 'private'
+
+The address space of the variable. A `'private'` variable is declared in module scope. By default the node system defines where the variable is declared.
+
+Default is `null`.
+
+### .assignable : boolean
+
+Whether this node can be generated as an expression until it is assigned.
+
+Default is `false`.
+
+**Overrides:** [Node#assignable](Node.html#assignable)
 
 ### .global : boolean
 
@@ -41,12 +61,6 @@ Default is `false`.
 Default is `true`.
 
 **Overrides:** [Node#global](Node.html#global)
-
-### .intent : boolean
-
-This flag is used to indicate that this node is used for intent.
-
-Default is `false`.
 
 ### .isVarNode : boolean (readonly)
 
@@ -82,33 +96,21 @@ Default is `false`.
 
 ## Methods
 
-### .getIntent() : boolean
+### .getAssignable() : boolean
 
-Returns the intent flag of this node.
+Returns the assignable flag of this node.
 
-**Returns:** The intent flag.
+**Returns:** The assignable flag.
 
-### .isIntent( builder : NodeBuilder ) : boolean
+### .setAssignable( value : boolean ) : VarNode
 
-Checks if this node is used for intent.
+Sets the assignable flag for this node.
 
-**builder**
-
-The node builder.
-
-**Returns:** Whether this node is used for intent.
-
-### .setIntent( value : boolean ) : VarNode
-
-Sets the intent flag for this node.
-
-This flag is used to indicate that this node is used for intent and should not be built directly. Instead, it is used to indicate that the node should be treated as a variable intent.
-
-It's useful for assigning variables without needing creating a new variable node.
+An assignable node is generated as an expression until it is assigned, at which point it is declared as a variable.
 
 **value**
 
-The value to set for the intent flag.
+The value to set for the assignable flag.
 
 **Returns:** This node.
 

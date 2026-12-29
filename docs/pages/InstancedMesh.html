@@ -75,7 +75,8 @@ improve the overall rendering performance in your application.</p></div>
 				<div class="member">
 					<h3 class="name" id="count" translate="no">.<a href="#count">count</a><span class="type-signature"> : number</span> </h3>
 					<div class="description">
-						<p>The number of instances.</p>
+						<p>The number of instances to render. It can be lowered at runtime but must not
+exceed the instance count passed to the constructor.</p>
 					</div>
 						<dl class="details">
 							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="Mesh.html#count">Mesh#count</a></dt>
@@ -111,6 +112,14 @@ via <a href="InstancedMesh.html#setMatrixAt">InstancedMesh#setMatrixAt</a>.</p>
 						<p>Represents the morph target weights of all instances. You have to set its
 <a href="Texture.html#needsUpdate">Texture#needsUpdate</a> flag to true if you modify instanced data
 via <a href="InstancedMesh.html#setMorphAt">InstancedMesh#setMorphAt</a>.</p>
+						<p>Default is <code>null</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="previousMorphTexture" translate="no">.<a href="#previousMorphTexture">previousMorphTexture</a><span class="type-signature"> : <a href="DataTexture.html">DataTexture</a></span> </h3>
+					<div class="description">
+						<p>A texture holding the morph target weights of the previous frame.
+Required for computing velocity.</p>
 						<p>Default is <code>null</code>.</p>
 					</div>
 				</div>

@@ -45,7 +45,7 @@ blending without the associated problems of sorting. Using TAA can reduce the re
 					</div>
 				</div>
 				<div class="member">
-					<h3 class="name" id="alphaTest" translate="no">.<a href="#alphaTest">alphaTest</a><span class="type-signature"> : number</span> <span class="type-signature">(readonly) </span></h3>
+					<h3 class="name" id="alphaTest" translate="no">.<a href="#alphaTest">alphaTest</a><span class="type-signature"> : number</span> </h3>
 					<div class="description">
 						<p>Sets the alpha value to be used when running an alpha test. The material
 will not be rendered if the opacity is lower than this value.</p>
@@ -126,6 +126,8 @@ will smooth aliasing on clip plane edges and alphaTest-clipped edges.</p>
 <p>It must be set to <code>CustomBlending</code> if custom blending properties like
 <a href="Material.html#blendSrc">Material#blendSrc</a>, <a href="Material.html#blendDst">Material#blendDst</a> or <a href="Material.html#blendEquation">Material#blendEquation</a>
 should have any effect.</p>
+<p><code>SubtractiveBlending</code> and <code>MultiplyBlending</code> require <a href="Material.html#premultipliedAlpha">Material#premultipliedAlpha</a>
+to be <code>true</code>.</p>
 						<p>Default is <code>NormalBlending</code>.</p>
 					</div>
 				</div>
@@ -133,7 +135,7 @@ should have any effect.</p>
 					<h3 class="name" id="clipIntersection" translate="no">.<a href="#clipIntersection">clipIntersection</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
 						<p>Changes the behavior of clipping planes so that only their intersection is
-clipped, rather than their union.</p>
+clipped, rather than their union. Only supported with <code>WebGLRenderer</code>.</p>
 						<p>Default is <code>false</code>.</p>
 					</div>
 				</div>
@@ -141,7 +143,7 @@ clipped, rather than their union.</p>
 					<h3 class="name" id="clipShadows" translate="no">.<a href="#clipShadows">clipShadows</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
 						<p>Defines whether to clip shadows according to the clipping planes specified
-on this material.</p>
+on this material. Only supported with <code>WebGLRenderer</code>.</p>
 						<p>Default is <code>false</code>.</p>
 					</div>
 				</div>
@@ -153,6 +155,7 @@ space. These planes apply to the objects this material is attached to.
 Points in space whose signed distance to the plane is negative are clipped
 (not rendered). This requires <a href="WebGLRenderer.html#localClippingEnabled">WebGLRenderer#localClippingEnabled</a> to
 be <code>true</code>.</p>
+<p>Only supported with <code>WebGLRenderer</code>. With <code>WebGPURenderer</code>, use <a href="ClippingGroup.html">ClippingGroup</a>.</p>
 						<p>Default is <code>null</code>.</p>
 					</div>
 				</div>
@@ -160,7 +163,7 @@ be <code>true</code>.</p>
 					<h3 class="name" id="colorWrite" translate="no">.<a href="#colorWrite">colorWrite</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
 						<p>Whether to render the material's color.</p>
-<p>This can be used in conjunction with Object3D#renderOder to create invisible
+<p>This can be used in conjunction with <a href="Object3D.html#renderOrder">Object3D#renderOrder</a> to create invisible
 objects that occlude other objects.</p>
 						<p>Default is <code>true</code>.</p>
 					</div>
@@ -176,7 +179,9 @@ objects that occlude other objects.</p>
 					<h3 class="name" id="depthTest" translate="no">.<a href="#depthTest">depthTest</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
 						<p>Whether to have depth test enabled when rendering this material.
-When the depth test is disabled, the depth write will also be implicitly disabled.</p>
+With <code>WebGLRenderer</code>, disabling the depth test also implicitly disables the depth write.
+With the WebGPU backend of <code>WebGPURenderer</code>, depth is still written unless
+<a href="Material.html#depthWrite">Material#depthWrite</a> is set to <code>false</code>.</p>
 						<p>Default is <code>true</code>.</p>
 					</div>
 				</div>
@@ -295,6 +300,7 @@ is determined as follows:</p>
 <li>When <a href="Material.html#side">Material#side</a> is set to <code>BackSide</code>, the front side cast shadows.</li>
 <li>When <a href="Material.html#side">Material#side</a> is set to <code>DoubleSide</code>, both sides cast shadows.</li>
 </ul>
+<p>With <code>VSMShadowMap</code>, the side casting shadows matches <a href="Material.html#side">Material#side</a> instead.</p>
 						<p>Default is <code>null</code>.</p>
 					</div>
 				</div>

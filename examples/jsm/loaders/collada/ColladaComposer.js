@@ -67,11 +67,11 @@ class ColladaComposer {
 		// Storage for deferred pivot animation data
 		// Nodes with pivot transforms need all their animation channels collected
 		// before building tracks, as channels may be split across animation elements
-		this.deferredPivotAnimations = {};
+		this.deferredPivotAnimations = new Map();
 
 		// Storage for transform node hierarchy
 		// Maps nodeId -> transformSid -> Object3D for animation targeting
-		this.transformNodes = {};
+		this.transformNodes = new Map();
 
 	}
 
@@ -141,12 +141,10 @@ class ColladaComposer {
 
 		const aggregated = this.aggregateAnimationChannels( channels, samplers, sources );
 
-		for ( const nodeId in aggregated ) {
+		for ( const [ nodeId, nodeChannels ] of aggregated ) {
 
 			const nodeData = this.library.nodes[ nodeId ];
 			if ( ! nodeData ) continue;
-
-			const nodeChannels = aggregated[ nodeId ];
 
 			if ( this.hasPivotTransforms( nodeData ) ) {
 
@@ -158,11 +156,10 @@ class ColladaComposer {
 				const object3D = this.getNode( nodeId );
 				let rotationTrackBuilt = false;
 
-				for ( const sid in nodeChannels ) {
+				for ( const [ sid, channelData ] of nodeChannels ) {
 
 					const transformType = nodeData.transforms[ sid ];
 					const transformInfo = nodeData.transformData[ sid ];
-					const channelData = nodeChannels[ sid ];
 
 					switch ( transformType ) {
 
@@ -202,27 +199,23 @@ class ColladaComposer {
 
 	collectDeferredPivotAnimation( nodeId, nodeChannels ) {
 
-		if ( ! this.deferredPivotAnimations[ nodeId ] ) {
+		if ( this.deferredPivotAnimations.has( nodeId ) === false ) {
 
-			this.deferredPivotAnimations[ nodeId ] = {};
+			this.deferredPivotAnimations.set( nodeId, new Map() );
 
 		}
 
-		const deferred = this.deferredPivotAnimations[ nodeId ];
+		const deferred = this.deferredPivotAnimations.get( nodeId );
 
-		for ( const sid in nodeChannels ) {
+		for ( const [ sid, channelData ] of nodeChannels ) {
 
-			if ( ! deferred[ sid ] ) {
+			if ( deferred.has( sid ) === false ) {
 
-				deferred[ sid ] = {};
-
-			}
-
-			for ( const member in nodeChannels[ sid ] ) {
-
-				deferred[ sid ][ member ] = nodeChannels[ sid ][ member ];
+				deferred.set( sid, Object.create( null ) );
 
 			}
+
+			Object.assign( deferred.get( sid ), channelData );
 
 		}
 
@@ -257,7 +250,7 @@ class ColladaComposer {
 
 	aggregateAnimationChannels( channels, samplers, sources ) {
 
-		const aggregated = {};
+		const aggregated = new Map();
 
 		for ( const target in channels ) {
 
@@ -284,10 +277,13 @@ class ColladaComposer {
 			const sid = channel.sid;
 			const member = channel.member || 'default';
 
-			if ( ! aggregated[ nodeId ] ) aggregated[ nodeId ] = {};
-			if ( ! aggregated[ nodeId ][ sid ] ) aggregated[ nodeId ][ sid ] = {};
+			if ( aggregated.has( nodeId ) === false ) aggregated.set( nodeId, new Map() );
 
-			aggregated[ nodeId ][ sid ][ member ] = {
+			const nodeChannels = aggregated.get( nodeId );
+
+			if ( nodeChannels.has( sid ) === false ) nodeChannels.set( sid, Object.create( null ) );
+
+			nodeChannels.get( sid )[ member ] = {
 				times: inputSource.array,
 				values: outputSource.array,
 				stride: outputSource.stride,
@@ -309,7 +305,7 @@ class ColladaComposer {
 	buildMatrixTracks( object3D, channelData, nodeData, tracks ) {
 
 		const defaultMatrix = nodeData.matrix.clone().transpose();
-		const data = {};
+		const data = new Map();
 
 		for ( const member in channelData ) {
 
@@ -323,19 +319,20 @@ class ColladaComposer {
 				const time = times[ i ];
 				const valueOffset = i * stride;
 
-				if ( data[ time ] === undefined ) data[ time ] = {};
+				if ( data.has( time ) === false ) data.set( time, {} );
+
+				const value = data.get( time );
 
 				if ( component.arraySyntax === true ) {
 
-					const value = values[ valueOffset ];
 					const index = component.indices[ 0 ] + 4 * component.indices[ 1 ];
-					data[ time ][ index ] = value;
+					value[ index ] = values[ valueOffset ];
 
 				} else {
 
 					for ( let j = 0; j < stride; j ++ ) {
 
-						data[ time ][ j ] = values[ valueOffset + j ];
+						value[ j ] = values[ valueOffset + j ];
 
 					}
 
@@ -737,9 +734,9 @@ class ColladaComposer {
 
 		const keyframes = [];
 
-		for ( const time in data ) {
+		for ( const [ time, value ] of data ) {
 
-			keyframes.push( { time: parseFloat( time ), value: data[ time ] } );
+			keyframes.push( { time: parseFloat( time ), value: value } );
 
 		}
 
@@ -1410,9 +1407,19 @@ class ColladaComposer {
 		switch ( data.optics.technique ) {
 
 			case 'perspective':
+				let yfov = data.optics.parameters.yfov;
+				const xfov = data.optics.parameters.xfov;
+				const aspect = data.optics.parameters.aspect_ratio;
+
+				if ( yfov === undefined && xfov !== undefined && aspect !== undefined ) {
+
+					yfov = MathUtils.radToDeg( 2 * Math.atan( Math.tan( MathUtils.degToRad( xfov ) / 2 ) / aspect ) );
+
+				}
+
 				camera = new PerspectiveCamera(
-					data.optics.parameters.yfov,
-					data.optics.parameters.aspect_ratio,
+					yfov,
+					aspect,
 					data.optics.parameters.znear,
 					data.optics.parameters.zfar
 				);
@@ -1673,6 +1680,9 @@ class ColladaComposer {
 
 			// geometry data
 
+			primitive.positionSource = sources[ vertices.POSITION ];
+			primitive.positionOffset = inputs.VERTEX.offset;
+
 			for ( const name in inputs ) {
 
 				const input = inputs[ name ];
@@ -1722,7 +1732,7 @@ class ColladaComposer {
 									break;
 
 								case 'COLOR':
-									this.buildGeometryData( primitive, sources[ id ], input.offset, color.array );
+									this.buildGeometryData( primitive, sources[ id ], input.offset, color.array, true );
 									color.stride = sources[ id ].stride;
 									break;
 
@@ -1796,6 +1806,9 @@ class ColladaComposer {
 		const stride = primitive.stride;
 		const vcount = primitive.vcount;
 
+		const positionSource = primitive.positionSource;
+		const positionOffset = primitive.positionOffset;
+
 		const tempColor = this.tempColor;
 
 		function pushVector( i ) {
@@ -1812,7 +1825,7 @@ class ColladaComposer {
 			if ( isColor ) {
 
 				// convert the vertex colors from srgb to linear if present
-				const startIndex = array.length - sourceStride - 1;
+				const startIndex = array.length - sourceStride;
 				tempColor.setRGB(
 					array[ startIndex + 0 ],
 					array[ startIndex + 1 ],
@@ -1861,16 +1874,17 @@ class ColladaComposer {
 
 					const vertices = [];
 
-					// prepare vertices which represent the polygon's contour
+					// prepare vertices which represent the polygon's contour. the contour is always
+					// based on positions so all vertex attributes end up with the same triangles
 
 					for ( let k = 0; k < count; k ++ ) {
 
-						const a = index + stride * k;
-						const positionIndex = indices[ a ] * sourceStride;
+						const a = index + stride * k + positionOffset;
+						const positionIndex = indices[ a ] * positionSource.stride;
 
-						const x = sourceArray[ positionIndex ];
-						const y = sourceArray[ positionIndex + 1 ];
-						const z = sourceArray[ positionIndex + 2 ];
+						const x = positionSource.array[ positionIndex ];
+						const y = positionSource.array[ positionIndex + 1 ];
+						const z = positionSource.array[ positionIndex + 2 ];
 
 						vertices.push( new Vector3( x, y, z ) );
 
@@ -2442,25 +2456,26 @@ class ColladaComposer {
 			const geometries = this.getGeometry( controller.id );
 			const newObjects = this.buildObjects( geometries, instance.materials );
 
-			const skeletons = instance.skeletons;
-			const joints = controller.skin.joints;
+			if ( controller.skin !== undefined ) {
 
-			const skeleton = this.buildSkeleton( skeletons, joints );
+				const skeleton = this.buildSkeleton( instance.skeletons, controller.skin.joints );
 
-			for ( let j = 0, jl = newObjects.length; j < jl; j ++ ) {
+				for ( let j = 0, jl = newObjects.length; j < jl; j ++ ) {
 
-				const object = newObjects[ j ];
+					const object = newObjects[ j ];
 
-				if ( object.isSkinnedMesh ) {
+					if ( object.isSkinnedMesh ) {
 
-					object.bind( skeleton, controller.skin.bindMatrix );
-					object.normalizeSkinWeights();
+						object.bind( skeleton, controller.skin.bindMatrix );
+						object.normalizeSkinWeights();
+
+					}
 
 				}
 
-				objects.push( object );
-
 			}
+
+			objects.push( ...newObjects );
 
 		}
 
@@ -2542,7 +2557,8 @@ class ColladaComposer {
 	wrapWithTransformHierarchy( contentObject, nodeData ) {
 
 		const nodeId = nodeData.id;
-		this.transformNodes[ nodeId ] = {};
+		const transformNodes = new Map();
+		this.transformNodes.set( nodeId, transformNodes );
 
 		const transformOrder = nodeData.transformOrder;
 		const transformData = nodeData.transformData;
@@ -2590,7 +2606,7 @@ class ColladaComposer {
 
 			}
 
-			this.transformNodes[ nodeId ][ sid ] = transformNode;
+			transformNodes.set( sid, transformNode );
 
 			currentParent.add( transformNode );
 			currentParent = transformNode;
@@ -2846,12 +2862,11 @@ class ColladaComposer {
 
 	buildDeferredPivotAnimationTracks( tracks ) {
 
-		for ( const nodeId in this.deferredPivotAnimations ) {
+		for ( const [ nodeId, mergedChannels ] of this.deferredPivotAnimations ) {
 
 			const nodeData = this.library.nodes[ nodeId ];
 			if ( ! nodeData ) continue;
 
-			const mergedChannels = this.deferredPivotAnimations[ nodeId ];
 			this.buildTransformHierarchyTracks( nodeId, mergedChannels, nodeData, tracks );
 
 		}
@@ -2860,23 +2875,22 @@ class ColladaComposer {
 
 	buildTransformHierarchyTracks( nodeId, nodeChannels, nodeData, tracks ) {
 
-		const transformNodes = this.transformNodes[ nodeId ];
+		const transformNodes = this.transformNodes.get( nodeId );
 
-		if ( ! transformNodes ) {
+		if ( transformNodes === undefined ) {
 
 			console.warn( 'THREE.ColladaLoader: Transform hierarchy not found for node:', nodeId );
 			return;
 
 		}
 
-		for ( const sid in nodeChannels ) {
+		for ( const [ sid, channelData ] of nodeChannels ) {
 
-			const transformNode = transformNodes[ sid ];
-			if ( ! transformNode ) continue;
+			const transformNode = transformNodes.get( sid );
+			if ( transformNode === undefined ) continue;
 
 			const transformType = nodeData.transforms[ sid ];
 			const transformInfo = nodeData.transformData[ sid ];
-			const channelData = nodeChannels[ sid ];
 
 			switch ( transformType ) {
 

@@ -1,8 +1,12 @@
-import { Color, DataTexture, Frustum, Matrix4, PerspectiveCamera, Raycaster, RenderTarget, Scene, Vector3 } from 'three';
+import { assert, describe, test } from 'vitest';
+
+import { Color, Frustum, Matrix4, PerspectiveCamera, Raycaster, RenderTarget, Scene, Vector3 } from 'three';
 import { createGaussianSplatGeometry } from '../../../../examples/jsm/utils/GaussianSplatUtils.js';
 import { GaussianSplat } from '../../../../examples/jsm/objects/GaussianSplat.js';
-import { getSharedRenderer } from '../tsl/gpu-test-utils.js';
+import { getSharedRenderer } from '../../src/nodes/tsl/gpu-test-utils.js';
 import { GaussianSplatGroup } from '../../../../examples/jsm/objects/GaussianSplatGroup.js';
+
+const backend = import.meta.env.THREE_GPU_BACKEND;
 
 // Builds a minimal splat cloud geometry with `count` splats - real enough to drive
 // `GaussianSplatGroup`'s buffer bookkeeping and CPU fallback logic without needing a GPU.
@@ -54,13 +58,13 @@ function slotRecords( group, start, count ) {
 
 }
 
-export default QUnit.module( 'Addons', () => {
+describe( 'Addons', () => {
 
-	QUnit.module( 'Objects', () => {
+	describe( 'Objects', () => {
 
-		QUnit.module( 'GaussianSplatGroup', () => {
+		describe( 'GaussianSplatGroup', () => {
 
-			QUnit.test( 'frustum culling refreshes bounds after cloud changes', ( assert ) => {
+			test( 'frustum culling refreshes bounds after cloud changes', () => {
 
 				const group = new GaussianSplatGroup( { shDegree: 0 } );
 				const geometry = createTestSplatGeometry( 1 );
@@ -71,32 +75,32 @@ export default QUnit.module( 'Addons', () => {
 				const a = group.addSplat( geometry );
 
 				group.setMatrixAt( a, outside );
-				assert.false( group.intersectsFrustum( frustum ), 'initial cloud is outside the frustum' );
+				assert.isFalse( group.intersectsFrustum( frustum ), 'initial cloud is outside the frustum' );
 
 				group.setMatrixAt( a, inside );
-				assert.true( group.intersectsFrustum( frustum ), 'moving into view refreshes bounds before rendering' );
+				assert.isTrue( group.intersectsFrustum( frustum ), 'moving into view refreshes bounds before rendering' );
 
 				group.setMatrixAt( a, outside );
-				assert.false( group.intersectsFrustum( frustum ), 'moving out of view refreshes bounds' );
+				assert.isFalse( group.intersectsFrustum( frustum ), 'moving out of view refreshes bounds' );
 
 				const b = group.addSplat( geometry );
 				group.setMatrixAt( b, inside );
-				assert.true( group.intersectsFrustum( frustum ), 'adding a cloud in view expands the bounds' );
+				assert.isTrue( group.intersectsFrustum( frustum ), 'adding a cloud in view expands the bounds' );
 
 				group.setVisibleAt( b, false );
-				assert.false( group.intersectsFrustum( frustum ), 'hiding the visible cloud shrinks the bounds' );
+				assert.isFalse( group.intersectsFrustum( frustum ), 'hiding the visible cloud shrinks the bounds' );
 				group.setVisibleAt( b, true );
-				assert.true( group.intersectsFrustum( frustum ), 'showing the cloud restores the bounds' );
+				assert.isTrue( group.intersectsFrustum( frustum ), 'showing the cloud restores the bounds' );
 
 				group.deleteSplat( b );
-				assert.false( group.intersectsFrustum( frustum ), 'deleting the visible cloud shrinks the bounds' );
+				assert.isFalse( group.intersectsFrustum( frustum ), 'deleting the visible cloud shrinks the bounds' );
 
 				group.dispose();
 				geometry.dispose();
 
 			} );
 
-			QUnit.test( 'bounds and raycasts include covariance extent without changing source bounds', ( assert ) => {
+			test( 'bounds and raycasts include covariance extent without changing source bounds', () => {
 
 				const geometry = createTestSplatGeometry( 1 );
 				geometry.computeBoundingBox();
@@ -112,7 +116,7 @@ export default QUnit.module( 'Addons', () => {
 
 				group.computeBoundingBox();
 				single.computeBoundingBox();
-				assert.true( group.boundingBox.equals( single.boundingBox.clone().applyMatrix4( transform ) ), 'group and standalone bounds cover the same transformed extent' );
+				assert.isTrue( group.boundingBox.equals( single.boundingBox.clone().applyMatrix4( transform ) ), 'group and standalone bounds cover the same transformed extent' );
 
 				const raycaster = new Raycaster( new Vector3( 4, 0, 5 ), new Vector3( 0, 0, - 1 ) );
 				const singleHits = [];
@@ -127,11 +131,11 @@ export default QUnit.module( 'Addons', () => {
 				group.setMatrixAt( id, new Matrix4().makeTranslation( 7, 0, - 10 ) );
 				const camera = new PerspectiveCamera( 60, 1, 0.1, 100 );
 				const frustum = new Frustum().setFromProjectionMatrix( camera.projectionMatrix );
-				assert.false( frustum.intersectsSphere( sourceSphere.clone().applyMatrix4( group.getMatrixAt( id ) ) ), 'the center is outside the frustum' );
-				assert.true( group.intersectsFrustum( frustum ), 'the visible splat extent is not culled' );
+				assert.isFalse( frustum.intersectsSphere( sourceSphere.clone().applyMatrix4( group.getMatrixAt( id ) ) ), 'the center is outside the frustum' );
+				assert.isTrue( group.intersectsFrustum( frustum ), 'the visible splat extent is not culled' );
 
-				assert.true( geometry.boundingBox.equals( sourceBox ), 'source bounding box is unchanged' );
-				assert.true( geometry.boundingSphere.equals( sourceSphere ), 'source bounding sphere is unchanged' );
+				assert.isTrue( geometry.boundingBox.equals( sourceBox ), 'source bounding box is unchanged' );
+				assert.isTrue( geometry.boundingSphere.equals( sourceSphere ), 'source bounding sphere is unchanged' );
 
 				group.dispose();
 				geometry.dispose();
@@ -140,100 +144,159 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			for ( const backend of [ 'webgl', 'webgpu' ] ) {
+			test.runIf( backend !== undefined )( 'rendering after growth and compaction matches a fresh group', async ( context ) => {
 
-				QUnit.test( `rendering after growth and compaction matches a fresh group (${ backend })`, async ( assert ) => {
+				const renderer = await getSharedRenderer( backend, context );
 
-					const renderer = await getSharedRenderer( backend );
+				const previousTarget = renderer.getRenderTarget();
+				const previousColor = renderer.getClearColor( new Color() );
+				const previousAlpha = renderer.getClearAlpha();
+				const target = new RenderTarget( 32, 32 );
+				const camera = new PerspectiveCamera( 60, 1, 0.1, 100 );
+				const scene = new Scene();
+				const group = new GaussianSplatGroup( { shDegree: 0 } );
+				const geometry = createTestSplatGeometry( 1 );
+				const matrices = new Map();
 
-					if ( renderer === null ) {
+				const read = async () => {
 
-						assert.true( true, `${ backend } is unavailable` );
-						return;
+					renderer.render( scene, camera );
+					return renderer.readRenderTargetPixelsAsync( target, 0, 0, 32, 32 );
 
-					}
+				};
 
-					const previousTarget = renderer.getRenderTarget();
-					const previousColor = renderer.getClearColor( new Color() );
-					const previousAlpha = renderer.getClearAlpha();
-					const target = new RenderTarget( 32, 32 );
-					const camera = new PerspectiveCamera( 60, 1, 0.1, 100 );
-					const scene = new Scene();
-					const group = new GaussianSplatGroup( { shDegree: 0 } );
-					const geometry = createTestSplatGeometry( 1 );
-					const matrices = new Map();
+				const compare = async ( message ) => {
 
-					const read = async () => {
+					const actual = await read();
+					const reference = new GaussianSplatGroup( { shDegree: 0 } );
 
-						renderer.render( scene, camera );
-						return renderer.readRenderTargetPixelsAsync( target, 0, 0, 32, 32 );
+					for ( const matrix of matrices.values() ) reference.setMatrixAt( reference.addSplat( geometry ), matrix );
 
-					};
-
-					const compare = async ( message ) => {
-
-						const actual = await read();
-						const reference = new GaussianSplatGroup( { shDegree: 0 } );
-
-						for ( const matrix of matrices.values() ) reference.setMatrixAt( reference.addSplat( geometry ), matrix );
-
-						scene.remove( group );
-						scene.add( reference );
-
-						try {
-
-							const expected = await read();
-							assert.true( expected.some( ( value, i ) => i % 4 !== 3 && value > 0 ), 'reference renders visible splats' );
-							assert.true( actual.every( ( value, i ) => Math.abs( value - expected[ i ] ) <= 1 ), message );
-
-						} finally {
-
-							scene.remove( reference );
-							scene.add( group );
-							reference.dispose();
-
-						}
-
-					};
+					scene.remove( group );
+					scene.add( reference );
 
 					try {
 
-						renderer.setRenderTarget( target );
-						renderer.setClearColor( 0, 0 );
-						scene.add( group );
-						const a = group.addSplat( geometry );
-						matrices.set( a, new Matrix4().makeTranslation( - 1, 0, - 5 ) );
-						group.setMatrixAt( a, matrices.get( a ) );
-						await read();
-
-						const b = group.addSplat( geometry );
-						matrices.set( b, new Matrix4().makeTranslation( 1, 0, - 6 ) );
-						group.setMatrixAt( b, matrices.get( b ) );
-						await compare( 'growth after first render preserves sorted reads' );
-
-						group.setVisibleAt( a, false );
-						matrices.delete( a );
-						await compare( 'hidden slots are excluded from the draw' );
-
-						group.deleteSplat( a );
-						group.compact();
-						await compare( 'compaction after rendering preserves sorted reads' );
+						const expected = await read();
+						assert.isTrue( expected.some( ( value, i ) => i % 4 !== 3 && value > 0 ), 'reference renders visible splats' );
+						assert.isTrue( actual.every( ( value, i ) => Math.abs( value - expected[ i ] ) <= 1 ), message );
 
 					} finally {
 
-						renderer.setRenderTarget( previousTarget );
-						renderer.setClearColor( previousColor, previousAlpha );
-						group.dispose();
-						geometry.dispose();
-						target.dispose();
+						scene.remove( reference );
+						scene.add( group );
+						reference.dispose();
 
 					}
 
-				} );
+				};
 
-			}
+				try {
 
-			QUnit.test( 'defaults', ( assert ) => {
+					renderer.setRenderTarget( target );
+					renderer.setClearColor( 0, 0 );
+					scene.add( group );
+					const a = group.addSplat( geometry );
+					matrices.set( a, new Matrix4().makeTranslation( - 1, 0, - 5 ) );
+					group.setMatrixAt( a, matrices.get( a ) );
+					await read();
+
+					const b = group.addSplat( geometry );
+					matrices.set( b, new Matrix4().makeTranslation( 1, 0, - 6 ) );
+					group.setMatrixAt( b, matrices.get( b ) );
+					await compare( 'growth after first render preserves sorted reads' );
+
+					group.setVisibleAt( a, false );
+					matrices.delete( a );
+					await compare( 'hidden slots are excluded from the draw' );
+
+					group.deleteSplat( a );
+					group.compact();
+					await compare( 'compaction after rendering preserves sorted reads' );
+
+				} finally {
+
+					renderer.setRenderTarget( previousTarget );
+					renderer.setClearColor( previousColor, previousAlpha );
+					group.dispose();
+					geometry.dispose();
+					target.dispose();
+
+				}
+
+			} );
+
+			test.runIf( backend !== undefined )( 'clouds match a standalone GaussianSplat with and without antialiasing', async ( context ) => {
+
+				const renderer = await getSharedRenderer( backend, context );
+
+				const previousTarget = renderer.getRenderTarget();
+				const previousColor = renderer.getClearColor( new Color() );
+				const previousAlpha = renderer.getClearAlpha();
+				const target = new RenderTarget( 32, 32 );
+				const camera = new PerspectiveCamera( 60, 1, 0.1, 100 );
+				const matrix = new Matrix4().makeRotationY( 0.5 ).setPosition( 0, 0, - 5 );
+				const images = [];
+
+				const read = async ( object ) => {
+
+					const scene = new Scene();
+					scene.add( object );
+					renderer.render( scene, camera );
+
+					return renderer.readRenderTargetPixelsAsync( target, 0, 0, 32, 32 );
+
+				};
+
+				try {
+
+					renderer.setRenderTarget( target );
+					renderer.setClearColor( 0, 0 );
+
+					for ( const antialiased of [ true, false ] ) {
+
+						// The splats are smaller than a pixel, where antialiasing matters most.
+						const geometry = createGaussianSplatGeometry(
+							new Float32Array( [ - 1, 0, 0, 1, 0.5, 0 ] ),
+							new Float32Array( [ 0.004, 0, 0, 0.004, 0, 0.004, 0.002, 0, 0, 0.008, 0, 0.002 ] ),
+							new Uint8Array( [ 100, 60, 30, 255, 30, 90, 60, 255 ] ),
+							{ sh1: new Uint32Array( [ 0xa0906070, 0x7090a0b0, 0x80, 0x60a0c080, 0xb0809070, 0xa0 ] ) }
+						);
+						geometry.userData.antialiased = antialiased;
+
+						const single = new GaussianSplat( geometry );
+						single.applyMatrix4( matrix );
+
+						const group = new GaussianSplatGroup();
+						group.setMatrixAt( group.addSplat( geometry ), matrix );
+
+						const expected = await read( single );
+						const actual = await read( group );
+
+						assert.isTrue( expected.some( ( value, i ) => i % 4 !== 3 && value > 0 ), 'the standalone splats are visible' );
+						assert.isTrue( actual.every( ( value, i ) => Math.abs( value - expected[ i ] ) <= 1 ), `antialiased: ${ antialiased }` );
+
+						images.push( expected );
+
+						single.dispose();
+						group.dispose();
+						geometry.dispose();
+
+					}
+
+					assert.isTrue( images[ 0 ].some( ( value, i ) => Math.abs( value - images[ 1 ][ i ] ) > 8 ), 'antialiasing changes the image' );
+
+				} finally {
+
+					renderer.setRenderTarget( previousTarget );
+					renderer.setClearColor( previousColor, previousAlpha );
+					target.dispose();
+
+				}
+
+			} );
+
+			test( 'defaults', () => {
 
 				const group = new GaussianSplatGroup();
 
@@ -245,7 +308,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'adds pack into free space and only grow (by doubling) when out of room', ( assert ) => {
+			test( 'adds pack into free space and only grow (by doubling) when out of room', () => {
 
 				const group = new GaussianSplatGroup();
 
@@ -277,7 +340,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'deleting frees the range for reuse and points its slots at the dead record', ( assert ) => {
+			test( 'deleting frees the range for reuse and points its slots at the dead record', () => {
 
 				const group = new GaussianSplatGroup( { initialSize: 8 } );
 
@@ -313,7 +376,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'hiding keeps a cloud packed and only changes the drawn count', ( assert ) => {
+			test( 'hiding keeps a cloud packed and only changes the drawn count', () => {
 
 				const group = new GaussianSplatGroup();
 
@@ -341,7 +404,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'compact() repacks to exactly fit, and is otherwise a no-op', ( assert ) => {
+			test( 'compact() repacks to exactly fit, and is otherwise a no-op', () => {
 
 				const group = new GaussianSplatGroup();
 
@@ -370,7 +433,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'initialSize preallocates capacity', ( assert ) => {
+			test( 'initialSize preallocates capacity', () => {
 
 				const group = new GaussianSplatGroup( { initialSize: 1000 } );
 
@@ -386,7 +449,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'initialSize still grows past its preallocated size if exceeded', ( assert ) => {
+			test( 'initialSize still grows past its preallocated size if exceeded', () => {
 
 				const group = new GaussianSplatGroup( { initialSize: 4 } );
 
@@ -399,7 +462,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'the record buffer grows without touching the splat buffers', ( assert ) => {
+			test( 'the record buffer grows without touching the splat buffers', () => {
 
 				const group = new GaussianSplatGroup( { initialSize: 16 } );
 				const ids = [];
@@ -418,7 +481,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'CPU sort puts hidden and freed slots past the drawn range', ( assert ) => {
+			test( 'CPU sort puts hidden and freed slots past the drawn range', () => {
 
 				const group = new GaussianSplatGroup( { initialSize: 8, shDegree: 0 } );
 				const camera = new PerspectiveCamera();
@@ -449,7 +512,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'checks the current sort direction when layout already requires sorting', ( assert ) => {
+			test( 'checks the current sort direction when layout already requires sorting', () => {
 
 				const group = new GaussianSplatGroup( { shDegree: 0 } );
 
@@ -477,14 +540,14 @@ export default QUnit.module( 'Addons', () => {
 
 				group.onBeforeRender( {}, null, {} );
 
-				assert.true( directionChecked, 'the direction is captured even when layout already requires a sort' );
-				assert.true( sorted, 'the packed data is sorted' );
+				assert.isTrue( directionChecked, 'the direction is captured even when layout already requires a sort' );
+				assert.isTrue( sorted, 'the packed data is sorted' );
 
 				group.dispose();
 
 			} );
 
-			QUnit.test( 'pads lower-degree spherical harmonics with neutral coefficients', ( assert ) => {
+			test( 'pads lower-degree spherical harmonics with neutral coefficients', () => {
 
 				const group = new GaussianSplatGroup( { shDegree: 3 } );
 				const neutral = 0x80808080;
@@ -512,7 +575,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'uses fixed shDegree instead of upgrading when higher-degree splats are added', ( assert ) => {
+			test( 'uses fixed shDegree instead of upgrading when higher-degree splats are added', () => {
 
 				const group = new GaussianSplatGroup( { shDegree: 2 } );
 
@@ -538,7 +601,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'WebGL backend uses CPU sort without dispatching merge compute', ( assert ) => {
+			test( 'WebGL backend uses CPU sort without dispatching merge compute', () => {
 
 				const group = new GaussianSplatGroup( { shDegree: 0 } );
 				const id = group.addSplat( createGaussianSplatGeometry(
@@ -581,42 +644,8 @@ export default QUnit.module( 'Addons', () => {
 				assert.deepEqual( Array.from( recordData.slice( 20, 24 ) ), [ 0, 1, 0, 5 ], 'matrix row 1 is uploaded into record data' );
 				assert.deepEqual( Array.from( recordData.slice( 24, 28 ) ), [ 0, 0, 1, 6 ], 'matrix row 2 is uploaded into record data' );
 				assert.strictEqual( recordData[ 31 ], 1, 'the record is flagged visible' );
-				assert.true( group._buffers.webGLBuffersEnabled, 'the packed buffers are enabled for WebGL reads' );
-				assert.true( sorted, 'the shared sort is performed on the CPU' );
-
-				group.dispose();
-
-			} );
-
-			QUnit.test( 'compact replaces WebGL PBO textures when the layout size changes', ( assert ) => {
-
-				const group = new GaussianSplatGroup( { shDegree: 0 } );
-				const largeId = group.addSplat( createTestSplatGeometry( 64 ) );
-				group.addSplat( createTestSplatGeometry( 4 ) );
-				sync( group );
-
-				const oldAttribute = group._buffers.centerAttribute;
-				const oldPBO = new DataTexture( oldAttribute.array, 8, 8 );
-				let disposed = false;
-				oldPBO.addEventListener( 'dispose', () => {
-
-					disposed = true;
-
-				} );
-				oldAttribute.pbo = oldPBO;
-				oldAttribute.pboNode = { value: oldPBO };
-
-				group.deleteSplat( largeId );
-				group.compact();
-				sync( group );
-
-				const newAttribute = group._buffers.centerAttribute;
-
-				assert.notStrictEqual( newAttribute.pbo, oldPBO, 'a new PBO texture is created for the compacted size' );
-				assert.strictEqual( newAttribute.pboNode.value, newAttribute.pbo, 'the storage node keeps its PBO node and points it at the new texture' );
-				assert.true( disposed, 'the previous PBO texture is disposed' );
-				assert.strictEqual( newAttribute.pbo.image.width, 2, 'compacted PBO width matches the new packed layout' );
-				assert.strictEqual( newAttribute.pbo.image.height, 2, 'compacted PBO height matches the new packed layout' );
+				assert.isTrue( group._buffers.webGLBuffersEnabled, 'the packed buffers are enabled for WebGL reads' );
+				assert.isTrue( sorted, 'the shared sort is performed on the CPU' );
 
 				group.dispose();
 

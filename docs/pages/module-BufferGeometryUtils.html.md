@@ -16,7 +16,7 @@ Computes vertex tangents using the MikkTSpace algorithm. MikkTSpace generates th
 
 In comparison to this method, [BufferGeometry#computeTangents](BufferGeometry.html#computeTangents) (a custom algorithm) generates tangents that probably will not match the tangents in other software. The custom algorithm is sufficient for general use with a custom material, and may be faster than MikkTSpace.
 
-Returns the original BufferGeometry. Indexed geometries will be de-indexed. Requires position, normal, and uv attributes.
+Returns the original BufferGeometry. Indexed geometries will be de-indexed. Requires position, normal, and uv attributes. Tangents are stored like the normals: normalized Int8 or Int16 when the normals are, Float32 otherwise.
 
 **geometry**
 
@@ -24,7 +24,7 @@ The geometry to compute tangents for.
 
 **MikkTSpace**
 
-Instance of `examples/jsm/libs/mikktspace.module.js`, or `mikktspace` npm package. Await `MikkTSpace.ready` before use.
+Instance of `examples/jsm/libs/mikktspace.module.js`, or `mikktspace` npm package. The bundled JavaScript implementation is ready immediately. Await `MikkTSpace.ready` before using a WebAssembly implementation.
 
 **negateSign**
 
@@ -38,7 +38,7 @@ Default is `true`.
 
 Calculates the morphed attributes of a morphed/skinned BufferGeometry.
 
-Helpful for Raytracing or Decals (i.e. a `DecalGeometry` applied to a morphed Object with a `BufferGeometry` will use the original `BufferGeometry`, not the morphed/skinned one, generating an incorrect result. Using this function to create a shadow `Object3`D the `DecalGeometry` can be correctly generated).
+Helpful for Raytracing or Decals (i.e. a `DecalGeometry` applied to a morphed Object with a `BufferGeometry` will use the original `BufferGeometry`, not the morphed/skinned one, generating an incorrect result. Using this function to create a shadow `Object3`D the `DecalGeometry` can be correctly generated). If the geometry has no normal attribute, both returned normal attributes are `undefined`.
 
 **object**
 
@@ -150,7 +150,25 @@ Default is `1e-4`.
 
 *   The new geometry with merged vertices.
 
-### .toCreasedNormals( geometry : BufferGeometry, creaseAngle : number ) : BufferGeometry (inner)
+### .remapAttribute( attribute : BufferAttribute | InterleavedBufferAttribute, sourceIndices : Array.<number> | TypedArray, buffers : Map.<InterleavedBuffer, InterleavedBuffer> ) : BufferAttribute | InterleavedBufferAttribute (inner)
+
+Copies attribute entries in the order specified by the source vertex indices. Preserves raw values, attribute type and metadata. Reuse the same buffer map across calls to preserve shared interleaved buffers for the same mapping.
+
+**attribute**
+
+The source attribute.
+
+**sourceIndices**
+
+The source index for each output vertex.
+
+**buffers**
+
+Shared interleaved buffer copies.
+
+**Returns:** The remapped attribute.
+
+### .toCreasedNormals( geometry : BufferGeometry, creaseAngle : number, tolerance : number ) : BufferGeometry (inner)
 
 Modifies the supplied geometry if it is non-indexed, otherwise creates a new, non-indexed geometry. Returns the geometry with smooth normals everywhere except faces that meet at an angle greater than the crease angle.
 
@@ -163,6 +181,12 @@ The geometry to modify.
 The crease angle in radians.
 
 Default is `Math.PI/3`.
+
+**tolerance**
+
+The tolerance value.
+
+Default is `1e-4`.
 
 **Returns:**
 

@@ -51,6 +51,34 @@ function filesize() {
 
 export default [
 	{
+		input: 'src/Three.js',
+		plugins: [
+			resolve(),
+			terser(),
+			filesize()
+		],
+		output: [
+			{
+				format: 'esm',
+				file: 'test/treeshake/three.module.bundle.min.js'
+			}
+		]
+	},
+	{
+		input: 'src/Three.WebGPU.js',
+		plugins: [
+			resolve(),
+			terser(),
+			filesize()
+		],
+		output: [
+			{
+				format: 'esm',
+				file: 'test/treeshake/three.webgpu.bundle.min.js'
+			}
+		]
+	},
+	{
 		input: 'test/treeshake/index.js',
 		plugins: [
 			resolve()
@@ -99,32 +127,6 @@ export default [
 			{
 				format: 'esm',
 				file: 'test/treeshake/index.webgpu.bundle.min.js'
-			}
-		]
-	},
-	{
-		input: 'test/treeshake/index.webgpu.nodes.js',
-		plugins: [
-			resolve()
-		],
-		output: [
-			{
-				format: 'esm',
-				file: 'test/treeshake/index.webgpu.nodes.bundle.js'
-			}
-		]
-	},
-	{
-		input: 'test/treeshake/index.webgpu.nodes.js',
-		plugins: [
-			resolve(),
-			terser(),
-			filesize()
-		],
-		output: [
-			{
-				format: 'esm',
-				file: 'test/treeshake/index.webgpu.nodes.bundle.min.js'
 			}
 		]
 	},

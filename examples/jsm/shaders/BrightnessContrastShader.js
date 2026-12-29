@@ -50,10 +50,14 @@ const BrightnessContrastShader = {
 			gl_FragColor.rgb += brightness;
 
 			if (contrast > 0.0) {
-				gl_FragColor.rgb = (gl_FragColor.rgb - 0.5) / (1.0 - contrast) + 0.5;
+				gl_FragColor.rgb = (gl_FragColor.rgb - 0.5) / max(1.0 - contrast, 0.01) + 0.5; // avoids a division by zero
 			} else {
 				gl_FragColor.rgb = (gl_FragColor.rgb - 0.5) * (1.0 + contrast) + 0.5;
 			}
+
+			// negative values are invalid in a HDR buffer and break tone mapping
+
+			gl_FragColor.rgb = max( gl_FragColor.rgb, 0.0 );
 
 		}`
 

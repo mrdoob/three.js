@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>LightProbeGridVoxelBaker - Three.js Docs</title>
+	<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+	<script src="../scripts/highlight.min.js"></script>
+	<link type="text/css" rel="stylesheet" href="../styles/highlight-three.css">
+	<link type="text/css" rel="stylesheet" href="../styles/page.css">
+</head>
+<body>
+	<h1 translate="no">LightProbeGridVoxelBaker</h1>
+		<section>
+			<header>
+				<div class="class-description"><p>Voxel-traced L2 Spherical Harmonic baker that populates a <a href="LightProbeGrid.html">LightProbeGrid</a>.</p>
+<p>Voxelizes scene geometry (arbitrary meshes via CPU triangle rasterization, or procedural
+AABB boxes) into a compact RGBA8 3D texture storing <code>sqrt</code>-encoded linear albedo (<code>rgb</code>)
+and occupancy (<code>a</code>), traces Fibonacci-sphere DDA rays per probe on the GPU, projects the
+results into L2 SH, runs GPU neighbor dilation over solid/sealed probes, and packs the
+result directly into the target <code>LightProbeGrid</code>'s 3D SH atlas with zero CPU readback.</p>
+<p>Currently supports a single <code>DirectionalLight</code> or <code>SunLight</code>, sky illumination from a
+<code>SkyMesh</code> or the scene's background, emissive surfaces (<code>emissive</code>, <code>emissiveIntensity</code>,
+<code>emissiveMap</code>, and unlit <code>MeshBasicMaterial</code> / <code>MeshBasicNodeMaterial</code>), and diffuse surfaces
+using <code>material.color</code>, <code>material.map</code>, <code>alphaTest</code>, <code>opacity</code>, and scalar <code>metalness</code>.</p>
+<p>Current limitations (use <a href="LightProbeGrid.html#bake">LightProbeGrid#bake</a> when these are needed):</p>
+<ul>
+<li>No support for <code>PointLight</code>, <code>SpotLight</code>, <code>RectAreaLight</code>, <code>HemisphereLight</code>, or multiple directional lights.</li>
+<li>Procedural TSL <code>colorNode</code> and <code>emissiveNode</code> shaders and <code>metalnessMap</code> are not evaluated by <code>voxelizeScene()</code>.</li>
+<li><code>voxelizeScene()</code> ignores vertex colors, instance colors and <code>geometry.drawRange</code>, voxelizes
+skinned and morphed meshes in their rest pose, and does not support <code>BatchedMesh</code>.</li>
+<li>A voxel that a triangle passes through is solid, so geometry thinner than a voxel (window
+tracery, railings, foliage) blocks light as a wall of voxels would. Leave it out with the
+<code>exclude</code> option of <code>voxelizeScene()</code> where that matters.</li>
+</ul>
+<p>The sky capture, emissive voxels, the rays' radiance and the SH coefficients are kept in
+half floats, so values beyond 65504 cannot be stored.</p></div>
+			</header>
+			<article>
+				<h2 class="subsection-title">Import</h2>
+				<p><span translate="no">LightProbeGridVoxelBaker</span> is an addon, and must be imported explicitly, see <a href="https://threejs.org/manual/#installation#addons" target="_blank" rel="noopener">Installation#Addons</a>.</p>
+				<pre><code class="language-js">import { LightProbeGridVoxelBaker } from 'three/addons/lighting/LightProbeGridVoxelBaker.js';</code></pre>
+				<div class="container-overview">
+					<h2>Constructor</h2>
+					<h3 class="name name-method" id="LightProbeGridVoxelBaker" translate="no">new <a href="#LightProbeGridVoxelBaker">LightProbeGridVoxelBaker</a><span class="signature">( grid : <span class="param-type"><a href="LightProbeGrid.html">LightProbeGrid</a></span>, options : <span class="param-type">Object</span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Constructs a new voxel baker targeting <code>grid</code>.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">grid</strong>
+									</td>
+									<td class="description last">
+										<p>The target probe grid whose 3D L2 SH atlas will be populated.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">options</strong>
+									</td>
+									<td class="description last">
+										<p>Configuration options.</p>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">voxelSize</strong>
+									</td>
+									<td class="description last">
+										<p>World size of one voxel (defaults to <code>max(w,h,d) / 128</code>).</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">rays</strong>
+									</td>
+									<td class="description last">
+										<p>Fibonacci-sphere rays traced per probe per pass.</p>
+										<p>Default is <code>128</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">bounces</strong>
+									</td>
+									<td class="description last">
+										<p>Number of indirect bounce passes after direct light.</p>
+										<p>Default is <code>2</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">layersPerFrame</strong>
+									</td>
+									<td class="description last">
+										<p>Number of Y probe layers traced per <code>step()</code> call.</p>
+										<p>Default is <code>8</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">seeds</strong>
+									</td>
+									<td class="description last">
+										<p>Optional world-space open-air seed points for flood-fill probe validity.</p>
+										<p>Default is <code>null</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+				<h2 class="subsection-title">Properties</h2>
+				<div class="member">
+					<h3 class="name" id="bounces" translate="no">.<a href="#bounces">bounces</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>Number of indirect bounce passes after the direct light pass.</p>
+						<p>Default is <code>2</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="grid" translate="no">.<a href="#grid">grid</a><span class="type-signature"> : <a href="LightProbeGrid.html">LightProbeGrid</a></span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The probe grid that receives the bake.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="layersPerFrame" translate="no">.<a href="#layersPerFrame">layersPerFrame</a><span class="type-signature"> : number</span> </h3>
+					<div class="description">
+						<p>Number of Y probe layers traced per <a href="LightProbeGridVoxelBaker.html#step">LightProbeGridVoxelBaker#step</a> call.</p>
+						<p>Default is <code>8</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="progress" translate="no">.<a href="#progress">progress</a><span class="type-signature"> : number</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>How far the bake has got, from <code>0</code> to <code>1</code>: the share of the probe layers of
+all its passes that are traced. <code>0</code> before the first bake and <code>1</code> once it is
+done.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="rays" translate="no">.<a href="#rays">rays</a><span class="type-signature"> : number</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>Fibonacci-sphere rays traced per probe per pass. Compiled into the
+bake shaders, so a different count needs a new baker.</p>
+						<p>Default is <code>128</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="seeds" translate="no">.<a href="#seeds">seeds</a><span class="type-signature"> : Array.&lt;Array.&lt;number>></span> </h3>
+					<div class="description">
+						<p>World-space points in open air, as <code>[ x, y, z ]</code>. When set, only the
+probes in air that can be reached from a seed are traced; the others are
+filled in from their neighbors. The air is followed from voxel to voxel,
+so this tells the inside of a space from the outside only where the
+voxels close it: an opening one voxel wide lets it through. Read by
+<a href="LightProbeGridVoxelBaker.html#updateProbeValidity">LightProbeGridVoxelBaker#updateProbeValidity</a>.</p>
+						<p>Default is <code>null</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="state" translate="no">.<a href="#state">state</a><span class="type-signature"> : 'idle' | 'baking' | 'done'</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The bake state: <code>'idle'</code> before the first bake, <code>'baking'</code> while
+<a href="LightProbeGridVoxelBaker.html#step">LightProbeGridVoxelBaker#step</a> has work left and <code>'done'</code> once
+the last bounce is in the grid.</p>
+						<p>Default is <code>'idle'</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="stats" translate="no">.<a href="#stats">stats</a><span class="type-signature"> : Object</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>Counts from the last voxelization: <code>voxels</code>, <code>probes</code>, <code>validProbes</code>
+and <code>triangles</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="voxelSize" translate="no">.<a href="#voxelSize">voxelSize</a><span class="type-signature"> : number</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>World size of one voxel. Compiled into the bake shaders, so a
+different size needs a new baker.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="voxelTexture" translate="no">.<a href="#voxelTexture">voxelTexture</a><span class="type-signature"> : <a href="Data3DTexture.html">Data3DTexture</a></span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The 3D texture holding the voxel data.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="voxels" translate="no">.<a href="#voxels">voxels</a><span class="type-signature"> : Uint8Array</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>The RGBA8 voxel data: <code>sqrt</code>-encoded linear albedo in RGB and
+occupancy (0 or 255) in A. The voxels run along x, then y, then z, as
+the texels of <a href="LightProbeGridVoxelBaker.html#voxelTexture">LightProbeGridVoxelBaker#voxelTexture</a>, with one
+voxel of margin round the grid's bounds. They may be edited in place:
+call <a href="LightProbeGridVoxelBaker.html#updateProbeValidity">LightProbeGridVoxelBaker#updateProbeValidity</a> afterwards
+and set <code>voxelTexture.needsUpdate</code> to <code>true</code>.</p>
+					</div>
+				</div>
+				<h2 class="subsection-title">Methods</h2>
+					<h3 class="name name-method" id="dispose" translate="no">.<a href="#dispose">dispose</a><span class="signature">()</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Frees all GPU resources owned by this baker (does not dispose the target <code>LightProbeGrid</code>).</p>
+						</div>
+					</div>
+					<h3 class="name name-method" id="startBake" translate="no">.<a href="#startBake">startBake</a><span class="signature">( renderer : <span class="param-type"><a href="WebGPURenderer.html">WebGPURenderer</a></span>, scene : <span class="param-type"><a href="Scene.html">Scene</a></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Starts (or restarts) an incremental multi-bounce GPU bake by inspecting <code>scene</code>
+for the active directional/sun light and sky (or background).</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">renderer</strong>
+									</td>
+									<td class="description last">
+										<p>The active renderer (used to capture the sky cubemap).</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">scene</strong>
+									</td>
+									<td class="description last">
+										<p>The scene containing the directional light and optional sky.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<h3 class="name name-method" id="step" translate="no">.<a href="#step">step</a><span class="signature">( renderer : <span class="param-type"><a href="WebGPURenderer.html">WebGPURenderer</a></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Advances the incremental bake by up to <code>this.layersPerFrame</code> Y layers.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">renderer</strong>
+									</td>
+									<td class="description last">
+										<p>The active renderer.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<h3 class="name name-method" id="updateBounds" translate="no">.<a href="#updateBounds">updateBounds</a><span class="signature">()</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Synchronizes probe and voxel grid bounds with the target <code>LightProbeGrid</code>.</p>
+						</div>
+					</div>
+					<h3 class="name name-method" id="updateProbeValidity" translate="no">.<a href="#updateProbeValidity">updateProbeValidity</a><span class="signature">()</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Updates which probes are in open air from the voxels and the seeds: those are
+traced, the others are filled in from their neighbors. <code>voxelizeScene()</code> and
+<code>voxelizeBoxes()</code> call it; call it after editing <a href="LightProbeGridVoxelBaker.html#voxels">LightProbeGridVoxelBaker#voxels</a>
+or <a href="LightProbeGridVoxelBaker.html#seeds">LightProbeGridVoxelBaker#seeds</a>. For the rays to see edited voxels
+too, set <code>voxelTexture.needsUpdate</code> to <code>true</code>.</p>
+						</div>
+					</div>
+					<h3 class="name name-method" id="voxelizeBoxes" translate="no">.<a href="#voxelizeBoxes">voxelizeBoxes</a><span class="signature">( boxes : <span class="param-type">Array.&lt;Object></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Fast-path CPU voxelizer for axis-aligned box arrays <code>{ x, y, z, w, h, d, color, emissive }</code>.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">boxes</strong>
+									</td>
+									<td class="description last">
+										<p>Boxes with center <code>(x, y, z)</code>, extents <code>(w, h, d)</code>, linear <code>Color</code> <code>color</code>, and optional linear <code>Color</code> <code>emissive</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<h3 class="name name-method" id="voxelizeScene" translate="no">.<a href="#voxelizeScene">voxelizeScene</a><span class="signature">( root : <span class="param-type"><a href="Object3D.html">Object3D</a></span>, options : <span class="param-type">Object</span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Voxelizes all visible meshes under <code>root</code> on the CPU via triangle rasterization,
+sampling per-triangle material colors, emissive colors and maps into the 3D voxel textures.</p>
+<p>Every visible mesh under <code>root</code> becomes solid, helpers included, so pass the
+geometry's own subtree or list the others in <code>exclude</code>.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">root</strong>
+									</td>
+									<td class="description last">
+										<p>Scene or object hierarchy to voxelize.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">options</strong>
+									</td>
+									<td class="description last">
+										<p>Voxelizer options.</p>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">minOpacity</strong>
+									</td>
+									<td class="description last">
+										<p>Materials/texels below this opacity are skipped.</p>
+										<p>Default is <code>0.2</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">exclude</strong>
+									</td>
+									<td class="description last">
+										<p>Meshes to skip.</p>
+										<p>Default is <code>null</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				<h2 class="subsection-title">Source</h2>
+				<p>
+					<a href="https://github.com/mrdoob/three.js/blob/master/examples/jsm/lighting/LightProbeGridVoxelBaker.js" translate="no" target="_blank" rel="noopener">examples/jsm/lighting/LightProbeGridVoxelBaker.js</a>
+				</p>
+			</article>
+		</section>
+<script src="../scripts/linenumber.js"></script>
+<script src="../scripts/page.js"></script>
+</body>
+</html>

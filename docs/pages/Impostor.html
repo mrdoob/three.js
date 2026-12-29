@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>Impostor - Three.js Docs</title>
+	<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+	<script src="../scripts/highlight.min.js"></script>
+	<link type="text/css" rel="stylesheet" href="../styles/highlight-three.css">
+	<link type="text/css" rel="stylesheet" href="../styles/page.css">
+</head>
+<body>
+		<p class="inheritance" translate="no"><a href="EventDispatcher.html">EventDispatcher</a> → <a href="Object3D.html">Object3D</a> → <a href="Mesh.html">Mesh</a> → </p>
+	<h1 translate="no">Impostor</h1>
+		<section>
+			<header>
+				<div class="class-description"><p>A card drawing the views of an <a href="ImpostorAtlas.html">ImpostorAtlas</a>: it turns about its y axis toward the camera and tilts with the
+elevation of the view, in any pipeline of the renderer, alone or as a level of a <a href="LOD.html">LOD</a>. The atlas is baked
+before the card is drawn, the first time and when <a href="ImpostorAtlas.html#needsUpdate">ImpostorAtlas#needsUpdate</a> is set. Many impostors can draw
+the same atlas and its material: a custom material is set to the atlas, not to the impostors, see
+<a href="ImpostorAtlas.html#material">ImpostorAtlas#material</a>.</p>
+<p>Instanced impostors are drawn by the meshlet drawing pipelines only, see <code>MeshletDrawingPipeline.setImpostor()</code>.</p>
+<p>This class is experimental and its interface might change.</p></div>
+				<h2>Code Example</h2>
+				<div translate="no"><pre><code class="language-js">const atlas = new ImpostorAtlas( tree );
+const lod = new LOD();
+lod.addLevel( tree, 0 );
+lod.addLevel( new Impostor( atlas ), 150 );
+</code></pre></div>
+			</header>
+			<article>
+				<h2 class="subsection-title">Import</h2>
+				<p><span translate="no">Impostor</span> is an addon, and must be imported explicitly, see <a href="https://threejs.org/manual/#installation#addons" target="_blank" rel="noopener">Installation#Addons</a>.</p>
+				<pre><code class="language-js">import { Impostor } from 'three/addons/objects/Impostor.js';</code></pre>
+				<div class="container-overview">
+					<h2>Constructor</h2>
+					<h3 class="name name-method" id="Impostor" translate="no">new <a href="#Impostor">Impostor</a><span class="signature">( atlas : <span class="param-type"><a href="ImpostorAtlas.html">ImpostorAtlas</a></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Constructs a new impostor.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">atlas</strong>
+									</td>
+									<td class="description last">
+										<p>The atlas drawn by the impostor.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+				<h2 class="subsection-title">Properties</h2>
+				<div class="member">
+					<h3 class="name" id="atlas" translate="no">.<a href="#atlas">atlas</a><span class="type-signature"> : <a href="ImpostorAtlas.html">ImpostorAtlas</a></span> </h3>
+					<div class="description">
+						<p>The atlas drawn by the impostor.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="isImpostor" translate="no">.<a href="#isImpostor">isImpostor</a><span class="type-signature"> : boolean</span> <span class="type-signature">(readonly) </span></h3>
+					<div class="description">
+						<p>This flag can be used for type testing.</p>
+						<p>Default is <code>true</code>.</p>
+					</div>
+				</div>
+				<div class="member">
+					<h3 class="name" id="material" translate="no">.<a href="#material">material</a><span class="type-signature"> : <a href="Material.html">Material</a></span> </h3>
+					<div class="description">
+						<p>The material of the impostor, the material of its atlas. A custom material is set to the atlas, see
+<a href="ImpostorAtlas.html#material">ImpostorAtlas#material</a>.</p>
+					</div>
+						<dl class="details">
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="Mesh.html#material">Mesh#material</a></dt>
+						</dl>
+				</div>
+				<h2 class="subsection-title">Methods</h2>
+					<h3 class="name name-method" id="onBeforeRender" translate="no">.<a href="#onBeforeRender">onBeforeRender</a><span class="signature">( renderer : <span class="param-type"><a href="Renderer.html">Renderer</a></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Bakes the atlas before the impostor is drawn, when it needs an update: the first time and after a change of the
+object, see <a href="ImpostorAtlas.html#needsUpdate">ImpostorAtlas#needsUpdate</a>.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">renderer</strong>
+									</td>
+									<td class="description last">
+										<p>The renderer.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="Mesh.html#onBeforeRender">Mesh#onBeforeRender</a></dt>
+						</dl>
+					</div>
+				<h2 class="subsection-title">Source</h2>
+				<p>
+					<a href="https://github.com/mrdoob/three.js/blob/master/examples/jsm/objects/Impostor.js" translate="no" target="_blank" rel="noopener">examples/jsm/objects/Impostor.js</a>
+				</p>
+			</article>
+		</section>
+<script src="../scripts/linenumber.js"></script>
+<script src="../scripts/page.js"></script>
+</body>
+</html>

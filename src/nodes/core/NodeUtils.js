@@ -430,6 +430,40 @@ export function getValueFromType( type, ...params ) {
 }
 
 /**
+ * Returns the value of the given node. If the node contains a constant node,
+ * the value of the constant node is returned instead. Values that are not
+ * nodes are returned as they are.
+ *
+ * @private
+ * @method
+ * @param {any} value - The value or node.
+ * @return {any} The value.
+ */
+export function getValueFromParameter( value ) {
+
+	if ( value && value.isNode === true ) {
+
+		let v = value.value;
+
+		value.traverse( n => {
+
+			if ( n.isConstNode === true ) {
+
+				v = n.value;
+
+			}
+
+		} );
+
+		return v;
+
+	}
+
+	return value;
+
+}
+
+/**
  * Gets the object data that can be shared between different rendering steps.
  *
  * @private
@@ -472,6 +506,31 @@ export function arrayBufferToBase64( arrayBuffer ) {
 	}
 
 	return btoa( chars );
+
+}
+
+/**
+ * Merges the given node build contexts into a new context, the data of the source context takes precedence.
+ * The node overrides of both contexts are merged as well, so the overrides of the target context still
+ * apply unless the source context overrides the same node.
+ *
+ * @private
+ * @method
+ * @param {Object} target - The context to merge into, e.g. the outer context.
+ * @param {Object} source - The context to merge, e.g. the inner context.
+ * @return {Object} The merged context.
+ */
+export function mergeContext( target, source ) {
+
+	const context = { ...target, ...source };
+
+	if ( target.overrideNodes !== undefined && source.overrideNodes !== undefined && target.overrideNodes !== source.overrideNodes ) {
+
+		context.overrideNodes = new Map( [ ...target.overrideNodes, ...source.overrideNodes ] );
+
+	}
+
+	return context;
 
 }
 

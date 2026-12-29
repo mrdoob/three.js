@@ -1,7 +1,7 @@
 # Contributing
 ## Introduction
 
-It is assumed that you know a little about Node.js and Git. If not, [here's some help to get started with Git](https://help.github.com/en/github/using-git) and [here’s some help to get started with Node.js.](https://nodejs.org/en/docs/guides/getting-started-guide/)
+It is assumed that you know a little about Node.js and Git. If not, [here's some help to get started with Git](https://help.github.com/en/github/using-git) and [here’s some help to get started with Node.js.](https://nodejs.org/learn/getting-started/introduction-to-nodejs)
 
 * Install [Node.js](https://nodejs.org/)
 * Install [Git](https://git-scm.com/)
@@ -28,10 +28,10 @@ As per the npm standard, ‘start’ is the place to begin the package.
 
 This script will start a local server similar to [threejs.org](https://threejs.org/), but instead will be hosted on your local machine. Browse to https://localhost:8080/ to check it out. It also automatically creates the `build/three.module.js` script anytime there is a change `src` directory.
 
-Next scripts run all the appropriate testing.
+Next scripts run all the appropriate testing. They need Chromium, which is installed once with `npx playwright install chromium`.
 
 - `npm run test` - Lint testing and unit testing (individually being `npm run lint` and `npm run test-unit`)
-- `npm run test-e2e` - E2E testing. This one can take quite a long time and installs ~200 MB Chromium browser - it is primarily intended to be run only by GitHub Actions
+- `npm run test-e2e` - E2E testing. This one can take quite a long time - it is primarily intended to be run only by GitHub Actions
 
 The linting is there to keep a consistent code style across all of the code and the testing is there to help catch bugs and check that the code behaves as expected. It is important that neither of these steps comes up with any errors due to your changes.
 
@@ -77,3 +77,13 @@ When you’ve decided to make changes, start with the following:
 * If you make a PR but it is not actually ready to be pulled into the dev branch then please [convert it to a draft PR](https://docs.github.com/en/github/collaborating-with-issues-and-pull-requests/changing-the-stage-of-a-pull-request#converting-a-pull-request-to-a-draft).
 
 This project is currently contributed mostly via everyone's spare time. Please keep that in mind as it may take some time for the appropriate feedback to get to you. If you are unsure about adding a new feature, it might be better to ask first to see whether other people think it's a good idea.
+
+## AI Policy
+
+We welcome the thoughtful use of AI tools when contributing to three.js, provided you follow these guidelines:
+
+1. **Understand and review your changes** — Only submit code you have personally reviewed, tested, and can explain.
+2. **Keep PR descriptions concise** — Using AI to help write a PR description is fine, as long as it is clear and concise. Avoid pasting verbose, unedited AI output.
+3. **Focus on real issues** — Prefer fixing issues you have encountered yourself. Avoid using AI to scan the repository for hypothetical bugs or submitting speculative fixes without reproducing and verifying the problem.
+
+Issues or pull requests that appear to be unreviewed AI output may be closed directly, and accounts that violate these guidelines may be blocked from the repository.

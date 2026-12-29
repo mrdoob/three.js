@@ -50,6 +50,13 @@
 
 	}
 
+	// Only allow loading examples served next to the editor.
+	function isExampleUrl( url ) {
+
+		return url.startsWith( getFQUrl( '../' ) );
+
+	}
+
 	async function getHTML( url ) {
 
 		const req = await fetch( url );
@@ -483,6 +490,14 @@
 
 		const query = getQuery();
 		g.url = getFQUrl( query.url );
+
+		if ( isExampleUrl( g.url ) === false ) {
+
+			console.error( 'Invalid url:', query.url );
+			return;
+
+		}
+
 		g.query = getSearch( g.url );
 		let html;
 		try {
@@ -564,23 +579,19 @@ import '${dirname( scriptInfo.fqURL )}/resources/lessons-worker-helper.js';`;
 		g.rootScriptInfo.source = htmlParts.js;
 		makeBlobURLsForSources( g.rootScriptInfo );
 
-		const dname = dirname( g.url );
-		// HACK! for webgl-2d-vs... those examples are not in /webgl they're in /webgl/resources
-		// We basically assume url is https://foo/base/example.html so there will be 4 slashes
-		// If the path is longer than then we need '../' to back up so prefix works below
-		const prefix = dname; //`${dname}${dname.split('/').slice(4).map(() => '/..').join('')}`;
+		const prefix = getPrefix( g.url );
 		let source = g.html;
-		source = source.replace( '${hackedParams}', JSON.stringify( g.query ) );
-		source = source.replace( '${html}', htmlParts.html );
-		source = source.replace( '${css}', htmlParts.css );
-		source = source.replace( '${js}', g.rootScriptInfo.munged ); //htmlParts.js);
-		source = source.replace( '<head>', `<head>
+		source = source.replace( '${html}', () => htmlParts.html );
+		source = source.replace( '${css}', () => htmlParts.css );
+		source = source.replace( '${js}', () => g.rootScriptInfo.munged ); //htmlParts.js);
+		source = source.replace( '<head>', () => `<head>
   <link rel="stylesheet" href="${prefix}/resources/lesson-helper.css" type="text/css">
   <script match="false">self.lessonSettings = ${JSON.stringify( lessonSettings )}</script>` );
 
-		source = source.replace( '</head>', `<script src="${prefix}/resources/webgl-debug-helper.js"></script>
+		source = source.replace( '</head>', () => `<script src="${prefix}/resources/webgl-debug-helper.js"></script>
 <script src="${prefix}/resources/lessons-helper.js"></script>
   </head>` );
+		source = source.replace( '${hackedParams}', () => JSON.stringify( g.query ).replace( /</g, '\\u003c' ) );
 		const scriptNdx = source.search( /<script(\s+type="module"\s*)?>/ );
 		g.rootScriptInfo.numLinesBeforeScript = ( source.substring( 0, scriptNdx ).match( /\n/g ) || [] ).length;
 
@@ -1914,6 +1925,14 @@ async function openInStackBlitz() {
 
 		const query = getQuery();
 		g.url = getFQUrl( query.url );
+
+		if ( isExampleUrl( g.url ) === false ) {
+
+			console.error( 'Invalid url:', query.url );
+			return;
+
+		}
+
 		g.query = getSearch( g.url );
 		let html;
 		try {

@@ -1,30 +1,46 @@
 export default /* glsl */`
-#ifdef USE_LIGHT_PROBES_GRID
+#if NUM_LIGHT_PROBE_GRIDS > 0
 
 // Single atlas 3D texture that stores all 7 SH sub-volumes stacked along Z.
 // Atlas depth = 7 * ( nz + 2 ) where nz = probesResolution.z.
 // Each sub-volume occupies ( nz + 2 ) slices: 1 padding + nz data + 1 padding.
 // Padding is a copy of the first / last data slice and prevents color bleeding
 // when the hardware linear filter reads across a sub-volume boundary.
-uniform highp sampler3D probesSH;
+uniform highp sampler3D probesSH[ NUM_LIGHT_PROBE_GRIDS ];
 
-uniform vec3 probesMin;
-uniform vec3 probesMax;
-uniform vec3 probesResolution;
+uniform vec3 probesMin[ NUM_LIGHT_PROBE_GRIDS ];
+uniform vec3 probesMax[ NUM_LIGHT_PROBE_GRIDS ];
+uniform vec3 probesResolution[ NUM_LIGHT_PROBE_GRIDS ];
+uniform float probesIntensity[ NUM_LIGHT_PROBE_GRIDS ];
 
-vec3 getLightProbeGridIrradiance( vec3 worldPos, vec3 worldNormal ) {
+bool isInsideLightProbeGrid( vec3 worldPos, vec3 worldNormal, vec3 probesMin, vec3 probesMax, vec3 probesResolution ) {
+
+	vec3 spacing = ( probesMax - probesMin ) / probesResolution;
+
+	// An axis with a single probe isn't offset along the normal, since that offset would span the whole grid.
+
+	vec3 samplePos = worldPos + worldNormal * spacing * 0.5 * step( 1.5, probesResolution );
+
+	// Grow the bounds by 1% of a cell, so fragments on the bounds aren't left out by
+	// precision errors or samples outside of the triangle.
+
+	vec3 margin = spacing * 0.01;
+	return all( greaterThanEqual( samplePos, probesMin - margin ) ) && all( lessThanEqual( samplePos, probesMax + margin ) );
+
+}
+
+vec3 getLightProbeGridIrradiance( highp sampler3D probesSH, vec3 probesMin, vec3 probesMax, vec3 probesResolution, vec3 worldPos, vec3 worldNormal ) {
 
 	vec3 res = probesResolution;
 	vec3 gridRange = probesMax - probesMin;
-	vec3 resMinusOne = res - 1.0;
-	vec3 probeSpacing = gridRange / resMinusOne;
+	vec3 probeSpacing = gridRange / res;
 
 	// Offset sample position along normal by half a probe spacing
 	vec3 samplePos = worldPos + worldNormal * probeSpacing * 0.5;
-	vec3 uvw = clamp( ( samplePos - probesMin ) / gridRange, 0.0, 1.0 );
 
-	// Remap to texel centers of the probe grid (XY and Z)
-	uvw = uvw * resMinusOne / res + 0.5 / res;
+	// The bounds hold one cell per probe, so they map directly to the probe grid.
+	// Clamp to the texel centers of the outermost probes (XY and Z).
+	vec3 uvw = clamp( ( samplePos - probesMin ) / gridRange, 0.5 / res, 1.0 - 0.5 / res );
 
 	// Atlas UV mapping along Z:
 	//   paddedSlices = nz + 2  (1 padding texel at each end of every sub-volume)
@@ -40,13 +56,13 @@ vec3 getLightProbeGridIrradiance( vec3 worldPos, vec3 worldNormal ) {
 	float atlasDepth  = 7.0 * paddedSlices;
 	float uvZBase     = uvw.z * nz + 1.0;
 
-	vec4 s0 = texture( probesSH, vec3( uvw.xy, ( uvZBase                       ) / atlasDepth ) );
-	vec4 s1 = texture( probesSH, vec3( uvw.xy, ( uvZBase +       paddedSlices   ) / atlasDepth ) );
-	vec4 s2 = texture( probesSH, vec3( uvw.xy, ( uvZBase + 2.0 * paddedSlices   ) / atlasDepth ) );
-	vec4 s3 = texture( probesSH, vec3( uvw.xy, ( uvZBase + 3.0 * paddedSlices   ) / atlasDepth ) );
-	vec4 s4 = texture( probesSH, vec3( uvw.xy, ( uvZBase + 4.0 * paddedSlices   ) / atlasDepth ) );
-	vec4 s5 = texture( probesSH, vec3( uvw.xy, ( uvZBase + 5.0 * paddedSlices   ) / atlasDepth ) );
-	vec4 s6 = texture( probesSH, vec3( uvw.xy, ( uvZBase + 6.0 * paddedSlices   ) / atlasDepth ) );
+	vec4 s0 = textureLod( probesSH, vec3( uvw.xy, ( uvZBase                       ) / atlasDepth ), 0.0 );
+	vec4 s1 = textureLod( probesSH, vec3( uvw.xy, ( uvZBase +       paddedSlices   ) / atlasDepth ), 0.0 );
+	vec4 s2 = textureLod( probesSH, vec3( uvw.xy, ( uvZBase + 2.0 * paddedSlices   ) / atlasDepth ), 0.0 );
+	vec4 s3 = textureLod( probesSH, vec3( uvw.xy, ( uvZBase + 3.0 * paddedSlices   ) / atlasDepth ), 0.0 );
+	vec4 s4 = textureLod( probesSH, vec3( uvw.xy, ( uvZBase + 4.0 * paddedSlices   ) / atlasDepth ), 0.0 );
+	vec4 s5 = textureLod( probesSH, vec3( uvw.xy, ( uvZBase + 5.0 * paddedSlices   ) / atlasDepth ), 0.0 );
+	vec4 s6 = textureLod( probesSH, vec3( uvw.xy, ( uvZBase + 6.0 * paddedSlices   ) / atlasDepth ), 0.0 );
 
 	// Unpack 9 vec3 SH L2 coefficients
 	vec3 c0 = s0.xyz;

@@ -40,7 +40,8 @@
 				<div class="member">
 					<h3 class="name" id="mesh" translate="no">.<a href="#mesh">mesh</a><span class="type-signature"> : <a href="Mesh.html">Mesh</a></span> </h3>
 					<div class="description">
-						<p>A plane mesh for visualizing the depth texture.</p>
+						<p>A plane mesh that writes the depth of the user's environment into the
+depth buffer so real-world surfaces occlude virtual objects.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -62,7 +63,8 @@
 					<h3 class="name name-method" id="getMesh" translate="no">.<a href="#getMesh">getMesh</a><span class="signature">( cameraXR : <span class="param-type"><a href="ArrayCamera.html">ArrayCamera</a></span> )</span><span class="type-signature"> : <a href="Mesh.html">Mesh</a></span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Returns a plane mesh that visualizes the depth texture.</p>
+							<p>Returns a plane mesh that writes the depth of the user's environment into the
+depth buffer so real-world surfaces occlude virtual objects.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -77,7 +79,7 @@
 							</tbody>
 						</table>
 						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The plane mesh.</dt>
+							<dt class="tag-returns"><strong>Returns:</strong> The plane mesh. Returns <code>null</code> if no depth texture is available.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="init" translate="no">.<a href="#init">init</a><span class="signature">( depthData : <span class="param-type">XRWebGLDepthInformation</span>, renderState : <span class="param-type">XRRenderState</span> )</span> </h3>

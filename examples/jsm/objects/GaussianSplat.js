@@ -23,6 +23,7 @@ import {
 	createSphericalHarmonicsComputeNode,
 	createStorageBuffers,
 	computeRayIntersection,
+	disposeStorageBuffers,
 	enableWebGLBuffers,
 	ensureSphericalHarmonicsContributionBuffer,
 	needsSort,
@@ -64,8 +65,14 @@ class GaussianSplat extends Mesh {
 	 * @param {BufferGeometry} splatGeometry - The splat geometry to render. Higher-order spherical harmonics attributes must use packed `Uint32Array` words from {@link createGaussianSplatGeometry} (`SH_BAND_WORDS[ degree ]` words per splat, four clamped-byte coefficients per word).
 	 * @param {Object} [options] - Options.
 	 * @param {boolean} [options.autoSort=true] - Whether to sort automatically in `onBeforeRender`.
+	 * @param {boolean} [options.antialiased=true] - Whether the splats were trained with antialiasing (Mip-Splatting), and scale their opacities to compensate. Defaults to `splatGeometry.userData.antialiased` if set by the loader, otherwise `true`.
+	 * @param {number} [options.filterSize] - The filter size of the 2D splat kernel. Defaults to 0.1 (Mip-Splatting) if `antialiased` is `true`, otherwise 0.3 (standard 3DGS). Provide this argument if your splat was trained with a different filter size.
 	 */
-	constructor( splatGeometry, { autoSort = true } = {} ) {
+	constructor( splatGeometry, {
+		autoSort = true,
+		antialiased = splatGeometry.userData.antialiased ?? true,
+		filterSize = antialiased ? 0.1 : 0.3
+	} = {} ) {
 
 		const positionAttribute = splatGeometry.getAttribute( 'position' );
 		const covarianceAttribute = splatGeometry.getAttribute( 'covariance' );
@@ -86,7 +93,7 @@ class GaussianSplat extends Mesh {
 		const localCameraPosition = uniform( new Vector3() );
 		const sphericalHarmonicsComputeNode = createSphericalHarmonicsComputeNode( buffers, localCameraPosition );
 		const sort = new CountingSort( count, { binCount: BIN_COUNT, workgroupSize: WORKGROUP_SIZE } );
-		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition );
+		const materialNodes = createMaterialNodes( buffers, sort, localCameraPosition, { antialiased, filterSize } );
 		const material = createMaterial( materialNodes.vertexNode, materialNodes.fragmentNode );
 
 		super( geometry, material );
@@ -346,6 +353,25 @@ class GaussianSplat extends Mesh {
 		}
 
 		return false;
+
+	}
+
+	/**
+	 * Frees the GPU-related resources allocated by this instance. Call this
+	 * method whenever the splat instance is no longer used in your app.
+	 */
+	dispose() {
+
+		disposeStorageBuffers( this._buffers );
+
+		if ( this._sphericalHarmonicsComputeNode !== null ) this._sphericalHarmonicsComputeNode.dispose();
+
+		this._sort.dispose();
+
+		this.geometry.dispose();
+		this.material.dispose();
+
+		super.dispose();
 
 	}
 
