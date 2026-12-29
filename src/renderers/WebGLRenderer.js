@@ -1125,6 +1125,7 @@ class WebGLRenderer {
 				materialRegistry.unregister( material );
 
 			}
+
 			trackedMaterials.clear();
 			programCache.dispose();
 
