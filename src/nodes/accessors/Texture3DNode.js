@@ -174,6 +174,7 @@ export default Texture3DNode;
  */
 export const texture3D = /*@__PURE__*/ nodeProxy( Texture3DNode ).setParameterLength( 1, 3 );
 
+/* eslint-disable jsdoc/check-param-names */
 /**
  * TSL function for creating a texture node that fetches/loads texels without interpolation.
  *
@@ -185,6 +186,7 @@ export const texture3D = /*@__PURE__*/ nodeProxy( Texture3DNode ).setParameterLe
  * @returns {Texture3DNode}
  */
 export const texture3DLoad = ( ...params ) => texture3D( ...params ).setSampler( false );
+/* eslint-enable jsdoc/check-param-names */
 
 /**
  * TSL function for creating a 3D texture node that samples a specific mip level.

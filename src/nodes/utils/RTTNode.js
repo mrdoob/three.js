@@ -340,6 +340,7 @@ class RTTNode extends TextureNode {
 
 export default RTTNode;
 
+/* eslint-disable jsdoc/check-param-names */
 /**
  * TSL function for creating a RTT node.
  *
@@ -378,3 +379,4 @@ export const convertToTexture = ( node, ...params ) => {
 	return rtt( node, ...params );
 
 };
+/* eslint-enable jsdoc/check-param-names */

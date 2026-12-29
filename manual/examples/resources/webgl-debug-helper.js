@@ -29,7 +29,7 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-/* global define, globalThis */
+/* global define */
 
 (function(root, factory) {  // eslint-disable-line
 	if ( typeof define === 'function' && define.amd ) {
@@ -411,7 +411,7 @@
    * Attempts to convert enum arguments to strings.
    * @param {string} functionName the name of the WebGL function.
    * @param {number} numArgs the number of arguments passed to the function.
-   * @param {number} argumentIndx the index of the argument.
+   * @param {number} argumentIndex the index of the argument.
    * @param {*} value The value of the argument.
    * @return {string} The value as a string.
    */
@@ -503,15 +503,18 @@
    *
    * @param {!WebGLRenderingContext} ctx The webgl context to
    *        wrap.
-   * @param {!function(err, funcName, args): void} opt_onErrorFunc
+   * @param {Object} [options] The options.
+   * @param {function(number, string, Arguments): void} [options.errorFunc]
    *        The function to call when gl.getError returns an
    *        error. If not specified the default function calls
-   *        console.log with a message.
-   * @param {!function(funcName, args): void} opt_onFunc The
+   *        console.error with a message.
+   * @param {function(string, Arguments): void} [options.funcFunc] The
    *        function to call when each webgl function is called.
    *        You can use this to log all calls for example.
-   * @param {!WebGLRenderingContext} opt_err_ctx The webgl context
+   * @param {WebGLRenderingContext} [options.errCtx] The webgl context
    *        to call getError on if different than ctx.
+   * @param {number} [options.maxDrawCalls] The number of draw calls
+   *        after which the checks are removed.
    */
 	function makeDebugContext( ctx, options ) {
 
@@ -583,7 +586,7 @@
 
 				}
 
-				const result = ctx[ functionName ].apply( ctx, arguments );
+				const result = ctx[ functionName ]( ...arguments );
 				const err = errCtx.getError();
 				if ( err !== 0 ) {
 

@@ -3096,7 +3096,10 @@ class NodeBuilder {
 
 			this.currentFunctionNode = fn;
 
-			fn.code = this.buildFunctionCode( shaderNode );
+			const { code, pure } = this.flowFunctionNode( shaderNode );
+
+			fn.code = code;
+			fn._pure = pure;
 
 			this.currentFunctionNode = previous;
 
@@ -3190,10 +3193,6 @@ class NodeBuilder {
 		const flowData = this.flowStagesNode( callNode, layout.type );
 
 		shaderNode.layout = layout;
-
-		// the function is shared by all builders, see buildFunctionNode()
-
-		if ( this.currentFunctionNode !== null ) this.currentFunctionNode.pure = flowData.pure;
 
 		flowData.parameters = parameters;
 
@@ -3579,13 +3578,13 @@ class NodeBuilder {
 	}
 
 	/**
-	 * Builds the given shader node.
+	 * Generates the function of the given shader node.
 	 *
 	 * @abstract
 	 * @param {ShaderNodeInternal} shaderNode - The shader node.
-	 * @return {string} The function code.
+	 * @return {{code: string, pure: boolean}} The function code and whether the function is pure.
 	 */
-	buildFunctionCode( /* shaderNode */ ) {
+	flowFunctionNode( /* shaderNode */ ) {
 
 		warn( 'Abstract function.' );
 

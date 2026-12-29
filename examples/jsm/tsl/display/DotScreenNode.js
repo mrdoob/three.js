@@ -55,7 +55,7 @@ class DotScreenNode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {ShaderCallNodeInternal}
 	 */
-	setup() {
+	setup( /*builder*/ ) {
 
 		const inputNode = this.inputNode;
 

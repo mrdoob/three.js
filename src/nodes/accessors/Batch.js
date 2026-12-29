@@ -173,7 +173,9 @@ export const batch = /*@__PURE__*/ Fn( ( [ batchMesh ], builder ) => {
 			if ( previousMatricesTexture.version !== matricesTexture.version ) {
 
 				previousMatricesTexture.image.data.set( matricesTexture.image.data );
-				previousMatricesTexture.version = matricesTexture.version;
+				previousMatricesTexture.needsUpdate = true;
+
+				previousMatricesTexture.version = matricesTexture.version; // sync version for comparison
 
 			}
 

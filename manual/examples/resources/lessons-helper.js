@@ -95,16 +95,10 @@
 	}
 
 	/**
-   * Creates a webgl context. If creation fails it will
-   * change the contents of the container of the <canvas>
-   * tag to an error message with the correct links for WebGL.
-   * @param {HTMLCanvasElement} canvas. The canvas element to
-   *     create a context from.
-   * @param {WebGLContextCreationAttributes} opt_attribs Any
-   *     creation attributes you want to pass in.
-   * @return {WebGLRenderingContext} The created context.
-   * @memberOf module:webgl-utils
-   */
+	 * Shows a message that WebGL is not supported.
+	 *
+	 * @param {HTMLCanvasElement} canvas - The canvas element.
+	 */
 	function showNeedWebGL( canvas ) {
 
 		const doc = canvas.ownerDocument;

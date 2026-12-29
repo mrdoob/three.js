@@ -298,10 +298,11 @@ class Info {
 	 *
 	 * @param {Texture} texture
 	 * @param {Object} options - The texture's size and level information.
+	 * @param {Object} [resource=texture] - The resource to track.
 	 */
-	createTexture( texture, options ) {
+	createTexture( texture, options, resource = texture ) {
 
-		this._createResource( texture, 'textures', this._getTextureMemorySize( texture, options ) );
+		this._createResource( resource, 'textures', this._getTextureMemorySize( texture, options ) );
 
 	}
 
@@ -327,11 +328,11 @@ class Info {
 	/**
 	 * Tracks texture memory explicitly, updating counts and byte tracking.
 	 *
-	 * @param {Texture} texture
+	 * @param {Object} resource - The tracked resource.
 	 */
-	destroyTexture( texture ) {
+	destroyTexture( resource ) {
 
-		this._destroyResource( texture );
+		this._destroyResource( resource );
 
 	}
 

@@ -138,6 +138,7 @@ class ArrayNode extends Node {
 
 export default ArrayNode;
 
+/* eslint-disable jsdoc/check-param-names */
 /**
  * TSL function for creating an array node.
  *
@@ -170,5 +171,6 @@ export const array = ( ...params ) => {
 	return node;
 
 };
+/* eslint-enable jsdoc/check-param-names */
 
 addMethodChaining( 'toArray', ( node, count ) => array( Array( count ).fill( node ) ) );

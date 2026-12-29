@@ -121,6 +121,10 @@ export default [
 			'no-unused-vars': [ 'error', {
 				caughtErrors: 'none',
 			} ],
+			'jsdoc/check-param-names': [ 'error', {
+				allowCommentedOutParams: true,
+				checkDestructured: false
+			} ],
 			'jsdoc/check-types': 'error',
 			'jsdoc/require-returns': 'off',
 			'jsdoc/require-returns-type': 'error',

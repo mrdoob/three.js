@@ -429,7 +429,8 @@ class WebGLTextureUtils {
 
 		backend.set( texture, {
 			textureGPU,
-			glTextureType
+			glTextureType,
+			isDefaultTexture: true
 		} );
 
 	}
@@ -894,16 +895,17 @@ class WebGLTextureUtils {
 	 * Destroys the GPU data for the given texture object.
 	 *
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( texture, isDefaultTexture = false ) {
+	destroyTexture( texture ) {
 
 		const { gl, backend } = this;
-		const { textureGPU } = backend.get( texture );
+		const { textureGPU, isDefaultTexture } = backend.get( texture );
 
 		this.deallocateRenderBuffers( texture.renderTarget );
 
-		if ( isDefaultTexture === false && texture.isExternalTexture !== true ) {
+		// default textures are cached and shared with other textures so they must not be destroyed
+
+		if ( isDefaultTexture !== true && texture.isExternalTexture !== true ) {
 
 			gl.deleteTexture( textureGPU );
 

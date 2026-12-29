@@ -440,28 +440,57 @@ class Textures extends DataMap {
 
 					}
 
-					if ( textureData.isDefaultTexture === undefined || textureData.isDefaultTexture === true ) {
+					const source = texture.source;
+					const nativeTextures = this.get( source );
+					const cacheKey = backend.getTextureCacheKey( texture, options );
 
-						backend.createTexture( texture, options );
+					let nativeTexture = nativeTextures[ cacheKey ];
 
-						if ( textureData.isDefaultTexture === true ) this.info.updateTexture( texture, options );
+					if ( textureData.cacheKey !== cacheKey || textureData.sourceUuid !== source.uuid ) {
 
-						textureData.isDefaultTexture = false;
+						if ( textureData.initialized === true ) this._releaseTexture( texture );
+
+						if ( nativeTexture === undefined ) {
+
+							backend.createTexture( texture, options );
+
+							nativeTexture = { name: texture.name, data: backend.get( texture ), version: - 1, usedTimes: 0 };
+							nativeTextures[ cacheKey ] = nativeTexture;
+
+							this.info.createTexture( texture, options, nativeTexture );
+
+						} else {
+
+							backend.set( texture, nativeTexture.data );
+
+						}
+
+						nativeTexture.usedTimes ++;
+
+						textureData.sourceUuid = source.uuid;
+						textureData.nativeTextures = nativeTextures;
+						textureData.cacheKey = cacheKey;
 						textureData.generation = texture.version;
 
 					}
 
-					if ( texture.source.dataReady === true ) {
+					if ( nativeTexture.version !== source.version ) {
 
-						backend.updateTexture( texture, options );
+						if ( source.dataReady === true ) {
 
-						texture.clearUpdateRanges();
+							backend.updateTexture( texture, options );
 
-					}
+							texture.clearUpdateRanges();
 
-					if ( options.needsMipmaps && getMipmaps( texture ).length === 0 && texture.mipmapsAutoUpdate === true ) {
+							nativeTexture.version = source.version;
 
-						backend.generateMipmaps( texture );
+						}
+
+						if ( options.needsMipmaps && getMipmaps( texture ).length === 0 && texture.mipmapsAutoUpdate === true ) {
+
+							backend.generateMipmaps( texture );
+
+						}
 
 					}
 
@@ -475,7 +504,6 @@ class Textures extends DataMap {
 
 				backend.createDefaultTexture( texture );
 
-				textureData.isDefaultTexture = true;
 				textureData.generation = texture.version;
 
 			}
@@ -492,7 +520,7 @@ class Textures extends DataMap {
 
 			//
 
-			this.info.createTexture( texture, options );
+			if ( textureData.nativeTextures === undefined ) this.info.createTexture( texture, options );
 
 			//
 
@@ -725,13 +753,7 @@ class Textures extends DataMap {
 			this._tracked.delete( textureData.ref );
 			this._registry.unregister( textureData.ref );
 
-			// if a texture is not ready for use, it falls back to a default texture so it's possible
-			// to use it for rendering. If a texture in this state is disposed, it's important to
-			// not destroy/delete the underlying GPU texture object since it is cached and shared with
-			// other textures.
-
-			const isDefaultTexture = textureData.isDefaultTexture;
-			this.backend.destroyTexture( texture, isDefaultTexture );
+			this._releaseTexture( texture );
 
 			// delete cached bind groups so they don't point to destroyed textures
 
@@ -782,6 +804,44 @@ class Textures extends DataMap {
 
 			this.delete( texture );
 
+		}
+
+	}
+
+	/**
+	 * Releases the GPU texture of the given texture and destroys it if no
+	 * other texture shares it.
+	 *
+	 * @private
+	 * @param {Texture} texture - The texture.
+	 */
+	_releaseTexture( texture ) {
+
+		const textureData = this.get( texture );
+		const { nativeTextures, cacheKey } = textureData;
+
+		if ( nativeTextures !== undefined ) {
+
+			const nativeTexture = nativeTextures[ cacheKey ];
+
+			nativeTexture.usedTimes --;
+
+			if ( nativeTexture.usedTimes === 0 ) {
+
+				this.backend.destroyTexture( texture );
+				this.info.destroyTexture( nativeTexture );
+
+				delete nativeTextures[ cacheKey ];
+
+			} else {
+
+				this.backend.delete( texture );
+
+			}
+
+		} else {
+
+			this.backend.destroyTexture( texture );
 			this.info.destroyTexture( texture );
 
 		}

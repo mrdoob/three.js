@@ -49,6 +49,7 @@ export const triplanarTextures = /*@__PURE__*/ Fn( ( [ textureXNode, textureYNod
 
 } );
 
+/* eslint-disable jsdoc/check-param-names */
 /**
  * TSL function for creating a triplanar textures node.
  *
@@ -63,3 +64,4 @@ export const triplanarTextures = /*@__PURE__*/ Fn( ( [ textureXNode, textureYNod
  * @returns {Node<vec4>}
  */
 export const triplanarTexture = ( ...params ) => triplanarTextures( ...params );
+/* eslint-enable jsdoc/check-param-names */
