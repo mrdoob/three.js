@@ -39,6 +39,7 @@
 			import { Fn, pass, mrt, normalView, velocity, velocityViewZ, vec3, vec4, packNormalToRGB, unpackRGBToNormal, sample, screenUV, rtt, builtinIndirectDiffuseContext } from 'three/tsl';
 			import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 			import { traa } from 'three/addons/tsl/display/TRAANode.js';
+			import { depthAwareDownsample } from 'three/addons/tsl/display/DepthAwareDownsampleNode.js';
 			import { reprojectedBeauty } from 'three/addons/tsl/display/ReprojectedBeautyNode.js';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -99,9 +100,12 @@
 
 				prePass.getTexture( 'velocity' ).type = THREE.HalfFloatType; // the other attachments copy the output's 8-bit type, but velocity needs half floats
 
+				const downsample = depthAwareDownsample( passDepth, { normal: passNormal } );
+				downsample.level = 0;
+
 				const sceneNormal = sample( ( uv ) => {
 
-					return unpackRGBToNormal( passNormal.sample( uv ) );
+					return unpackRGBToNormal( downsample.getTextureNode( 'normal' ).sample( uv ) );
 
 				} );
 
@@ -112,7 +116,7 @@
 
 				// gi
 
-				const giPass = ssgi( rtt( reprojectedBeauty( beautyPass, prePass ) ), passDepth, sceneNormal, camera ); // cache the reprojection since SSGI samples it many times per pixel
+				const giPass = ssgi( rtt( reprojectedBeauty( beautyPass, prePass ) ), downsample.getTextureNode( 'depth' ), sceneNormal, camera ); // cache the reprojection since SSGI samples it many times per pixel
 				giPass.stepCount.value = 8;
 				giPass.giIntensity.value = 8;
 
@@ -228,6 +232,7 @@
 				//
 
 				const params = {
+					downsample: 0,
 					output: 0
 				};
 
@@ -235,6 +240,12 @@
 
 				const gui = renderer.inspector.createParameters( 'SSGI settings' );
 				gui.add( params, 'output', types ).onChange( updatePostprocessing );
+				gui.add( params, 'downsample', { '1': 0, '2': 1, '4': 2 } ).onChange( ( value ) => {
+
+					downsample.level = Number( value );
+					renderPipeline.needsUpdate = true;
+
+				} );
 				gui.add( giPass.sliceCount, 'value', 1, 4, 1 ).name( 'slice count' );
 				gui.add( giPass.stepCount, 'value', 1, 32, 1 ).name( 'step count' );
 				gui.add( giPass.radius, 'value', 1, 25 ).name( 'radius' );

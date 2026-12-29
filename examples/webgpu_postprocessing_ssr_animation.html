@@ -41,6 +41,7 @@
 			import * as THREE from 'three/webgpu';
 			import { pass, mrt, normalView, metalness, roughness, color, positionLocal, screenUV, sample, packNormalToOctahedral, unpackOctahedralToNormal, vec2, vec3, vec4, uniform, mix, velocity, velocityViewZ, builtinIndirectSpecularContext } from 'three/tsl';
 			import { ssr } from 'three/addons/tsl/display/SSRNode.js';
+			import { depthAwareDownsample } from 'three/addons/tsl/display/DepthAwareDownsampleNode.js';
 			import { reprojectedBeauty } from 'three/addons/tsl/display/ReprojectedBeautyNode.js';
 			import { temporalReproject } from 'three/addons/tsl/display/TemporalReprojectNode.js';
 			import { recurrentDenoise } from 'three/addons/tsl/display/RecurrentDenoiseNode.js';
@@ -52,6 +53,7 @@
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 
 			const params = {
+				downsample: 0,
 				output: 'Beauty', traa: true,
 				quality: 0.5, binaryRefine: false, maxDistance: 20, thickness: 0.12,
 				denoise: true, lumaPhi: 0.75,
@@ -203,9 +205,18 @@
 				const prePassDepth = prePass.getTextureNode( 'depth' );
 				const prePassVelocity = prePass.getTextureNode( 'velocity' );
 
-				const normalDecode = ( value ) => unpackOctahedralToNormal( value.rg );
-				const sceneNormal = sample( ( uv ) => normalDecode( prePassNormal.sample( uv ) ) );
 				const prePassMetalRough = prePass.getTextureNode( 'metalrough' );
+
+				const downsample = depthAwareDownsample( prePassDepth, { normal: prePassNormal, metalrough: prePassMetalRough, velocity: prePassVelocity } );
+				downsample.level = params.downsample;
+
+				const gbufferDepth = downsample.getTextureNode( 'depth' );
+				const gbufferNormal = downsample.getTextureNode( 'normal' );
+				const gbufferMetalRough = downsample.getTextureNode( 'metalrough' );
+				const gbufferVelocity = downsample.getTextureNode( 'velocity' );
+
+				const normalDecode = ( value ) => unpackOctahedralToNormal( value.rg );
+				const sceneNormal = sample( ( uv ) => normalDecode( gbufferNormal.sample( uv ) ) );
 
 				const metalRoughTexture = prePass.getTexture( 'metalrough' );
 				metalRoughTexture.type = THREE.UnsignedByteType; // optimize bandwidth
@@ -221,10 +232,10 @@
 
 				// ssr
 
-				const ssrNode = ssr( reprojectedBeauty( beautyPass, prePass ), prePassDepth, sceneNormal, {
+				const ssrNode = ssr( reprojectedBeauty( beautyPass, prePass ), gbufferDepth, sceneNormal, {
 					camera,
 					stochastic: true,
-					roughnessNode: prePassMetalRough.g,
+					roughnessNode: gbufferMetalRough.g,
 					binaryRefine: params.binaryRefine
 				} ).toInspector( 'SSR' );
 
@@ -233,7 +244,7 @@
 
 				// denoise
 
-				const temporalReprojectNode = temporalReproject( ssrNode, prePassDepth, prePassNormal, prePassVelocity, camera, {
+				const temporalReprojectNode = temporalReproject( ssrNode, gbufferDepth, gbufferNormal, gbufferVelocity, camera, {
 					mode: 'specular',
 					accumulate: false,
 					normalDecode: normalDecode,
@@ -243,11 +254,11 @@
 				temporalReprojectNode.clampIntensity.value = 0.25;
 
 				const denoiseNode = recurrentDenoise( temporalReprojectNode, camera, {
-					depth: prePassDepth,
+					depth: gbufferDepth,
 					normal: sceneNormal,
 					raw: ssrNode,
 					hitDistance: ssrHitDistance,
-					metalRoughness: prePassMetalRough,
+					metalRoughness: gbufferMetalRough,
 					mode: 'specular',
 					accumulate: true
 				} );
@@ -308,6 +319,12 @@
 				displayGui.add( params, 'traa' ).name( 'TRAA' ).onChange( updateOutput );
 
 				const ssrGui = renderer.inspector.createParameters( 'SSR' );
+				ssrGui.add( params, 'downsample', { '1': 0, '2': 1, '4': 2 } ).name( 'Downsample' ).onChange( ( value ) => {
+
+					downsample.level = Number( value );
+					renderPipeline.needsUpdate = true;
+
+				} );
 				ssrGui.add( params, 'quality', 0, 1, 0.01 ).name( 'Quality' ).onChange( updateParameters );
 				ssrGui.add( params, 'binaryRefine' ).name( 'Binary refine' ).onChange( updateParameters );
 				ssrGui.add( params, 'maxDistance', 0.01, 50, 0.01 ).name( 'Max distance' ).onChange( updateParameters );
