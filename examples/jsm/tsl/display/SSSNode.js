@@ -7,6 +7,8 @@ const _size = /*@__PURE__*/ new Vector2();
 
 const _spatialOffsets = [ 0, 0.5, 0.25, 0.75 ];
 
+const TEMPORAL_CYCLE = 64;
+
 let _rendererState;
 
 /**
@@ -301,7 +303,7 @@ class SSSNode extends Node {
 			const frameId = frame.frameId;
 
 			this._temporalOffset.value = _spatialOffsets[ frameId % 4 ];
-			this._frameId.value = frameId % 64; // keeps the precision of the noise
+			this._frameId.value = frameId % TEMPORAL_CYCLE;
 
 		} else {
 
