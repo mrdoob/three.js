@@ -305,6 +305,11 @@ class WebGLRenderer {
 		const _this = this;
 
 		let _isContextLost = false;
+
+		// Shared materials can outlive a renderer. Track only this renderer's
+		// subscriptions, without extending the lifetime of transient materials.
+		const trackedMaterials = new Map();
+		const materialRegistry = new FinalizationRegistry( id => trackedMaterials.delete( id ) );
 		let _nodesHandler = null;
 
 		let _scratchFramebuffer = null;
@@ -1112,6 +1117,15 @@ class WebGLRenderer {
 			geometries.dispose();
 			bindingStates.dispose();
 			uniformsGroups.dispose();
+			for ( const ref of trackedMaterials.values() ) {
+
+				const material = ref.deref();
+				if ( material === undefined ) continue;
+				material.removeEventListener( 'dispose', onMaterialDispose );
+				materialRegistry.unregister( material );
+
+			}
+			trackedMaterials.clear();
 			programCache.dispose();
 
 			xr.dispose();
@@ -1169,6 +1183,8 @@ class WebGLRenderer {
 
 			material.removeEventListener( 'dispose', onMaterialDispose );
 
+			trackedMaterials.delete( material.id );
+			materialRegistry.unregister( material );
 			deallocateMaterial( material );
 
 		}
@@ -2248,6 +2264,8 @@ class WebGLRenderer {
 				// new material
 
 				material.addEventListener( 'dispose', onMaterialDispose );
+				trackedMaterials.set( material.id, new WeakRef( material ) );
+				materialRegistry.register( material, material.id, material );
 
 				programs = new Map();
 				materialProperties.programs = programs;
