@@ -63,8 +63,10 @@ class CountingSort {
 
 		this._capacity = 0;
 
-		const histogramAttribute = new StorageBufferAttribute( new Uint32Array( binCount ), 1, Uint32Array );
-		const offsetAttribute = new StorageBufferAttribute( new Uint32Array( binCount ), 1, Uint32Array );
+		// The prefix sum accesses the bins as vec4s, so their number is rounded up to a multiple of 4.
+		const paddedBinCount = Math.ceil( binCount / 4 ) * 4;
+		const histogramAttribute = new StorageBufferAttribute( new Uint32Array( paddedBinCount ), 1, Uint32Array );
+		const offsetAttribute = new StorageBufferAttribute( new Uint32Array( paddedBinCount ), 1, Uint32Array );
 
 		/**
 		 * An atomic storage node used to accumulate the per-bin histogram.
