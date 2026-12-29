@@ -361,7 +361,9 @@ export const morphReference = /*@__PURE__*/ Fn( ( [ mesh ], builder ) => {
 				if ( previousMorphTexture.version !== morphTexture.version ) {
 
 					previousMorphTexture.image.data.set( morphTexture.image.data );
-					previousMorphTexture.version = morphTexture.version;
+					previousMorphTexture.needsUpdate = true;
+
+					previousMorphTexture.version = morphTexture.version; // sync version for comparison
 
 				}
 

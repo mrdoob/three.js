@@ -1372,6 +1372,26 @@ class WebGLBackend extends Backend {
 	// textures
 
 	/**
+	 * Returns a cache key that is used to share GPU textures between textures with the same source.
+	 *
+	 * @param {Texture} texture - The texture.
+	 * @param {Object} options - The texture's size information.
+	 * @return {string} The cache key.
+	 */
+	getTextureCacheKey( texture, options ) {
+
+		return [
+			options.width, options.height, options.depth,
+			texture.internalFormat, texture.format, texture.type, texture.normalized, texture.colorSpace,
+			texture.mipmaps.length, texture.generateMipmaps, texture.mipmapsAutoUpdate,
+			texture.premultiplyAlpha, texture.flipY, texture.unpackAlignment,
+			texture.wrapS, texture.wrapT, texture.wrapR,
+			texture.magFilter, texture.minFilter, texture.anisotropy, texture.compareFunction
+		].join();
+
+	}
+
+	/**
 	 * Creates a default texture for the given texture that can be used
 	 * as a placeholder until the actual texture is ready for usage.
 	 *
