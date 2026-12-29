@@ -75,7 +75,7 @@ function main() {
 		set max( v ) {
 
 			this.obj[ this.maxProp ] = v;
-			this.min = this.min; // this will call the min setter
+			this.min = this.min; // eslint-disable-line no-self-assign -- this will call the min setter
 
 		}
 
