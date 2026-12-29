@@ -189,6 +189,20 @@ class FSR1Node extends Node {
 	 */
 	setup( builder ) {
 
+		const properties = builder.getNodeProperties( this );
+		properties.textureNode = this.textureNode;
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
+
 		const textureNode = this.textureNode;
 
 		// Note on performance: Compared to the orginal FSR1 code, texture sampling does
@@ -435,15 +449,6 @@ class FSR1Node extends Node {
 		rcasMaterial.fragmentNode = rcas();
 		rcasMaterial.name = 'FSR1_RCAS';
 		rcasMaterial.needsUpdate = true;
-
-		//
-
-		const properties = builder.getNodeProperties( this );
-		properties.textureNode = textureNode;
-
-		//
-
-		return this._textureNode;
 
 	}
 

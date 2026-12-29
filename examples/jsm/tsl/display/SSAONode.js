@@ -334,7 +334,18 @@ class SSAONode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		const uvNode = uv();
 
@@ -402,8 +413,6 @@ class SSAONode extends Node {
 		this._blurMaterial.contextNode = sharedContext;
 		this._blurMaterial.fragmentNode = depthAwareBlur( this._blurInput, this.depthNode, this._blurDirection, this._camera, this.blurSharpness, this.radius );
 		this._blurMaterial.needsUpdate = true;
-
-		return this._textureNode;
 
 	}
 

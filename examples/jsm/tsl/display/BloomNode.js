@@ -408,7 +408,18 @@ class BloomNode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this._textureOutput;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		const sharedContext = context( builder.getSharedContext() );
 
@@ -456,10 +467,6 @@ class BloomNode extends Node {
 		this._compositeMaterial.fragmentNode = compositePass();
 		this._compositeMaterial.name = 'Bloom_comp';
 		this._compositeMaterial.needsUpdate = true;
-
-		//
-
-		return this._textureOutput;
 
 	}
 

@@ -679,6 +679,17 @@ class TemporalReprojectNode extends Node {
 
 		this.depthNode.build( builder );
 
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
+
 		const sharedContext = context( builder.getSharedContext() );
 
 		if ( builder.renderPipeline && ! builder.context.renderPipelineState.viewOffsetOwner ) {
@@ -706,8 +717,6 @@ class TemporalReprojectNode extends Node {
 		this._resolveMaterial.needsUpdate = true;
 
 		this._buildSeed( sharedContext );
-
-		return this._textureNode;
 
 	}
 

@@ -181,6 +181,20 @@ class AfterImageNode extends Node {
 	 */
 	setup( builder ) {
 
+		const properties = builder.getNodeProperties( this );
+		properties.textureNode = this.textureNode;
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( /* builder */ ) {
+
 		const textureNode = this.textureNode;
 		const textureNodeOld = this._textureNodeOld;
 
@@ -215,14 +229,6 @@ class AfterImageNode extends Node {
 		materialComposed.name = 'AfterImage';
 		materialComposed.fragmentNode = afterImg();
 		materialComposed.needsUpdate = true;
-		//
-
-		const properties = builder.getNodeProperties( this );
-		properties.textureNode = textureNode;
-
-		//
-
-		return this._textureNode;
 
 	}
 

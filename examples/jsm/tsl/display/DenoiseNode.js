@@ -560,19 +560,27 @@ class DenoiseNode extends Node {
 	/**
 	 * This method is used to setup the effect's TSL code.
 	 *
+	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode} The denoised result.
 	 */
-	setup() {
-
-		if ( this._temporalMaterial === null && this._prepareMaterial === null ) {
-
-			if ( this.temporal ) this._temporalMaterial = this._createTemporalMaterial();
-			if ( this.positionNode !== null || this._prepareTarget !== null ) this._prepareMaterial = this._createPrepareMaterial();
-			if ( this.positionNode !== null ) this._resolveMaterial = this._createResolveMaterial();
-
-		}
+	setup( /* builder */ ) {
 
 		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( /* builder */ ) {
+
+		this._disposeMaterials();
+
+		if ( this.temporal ) this._temporalMaterial = this._createTemporalMaterial();
+		if ( this.positionNode !== null || this._prepareTarget !== null ) this._prepareMaterial = this._createPrepareMaterial();
+		if ( this.positionNode !== null ) this._resolveMaterial = this._createResolveMaterial();
 
 	}
 
@@ -587,13 +595,26 @@ class DenoiseNode extends Node {
 
 		}
 
+		this._disposeMaterials();
+
+		super.dispose();
+
+	}
+
+	/**
+	 * Frees the internal materials. The filter materials are created again on demand.
+	 *
+	 * @private
+	 */
+	_disposeMaterials() {
+
 		for ( const material of [ this._temporalMaterial, this._prepareMaterial, ...this._filterMaterials, this._resolveMaterial ] ) {
 
 			if ( material !== null ) material.dispose();
 
 		}
 
-		super.dispose();
+		this._filterMaterials.fill( null );
 
 	}
 

@@ -504,12 +504,11 @@ class AnaglyphPassNode extends StereoCompositePassNode {
 	}
 
 	/**
-	 * This method is used to setup the effect's TSL code.
+	 * Sets up the internal materials of the pass.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
-	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setupPipeline( builder ) {
 
 		const uvNode = uv();
 
@@ -529,8 +528,6 @@ class AnaglyphPassNode extends StereoCompositePassNode {
 		material.fragmentNode = anaglyph();
 		material.name = 'Anaglyph';
 		material.needsUpdate = true;
-
-		return super.setup( builder );
 
 	}
 

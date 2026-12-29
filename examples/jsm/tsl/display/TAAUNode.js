@@ -432,6 +432,17 @@ class TAAUNode extends Node {
 		this.velocityNode.build( builder );
 		this.beautyNode.build( builder );
 
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
+
 		if ( builder.renderPipeline && ! builder.context.renderPipelineState.viewOffsetOwner ) {
 
 			builder.context.renderPipelineState.viewOffsetOwner = this;
@@ -635,8 +646,6 @@ class TAAUNode extends Node {
 		this._seedMaterial.contextNode = sharedContext;
 		this._seedMaterial.fragmentNode = this.beautyNode.sample( uv() );
 		this._seedMaterial.needsUpdate = true;
-
-		return this._textureNode;
 
 	}
 

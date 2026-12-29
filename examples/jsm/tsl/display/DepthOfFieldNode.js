@@ -359,6 +359,20 @@ class DepthOfFieldNode extends Node {
 	 */
 	setup( builder ) {
 
+		const properties = builder.getNodeProperties( this );
+		properties.textureNode = this.textureNode;
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
+
 		const sharedContext = context( builder.getSharedContext() );
 
 		const kernels = this._generateKernels();
@@ -475,15 +489,6 @@ class DepthOfFieldNode extends Node {
 		this._compositeMaterial.contextNode = sharedContext;
 		this._compositeMaterial.fragmentNode = composite();
 		this._compositeMaterial.needsUpdate = true;
-
-		//
-
-		const properties = builder.getNodeProperties( this );
-		properties.textureNode = this.textureNode;
-
-		//
-
-		return this._textureNode;
 
 	}
 

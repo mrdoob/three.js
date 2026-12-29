@@ -269,6 +269,10 @@ class GodraysNode extends Node {
 	 */
 	updateBefore( frame ) {
 
+		// the shadow map does not exist until the first lit material is built, e.g. if the effect renders before the scene
+
+		if ( this._light.shadow.map === null ) return;
+
 		const { renderer } = frame;
 
 		_rendererState = RendererUtils.resetRendererState( renderer, _rendererState );
@@ -349,7 +353,18 @@ class GodraysNode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		const uvNode = uv();
 		const lightPos = lightPosition( this._light );
@@ -568,8 +583,6 @@ class GodraysNode extends Node {
 		this._material.contextNode = context( builder.getSharedContext() );
 		this._material.fragmentNode = godrays();
 		this._material.needsUpdate = true;
-
-		return this._textureNode;
 
 	}
 

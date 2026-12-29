@@ -233,6 +233,20 @@ class GaussianBlurNode extends Node {
 	 */
 	setup( builder ) {
 
+		const properties = builder.getNodeProperties( this );
+		properties.textureNode = this.textureNode;
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
+
 		const uvNode = uv();
 		const directionNode = vec2( this.directionNode || 1 );
 
@@ -295,16 +309,6 @@ class GaussianBlurNode extends Node {
 		this._vMaterial.fragmentNode = blur( vTextureNode, this._verticalStep );
 		this._vMaterial.name = 'Gaussian_blur_vertical';
 		this._vMaterial.needsUpdate = true;
-
-		//
-
-		const properties = builder.getNodeProperties( this );
-		properties.hTextureNode = hTextureNode;
-		properties.vTextureNode = vTextureNode;
-
-		//
-
-		return this._textureNode;
 
 	}
 

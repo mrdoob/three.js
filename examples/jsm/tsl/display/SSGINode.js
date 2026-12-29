@@ -434,7 +434,18 @@ class SSGINode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this._aoNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		const renderer = builder.renderer;
 
@@ -676,10 +687,6 @@ class SSGINode extends Node {
 		this._material.contextNode = context( builder.getSharedContext() );
 		this._material.fragmentNode = outputStruct( result.w, result.xyz );
 		this._material.needsUpdate = true;
-
-		//
-
-		return this._aoNode;
 
 	}
 

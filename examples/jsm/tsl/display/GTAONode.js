@@ -406,7 +406,18 @@ class GTAONode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		const uvNode = uv();
 
@@ -613,10 +624,6 @@ class GTAONode extends Node {
 		this._material.contextNode = context( builder.getSharedContext() );
 		this._material.fragmentNode = this._ao();
 		this._material.needsUpdate = true;
-
-		//
-
-		return this._textureNode;
 
 	}
 
