@@ -4421,6 +4421,7 @@ class Renderer {
 
 	}
 
+	/* eslint-disable jsdoc/check-param-names */
 	/**
 	 * Alias for `compileAsync()`.
 	 *
@@ -4436,6 +4437,7 @@ class Renderer {
 		return this.compileAsync;
 
 	}
+	/* eslint-enable jsdoc/check-param-names */
 
 }
 

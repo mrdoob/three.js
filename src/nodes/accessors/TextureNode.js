@@ -1133,6 +1133,7 @@ export const uniformTexture = ( value = EmptyTexture ) => {
 
 };
 
+/* eslint-disable jsdoc/check-param-names */
 /**
  * TSL function for creating a texture node that fetches/loads texels without interpolation.
  *
@@ -1144,6 +1145,7 @@ export const uniformTexture = ( value = EmptyTexture ) => {
  * @returns {TextureNode}
  */
 export const textureLoad = ( ...params ) => texture( ...params ).setSampler( false );
+/* eslint-enable jsdoc/check-param-names */
 
 export const textureLevel = ( value, uv, level ) => texture( value, uv ).level( level );
 
