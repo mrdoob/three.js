@@ -1381,10 +1381,8 @@ class WebGLBackend extends Backend {
 	getTextureCacheKey( texture, options ) {
 
 		return [
-			options.width, options.height, options.depth,
-			texture.internalFormat, texture.format, texture.type, texture.normalized, texture.colorSpace,
-			texture.mipmaps.length, texture.generateMipmaps, texture.mipmapsAutoUpdate,
-			texture.premultiplyAlpha, texture.flipY, texture.unpackAlignment,
+			super.getTextureCacheKey( texture, options ),
+			texture.unpackAlignment,
 			texture.wrapS, texture.wrapT, texture.wrapR,
 			texture.magFilter, texture.minFilter, texture.anisotropy, texture.compareFunction
 		].join();
