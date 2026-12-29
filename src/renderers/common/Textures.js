@@ -470,7 +470,6 @@ class Textures extends DataMap {
 						textureData.sourceUuid = source.uuid;
 						textureData.nativeTextures = nativeTextures;
 						textureData.cacheKey = cacheKey;
-						textureData.isDefaultTexture = false;
 						textureData.generation = texture.version;
 
 					}
@@ -505,7 +504,6 @@ class Textures extends DataMap {
 
 				backend.createDefaultTexture( texture );
 
-				textureData.isDefaultTexture = true;
 				textureData.generation = texture.version;
 
 			}
@@ -843,13 +841,7 @@ class Textures extends DataMap {
 
 		} else {
 
-			// if a texture is not ready for use, it falls back to a default texture so it's possible
-			// to use it for rendering. If a texture in this state is disposed, it's important to
-			// not destroy/delete the underlying GPU texture object since it is cached and shared with
-			// other textures.
-
-			const isDefaultTexture = textureData.isDefaultTexture;
-			this.backend.destroyTexture( texture, isDefaultTexture );
+			this.backend.destroyTexture( texture );
 			this.info.destroyTexture( texture );
 
 		}
