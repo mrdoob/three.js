@@ -1,4 +1,4 @@
-import { RenderTarget, Vector2, QuadMesh, NodeMaterial, RendererUtils, Node, NodeUpdateType } from 'three/webgpu';
+import { RenderTarget, Vector2, QuadMesh, NodeMaterial, RendererUtils, Node, NodeUpdateType, HalfFloatType, RGBFormat } from 'three/webgpu';
 import { nodeObject, Fn, float, uv, texture, passTexture, sign, max, convertToTexture } from 'three/tsl';
 
 const _size = /*@__PURE__*/ new Vector2();
@@ -136,13 +136,7 @@ class AfterImageNode extends Node {
 
 		//
 
-		const textureNode = this.textureNode;
-		const map = textureNode.value;
-
-		const textureType = map.type;
-
-		this._compRT.texture.type = textureType;
-		this._oldRT.texture.type = textureType;
+		this._updateTextureType();
 
 		renderer.getDrawingBufferSize( _size );
 
@@ -198,6 +192,8 @@ class AfterImageNode extends Node {
 		const textureNode = this.textureNode;
 		const textureNodeOld = this._textureNodeOld;
 
+		this._updateTextureType();
+
 		//
 
 		textureNodeOld.uvNode = textureNode.uvNode || uv();
@@ -244,6 +240,21 @@ class AfterImageNode extends Node {
 		this._oldRT.dispose();
 
 		if ( this._materialComposed !== null ) this._materialComposed.dispose();
+
+	}
+
+	/**
+	 * Updates the texture type of the internal render targets.
+	 *
+	 * @private
+	 */
+	_updateTextureType() {
+
+		const map = this.textureNode.value;
+		const textureType = ( map.format === RGBFormat ) ? HalfFloatType : map.type;
+
+		this._compRT.texture.type = textureType;
+		this._oldRT.texture.type = textureType;
 
 	}
 
