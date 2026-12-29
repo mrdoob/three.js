@@ -137,6 +137,63 @@ class GCodeLoader extends Loader {
 
 		}
 
+		// Create line segments along the arc between p1 and p2
+		function addArc( p1, p2, args, clockwise ) {
+
+			const dx = p2.x - p1.x;
+			const dy = p2.y - p1.y;
+
+			// offset from the start point to the center
+
+			let i = args.i || 0;
+			let j = args.j || 0;
+
+			if ( args.r !== undefined ) {
+
+				// a negative radius selects the longer of the two possible arcs
+
+				const d = Math.hypot( dx, dy ) || 1;
+				const h = Math.sqrt( Math.max( 0, args.r * args.r - d * d / 4 ) ) / d;
+				const side = ( clockwise === ( args.r > 0 ) ) ? - 1 : 1;
+
+				i = dx / 2 - side * h * dy;
+				j = dy / 2 + side * h * dx;
+
+			}
+
+			const radius = Math.hypot( i, j );
+			const startAngle = Math.atan2( - j, - i );
+
+			let angle = Math.atan2( dy - j, dx - i ) - startAngle;
+
+			// if the start and end point are identical, the arc is a full circle
+
+			if ( clockwise && angle >= 0 ) angle -= 2 * Math.PI;
+			if ( ! clockwise && angle <= 0 ) angle += 2 * Math.PI;
+
+			const segments = ( radius > 0 ) ? Math.ceil( Math.abs( angle ) / ( Math.PI / 36 ) ) : 1;
+
+			let previous = p1;
+
+			for ( let k = 1; k < segments; k ++ ) {
+
+				const t = k / segments;
+
+				const point = {
+					x: p1.x + i + radius * Math.cos( startAngle + t * angle ),
+					y: p1.y + j + radius * Math.sin( startAngle + t * angle ),
+					z: p1.z + ( p2.z - p1.z ) * t
+				};
+
+				addSegment( previous, point );
+				previous = point;
+
+			}
+
+			addSegment( previous, p2 );
+
+		}
+
 		function absolute( v1, v2 ) {
 
 			return state.relative ? v1 + v2 : v2;
@@ -174,7 +231,8 @@ class GCodeLoader extends Loader {
 
 			//Process commands
 			//G0/G1 – Linear Movement
-			if ( cmd === 'G0' || cmd === 'G1' ) {
+			//G2/G3 - Arc Movement ( G2 clock wise and G3 counter clock wise )
+			if ( cmd === 'G0' || cmd === 'G1' || cmd === 'G2' || cmd === 'G3' ) {
 
 				const line = Object.assign( {}, state ); // clone state
 
@@ -197,13 +255,17 @@ class GCodeLoader extends Loader {
 
 				}
 
-				addSegment( state, line );
+				if ( cmd === 'G2' || cmd === 'G3' ) {
+
+					addArc( state, line, args, cmd === 'G2' );
+
+				} else {
+
+					addSegment( state, line );
+
+				}
+
 				state = line;
-
-			} else if ( cmd === 'G2' || cmd === 'G3' ) {
-
-				//G2/G3 - Arc Movement ( G2 clock wise and G3 counter clock wise )
-				//console.warn( 'THREE.GCodeLoader: Arc command not supported' );
 
 			} else if ( cmd === 'G90' ) {
 
