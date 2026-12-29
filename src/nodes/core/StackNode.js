@@ -78,7 +78,7 @@ const areDeadCalls = ( builder, functionCalls ) => {
 
 			// the code of a native function is unknown, so a function that calls it is only removed if it is pure
 
-			if ( call.isStackNode === true ? call.hasDeadStatements( builder ) === false : builder.calledStacks.length > 0 ) return false;
+			if ( call.isStackNode === true ? call.hasDeadStatements( builder ) === false : builder.calledStacks.size > 0 ) return false;
 
 		}
 
@@ -584,7 +584,7 @@ class StackNode extends Node {
 
 		// a branch of a called function whose statements are checked is part of it, so it can also return a value
 
-		if ( builder.calledStacks.length > 0 ) return this.hasDeadStatements( builder );
+		if ( builder.calledStacks.size > 0 ) return this.hasDeadStatements( builder );
 
 		return ! this.outputNode && this.nodes.every( ( node ) => isAssignableExpression( builder, node ) || isDeadNode( builder, node ) );
 
@@ -599,12 +599,21 @@ class StackNode extends Node {
 	 */
 	hasDeadStatements( builder ) {
 
-		builder.calledStacks.push( this );
+		const { calledStacks } = builder;
+
+		// a stack can be reached by several nodes, e.g. a call and the output that returns it, but it is checked once.
+		// the check ends with the first stack that is not dead code
+
+		if ( calledStacks.has( this ) ) return true;
+
+		const isRoot = calledStacks.size === 0;
+
+		calledStacks.add( this );
 
 		const isDead = areDeadCalls( builder, builder.getNodeProperties( this ).functionCalls ) && ( ! this.outputNode || hasDeadCalls( builder, this.outputNode ) ) &&
 			this.nodes.every( ( node ) => isAssignableExpression( builder, node ) ? hasDeadCalls( builder, node ) : isDeadNode( builder, node ) );
 
-		builder.calledStacks.pop();
+		if ( isRoot ) calledStacks.clear();
 
 		return isDead;
 
@@ -670,7 +679,7 @@ class StackNode extends Node {
 					const stages = builder.getDataFromNode( node, 'any' ).stages;
 					const parents = stages && stages[ builder.shaderStage ];
 
-					if ( node.isVarNode && parents && parents.length === 1 && parents[ 0 ] && parents[ 0 ].isStackNode ) {
+					if ( node.isVarNode && parents && parents.length === 1 && parents[ 0 ] && parents[ 0 ].isStackNode && hasDeadCalls( builder, node ) ) {
 
 						continue; // skip var nodes that are only used in .toVarying()
 

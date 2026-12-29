@@ -659,9 +659,9 @@ class NodeBuilder {
 		/**
 		 * The stacks of the called function whose statements are checked, see {@link StackNode#hasDeadStatements}.
 		 *
-		 * @type {Array<StackNode>}
+		 * @type {Set<StackNode>}
 		 */
-		this.calledStacks = [];
+		this.calledStacks = new Set();
 
 		/**
 		 * The active stack that calls the function which is being built, see {@link NodeBuilder#flowStagesNode}.
@@ -1511,7 +1511,7 @@ class NodeBuilder {
 
 		const { stack, readOutside } = this.getDataFromNode( node.getShared( this ) );
 
-		if ( this.calledStacks.includes( stack ) ) return readOutside === true;
+		if ( this.calledStacks.has( stack ) ) return readOutside === true;
 
 		// a global variable can be read after the function that is being built
 
