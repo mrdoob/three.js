@@ -32,9 +32,11 @@ const isAssignableExpression = ( builder, node ) => {
  */
 const hasCalledStack = ( functionCalls ) => {
 
-	if ( functionCalls ) {
+	if ( functionCalls === undefined ) return false;
 
-		for ( const call of functionCalls ) if ( call.isStackNode === true ) return true;
+	for ( const call of functionCalls ) {
+
+		if ( call.isStackNode === true ) return true;
 
 	}
 
@@ -72,13 +74,19 @@ const callsFunction = ( builder, node ) => {
  */
 const areDeadCalls = ( builder, functionCalls ) => {
 
-	if ( functionCalls ) {
+	if ( functionCalls === undefined ) return true;
 
-		for ( const call of functionCalls ) {
+	for ( const call of functionCalls ) {
+
+		if ( call.isStackNode === true ) {
+
+			if ( call.hasDeadStatements( builder ) === false ) return false;
+
+		} else if ( builder.calledStacks.size > 0 ) {
 
 			// the code of a native function is unknown, so a function that calls it is only removed if it is pure
 
-			if ( call.isStackNode === true ? call.hasDeadStatements( builder ) === false : builder.calledStacks.size > 0 ) return false;
+			return false;
 
 		}
 
@@ -122,7 +130,17 @@ const hasDeadCalls = ( builder, node ) => {
  * @param {Node} node - The node to check.
  * @return {boolean} Whether the node is dead code.
  */
-const isDeadNode = ( builder, node ) => ( builder.getDataFromNode( node ).statement === true || node.isDeadCode( builder ) ) && hasDeadCalls( builder, node );
+const isDeadNode = ( builder, node ) => {
+
+	// the value of a statement is not used, so only its calls matter
+
+	const isStatement = builder.getDataFromNode( node ).statement === true;
+
+	if ( isStatement === false && node.isDeadCode( builder ) === false ) return false;
+
+	return hasDeadCalls( builder, node );
+
+};
 
 /**
  * Whether the dead code of the given stack is removed in the analyze stage. A value can be read in the next iteration
@@ -572,7 +590,9 @@ class StackNode extends Node {
 	 */
 	isPure( builder ) {
 
-		if ( hasCalledStack( builder.getNodeProperties( this ).functionCalls ) || ( this.outputNode && callsFunction( builder, this.outputNode ) ) ) return false;
+		if ( hasCalledStack( builder.getNodeProperties( this ).functionCalls ) ) return false;
+
+		if ( this.outputNode && callsFunction( builder, this.outputNode ) ) return false;
 
 		return this.nodes.every( ( node ) => ( node.isVarNode === true || isAssignableExpression( builder, node ) ) && callsFunction( builder, node ) === false );
 
@@ -610,8 +630,21 @@ class StackNode extends Node {
 
 		calledStacks.add( this );
 
-		const isDead = areDeadCalls( builder, builder.getNodeProperties( this ).functionCalls ) && ( ! this.outputNode || hasDeadCalls( builder, this.outputNode ) ) &&
-			this.nodes.every( ( node ) => isAssignableExpression( builder, node ) ? hasDeadCalls( builder, node ) : isDeadNode( builder, node ) );
+		let isDead = areDeadCalls( builder, builder.getNodeProperties( this ).functionCalls );
+
+		if ( isDead && this.outputNode ) isDead = hasDeadCalls( builder, this.outputNode );
+
+		if ( isDead ) {
+
+			isDead = this.nodes.every( ( node ) => {
+
+				if ( isAssignableExpression( builder, node ) ) return hasDeadCalls( builder, node );
+
+				return isDeadNode( builder, node );
+
+			} );
+
+		}
 
 		if ( isRoot ) calledStacks.clear();
 
@@ -679,7 +712,9 @@ class StackNode extends Node {
 					const stages = builder.getDataFromNode( node, 'any' ).stages;
 					const parents = stages && stages[ builder.shaderStage ];
 
-					if ( node.isVarNode && parents && parents.length === 1 && parents[ 0 ] && parents[ 0 ].isStackNode && hasDeadCalls( builder, node ) ) {
+					const isOnlyInStack = parents && parents.length === 1 && parents[ 0 ] && parents[ 0 ].isStackNode;
+
+					if ( node.isVarNode && isOnlyInStack && hasDeadCalls( builder, node ) ) {
 
 						continue; // skip var nodes that are only used in .toVarying()
 
