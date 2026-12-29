@@ -50,10 +50,11 @@ class FunctionNode extends CodeNode {
 		 * Whether the function is pure, see {@link FunctionNode#isPure}. It is `null` if the code of
 		 * the function is not analyzed.
 		 *
+		 * @private
 		 * @type {?boolean}
 		 * @default null
 		 */
-		this.pure = null;
+		this._pure = null;
 
 	}
 
@@ -67,7 +68,7 @@ class FunctionNode extends CodeNode {
 	 */
 	isPure( /*builder*/ ) {
 
-		return this.pure === true;
+		return this._pure === true;
 
 	}
 

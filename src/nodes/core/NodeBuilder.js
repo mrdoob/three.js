@@ -3131,7 +3131,7 @@ class NodeBuilder {
 
 		// the function is shared by all builders, see buildFunctionNode()
 
-		if ( this.currentFunctionNode !== null ) this.currentFunctionNode.pure = flowData.pure;
+		if ( this.currentFunctionNode !== null ) this.currentFunctionNode._pure = flowData.pure;
 
 		flowData.parameters = parameters;
 
