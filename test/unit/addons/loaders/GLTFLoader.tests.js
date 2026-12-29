@@ -152,6 +152,38 @@ describe( 'Addons', () => {
 
 			} );
 
+			test( 'a mesh can be used with and without a skin', async () => {
+
+				const buffer = new Uint8Array( 48 );
+				new Float32Array( buffer.buffer, 0, 9 ).set( [ 0, 0, 0, 1, 0, 0, 0, 1, 0 ] );
+				buffer.set( [ 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0 ], 36 );
+
+				const json = {
+					asset: { version: '2.0' },
+					scene: 0,
+					scenes: [ { nodes: [ 0, 1, 2 ] } ],
+					nodes: [ { mesh: 0 }, { mesh: 0, skin: 0 }, {} ],
+					meshes: [ { primitives: [ { attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 } } ] } ],
+					skins: [ { joints: [ 2 ] } ],
+					buffers: [ { byteLength: buffer.byteLength, uri: 'data:application/octet-stream;base64,' + arrayBufferToBase64( buffer.buffer ) } ],
+					bufferViews: [ { buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 12 } ],
+					accessors: [
+						{ bufferView: 0, componentType: FLOAT, count: 3, type: 'VEC3', min: [ 0, 0, 0 ], max: [ 1, 1, 0 ] },
+						{ componentType: UNSIGNED_BYTE, count: 3, type: 'VEC4' },
+						{ bufferView: 1, componentType: UNSIGNED_BYTE, count: 3, type: 'VEC4', normalized: true }
+					]
+				};
+
+				const { scene } = await new GLTFLoader().parseAsync( json, '' );
+				const [ mesh, skinnedMesh, joint ] = scene.children;
+
+				assert.strictEqual( mesh.type, 'Mesh' );
+				assert.ok( skinnedMesh.isSkinnedMesh );
+				assert.strictEqual( skinnedMesh.skeleton.bones[ 0 ], joint );
+				assert.strictEqual( mesh.geometry, skinnedMesh.geometry );
+
+			} );
+
 			test( 'CUBICSPLINE animations can be made additive at an interpolated frame', async () => {
 
 				const buffer = new Float32Array( [

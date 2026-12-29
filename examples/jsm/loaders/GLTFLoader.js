@@ -2877,7 +2877,6 @@ class GLTFParser {
 
 		const nodeDefs = this.json.nodes || [];
 		const skinDefs = this.json.skins || [];
-		const meshDefs = this.json.meshes || [];
 
 		// Nothing in the node definition indicates whether it is a Bone or an
 		// Object3D. Use the skins' joint references to mark bones.
@@ -2893,8 +2892,7 @@ class GLTFParser {
 
 		}
 
-		// Iterate over all nodes, marking references to shared resources,
-		// as well as skeleton joints.
+		// Iterate over all nodes, marking references to shared resources.
 		for ( let nodeIndex = 0, nodeLength = nodeDefs.length; nodeIndex < nodeLength; nodeIndex ++ ) {
 
 			const nodeDef = nodeDefs[ nodeIndex ];
@@ -2902,15 +2900,6 @@ class GLTFParser {
 			if ( nodeDef.mesh !== undefined ) {
 
 				this._addNodeRef( this.meshCache, nodeDef.mesh );
-
-				// Nothing in the mesh definition indicates whether it is
-				// a SkinnedMesh or Mesh. Use the node's mesh reference
-				// to mark SkinnedMesh if node has skin.
-				if ( nodeDef.skin !== undefined ) {
-
-					meshDefs[ nodeDef.mesh ].isSkinnedMesh = true;
-
-				}
 
 			}
 
@@ -3059,9 +3048,10 @@ class GLTFParser {
 					break;
 
 				case 'mesh':
+				case 'skinnedMesh':
 					dependency = this._invokeOne( function ( ext ) {
 
-						return ext.loadMesh && ext.loadMesh( index );
+						return ext.loadMesh && ext.loadMesh( index, type === 'skinnedMesh' );
 
 					} );
 					break;
@@ -3998,9 +3988,10 @@ class GLTFParser {
 	 *
 	 * @private
 	 * @param {number} meshIndex
+	 * @param {boolean} [needsSkinning=false]
 	 * @return {Promise<Group|Mesh|SkinnedMesh|Line|Points>}
 	 */
-	loadMesh( meshIndex ) {
+	loadMesh( meshIndex, needsSkinning = false ) {
 
 		const parser = this;
 		const json = this.json;
@@ -4046,7 +4037,6 @@ class GLTFParser {
 						primitive.mode === WEBGL_CONSTANTS.TRIANGLE_FAN ||
 						primitive.mode === undefined ) {
 
-					const needsSkinning = meshDef.isSkinnedMesh === true;
 					const hasSkinningAttributes = geometry.hasAttribute( 'skinIndex' ) && geometry.hasAttribute( 'skinWeight' );
 
 					if ( needsSkinning && hasSkinningAttributes === false ) {
@@ -4055,7 +4045,6 @@ class GLTFParser {
 
 					}
 
-					// .isSkinnedMesh isn't in glTF spec. See ._markDefs()
 					mesh = ( needsSkinning && hasSkinningAttributes )
 						? new SkinnedMesh( geometry, material )
 						: new Mesh( geometry, material );
@@ -4358,7 +4347,11 @@ class GLTFParser {
 
 		if ( nodeDef.mesh === undefined ) return null;
 
-		return parser.getDependency( 'mesh', nodeDef.mesh ).then( function ( mesh ) {
+		// Skinning is a property of the node. Cache the two mesh types separately
+		// while sharing the primitive geometries and materials.
+		const type = nodeDef.skin === undefined ? 'mesh' : 'skinnedMesh';
+
+		return parser.getDependency( type, nodeDef.mesh ).then( function ( mesh ) {
 
 			const node = parser._getNodeRef( parser.meshCache, nodeDef.mesh, mesh );
 
