@@ -1157,6 +1157,27 @@ fn0(  );
 
 1.0
 
+// dead code keeps layout call with discard assigned to unread variable
+
+fn fn0 ( value : f32 ) -> f32 {
+
+	if ( ( value > 0.5 ) ) {
+
+		discard;
+
+	}
+
+	return value;
+
+}
+
+var unread : f32;
+
+unread = 0.0;
+unread = fn0( nodeVarying0.x );
+
+1.0
+
 // native call without return value
 
 fn increment ( value : ptr<function, f32> )  { *value = *value + 1.0; }

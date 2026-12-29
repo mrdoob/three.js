@@ -1125,6 +1125,26 @@ fn0(  );
 
 1.0
 
+// dead code keeps layout call with discard assigned to unread variable
+
+float fn0 ( float value ) {
+
+	if ( ( value > 0.5 ) ) {
+
+		discard;
+
+	}
+
+	return value;
+
+}
+
+float unread;
+unread = 0.0;
+unread = fn0( nodeVarying0.x );
+
+1.0
+
 // native call without return value
 
 void increment ( inout float value ) { value = value + 1.0; }

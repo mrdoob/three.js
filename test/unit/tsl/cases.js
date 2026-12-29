@@ -1326,6 +1326,28 @@ export const cases = {
 
 	},
 
+	'dead code keeps layout call with discard assigned to unread variable': () => {
+
+		const mask = Fn( ( [ value ] ) => {
+
+			Discard( value.greaterThan( 0.5 ) );
+
+			return value;
+
+		}, { value: 'float', return: 'float' } );
+
+		return Fn( () => {
+
+			const unread = float( 0 ).toVar( 'unread' );
+
+			unread.assign( mask( uv().x ) );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
 	// The code of a native function is not analyzed, so the call of a native function whose value is not used is a statement.
 
 	'native call without return value': ( language ) => {
