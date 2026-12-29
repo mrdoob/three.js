@@ -50,6 +50,14 @@ function getComputeName( computeNode ) {
 
 }
 
+function getEnclosingCall( stats, type ) {
+
+	while ( stats && stats[ type ] !== true ) stats = stats.parent;
+
+	return stats || null;
+
+}
+
 class RenderStats extends ObjectStats {
 
 	constructor( uid, name, scene, camera, renderTarget ) {
@@ -658,7 +666,7 @@ export class RendererInspector extends InspectorBase {
 		this._endTimer( frame, currentCompute );
 
 		this.currentContext = currentCompute.parent;
-		this.currentCompute = currentCompute.parent && currentCompute.parent.isComputeStats ? currentCompute.parent : null;
+		this.currentCompute = getEnclosingCall( currentCompute.parent, 'isComputeStats' );
 
 	}
 
@@ -700,7 +708,7 @@ export class RendererInspector extends InspectorBase {
 		this._endTimer( frame, currentRender );
 
 		this.currentContext = currentRender.parent;
-		this.currentRender = currentRender.parent && currentRender.parent.isRenderStats ? currentRender.parent : null;
+		this.currentRender = getEnclosingCall( currentRender.parent, 'isRenderStats' );
 
 		// draw over each top-level render to the canvas, the frame finishes only at the start of the next one
 

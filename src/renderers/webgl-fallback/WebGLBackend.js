@@ -1372,6 +1372,24 @@ class WebGLBackend extends Backend {
 	// textures
 
 	/**
+	 * Returns a cache key that is used to share GPU textures between textures with the same source.
+	 *
+	 * @param {Texture} texture - The texture.
+	 * @param {Object} options - The texture's size information.
+	 * @return {string} The cache key.
+	 */
+	getTextureCacheKey( texture, options ) {
+
+		return [
+			super.getTextureCacheKey( texture, options ),
+			texture.unpackAlignment,
+			texture.wrapS, texture.wrapT, texture.wrapR,
+			texture.magFilter, texture.minFilter, texture.anisotropy, texture.compareFunction
+		].join();
+
+	}
+
+	/**
 	 * Creates a default texture for the given texture that can be used
 	 * as a placeholder until the actual texture is ready for usage.
 	 *
@@ -1422,11 +1440,10 @@ class WebGLBackend extends Backend {
 	 * Destroys the GPU data for the given texture object.
 	 *
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( texture, isDefaultTexture = false ) {
+	destroyTexture( texture ) {
 
-		this.textureUtils.destroyTexture( texture, isDefaultTexture );
+		this.textureUtils.destroyTexture( texture );
 
 	}
 

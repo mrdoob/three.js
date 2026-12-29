@@ -1628,12 +1628,12 @@ class WGSLNodeBuilder extends NodeBuilder {
 	}
 
 	/**
-	 * Builds the given shader node.
+	 * Generates the function of the given shader node.
 	 *
 	 * @param {ShaderNodeInternal} shaderNode - The shader node.
-	 * @return {string} The WGSL function code.
+	 * @return {{code: string, pure: boolean}} The WGSL function code and whether the function is pure.
 	 */
-	buildFunctionCode( shaderNode ) {
+	flowFunctionNode( shaderNode ) {
 
 		const layout = shaderNode.layout;
 		const flowData = this.flowShaderNode( shaderNode );
@@ -1663,7 +1663,7 @@ ${ flowData.code }
 
 		//
 
-		return code;
+		return { code, pure: flowData.pure };
 
 	}
 

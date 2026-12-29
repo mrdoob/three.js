@@ -368,7 +368,9 @@ class Audio extends Object3D {
 
 			// update current progress
 
-			this._progress += Math.max( this.context.currentTime - this._startedAt, 0 ) * this.playbackRate;
+			const rate = this.playbackRate * Math.pow( 2, this.detune / 1200 ); // see https://webaudio.github.io/web-audio-api/#computedplaybackrate
+
+			this._progress += Math.max( this.context.currentTime - this._startedAt, 0 ) * rate;
 
 			if ( this.loop === true ) {
 

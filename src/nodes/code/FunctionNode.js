@@ -50,16 +50,17 @@ class FunctionNode extends CodeNode {
 		 * Whether the function is pure, see {@link FunctionNode#isPure}. It is `null` if the code of
 		 * the function is not analyzed.
 		 *
+		 * @private
 		 * @type {?boolean}
 		 * @default null
 		 */
-		this.pure = null;
+		this._pure = null;
 
 	}
 
 	/**
 	 * Whether the function only computes its return value, so its calls are dead code if their values are not read.
-	 * The node builder analyzes the code of a TSL function with layout when it generates it, see {@link NodeBuilder#flowShaderNode},
+	 * The node builder analyzes the code of a TSL function with layout when it generates it, see {@link NodeBuilder#buildFunctionNode},
 	 * the code of a native function is not analyzed, so it can have side effects.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
@@ -67,7 +68,7 @@ class FunctionNode extends CodeNode {
 	 */
 	isPure( /*builder*/ ) {
 
-		return this.pure === true;
+		return this._pure === true;
 
 	}
 

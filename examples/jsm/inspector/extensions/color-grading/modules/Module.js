@@ -20,7 +20,6 @@ export class Module {
 	/**
 	 * Applies module transformation directly onto a Float32Array 3D LUT buffer.
 	 * @param {Float32Array} buffer - Buffer of size x size x size x 4 RGBA elements
-	 * @param {number} size - LUT grid dimension
 	 * @returns {Float32Array}
 	 */
 	apply( buffer ) {

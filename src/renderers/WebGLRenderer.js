@@ -937,7 +937,7 @@ class WebGLRenderer {
 		 * @param {(number|Color|string)} color - The clear color.
 		 * @param {number} [alpha=1] - The clear alpha.
 		 */
-		this.setClearColor = function () {
+		this.setClearColor = function ( /*color, alpha*/ ) {
 
 			background.setClearColor( ...arguments );
 
@@ -959,7 +959,7 @@ class WebGLRenderer {
 		 *
 		 * @param {number} alpha - The clear alpha.
 		 */
-		this.setClearAlpha = function () {
+		this.setClearAlpha = function ( /*alpha*/ ) {
 
 			background.setClearAlpha( ...arguments );
 
