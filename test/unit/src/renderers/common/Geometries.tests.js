@@ -189,6 +189,26 @@ describe( 'Renderers', () => {
 
 			} );
 
+			test( 'deleteNodeAttributes - releases the last node buffer if the new geometry is disposed before the next draw', () => {
+
+				const geometries = createGeometries();
+				const geometry = new BufferGeometry();
+				const replacement = new BufferGeometry();
+				const buffer = new BufferAttribute( new Float32Array( 9 ), 3 );
+				const attribute = new NodeAttribute( 'customNode', 'vec3', new BufferAttributeNode( buffer ) );
+				const renderObject = createRenderObject( geometry, [ attribute ], geometries );
+
+				geometries.updateForRender( renderObject );
+				renderObject.setGeometry( replacement );
+				geometry.dispose();
+
+				assert.strictEqual( geometries.attributes.has( buffer ), true, 'switching geometry keeps the node buffer' );
+
+				replacement.dispose();
+				assert.deepEqual( geometries.backend.destroyed, [ buffer ], 'the last upload is released once' );
+
+			} );
+
 			test( 'deleteNodeAttributes - ignores unbuilt render objects', () => {
 
 				const position = new BufferAttribute( new Float32Array( 9 ), 3 );

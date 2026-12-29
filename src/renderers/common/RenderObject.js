@@ -215,7 +215,8 @@ class RenderObject {
 		this.attributes = null;
 
 		/**
-		 * Node attributes whose buffers were not part of the geometry at binding time.
+		 * Node-only buffers from the last attribute binding. A geometry change invalidates
+		 * the vertex layout, but these buffers still need disposal until the next binding.
 		 *
 		 * @type {?Array<BufferAttribute>}
 		 * @default null
@@ -603,7 +604,6 @@ class RenderObject {
 
 		this.attributes = null;
 		this.attributesId = null;
-		this.nodeAttributes = null;
 
 		this.geometryVersion ++;
 
@@ -622,10 +622,10 @@ class RenderObject {
 		const geometry = this.geometry;
 
 		const attributes = [];
-		const nodeAttributes = [];
 		const vertexBuffers = new Set();
 
 		const attributesId = {};
+		let nodeAttributes = null;
 
 		for ( const nodeAttribute of this.getNodeBuilderState().nodeAttributes ) {
 
@@ -639,6 +639,7 @@ class RenderObject {
 				// A node can reuse a geometry buffer that is later detached before disposal.
 				if ( attribute !== undefined && this._geometries.isGeometryAttribute( geometry, attribute ) === false ) {
 
+					if ( nodeAttributes === null ) nodeAttributes = [];
 					nodeAttributes.push( attribute );
 
 				}

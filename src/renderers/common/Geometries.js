@@ -420,7 +420,7 @@ class Geometries extends DataMap {
 	 */
 	deleteNodeAttributes( renderObject ) {
 
-		if ( renderObject.nodeAttributes === null || renderObject.nodeAttributes.length === 0 ) return;
+		if ( renderObject.nodeAttributes === null ) return;
 
 		for ( const attribute of renderObject.nodeAttributes ) {
 
