@@ -199,14 +199,6 @@ class SSSNode extends Node {
 		this._temporalOffset = uniform( 0 );
 
 		/**
-		 * The frame ID use when temporal filtering is enabled.
-		 *
-		 * @private
-		 * @type {UniformNode<uint>}
-		 */
-		this._frameId = uniform( 0 );
-
-		/**
 		 * A reference to the scene's main light.
 		 *
 		 * @private
@@ -301,12 +293,10 @@ class SSSNode extends Node {
 			const frameId = frame.frameId;
 
 			this._temporalOffset.value = _spatialOffsets[ frameId % 4 ];
-			this._frameId = frame.frameId;
 
 		} else {
 
 			this._temporalOffset.value = 0;
-			this._frameId = 0;
 
 		}
 
@@ -372,7 +362,7 @@ class SSSNode extends Node {
 
 			// compute noise based ray offset
 			const noise = interleavedGradientNoise( screenCoordinate );
-			const offset = fract( noise.add( this._temporalOffset ) ).add( rand( uvNode.add( this._frameId ) ) ).toConst( 'offset' );
+			const offset = fract( noise.add( this._temporalOffset ) ).add( rand( uvNode ) ).toConst( 'offset' );
 
 			// step by pixels of the ray
 
