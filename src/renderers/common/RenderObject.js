@@ -215,6 +215,15 @@ class RenderObject {
 		this.attributes = null;
 
 		/**
+		 * An array holding the buffer attributes of the
+		 * render object that are defined on node level.
+		 *
+		 * @type {?Array<BufferAttribute>}
+		 * @default null
+		 */
+		this.nodeAttributes = null;
+
+		/**
 		 * An object holding the version of the
 		 * attributes. The keys are the attribute names
 		 * and the values are the attribute versions.
@@ -392,6 +401,7 @@ class RenderObject {
 
 			this.attributes = null;
 			this.attributesId = null;
+			this.nodeAttributes = null;
 
 		};
 
@@ -594,6 +604,7 @@ class RenderObject {
 
 		this.attributes = null;
 		this.attributesId = null;
+		this.nodeAttributes = null;
 
 		this.geometryVersion ++;
 
@@ -609,15 +620,15 @@ class RenderObject {
 
 		if ( this.attributes !== null ) return this.attributes;
 
-		const nodeAttributes = this.getNodeBuilderState().nodeAttributes;
 		const geometry = this.geometry;
 
 		const attributes = [];
+		const nodeAttributes = [];
 		const vertexBuffers = new Set();
 
 		const attributesId = {};
 
-		for ( const nodeAttribute of nodeAttributes ) {
+		for ( const nodeAttribute of this.getNodeBuilderState().nodeAttributes ) {
 
 			let attribute;
 
@@ -625,6 +636,12 @@ class RenderObject {
 
 				// node attribute
 				attribute = nodeAttribute.node.getObjectAttribute( this.object );
+
+				if ( attribute !== undefined ) {
+
+					nodeAttributes.push( attribute );
+
+				}
 
 			} else {
 
@@ -658,6 +675,7 @@ class RenderObject {
 
 		this.attributes = attributes;
 		this.attributesId = attributesId;
+		this.nodeAttributes = nodeAttributes;
 		this.vertexBuffers = Array.from( vertexBuffers.values() );
 
 		return attributes;

@@ -399,9 +399,11 @@ class Geometries extends DataMap {
 	 */
 	deleteNodeAttributes( renderObject ) {
 
+		if ( renderObject.nodeAttributes === null || renderObject.nodeAttributes.length === 0 ) return;
+
 		const currentAttributes = new Set( Object.values( renderObject.geometry.attributes ) );
 
-		for ( const attribute of renderObject.getAttributes() ) {
+		for ( const attribute of renderObject.nodeAttributes ) {
 
 			if ( currentAttributes.has( attribute ) === false ) {
 
