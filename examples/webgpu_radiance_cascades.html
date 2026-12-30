@@ -34,7 +34,7 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { Fn, OnBeforeFrameUpdate } from 'three/tsl';
+			import { Fn, OnBeforeFrameUpdate, builtinIndirectDiffuseContext, pass } from 'three/tsl';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
@@ -55,7 +55,7 @@
 
 			}
 
-			let renderer, renderPipeline, camera, controls, scene, cascades, world, compositeNode, outputNode, traaPass;
+			let renderer, renderPipeline, camera, controls, scene, cascades, world, compositeNode, outputNode, traaPass, scenePass;
 
 			const status = document.getElementById( 'status' );
 
@@ -67,7 +67,7 @@
 				scene: 'Sponza',
 				view: 'Lit',
 				rays: '1 per 4 pixels',
-				traa: true,
+				antialiasing: 'TRAA',
 				adaptiveQuality: true,
 				quality: 1,
 				halfResolution: false,
@@ -84,7 +84,9 @@
 
 			const rayStrides = { '1 per 4 pixels': 2, '1 per pixel': 1 };
 			const views = { 'Lit': 0, 'Indirect': 1, 'Irradiance': 2, 'Probes': 3, 'Levels': 4 };
-			const scenes = { 'Sponza': createSponza, 'Courtyard': createCourtyard, 'Cornell Box': createCornellBox, 'Dungeon': createDungeon, 'Hallway': createHallway, 'Emissive Rectangles': createRectangles };
+			const scenes = { 'Sponza': createSponza, 'Sponza (Textures)': createTexturedSponza, 'Courtyard': createCourtyard, 'Cornell Box': createCornellBox, 'Dungeon': createDungeon, 'Hallway': createHallway, 'Emissive Rectangles': createRectangles };
+
+			const TEXTURED_SPONZA_URL = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Sponza/glTF/Sponza.gltf';
 
 			let sponza = null, sky = null, sunControls = [], skyControl = null;
 
@@ -147,7 +149,7 @@
 
 				} ).listen();
 				qualityFolder.add( params, 'secondary' ).name( 'Secondary Bounces' ).onChange( updateCascades );
-				qualityFolder.add( params, 'traa' ).name( 'TRAA' ).onChange( updateOutput );
+				qualityFolder.add( params, 'antialiasing', [ 'TRAA', 'MSAA', 'None' ] ).name( 'Anti-Aliasing' ).onChange( updateOutput );
 
 				const lightingFolder = gui.addFolder( 'Lighting' );
 				lightingFolder.add( params, 'intensity', 0, 4 ).name( 'Indirect' ).onChange( () => cascades.intensity.value = params.intensity );
@@ -207,6 +209,10 @@
 				scene.background = world.background ?? new THREE.Color( 0 );
 				scene.backgroundIntensity = params.sky ? 1 : 0;
 				scene.add( world.root );
+
+				// materials only light themselves, also with the light of the cascades, in scenes with a light
+
+				scene.add( new THREE.AmbientLight( 0x000000 ) );
 
 				const used = new Set();
 				world.root.traverse( ( object ) => object.isMesh || object.isLine ? used.add( object.geometry ).add( object.material ) : used.add( object ) );
@@ -316,10 +322,35 @@
 
 			function updateOutput() {
 
-				// the composite changes when the cascades rebuild their passes for changed options, and TRAA needs the
-				// velocity texture of the G-buffer
+				// with MSAA, the materials light themselves with the cascades in a multisampled pass, else the cascades light
+				// the image of their G-buffer, whose velocity texture TRAA needs, and which the other views need
 
-				cascades.velocity = params.traa;
+				const useMaterials = params.antialiasing === 'MSAA' && params.view === 'Lit';
+				const useTRAA = params.antialiasing === 'TRAA';
+
+				cascades.velocity = useTRAA;
+				cascades.composite = ! useMaterials;
+
+				if ( useMaterials ) {
+
+					scenePass ??= pass( scene, camera, { samples: 4 } );
+
+					// the node changes when the cascades rebuild their passes for changed options
+
+					const irradiance = cascades.getIrradiance();
+
+					if ( irradiance !== compositeNode ) {
+
+						compositeNode = irradiance;
+						scenePass.contextNode = builtinIndirectDiffuseContext( irradiance );
+
+					}
+
+					setOutput( scenePass );
+
+					return;
+
+				}
 
 				const composite = cascades.getCompositeNode();
 
@@ -342,11 +373,15 @@
 
 					traaPass?.beautyNode.dispose();
 					traaPass?.dispose();
-					traaPass = params.traa ? traa( outputNode, cascades.getTextureNode( 'depth' ), cascades.getTextureNode( 'velocity' ), camera ) : null;
+					traaPass = useTRAA ? traa( outputNode, cascades.getTextureNode( 'depth' ), cascades.getTextureNode( 'velocity' ), camera ) : null;
 
 				}
 
-				const output = params.traa ? traaPass : outputNode;
+				setOutput( useTRAA ? traaPass : outputNode );
+
+			}
+
+			function setOutput( output ) {
 
 				if ( renderPipeline.outputNode !== output ) {
 
@@ -568,6 +603,32 @@
 
 			}
 
+			async function createTexturedSponza() {
+
+				// the Sponza of the glTF sample assets: its light takes the colors of the textures, whose means over the
+				// triangles the rays see
+
+				const [ gltf, background ] = await Promise.all( [ new GLTFLoader().loadAsync( TEXTURED_SPONZA_URL ), loadSky() ] );
+
+				gltf.scene.traverse( ( object ) => {
+
+					if ( object.isMesh === true ) object.castShadow = object.receiveShadow = true;
+
+				} );
+
+				const root = new THREE.Group();
+				root.add( gltf.scene );
+
+				const sun = makeSun( root, gltf.scene, new THREE.Vector3( 0.2, 1, 0.1 ) );
+
+				return {
+					root, background, ...sun,
+					camera: new THREE.Vector3( - 9, 1.7, 0.2 ), target: new THREE.Vector3( 4, 3.2, - 0.4 ),
+					levelDistance: 8, fov: 60, exposure: 0.6
+				};
+
+			}
+
 			function makeSun( root, object, toSun, intensity = 10 * Math.PI ) {
 
 				// the sun lights the surfaces directly with a shadow map over the whole scene. The scene does not move,
@@ -727,6 +788,7 @@
 
 				updateOutput();
 				adaptiveQuality.update( cascades );
+				if ( ! cascades.composite ) cascades.update( renderer, scene, camera );
 				renderPipeline.render();
 
 				// the controls show the adaptive quality, unless they were just changed and their handler is still to come
