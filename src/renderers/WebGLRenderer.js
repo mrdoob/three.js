@@ -1518,6 +1518,22 @@ class WebGLRenderer {
 
 		// compileAsync
 
+		function isMaterialReady( material ) {
+
+			const programs = properties.get( material ).programs;
+
+			if ( programs === undefined ) return true; // material has been disposed
+
+			for ( const program of programs.values() ) {
+
+				if ( program.isReady() === false ) return false;
+
+			}
+
+			return true;
+
+		}
+
 		/**
 		 * Asynchronous version of {@link WebGLRenderer#compile}.
 		 *
@@ -1541,19 +1557,13 @@ class WebGLRenderer {
 
 				function checkMaterialsReady() {
 
-					materials.forEach( function ( material ) {
+					for ( const material of materials ) {
 
-						const materialProperties = properties.get( material );
-						const program = materialProperties.currentProgram;
+						// stop waiting for materials that are ready to use or have been disposed
 
-						if ( program === undefined || program.isReady() ) {
+						if ( isMaterialReady( material ) ) materials.delete( material );
 
-							// stop waiting for materials that are ready to use or have been disposed
-							materials.delete( material );
-
-						}
-
-					} );
+					}
 
 					// once the list of compiling materials is empty, call the callback
 
