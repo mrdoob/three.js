@@ -99,6 +99,14 @@ class ClippingContext {
 		this.unionPlanes = [];
 
 		/**
+		 * The id of the clipping context's parent context.
+		 *
+		 * @type {?number}
+		 * @readonly
+		 */
+		this.parentId = null;
+
+		/**
 		 * The version of the clipping context's parent context.
 		 *
 		 * @type {?number}
@@ -182,10 +190,15 @@ class ClippingContext {
 
 		let update = false;
 
-		if ( parentContext.version !== this.parentVersion ) {
+		if ( parentContext.id !== this.parentId || parentContext.version !== this.parentVersion ) {
 
-			this.intersectionPlanes = Array.from( parentContext.intersectionPlanes );
-			this.unionPlanes = Array.from( parentContext.unionPlanes );
+			this.intersectionPlanes.length = 0;
+			this.intersectionPlanes.push( ...parentContext.intersectionPlanes );
+
+			this.unionPlanes.length = 0;
+			this.unionPlanes.push( ...parentContext.unionPlanes );
+
+			this.parentId = parentContext.id;
 			this.parentVersion = parentContext.version;
 
 		}
@@ -257,7 +270,9 @@ class ClippingContext {
 	 */
 	getGroupContext( clippingGroup ) {
 
-		if ( this.shadowPass && ! clippingGroup.clipShadows ) return this;
+		// keep the current context if the group has no clipping planes or if during a shadow pass the group does not clip shadows
+
+		if ( clippingGroup.clippingPlanes.length === 0 || ( this.shadowPass && clippingGroup.clipShadows === false ) ) return this;
 
 		let context = this.clippingGroupContexts.get( clippingGroup );
 
