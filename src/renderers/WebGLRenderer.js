@@ -1146,6 +1146,8 @@ class WebGLRenderer {
 			const shadowMapAutoUpdate = shadowMap.autoUpdate;
 			const shadowMapNeedsUpdate = shadowMap.needsUpdate;
 			const shadowMapType = shadowMap.type;
+			const clearColor = background.getClearColor();
+			const clearAlpha = background.getClearAlpha();
 
 			initGLContext();
 
@@ -1154,6 +1156,7 @@ class WebGLRenderer {
 			shadowMap.autoUpdate = shadowMapAutoUpdate;
 			shadowMap.needsUpdate = shadowMapNeedsUpdate;
 			shadowMap.type = shadowMapType;
+			background.setClearColor( clearColor, clearAlpha );
 
 		}
 
