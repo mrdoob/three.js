@@ -1,5 +1,5 @@
 import { BackSide, Box3, BufferAttribute, BufferGeometry, DepthTexture, EquirectangularReflectionMapping, EquirectangularRefractionMapping, FloatType, FrontSide, GPUTimer, HalfFloatType, Matrix4, NodeMaterial, QuadMesh, ReadbackBuffer, RenderTarget, Sphere, StorageBufferAttribute, StorageTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
-import { Break, Fn, If, LTC_Evaluate, Loop, abs, atan, atomicAdd, atomicLoad, atomicMax, atomicMin, atomicStore, cameraPosition, ceil, clamp, cos, cross, diffuseColor, dot, equirectUV, exp, exp2, float, floatBitsToUint, floor, fract, getDistanceAttenuation, getViewPosition, hash, instanceIndex, int, invocationLocalIndex, isBackgroundDepth, ivec2, ivec3, ivec4, log2, mat3, max, min, mix, mrt, normalWorldGeometry, normalize, output, packHalf2x16, packUnorm2x16, pmremTexture, positionWorld, screenUV, select, sharedUniformGroup, sin, smoothstep, sqrt, step, storage, texture, textureStore, uint, uintBitsToFloat, uniform, uniformArray, unpackHalf2x16, unpackUnorm2x16, uv, uvec2, uvec3, vec2, vec3, vec4, velocity, workgroupArray, workgroupBarrier } from 'three/tsl';
+import { Break, Fn, If, LTC_Evaluate, Loop, abs, atan, atomicAdd, atomicLoad, atomicMax, atomicMin, atomicStore, cameraPosition, ceil, clamp, cos, cross, diffuseColor, dot, equirectUV, exp, exp2, float, floatBitsToUint, floor, fract, getDistanceAttenuation, getViewPosition, hash, instanceIndex, int, invocationLocalIndex, isBackgroundDepth, ivec2, ivec3, ivec4, log2, mat3, max, metalness, min, mix, mrt, normalWorld, normalWorldGeometry, normalize, output, packHalf2x16, packUnorm2x16, pmremTexture, positionWorld, screenUV, select, sharedUniformGroup, sin, smoothstep, sqrt, step, storage, texture, textureStore, uint, uintBitsToFloat, uniform, uniformArray, unpackHalf2x16, unpackUnorm2x16, uv, uvec2, uvec3, vec2, vec3, vec4, velocity, workgroupArray, workgroupBarrier } from 'three/tsl';
 
 import { MeshBVH, SAH } from 'three-mesh-bvh';
 import { BVHComputeData, rayIntersectionResultStruct, rayStruct, wgslTagFn } from 'three-mesh-bvh/webgpu';
@@ -23,6 +23,11 @@ const WORDS = 5;
 // 32 bits: close to the camera, a probe covers thousands of pixels
 
 const MAX_RAYS = 512;
+
+// the rays with which a probe of the finest cascade gets half of its full weight, four times as many per cascade: new
+// probes with few rays count less, but among converged ones, those that cover more pixels do not count more
+
+const CONVERGED_RAYS = 128;
 
 // surfaces select their cells from a point this share of the spacing in front of them: the positions of the
 // G-buffer come from a depth buffer, so a surface on a cell boundary, e.g. a floor at y = 0, would select the
@@ -51,6 +56,12 @@ const MAX_LIGHTS = 256;
 // the share of the light of a hit below which the lights trace their shadow ray only sometimes, see _lightRadiance()
 
 const LIGHT_SHARE = 0.1;
+
+// the words of a triangle in the scene buffer: its material, and with textures the half floats of the means of its
+// diffuse and emissive textures, and the points of a triangle at which they are averaged
+
+const TRIANGLE_WORDS = 4;
+const TEXTURE_SAMPLES = 16;
 
 const _position = /*@__PURE__*/ new Vector3();
 const _direction = /*@__PURE__*/ new Vector3();
@@ -81,7 +92,7 @@ const _size = /*@__PURE__*/ new Vector2();
  * shadow ray occludes, and the irradiance of its secondary probe ("infinite bounces"). A ray adds its radiance to the cascade whose interval holds its hit distance, and its
  * transmittance to the cascades below ("ray splitting").
  * - The bins sum their rays, and decay their sums by `qualityDecay` every frame. The probes count their rays
- * likewise ("quality"), which weighs them in the merge and the final gather.
+ * likewise ("quality"), and probes with few rays weigh less in the merge and the final gather.
  * - The cascades are merged from the coarsest one down, and the probes of the finest one are projected into
  * octahedral maps of their irradiance, which the pixels interpolate.
  *
@@ -89,21 +100,35 @@ const _size = /*@__PURE__*/ new Vector2();
  * and are rebuilt every frame with lock-free insertions by `atomicMin()`, since TSL has no compare-exchange;
  * the probes find their slot of the last frame in the last frame's table. The deposits are summed in fixed
  * point, since WGSL has no float atomics, and the radiance of a ray is clamped to `maxRadiance`. Rays start
- * a share of the probe spacing off the surface, since the G-buffer positions come from a depth buffer.
+ * a share of the probe spacing off the surface, since the G-buffer positions come from a depth buffer. Two changes
+ * lower the error against path tracing: the weights of the probes saturate with their ray counts, see
+ * `CONVERGED_RAYS`, and the bins of the finest cascade keep where in them their light comes from, see
+ * `encodeCentroid()`.
  *
  * The options are properties that can change at any time, they apply in the next `update()`, or before it in
  * `getCompositeNode()`, `getIrradianceNode()` and `getTextureNode()`: the ones of the probe layout and of the
  * levels of detail (`spacing`, `levelDistance`, `levels`, `cascades`, `directions`, `maxProbes`,
  * `orientations`) clear the probes and rebuild the passes, `secondary`, `useQualityWeight`,
- * `velocity` and `useShadowMap` rebuild the passes, the others are uniforms. `velocity` also replaces the G-buffer.
- * Fetch the nodes again after the passes were rebuilt, before `update()`, which renders the G-buffer they read.
+ * `velocity`, `composite` and `useShadowMap` rebuild the passes, the others are uniforms. `velocity` and `composite`
+ * also replace the G-buffer. Fetch the nodes again after the passes were rebuilt, before `update()`, which renders the
+ * G-buffer they read.
+ *
+ * The light reaches the image in one of two ways. `getCompositeNode()` adds it to the lit colors of the G-buffer, for
+ * temporal anti-aliasing. Or the materials light themselves with `getIrradiance()` while the scene renders again, e.g.
+ * in a multisampled pass, which applies it in their own lighting:
+ * ```js
+ * const cascades = new RealtimeRadianceCascades( { composite: false } );
+ * const scenePass = pass( scene, camera, { samples: 4 } );
+ * scenePass.contextNode = builtinIndirectDiffuseContext( cascades.getIrradiance() );
+ * ```
  *
  * The geometry of the scene is static, see `setScene()` and `setSceneData()`. The camera, the lights and the colors
  * of the materials can change every frame: the sun, see `sun`, and the visible point, spot and rect area lights of
  * the scene of `update()`, at most 256 of each. The direct light of the analytic lights is left to the materials of
  * the G-buffer, the cascades add its bounces; emissive surfaces and the sky, an equirectangular or cube texture in
  * `scene.background`, light the scene only through the cascades. The rays see the colors and the emissive colors of
- * the materials, not their texture maps. Meshes parented to a light, e.g. its helper or bulb, are left out, and the
+ * the materials, times the mean of their `map`, `metalnessMap`, `emissiveMap` and vertex colors over each triangle, which
+ * `setScene()` takes once: large triangles bounce one color. Meshes parented to a light, e.g. its helper or bulb, are left out, and the
  * shadow rays see every other mesh, so a light inside a closed mesh does not bounce.
  *
  * A hit that the lights reach traces a shadow ray to one of them, and every hit weighs all of them. Point and spot
@@ -141,8 +166,8 @@ class RealtimeRadianceCascades {
 	 * @param {boolean} [options.secondary=true] - Whether the hits of the rays get the light of secondary probes.
 	 * @param {number} [options.qualityDecay=0.97] - The factor of the sums of the bins and of the ray counts of the probes per frame.
 	 * @param {number} [options.minDirectionWeight=2] - The sums of a bin with at most this many rays do not decay.
-	 * @param {boolean} [options.useQualityWeight=true] - Whether the probes are weighted by their ray counts in the merge and the
-	 * final gather.
+	 * @param {boolean} [options.useQualityWeight=true] - Whether probes with few rays weigh less in the merge and the final
+	 * gather.
 	 * @param {number} [options.maxLifetime=1] - The frames a primary probe lives after a ray of a pixel was deposited into it.
 	 * @param {boolean} [options.orientations=false] - Whether the probes of a cell are split by the dominant axis of the normals, so
 	 * that e.g. a floor and a wall meeting in a cell do not share probes. chandra does not split them.
@@ -153,13 +178,15 @@ class RealtimeRadianceCascades {
 	 * @param {boolean} [options.velocity=false] - Whether the G-buffer has a velocity texture, e.g. for {@link TRAANode}. TRAA jitters
 	 * the camera in the render pipeline, so call `update()` there too, e.g. from `OnBeforeFrameUpdate()` in a `Fn()` that
 	 * returns the composite.
+	 * @param {boolean} [options.composite=true] - Whether the G-buffer has the lit and the diffuse color that `getCompositeNode()`
+	 * reads. Without them, it is a cheaper pre-pass, for materials that light themselves with `getIrradiance()`.
 	 * @param {boolean} [options.useShadowMap=true] - Whether the hits read the light of the sun from its shadow map, where the map
 	 * covers them, instead of tracing a shadow ray. The sun must cast shadows.
 	 * @param {number} [options.quality=1] - The share of the rays and the fineness of the probes, from 0 to 1, see `quality`.
 	 * @param {boolean} [options.halfResolution=false] - Whether the pixels interpolate the light of a grid of 2x2 pixels, see `halfResolution`.
 	 * @param {?Vector2} [options.renderSize=null] - The size of the G-buffer in pixels, or null for the drawing buffer's, see `renderSize`.
 	 */
-	constructor( { spacing = 0.0625, levelDistance = 4, levels = 16, blendingRadius = 1.1, cascades = 4, directions = 4, maxProbes = 32768, rayStride = 1, secondary = true, qualityDecay = 0.97, minDirectionWeight = 2, useQualityWeight = true, maxLifetime = 1, secondaryLifetime = 10, orientations = false, maxRadiance = 500, adaptiveLOD = true, velocity = false, useShadowMap = true, quality = 1, halfResolution = false, renderSize = null, useHalfFloat = true, useDenseHits = true, useCompactProbes = false, useClusteredBVH = false } = {} ) {
+	constructor( { spacing = 0.0625, levelDistance = 4, levels = 16, blendingRadius = 1.1, cascades = 4, directions = 4, maxProbes = 32768, rayStride = 1, secondary = true, qualityDecay = 0.97, minDirectionWeight = 2, useQualityWeight = true, maxLifetime = 1, secondaryLifetime = 10, orientations = false, maxRadiance = 500, adaptiveLOD = true, velocity = false, composite = true, useShadowMap = true, quality = 1, halfResolution = false, renderSize = null, useHalfFloat = true, useDenseHits = true, useCompactProbes = false, useClusteredBVH = false } = {} ) {
 
 		this._blendingOctaves = uniform( 0 );
 		this._maxLifetime = uniform( 1, 'uint' );
@@ -180,6 +207,7 @@ class RealtimeRadianceCascades {
 		this.orientations = orientations;
 		this.adaptiveLOD = adaptiveLOD;
 		this.velocity = velocity;
+		this.composite = composite;
 		this.useShadowMap = useShadowMap;
 		this.useHalfFloat = useHalfFloat;
 		this.useDenseHits = useDenseHits;
@@ -351,6 +379,7 @@ class RealtimeRadianceCascades {
 		this._materials = [];
 		this._materialData = null;
 		this._triangleOffset = 0;
+		this._triangleWords = 1;
 		this._trace = null;
 		this._faceNormal = null;
 		this._visibility = null;
@@ -359,13 +388,14 @@ class RealtimeRadianceCascades {
 		this._environmentRotation = uniform( new Matrix4() );
 		this._skyTarget = null;
 		this._gbuffer = null;
-		this._gbuffers = [ null, null ];
-		this._mrts = [ null, null ];
+		this._gbuffers = [ null, null, null, null ];
+		this._mrts = [ null, null, null, null ];
 		this._hits = null;
 		this._kernels = null;
 		this._frameKernels = null;
 		this._compositeNode = null;
 		this._irradianceNode = null;
+		this._surfaceIrradianceNode = null;
 		this._layout = null;
 		this._buffers = [];
 		this._bufferKey = null;
@@ -528,7 +558,8 @@ class RealtimeRadianceCascades {
 
 	/**
 	 * Builds the BVH of the visible meshes of a scene, which the rays trace, and takes the sky from its background.
-	 * Call it again after changing the geometry or assigning other materials, their colors are read every frame.
+	 * Call it again after changing the geometry or the textures or assigning other materials, whose textures must have
+	 * loaded. The colors of the materials are read every frame.
 	 *
 	 * @param {WebGPURenderer} renderer - The renderer.
 	 * @param {Scene} scene - The scene.
@@ -613,6 +644,7 @@ class RealtimeRadianceCascades {
 		this._materials = materials.slice();
 		this._materialData = materialData;
 		this._triangleOffset = offset;
+		this._triangleWords = 1;
 		this._clusteredTrace = true;
 
 		const sphere = new Box3().setFromObject( scene ).getBoundingSphere( new Sphere() );
@@ -632,9 +664,9 @@ class RealtimeRadianceCascades {
 	 * @param {Object} data - The triangles.
 	 * @param {BufferGeometry} data.geometry - The triangles in world space, one per three vertices: a non-indexed
 	 * geometry, or one whose index was the identity before its BVH sorted it. Its `boundsTree`, a `MeshBVH`, is built
-	 * if it has none.
+	 * if it has none. Materials with textures or vertex colors need its `uv` (`uv1`, ...) and `color` attributes.
 	 * @param {Array<Material>} data.materials - The materials, which the rays see as in `setScene()`. Objects with the
-	 * `color`, `emissive`, `emissiveIntensity`, `metalness` and `side` of a material will do.
+	 * `color`, `emissive`, `emissiveIntensity`, `metalness` and `side` of a material will do, and its textures.
 	 * @param {?(Array<number>|Uint8Array|Uint16Array|Uint32Array)} [data.materialIndices=null] - The index of the
 	 * material of each triangle, or null for the first material.
 	 * @param {?Scene} [scene=null] - The scene whose background is the sky.
@@ -652,23 +684,29 @@ class RealtimeRadianceCascades {
 		const bvh = new BVHComputeData( geometry, { attributes: { position: 'vec4f' } } );
 		await bvh.update();
 
-		// one buffer, which saves a binding: the materials as the bits of floats, see materialEntry(), then the
-		// material of each triangle
+		// one buffer, which saves a binding: the materials as the bits of floats, see materialEntry(), then the words of
+		// each triangle, only its material if there are no textures
 
+		const textured = materials.some( ( material ) => surfaceTextures( material, geometry ) !== null );
+		const triangleWords = textured ? TRIANGLE_WORDS : 1;
+		const triangleCount = geometry.getAttribute( 'position' ).count / 3;
 		const offset = materials.length * 8;
-		const sceneArray = new Uint32Array( offset + Math.max( geometry.getAttribute( 'position' ).count / 3, 1 ) );
+		const sceneArray = new Uint32Array( offset + Math.max( triangleCount, 1 ) * triangleWords );
 		const materialData = new Float32Array( sceneArray.buffer, 0, offset );
 
 		materials.forEach( ( material, i ) => materialEntry( material, materialData.subarray( i * 8, i * 8 + 8 ) ) );
 
-		if ( materialIndices !== null ) sceneArray.set( materialIndices, offset );
+		if ( materialIndices !== null ) for ( let i = 0; i < triangleCount; i ++ ) sceneArray[ offset + i * triangleWords ] = materialIndices[ i ];
 
 		this._bvh = bvh;
 		this._sceneData = storage( new StorageBufferAttribute( sceneArray, 1 ), 'uint' ).toReadOnly();
 		this._materials = materials.slice();
 		this._materialData = materialData;
 		this._triangleOffset = offset;
+		this._triangleWords = triangleWords;
 		this._clusteredTrace = false;
+
+		if ( textured ) this._averageTextures( renderer, geometry, materials, materialIndices );
 
 		this._createTrace( geometry.boundsTree.getBoundingBox( new Box3() ).getBoundingSphere( new Sphere() ) );
 		this._createSky( renderer );
@@ -701,8 +739,8 @@ class RealtimeRadianceCascades {
 	}
 
 	/**
-	 * Returns a texture of the G-buffer: `'output'`, `'albedo'`, `'normal'`, `'depth'` or, with `velocity`,
-	 * `'velocity'`, e.g. for {@link TRAANode}.
+	 * Returns a texture of the G-buffer: `'normal'`, `'depth'`, with `composite` `'output'` and `'albedo'`, or with
+	 * `velocity` `'velocity'`, e.g. for {@link TRAANode}.
 	 *
 	 * @param {string} name - The name of the texture.
 	 * @return {TextureNode} The texture.
@@ -711,11 +749,49 @@ class RealtimeRadianceCascades {
 
 		this._applyChanges();
 
-		if ( name === 'velocity' && ! this.velocity ) throw new Error( 'THREE.RealtimeRadianceCascades: The G-buffer has a velocity texture only with the velocity option.' );
-
 		const gbuffer = this._getGBuffer( 1, 1 );
+		const map = name === 'depth' ? gbuffer.depthTexture : gbuffer.textures.find( ( map ) => map.name === name );
 
-		return texture( name === 'depth' ? gbuffer.depthTexture : gbuffer.textures.find( ( map ) => map.name === name ) );
+		if ( map === undefined ) throw new Error( `THREE.RealtimeRadianceCascades: The G-buffer has no ${ name } texture with these options, see velocity and composite.` );
+
+		return texture( map );
+
+	}
+
+	/**
+	 * Returns the node of the indirect light at a surface, by default the fragment of the material that uses it, e.g. for
+	 * `builtinIndirectDiffuseContext()`: the irradiance times `intensity`, and 1, or 0 where no probe holds light, e.g.
+	 * on transparent surfaces, which are not in the G-buffer. The materials scale it by their own diffuse color, so that
+	 * metals and unlit materials get none, and their normal maps shade it.
+	 *
+	 * Surfaces only have probes where the camera of `update()` sees them. The renderer only lights materials in scenes with
+	 * a light: a scene that only emissive surfaces or the sky light needs one, e.g. a black `AmbientLight`.
+	 *
+	 * @param {Node<vec3>} [position=positionWorld] - The world position.
+	 * @param {?Node<vec3>} [normal=null] - The world normal of the surface, which selects the probes, by default the one of
+	 * the geometry on the side of the visible face.
+	 * @param {Node<vec3>} [shadingNormal=normalWorld] - The world normal that the light is gathered around.
+	 * @return {Node<vec4>} The irradiance and its coverage.
+	 */
+	getIrradiance( position = positionWorld, normal = null, shadingNormal = normalWorld ) {
+
+		this._applyChanges();
+
+		const isDefault = position === positionWorld && normal === null && shadingNormal === normalWorld;
+
+		if ( isDefault && this._surfaceIrradianceNode !== null ) return this._surfaceIrradianceNode;
+
+		const irradiance = Fn( () => {
+
+			const light = this._gather( vec3( position ).toVar(), vec3( normal ?? visibleNormal() ).toVar(), normalize( shadingNormal ).toVar() ).toVar();
+
+			return vec4( light.rgb.mul( this.intensity.mul( Math.PI ) ), light.w.greaterThan( 0 ) );
+
+		} )();
+
+		if ( isDefault ) this._surfaceIrradianceNode = irradiance;
+
+		return irradiance;
 
 	}
 
@@ -732,9 +808,9 @@ class RealtimeRadianceCascades {
 
 		if ( this._irradianceNode ) return this._irradianceNode;
 
-		const gbuffer = this._getGBuffer( 1, 1 );
-		const normalMap = texture( gbuffer.textures[ 2 ] );
-		const depthMap = texture( gbuffer.depthTexture );
+		const normalMap = this.getTextureNode( 'normal' );
+		const albedoMap = this.composite ? this.getTextureNode( 'albedo' ) : null;
+		const depthMap = this.getTextureNode( 'depth' );
 
 		const shadeMap = texture( this._shadeTexture );
 
@@ -746,7 +822,9 @@ class RealtimeRadianceCascades {
 			If( isBackgroundDepth( depth ).not(), () => {
 
 				const position = this._worldPosition( screenUV, depth ).toVar();
-				const normal = this._facingNormal( normalMap.sample( screenUV ).xyz ).toVar();
+				const normalTexel = normalMap.sample( screenUV ).toVar();
+				const normal = this._facingNormal( normalTexel.xyz ).toVar();
+				const shadingNormal = normal.toVar();
 				const shading = this._shading;
 				const grid = screenUV.mul( this._resolution ).div( shading.x ).sub( 0.5 ).toVar();
 				const sum = vec4( 0 ).toVar();
@@ -777,6 +855,12 @@ class RealtimeRadianceCascades {
 
 					}
 
+				} ).Else( () => {
+
+					// the light around the normal of the material, e.g. of its normal map, see _getGBuffer()
+
+					if ( albedoMap !== null ) shadingNormal.assign( octahedralDecode( vec2( normalTexel.w, albedoMap.sample( screenUV ).w ) ) );
+
 				} );
 
 				// a pixel of fine cells, or unlike the points around it, e.g. of a thin object, gathers its own light, or else
@@ -788,7 +872,7 @@ class RealtimeRadianceCascades {
 
 				} ).Else( () => {
 
-					const light = this._gather( position, normal ).toVar();
+					const light = this._gather( position, normal, shadingNormal ).toVar();
 
 					result.assign( select( light.w.greaterThan( 0 ), light.rgb, plain.rgb.div( plain.w.max( 1e-5 ) ) ) );
 
@@ -808,7 +892,7 @@ class RealtimeRadianceCascades {
 
 	/**
 	 * Returns the node that composites the lit scene and the indirect light, e.g. for the `outputNode` of a
-	 * {@link RenderPipeline}.
+	 * {@link RenderPipeline}. Needs `composite`.
 	 *
 	 * @return {Node<vec4>} The composite.
 	 */
@@ -818,11 +902,10 @@ class RealtimeRadianceCascades {
 
 		if ( this._compositeNode ) return this._compositeNode;
 
-		const gbuffer = this._getGBuffer( 1, 1 );
-		const color = texture( gbuffer.textures[ 0 ] );
-		const albedo = texture( gbuffer.textures[ 1 ] );
-		const normalMap = texture( gbuffer.textures[ 2 ] );
-		const depthMap = texture( gbuffer.depthTexture );
+		const color = this.getTextureNode( 'output' );
+		const albedo = this.getTextureNode( 'albedo' );
+		const normalMap = this.getTextureNode( 'normal' );
+		const depthMap = this.getTextureNode( 'depth' );
 		const irradiance = this.getIrradianceNode();
 
 		this._compositeNode = Fn( () => {
@@ -1221,7 +1304,7 @@ class RealtimeRadianceCascades {
 	_applyChanges() {
 
 		const bufferKey = [ this.spacing, this.levelDistance, this.levels, this.cascades, this.directions, this.maxProbes, this.orientations, this.useHalfFloat, this.useCompactProbes ].join();
-		const kernelKey = [ bufferKey, this.secondary, this.useQualityWeight, this.velocity, this.useDenseHits ].join();
+		const kernelKey = [ bufferKey, this.secondary, this.useQualityWeight, this.velocity, this.composite, this.useDenseHits ].join();
 
 		if ( kernelKey === this._kernelKey ) return;
 
@@ -1244,12 +1327,11 @@ class RealtimeRadianceCascades {
 
 		}
 
-		// the passes and the composite read the textures of the G-buffer, which has a velocity texture or not
+		// the passes and the composite read the textures of the G-buffer, which depend on velocity and composite: the
+		// G-buffers of the other options stay, so that the render objects of the scene for them do too, but the textures of
+		// the one that is not used are freed
 
-		// the G-buffers with and without the velocity stay, so that the render objects of the scene for them do too,
-		// but the textures of the one that is not used are freed
-
-		if ( this._gbuffer !== null && this._gbuffer.textures.length !== ( this.velocity ? 4 : 3 ) ) {
+		if ( this._gbuffer !== null && this._gbuffer !== this._gbuffers[ this._gbufferIndex() ] ) {
 
 			this._gbuffer.dispose();
 			this._gbuffer = null;
@@ -1257,7 +1339,7 @@ class RealtimeRadianceCascades {
 		}
 
 		this._disposeKernels();
-		this._compositeNode = this._irradianceNode = null;
+		this._compositeNode = this._irradianceNode = this._surfaceIrradianceNode = null;
 		this._kernelKey = kernelKey;
 
 	}
@@ -1443,12 +1525,19 @@ class RealtimeRadianceCascades {
 
 	}
 
+	/**
+	 * The merged radiance of a bin, and where in it its light comes from, see `encodeCentroid()`.
+	 *
+	 * @private
+	 */
 	_readMerged( index ) {
 
 		if ( this.useHalfFloat ) {
 
 			const base = uint( index ).mul( 2 ).toVar();
-			return vec4( unpackHalf2x16( this._merged.element( base ) ), unpackHalf2x16( this._merged.element( base.add( 1 ) ) ) );
+			const last = this._merged.element( base.add( 1 ) ).toVar();
+
+			return vec4( unpackHalf2x16( this._merged.element( base ) ), unpackHalf2x16( last ).x, float( last.shiftRight( uint( 16 ) ) ) );
 
 		}
 
@@ -1456,14 +1545,20 @@ class RealtimeRadianceCascades {
 
 	}
 
+	/**
+	 * Stores the merged radiance of a bin and its encoded centroid.
+	 *
+	 * @private
+	 */
 	_writeMerged( index, value ) {
 
 		if ( this.useHalfFloat ) {
 
 			const base = uint( index ).mul( 2 ).toVar();
-			const v = clamp( value, 0, 65504 ).toVar();
-			this._merged.element( base ).assign( packHalf2x16( v.xy ) );
-			this._merged.element( base.add( 1 ) ).assign( packHalf2x16( v.zw ) );
+			const v = value.toVar();
+			const radiance = clamp( v.xyz, 0, 65504 ).toVar();
+			this._merged.element( base ).assign( packHalf2x16( radiance.xy ) );
+			this._merged.element( base.add( 1 ) ).assign( packHalf2x16( vec2( radiance.z, 0 ) ).bitOr( uint( v.w ).shiftLeft( uint( 16 ) ) ) );
 
 		} else {
 
@@ -1542,6 +1637,21 @@ class RealtimeRadianceCascades {
 	}
 
 	/**
+	 * The weight of the probe in a slot of a cascade by its ray count, see `useQualityWeight` and `CONVERGED_RAYS`.
+	 *
+	 * @private
+	 */
+	_confidence( n, slot ) {
+
+		if ( this.useQualityWeight === false ) return float( 1 );
+
+		const quality = this._float( 'quality', slot ).toVar();
+
+		return quality.div( quality.add( CONVERGED_RAYS * 4 ** n ) );
+
+	}
+
+	/**
 	 * Stores the quality of the probe in a slot, or the weight of the fluence of a bin.
 	 *
 	 * @private
@@ -1549,6 +1659,18 @@ class RealtimeRadianceCascades {
 	_setFloat( name, index, value ) {
 
 		this._words.element( uint( index ).add( this._ranges[ name ] ) ).assign( floatBitsToUint( float( value ) ) );
+
+	}
+
+	/**
+	 * The index of the G-buffer for the options.
+	 *
+	 * @private
+	 * @return {number} The index.
+	 */
+	_gbufferIndex() {
+
+		return ( this.velocity ? 1 : 0 ) + ( this.composite ? 2 : 0 );
 
 	}
 
@@ -1561,7 +1683,7 @@ class RealtimeRadianceCascades {
 
 		if ( this._gbuffer !== null ) return this._gbuffer;
 
-		const index = this.velocity ? 1 : 0;
+		const index = this._gbufferIndex();
 
 		if ( this._gbuffers[ index ] !== null ) {
 
@@ -1571,30 +1693,38 @@ class RealtimeRadianceCascades {
 
 		}
 
-		const gbuffer = new RenderTarget( width, height, { count: this.velocity ? 4 : 3, type: HalfFloatType } );
-		gbuffer.textures[ 0 ].name = 'output';
-		gbuffer.textures[ 1 ].name = 'albedo';
-		gbuffer.textures[ 2 ].name = 'normal';
-		if ( this.velocity ) gbuffer.textures[ 3 ].name = 'velocity';
-		gbuffer.depthTexture = new DepthTexture( width, height, FloatType );
+		// the composite also needs the lit color, and the share of the light that the surface reflects diffusely: none for
+		// unlit materials and metals. The alphas hold the normal of the material, whose normal map shades the light
 
-		// the vertex normal on the side of the visible face, the flat normal of the triangle towards the camera: the back
-		// faces of double sided materials and normals against the winding are flipped, but not smooth normals that point
-		// a little away from the camera at grazing angles. Zero normals, which normalize to NaN, take the flat normal
+		const outputs = {};
 
-		const flat = cross( positionWorld.dFdx(), positionWorld.dFdy() );
-		const facing = select( dot( flat, cameraPosition.sub( positionWorld ) ).lessThan( 0 ), flat.negate(), flat );
-		const oriented = select( dot( normalWorldGeometry, facing ).lessThan( 0 ), normalWorldGeometry.negate(), normalWorldGeometry );
-		const normal = select( dot( normalWorldGeometry, normalWorldGeometry ).greaterThan( 0.25 ), oriented, normalize( facing ) );
+		if ( this.composite ) {
 
-		this._gbuffer = gbuffer;
+			const shadingNormal = octahedralEncode( normalWorld );
+			const diffuse = Fn( ( { material } ) => isUnlit( material ) ? vec3( 0 ) : diffuseColor.rgb.mul( metalness.oneMinus() ) )();
+
+			outputs.output = output;
+			outputs.albedo = vec4( diffuse, shadingNormal.y );
+			outputs.normal = vec4( visibleNormal(), shadingNormal.x );
+
+		} else {
+
+			outputs.normal = vec4( visibleNormal(), 1 );
+
+		}
+
 		// the velocity needs the transforms of the last frame of every object, so it is only there on request
 
-		const outputs = { output, albedo: vec4( diffuseColor.rgb, 1 ), normal: vec4( normal, 1 ) };
 		if ( this.velocity ) outputs.velocity = velocity;
 
+		const names = Object.keys( outputs );
+		const gbuffer = new RenderTarget( width, height, { count: names.length, type: HalfFloatType } );
+
+		names.forEach( ( name, i ) => gbuffer.textures[ i ].name = name );
+		gbuffer.depthTexture = new DepthTexture( width, height, FloatType );
+
+		this._gbuffer = this._gbuffers[ index ] = gbuffer;
 		this._mrt = this._mrts[ index ] = mrt( outputs );
-		this._gbuffers[ index ] = gbuffer;
 
 		return gbuffer;
 
@@ -1707,6 +1837,24 @@ class RealtimeRadianceCascades {
 
 		const vertexCount = triangleCount * 3;
 		const positions = new Float32Array( vertexCount * 3 );
+		const attributes = {};
+
+		// the texture coordinates and vertex colors that the materials use, zero and white for the meshes without them
+
+		for ( const { object, materialIndex } of meshes ) {
+
+			for ( const name of surfaceAttributes( materials[ materialIndex ] ) ) {
+
+				if ( object.geometry.hasAttribute( name ) && attributes[ name ] === undefined ) {
+
+					attributes[ name ] = name === 'color' ? new Float32Array( vertexCount * 4 ).fill( 1 ) : new Float32Array( vertexCount * 2 );
+
+				}
+
+			}
+
+		}
+
 		const indexArray = new Uint32Array( vertexCount );
 		const materialIndices = new Uint32Array( triangleCount );
 
@@ -1722,6 +1870,27 @@ class RealtimeRadianceCascades {
 			const flipped = object.matrixWorld.determinant() < 0;
 			const o1 = flipped ? 2 : 1;
 			const o2 = flipped ? 1 : 2;
+
+			for ( const name in attributes ) {
+
+				const attribute = object.geometry.getAttribute( name );
+
+				if ( attribute === undefined ) continue;
+
+				const target = attributes[ name ];
+				const size = name === 'color' ? 4 : 2;
+				const components = Math.min( size, attribute.itemSize );
+
+				for ( let i = start, v = tOffset * 3; i < end; i ++, v ++ ) {
+
+					const corner = ( i - start ) % 3;
+					const vertex = i - corner + ( corner === 0 ? 0 : corner === 1 ? o1 : o2 );
+
+					for ( let k = 0; k < components; k ++ ) target[ v * size + k ] = attribute.getComponent( index !== null ? index.getX( vertex ) : vertex, k );
+
+				}
+
+			}
 
 			for ( let i = start; i < end; i += 3 ) {
 
@@ -1750,7 +1919,164 @@ class RealtimeRadianceCascades {
 		geometry.setAttribute( 'position', new BufferAttribute( positions, 3 ) );
 		geometry.setIndex( new BufferAttribute( indexArray, 1 ) );
 
+		for ( const name in attributes ) geometry.setAttribute( name, new BufferAttribute( attributes[ name ], name === 'color' ? 4 : 2 ) );
+
 		return { geometry, materials, materialIndices };
+
+	}
+
+	/**
+	 * Writes the means of the textures of the materials and of the vertex colors over each triangle into the scene
+	 * buffer: the diffuse reflectance, without the share that metals do not reflect diffusely, and the emission. The GPU
+	 * samples the textures, so they can have any format, in mipmaps whose texels are as large as a sample's share of the
+	 * triangle.
+	 *
+	 * @private
+	 * @param {WebGPURenderer} renderer - The renderer.
+	 * @param {BufferGeometry} geometry - The triangles, see `setSceneData()`.
+	 * @param {Array<Material>} materials - The materials.
+	 * @param {?(Array<number>|Uint8Array|Uint16Array|Uint32Array)} materialIndices - The material of each triangle.
+	 */
+	_averageTextures( renderer, geometry, materials, materialIndices ) {
+
+		// a pass per set of textures, over the triangles that have them, which are listed one set after the other
+
+		const triangleCount = geometry.getAttribute( 'position' ).count / 3;
+		const sets = new Map();
+		const setOf = materials.map( ( material ) => {
+
+			const textures = surfaceTextures( material, geometry );
+			const key = textures !== null ? Object.values( textures ).map( ( value ) => value?.isTexture ? value.uuid : value ).join() : '';
+
+			if ( sets.has( key ) === false ) sets.set( key, { textures: textures ?? {}, count: 0, first: 0 } );
+
+			return sets.get( key );
+
+		} );
+
+		const setOfTriangle = ( i ) => setOf[ materialIndices !== null ? materialIndices[ i ] : 0 ];
+
+		for ( let i = 0; i < triangleCount; i ++ ) setOfTriangle( i ).count ++;
+
+		let first = 0;
+
+		for ( const set of sets.values() ) {
+
+			set.first = first;
+			first += set.count;
+			set.count = 0;
+
+		}
+
+		const list = new Uint32Array( triangleCount );
+
+		for ( let i = 0; i < triangleCount; i ++ ) {
+
+			const set = setOfTriangle( i );
+
+			list[ set.first + set.count ++ ] = i;
+
+		}
+
+		const buffers = new Map();
+		const bufferOf = ( name, size ) => {
+
+			if ( buffers.has( name ) === false ) {
+
+				const array = name === '' ? list : floatsOf( geometry.getAttribute( name ), size );
+
+				buffers.set( name, storage( new StorageBufferAttribute( array, size ), size === 1 ? 'uint' : `vec${ size }`, array.length / size ).toReadOnly() );
+
+			}
+
+			return buffers.get( name );
+
+		};
+
+		const sceneData = storage( this._sceneData.value, 'uint' );
+		const passes = [];
+
+		for ( const { textures, first, count } of sets.values() ) {
+
+			if ( count === 0 ) continue;
+
+			const { map, metalnessMap, emissiveMap, vertexColors, metalness = 0, unlit, cutout } = textures;
+			const start = uniform( first, 'uint' );
+
+			passes.push( Fn( () => {
+
+				const triangle = bufferOf( '', 1 ).element( instanceIndex.add( start ) ).toVar();
+				const vertices = [ 0, 1, 2 ].map( ( k ) => triangle.mul( 3 ).add( k ) );
+				const diffuse = vec4( 0 ).toVar();
+				const emission = vec3( 0 ).toVar();
+
+				// the samples of a texture: the mipmap whose texels are as large as the area of a sample
+
+				const samplerOf = ( value ) => {
+
+					if ( ! value ) return () => vec4( 1 );
+
+					if ( value.matrixAutoUpdate === true ) value.updateMatrix();
+
+					const matrix = uniform( value.matrix );
+					const node = texture( value );
+					const [ a, b, c ] = vertices.map( ( vertex ) => matrix.mul( vec3( bufferOf( uvName( value ), 2 ).element( vertex ), 1 ) ).xy.toVar() );
+					const size = vec2( node.size( int( 0 ) ) ).toVar();
+					const e1 = b.sub( a ).mul( size ).toVar(), e2 = c.sub( a ).mul( size ).toVar();
+					const level = log2( abs( e1.x.mul( e2.y ).sub( e1.y.mul( e2.x ) ) ).mul( 0.5 / TEXTURE_SAMPLES ).max( 1 ) ).mul( 0.5 ).toVar();
+
+					return ( u, v ) => node.sample( a.add( b.sub( a ).mul( u ) ).add( c.sub( a ).mul( v ) ) ).level( level );
+
+				};
+
+				const color = samplerOf( map ), metal = samplerOf( metalnessMap ), emissive = samplerOf( emissiveMap );
+
+				Loop( { start: uint( 0 ), end: uint( TEXTURE_SAMPLES ), type: 'uint', condition: '<' }, ( { i } ) => {
+
+					// the points of the R2 sequence in the unit square, folded into the triangle
+
+					const point = fract( vec2( float( i.mul( R2[ 0 ] ) ), float( i.mul( R2[ 1 ] ) ) ).mul( 2 ** - 32 ).add( 0.5 / TEXTURE_SAMPLES ) ).toVar();
+
+					point.assign( select( point.x.add( point.y ).greaterThan( 1 ), point.oneMinus(), point ) );
+
+					const value = color( point.x, point.y ).toVar();
+
+					// the color of the transparent texels of a cutout does not show
+
+					diffuse.addAssign( vec4( value.rgb.mul( metal( point.x, point.y ).b.mul( metalness ).oneMinus() ), 1 ).mul( cutout ? value.a : 1 ) );
+					emission.addAssign( emissive( point.x, point.y ).rgb );
+
+				} );
+
+				diffuse.divAssign( diffuse.w.max( 1e-4 ) );
+				emission.divAssign( TEXTURE_SAMPLES );
+
+				if ( vertexColors ) {
+
+					const [ a, b, c ] = vertices.map( ( vertex ) => bufferOf( 'color', 4 ).element( vertex ).rgb );
+
+					diffuse.rgb.mulAssign( a.add( b ).add( c ).div( 3 ) );
+
+				}
+
+				// unlit surfaces emit their color
+
+				if ( unlit ) emission.assign( diffuse.rgb );
+
+				const target = triangle.mul( TRIANGLE_WORDS ).add( this._triangleOffset + 1 ).toVar();
+
+				sceneData.element( target ).assign( packHalf2x16( diffuse.xy ) );
+				sceneData.element( target.add( 1 ) ).assign( packHalf2x16( vec2( diffuse.z, emission.x ) ) );
+				sceneData.element( target.add( 2 ) ).assign( packHalf2x16( emission.yz ) );
+
+			} )().compute( count ).setName( 'RC.AverageTextures' ) );
+
+		}
+
+		renderer.compute( passes );
+
+		for ( const pass of passes ) pass.dispose();
+		for ( const buffer of buffers.values() ) buffer.value.dispose();
 
 	}
 
@@ -1874,16 +2200,27 @@ class RealtimeRadianceCascades {
 	_hitMaterial( hit ) {
 
 		const data = this._sceneData;
-		const raw = data.element( uint( abs( hit.z ) ).add( this._triangleOffset - 1 ) ).toVar();
+		const triangle = uint( abs( hit.z ) ).sub( 1 ).mul( this._triangleWords ).add( this._triangleOffset ).toVar();
+		const raw = data.element( triangle ).toVar();
 		const entry = ( this._clusteredTrace ? raw.bitAnd( 0x7fffffff ) : raw ).mul( 8 ).toVar();
 		const word = ( i ) => uintBitsToFloat( data.element( entry.add( i ) ) );
 		const isBack = this._clusteredTrace ? hit.z.lessThan( 0 ).notEqual( raw.shiftRight( 31 ).notEqual( 0 ) ) : hit.z.lessThan( 0 );
 
-		return {
-			facing: select( isBack, word( 7 ), word( 3 ) ),
-			albedo: vec3( word( 0 ), word( 1 ), word( 2 ) ),
-			emission: vec3( word( 4 ), word( 5 ), word( 6 ) )
-		};
+		const albedo = vec3( word( 0 ), word( 1 ), word( 2 ) ).toVar();
+		const emission = vec3( word( 4 ), word( 5 ), word( 6 ) ).toVar();
+
+		if ( this._triangleWords === TRIANGLE_WORDS ) {
+
+			// the means of the textures over the triangle, see _averageTextures()
+
+			const [ a, b, c ] = [ 1, 2, 3 ].map( ( i ) => unpackHalf2x16( data.element( triangle.add( i ) ) ).toVar() );
+
+			albedo.mulAssign( vec3( a, b.x ) );
+			emission.mulAssign( vec3( b.y, c ) );
+
+		}
+
+		return { facing: select( isBack, word( 7 ), word( 3 ) ), albedo, emission };
 
 	}
 
@@ -2144,10 +2481,10 @@ class RealtimeRadianceCascades {
 	 */
 	_pixelSurface( pixel ) {
 
-		const depth = texture( this._gbuffer.depthTexture ).load( pixel ).x.toVar();
+		const depth = this.getTextureNode( 'depth' ).load( pixel ).x.toVar();
 		const uv = vec2( pixel ).add( 0.5 ).div( this._resolution.xy );
 		const position = this._worldPosition( uv, depth ).toVar();
-		const normal = this._facingNormal( texture( this._gbuffer.textures[ 2 ] ).load( pixel ).xyz ).toVar();
+		const normal = this._facingNormal( this.getTextureNode( 'normal' ).load( pixel ).xyz ).toVar();
 
 		return { valid: isBackgroundDepth( depth ).not(), position, normal };
 
@@ -2440,15 +2777,16 @@ class RealtimeRadianceCascades {
 	 * The average radiance over the cosine lobe of a normal at a position: the octahedral irradiance maps of the
 	 * probes of the finest cascade around it, weighted by their trilinear weights and their ray counts, within each
 	 * level of detail, then blended by the weights of the levels (`shade_optimized_32()` in chandra, which weights the
-	 * levels by their ray counts too), and the weight of the levels with probes, 0 without any.
+	 * levels by their ray counts too), and the weight of the levels with probes, 0 without any. The normal of the surface
+	 * selects the probes, the shading normal the light.
 	 *
 	 * @private
 	 */
-	_gather( position, normal ) {
+	_gather( position, normal, shadingNormal = normal ) {
 
-		// the texels of the normal in the octahedral maps
+		// the texels of the shading normal in the octahedral maps
 
-		const texel = octahedralEncode( normal ).mul( IRRADIANCE_SIZE ).sub( 0.5 ).toVar();
+		const texel = octahedralEncode( shadingNormal ).mul( IRRADIANCE_SIZE ).sub( 0.5 ).toVar();
 		const lowerTexel = ivec2( floor( texel ) ).toVar();
 		const t = texel.sub( vec2( lowerTexel ) ).toVar();
 		const texels = [];
@@ -2484,7 +2822,7 @@ class RealtimeRadianceCascades {
 					If( slot.notEqual( NONE ), () => {
 
 						const w = mix( f.oneMinus(), f, vec3( offset ) );
-						const quality = this.useQualityWeight ? this._float( 'quality', slot ) : float( 1 );
+						const quality = this._confidence( 0, slot );
 						const weight = w.x.mul( w.y ).mul( w.z ).mul( quality ).toVar();
 						const base = slot.mul( IRRADIANCE_TEXELS ).toVar();
 
@@ -2625,9 +2963,10 @@ class RealtimeRadianceCascades {
 		}
 
 		// the octahedral irradiance maps of the probes of the finest cascade: per texel, the merged radiance of the
-		// bins weighted by their cosine to the texel's direction, and the sum of the weights. One workgroup of
-		// IRRADIANCE_TEXELS (36) threads processes one probe, cooperatively loading the 32 merged bins and their
-		// directions into shared memory once instead of 36 times
+		// bins weighted by the cosine of the centroid of their light to the texel's direction, and the sum of the cosines
+		// of the centers of the bins, so that uniform light keeps its value. One workgroup of IRRADIANCE_TEXELS (36)
+		// threads processes one probe, cooperatively loading the 32 merged bins and their directions into shared memory
+		// once instead of 36 times
 
 		const irradiance = Fn( () => {
 
@@ -2639,14 +2978,24 @@ class RealtimeRadianceCascades {
 			const slot = ( this.useCompactProbes ? select( alive, this._aliveList.element( probeIdx ), uint( 0 ) ) : probeIdx ).toVar();
 
 			const sharedMerged = workgroupArray( 'vec4', first.bins );
-			const sharedDirs = workgroupArray( 'vec3', first.bins );
+			const sharedCenters = workgroupArray( 'vec3', first.bins );
+			const sharedCentroids = workgroupArray( 'vec3', first.bins );
 
-			If( alive.and( texel.lessThan( first.bins ) ), () => {
+			for ( let start = 0; start < first.bins; start += IRRADIANCE_TEXELS ) {
 
-				sharedMerged.element( texel ).assign( this._readMerged( slot.mul( first.bins ).add( texel ) ) );
-				sharedDirs.element( texel ).assign( binDirection( texel, first.theta ) );
+				const bin = texel.add( start ).toVar();
 
-			} );
+				If( alive.and( bin.lessThan( first.bins ) ), () => {
+
+					const radiance = this._readMerged( slot.mul( first.bins ).add( bin ) ).toVar();
+
+					sharedMerged.element( bin ).assign( radiance );
+					sharedCenters.element( bin ).assign( binDirection( bin, first.theta ) );
+					sharedCentroids.element( bin ).assign( binDirection( bin, first.theta, decodeCentroid( radiance.w ) ) );
+
+				} );
+
+			}
 
 			workgroupBarrier();
 
@@ -2661,7 +3010,8 @@ class RealtimeRadianceCascades {
 
 					If( radiance.w.greaterThan( 0 ), () => {
 
-						sum.addAssign( vec4( radiance.rgb, 1 ).mul( dot( direction, sharedDirs.element( bin ) ).max( 0 ) ) );
+						sum.rgb.addAssign( radiance.rgb.mul( dot( direction, sharedCentroids.element( bin ) ).max( 0 ) ) );
+						sum.w.addAssign( dot( direction, sharedCenters.element( bin ) ).max( 0 ) );
 
 					} );
 
@@ -2918,7 +3268,7 @@ class RealtimeRadianceCascades {
 		// a group of up to 64 threads per slot, each with some of its bins, so that the threads of a slot without a
 		// probe stop at once
 
-		const lanes = Math.min( cascade.bins, 64 );
+		const lanes = lanesOf( cascade.bins );
 
 		return Fn( () => {
 
@@ -3002,7 +3352,8 @@ class RealtimeRadianceCascades {
 	 * Creates the pass that merges a cascade with the next coarser one: the mean radiance of the interval of a
 	 * bin, plus the light beyond it times its mean transmittance, interpolated from the 8 coarser probes around
 	 * weighted by their ray counts. Bins without rays have no light. The coarser cascades store the mean of the
-	 * bins with light within each bin of the next finer one (`merge_cache_raw()` in chandra).
+	 * bins with light within each bin of the next finer one (`merge_cache_raw()` in chandra). Unlike in chandra, the
+	 * bins of the finest cascade also keep where in them the light of the next one comes from, since they are wide.
 	 *
 	 * @private
 	 */
@@ -3016,7 +3367,7 @@ class RealtimeRadianceCascades {
 		// a workgroup of up to 64 threads per slot, each with some of its outputs; the first 8 threads look up the
 		// 8 coarser neighbor probes into shared memory once per probe instead of once per output thread
 
-		const lanes = Math.min( cascade.outputs, 64 );
+		const lanes = lanesOf( cascade.outputs );
 
 		return Fn( () => {
 
@@ -3057,7 +3408,7 @@ class RealtimeRadianceCascades {
 
 						If( probe.notEqual( NONE ), () => {
 
-							weight.mulAssign( this._float( 'quality', probe.add( coarser.slotOffset ) ) );
+							weight.mulAssign( this._confidence( n + 1, probe.add( coarser.slotOffset ) ) );
 
 						} );
 
@@ -3080,10 +3431,12 @@ class RealtimeRadianceCascades {
 					const weight = this._float( 'weights', index ).toVar();
 					const fluence = this._fluence.element( index ).div( weight.max( 1e-4 ) ).toVar();
 					const radiance = fluence.rgb.toVar();
+					const centroid = vec2( 0.5 ).toVar();
 
 					if ( coarser !== null ) {
 
 						const sum = vec4( 0 ).toVar();
+						const moment = vec3( 0 ).toVar();
 
 						for ( let corner = 0; corner < 8; corner ++ ) {
 
@@ -3095,7 +3448,10 @@ class RealtimeRadianceCascades {
 
 								If( value.w.greaterThan( 0 ), () => {
 
-									sum.addAssign( vec4( value.rgb, 1 ).mul( sharedWeights.element( corner ) ) );
+									const light = vec4( value.rgb, 1 ).mul( sharedWeights.element( corner ) ).toVar();
+
+									sum.addAssign( light );
+									if ( n === 0 ) moment.addAssign( vec3( decodeCentroid( value.w ), 1 ).mul( light.x.add( light.y ).add( light.z ) ) );
 
 								} );
 
@@ -3103,11 +3459,24 @@ class RealtimeRadianceCascades {
 
 						}
 
-						radiance.addAssign( sum.rgb.div( sum.w.max( 1e-5 ) ).mul( fluence.a ) );
+						const far = sum.rgb.div( sum.w.max( 1e-5 ) ).mul( fluence.a ).toVar();
+
+						if ( n === 0 ) {
+
+							// the light of the interval of the finest cascade comes from the center
+
+							const near = radiance.dot( vec3( 1 ) ).toVar();
+							const farther = far.dot( vec3( 1 ) ).toVar();
+
+							centroid.assign( mix( centroid, moment.xy.div( moment.z.max( 1e-9 ) ), select( moment.z.greaterThan( 1e-9 ), farther.div( near.add( farther ).max( 1e-9 ) ), float( 0 ) ) ) );
+
+						}
+
+						radiance.addAssign( far );
 
 					}
 
-					return { radiance, valid: weight.greaterThanEqual( 1e-4 ) };
+					return { radiance, centroid, valid: weight.greaterThanEqual( 1e-4 ) };
 
 				};
 
@@ -3118,15 +3487,17 @@ class RealtimeRadianceCascades {
 
 					if ( n === 0 ) {
 
-						const { radiance, valid } = lightOf( output );
+						const { radiance, centroid, valid } = lightOf( output );
 
-						this._writeMerged( targetIndex, select( valid, vec4( radiance, 1 ), vec4( 0 ) ) );
+						this._writeMerged( targetIndex, select( valid, vec4( radiance, encodeCentroid( centroid ) ), vec4( 0 ) ) );
 
 					} else {
 
 						const column = output.mod( theta ).mul( 2 ).toVar();
 						const row = output.div( theta ).mul( 2 ).toVar();
 						const sum = vec4( 0 ).toVar();
+						const moment = vec3( 0 ).toVar();
+						const filled = vec2( 0 ).toVar();
 
 						for ( let child = 0; child < 4; child ++ ) {
 
@@ -3137,11 +3508,25 @@ class RealtimeRadianceCascades {
 
 								sum.addAssign( vec4( radiance, 1 ) );
 
+								if ( n === 1 ) {
+
+									const center = vec2( ( child & 1 ) * 0.5 + 0.25, ( child >> 1 ) * 0.5 + 0.25 );
+
+									moment.addAssign( vec3( center, 1 ).mul( radiance.dot( vec3( 1 ) ) ) );
+									filled.addAssign( center );
+
+								}
+
 							} );
 
 						}
 
-						this._writeMerged( targetIndex, select( sum.w.greaterThan( 0 ), vec4( sum.rgb.div( sum.w ), 1 ), vec4( 0 ) ) );
+						// relative to the center of the bins with rays, so that uniform light keeps its value at the horizon of a
+						// surface too, where only some have any
+
+						const centroid = n === 1 ? select( moment.z.greaterThan( 1e-9 ), moment.xy.div( moment.z.max( 1e-9 ) ).sub( filled.div( sum.w.max( 1 ) ) ).add( 0.5 ).clamp( 0, 1 ), vec2( 0.5 ) ) : vec2( 0.5 );
+
+						this._writeMerged( targetIndex, select( sum.w.greaterThan( 0 ), vec4( sum.rgb.div( sum.w ), encodeCentroid( centroid ) ), vec4( 0 ) ) );
 
 					}
 
@@ -3795,9 +4180,39 @@ class RealtimeRadianceCascades {
 }
 
 /**
+ * The most threads of a workgroup, up to 64, that share some items evenly.
+ *
+ * @private
+ * @param {number} count - The items.
+ * @return {number} The threads.
+ */
+function lanesOf( count ) {
+
+	let lanes = Math.min( count, 64 );
+
+	while ( count % lanes !== 0 ) lanes --;
+
+	return lanes;
+
+}
+
+/**
+ * Whether a material shows its color without any light.
+ *
+ * @private
+ * @param {Material} material - The material.
+ * @return {boolean} Whether it is unlit.
+ */
+function isUnlit( material ) {
+
+	return material.isMeshBasicMaterial === true || material.isMeshBasicNodeMaterial === true;
+
+}
+
+/**
  * Writes the entry of a material in the scene buffer: its diffuse color and whether its front side is visible,
  * then its emitted radiance and whether its back side is visible. Unlit surfaces emit their color, metals have no
- * diffuse color.
+ * diffuse color, which the triangles tell with a `metalnessMap`, see `_averageTextures()`.
  *
  * @private
  * @param {Material} material - The material.
@@ -3806,10 +4221,10 @@ class RealtimeRadianceCascades {
  */
 function materialEntry( material, target ) {
 
-	const unlit = material.isMeshBasicMaterial === true;
+	const unlit = isUnlit( material );
 	const color = unlit ? undefined : material.color;
 	const emissive = unlit ? material.color : material.emissive;
-	const diffuse = 1 - ( material.metalness ?? 0 );
+	const diffuse = material.metalnessMap ? 1 : 1 - ( material.metalness ?? 0 );
 	const emission = unlit ? 1 : material.emissiveIntensity ?? 1;
 
 	target[ 0 ] = color !== undefined ? color.r * diffuse : 0;
@@ -3822,6 +4237,83 @@ function materialEntry( material, target ) {
 	target[ 7 ] = material.side !== FrontSide ? 1 : 0;
 
 	return target;
+
+}
+
+/**
+ * The name of the attribute with the coordinates of a texture.
+ *
+ * @private
+ * @param {Texture} texture - The texture.
+ * @return {string} The name.
+ */
+function uvName( texture ) {
+
+	return texture.channel > 0 ? `uv${ texture.channel }` : 'uv';
+
+}
+
+/**
+ * The textures of a material that light bounces off or that emit it, and what their means depend on, or null if it
+ * has none that the geometry has the attributes for.
+ *
+ * @private
+ * @param {Material} material - The material.
+ * @param {BufferGeometry} geometry - The geometry.
+ * @return {?Object} The textures.
+ */
+function surfaceTextures( material, geometry ) {
+
+	const available = ( value ) => value?.isTexture === true && geometry.hasAttribute( uvName( value ) ) ? value : null;
+
+	const unlit = isUnlit( material );
+	const map = available( material.map );
+	const metalnessMap = unlit ? null : available( material.metalnessMap );
+	const emissiveMap = unlit ? null : available( material.emissiveMap );
+	const vertexColors = material.vertexColors === true && geometry.hasAttribute( 'color' );
+	const metalness = material.metalnessMap && ! unlit ? material.metalness ?? 1 : 0;
+
+	if ( map === null && metalnessMap === null && emissiveMap === null && vertexColors === false && metalness === 0 ) return null;
+
+	return { map, metalnessMap, emissiveMap, vertexColors, metalness, unlit, cutout: map !== null && ( material.alphaTest > 0 || material.transparent === true ) };
+
+}
+
+/**
+ * The names of the attributes that the textures and the vertex colors of a material read.
+ *
+ * @private
+ * @param {Material} material - The material.
+ * @return {Set<string>} The names.
+ */
+function surfaceAttributes( material ) {
+
+	const names = new Set();
+
+	for ( const value of [ material.map, material.metalnessMap, material.emissiveMap ] ) if ( value?.isTexture === true ) names.add( uvName( value ) );
+	if ( material.vertexColors === true ) names.add( 'color' );
+
+	return names;
+
+}
+
+/**
+ * The components of an attribute as floats, one for the missing ones.
+ *
+ * @private
+ * @param {BufferAttribute} attribute - The attribute.
+ * @param {number} size - The components per vertex.
+ * @return {Float32Array} The floats.
+ */
+function floatsOf( attribute, size ) {
+
+	if ( attribute.isInterleavedBufferAttribute !== true && attribute.array instanceof Float32Array && attribute.itemSize === size ) return attribute.array;
+
+	const array = new Float32Array( attribute.count * size ).fill( 1 );
+
+	for ( let i = 0; i < attribute.count; i ++ ) for ( let k = 0; k < Math.min( size, attribute.itemSize ); k ++ ) array[ i * size + k ] = attribute.getComponent( i, k );
+
+	return array;
 
 }
 
@@ -3907,18 +4399,62 @@ function projectLine( point ) {
 }
 
 /**
- * The center direction of a bin of a cascade with `theta` bins along the polar axis.
+ * The direction of a point of a bin, by default its center, of a cascade with `theta` bins along the polar axis.
  *
  * @private
  */
-function binDirection( bin, theta ) {
+function binDirection( bin, theta, point = vec2( 0.5 ) ) {
 
-	const u = float( bin.mod( 2 * theta ) ).add( 0.5 ).div( 2 * theta );
-	const z = float( bin.div( 2 * theta ) ).add( 0.5 ).div( theta ).mul( 2 ).sub( 1 ).toVar();
+	const u = float( bin.mod( 2 * theta ) ).add( point.x ).div( 2 * theta );
+	const z = float( bin.div( 2 * theta ) ).add( point.y ).div( theta ).mul( 2 ).sub( 1 ).toVar();
 	const r = sqrt( z.mul( z ).oneMinus().max( 0 ) );
 	const phi = u.mul( 2 * Math.PI ).toVar();
 
 	return vec3( r.mul( cos( phi ) ), r.mul( sin( phi ) ), z );
+
+}
+
+/**
+ * Encodes the centroid of the light of a bin, a point in [0, 1]^2, as an integer from 1 to 65279, which holds the center
+ * exactly. 0 stands for a bin without light.
+ *
+ * @private
+ */
+function encodeCentroid( point ) {
+
+	const p = floor( point.mul( 254 ).add( 0.5 ) ).toVar();
+
+	return p.x.add( p.y.mul( 256 ) ).add( 1 );
+
+}
+
+/**
+ * Decodes the centroid of the light of a bin.
+ *
+ * @private
+ */
+function decodeCentroid( value ) {
+
+	const v = uint( value ).toVar();
+
+	return vec2( float( v.bitAnd( uint( 255 ) ) ).sub( 1 ).div( 254 ), float( v.shiftRight( uint( 8 ) ) ).div( 254 ) );
+
+}
+
+/**
+ * The vertex normal of a fragment on the side of the visible face, the flat normal of the triangle towards the camera:
+ * the back faces of double sided materials and normals against the winding are flipped, but not smooth normals that
+ * point a little away from the camera at grazing angles. Zero normals, which normalize to NaN, take the flat normal.
+ *
+ * @private
+ */
+function visibleNormal() {
+
+	const flat = cross( positionWorld.dFdx(), positionWorld.dFdy() );
+	const facing = select( dot( flat, cameraPosition.sub( positionWorld ) ).lessThan( 0 ), flat.negate(), flat );
+	const oriented = select( dot( normalWorldGeometry, facing ).lessThan( 0 ), normalWorldGeometry.negate(), normalWorldGeometry );
+
+	return select( dot( normalWorldGeometry, normalWorldGeometry ).greaterThan( 0.25 ), oriented, normalize( facing ) );
 
 }
 
