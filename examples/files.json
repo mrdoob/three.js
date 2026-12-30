@@ -454,6 +454,7 @@
 		"webgpu_postprocessing_dof_basic",
 		"webgpu_postprocessing_fog",
 		"webgpu_postprocessing_fxaa",
+		"webgpu_postprocessing_glitch",
 		"webgpu_postprocessing_godrays",
 		"webgpu_postprocessing_lensflare",
 		"webgpu_postprocessing_masking",
