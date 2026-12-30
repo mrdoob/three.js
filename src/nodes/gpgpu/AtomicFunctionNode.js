@@ -104,8 +104,8 @@ class AtomicFunctionNode extends Node {
 
 		}
 
-		const properties = builder.getNodeProperties( this );
-		const parents = properties.parents;
+		const stages = builder.getDataFromNode( this, 'any' ).stages;
+		const parents = stages && stages[ builder.shaderStage ];
 
 		const type = this.getNodeType( builder );
 		const inputType = this.getInputType( builder );
