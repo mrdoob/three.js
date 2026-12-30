@@ -1,5 +1,6 @@
 import {
 	Box3,
+	BufferGeometryLoader,
 	Float32BufferAttribute,
 	InstancedBufferGeometry,
 	InstancedInterleavedBuffer,
@@ -309,9 +310,16 @@ class LineSegmentsGeometry extends InstancedBufferGeometry {
 
 	}
 
-	toJSON() {
+	/**
+	 * Factory method for creating an instance of this class from the given
+	 * JSON object.
+	 *
+	 * @param {Object} data - A JSON object representing the serialized geometry.
+	 * @return {LineSegmentsGeometry} A new instance.
+	 */
+	static fromJSON( data ) {
 
-		// todo
+		return new this().copy( new BufferGeometryLoader().parse( data ) );
 
 	}
 

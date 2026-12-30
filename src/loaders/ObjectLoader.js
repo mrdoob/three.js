@@ -65,6 +65,7 @@ import { Sphere } from '../math/Sphere.js';
 import { SphericalHarmonics3 } from '../math/SphericalHarmonics3.js';
 
 const _customGeometries = {};
+const _customObjects = {};
 
 /**
  * A loader for loading a JSON resource in the [JSON Object/Scene format](https://github.com/mrdoob/three.js/wiki/JSON-Object-Scene-format-4).
@@ -291,6 +292,20 @@ class ObjectLoader extends Loader {
 	static registerGeometry( type, geometryClass ) {
 
 		_customGeometries[ type ] = geometryClass;
+
+	}
+
+	/**
+	 * Registers the given 3D object at the internal
+	 * object library.
+	 *
+	 * @static
+	 * @param {string} type - The object type.
+	 * @param {Object3D.constructor} objectClass - The object class. It must implement a static `fromJSON( data, geometry, material )` method.
+	 */
+	static registerObject( type, objectClass ) {
+
+		_customObjects[ type ] = objectClass;
 
 	}
 
@@ -1143,7 +1158,15 @@ class ObjectLoader extends Loader {
 
 			default:
 
-				object = new Object3D();
+				if ( data.type in _customObjects ) {
+
+					object = _customObjects[ data.type ].fromJSON( data, geometries[ data.geometry ], getMaterial( data.material ) );
+
+				} else {
+
+					object = new Object3D();
+
+				}
 
 		}
 

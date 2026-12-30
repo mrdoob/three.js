@@ -440,6 +440,21 @@ class LineSegments2 extends Mesh {
 
 	}
 
+	/**
+	 * Factory method for creating an instance of this class from the given
+	 * JSON object.
+	 *
+	 * @param {Object} data - A JSON object representing the serialized object.
+	 * @param {LineSegmentsGeometry} geometry - The deserialized geometry.
+	 * @param {LineMaterial} material - The deserialized material.
+	 * @return {LineSegments2} A new instance.
+	 */
+	static fromJSON( data, geometry, material ) {
+
+		return new this( geometry, material );
+
+	}
+
 }
 
 export { LineSegments2 };
