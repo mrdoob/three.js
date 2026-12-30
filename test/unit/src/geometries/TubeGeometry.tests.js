@@ -2,6 +2,7 @@ import { assert, beforeEach, describe, test } from 'vitest';
 
 import { TubeGeometry } from '../../../../src/geometries/TubeGeometry.js';
 
+import { CurvePath } from '../../../../src/extras/core/CurvePath.js';
 import { LineCurve3 } from '../../../../src/extras/curves/LineCurve3.js';
 import { Vector3 } from '../../../../src/math/Vector3.js';
 
@@ -49,6 +50,47 @@ describe( 'Geometries', () => {
 			assert.ok(
 				object.type === 'TubeGeometry',
 				'TubeGeometry.type should be TubeGeometry'
+			);
+
+		} );
+
+		// SERIALIZATION
+		test( 'fromJSON with CurvePath', () => {
+
+			const line = new LineCurve3( new Vector3( 0, 0, 0 ), new Vector3( 1, 0, 0 ) );
+			const path = new CurvePath();
+			path.add( line );
+
+			const geometry = new TubeGeometry( path );
+			const deserialized = TubeGeometry.fromJSON( geometry.toJSON() );
+
+			assert.strictEqual(
+				deserialized.attributes.position.count,
+				geometry.attributes.position.count,
+				'TubeGeometry.fromJSON should deserialize a CurvePath'
+			);
+			assert.ok(
+				deserialized.parameters.path instanceof CurvePath,
+				'Deserialized path should be a CurvePath'
+			);
+
+		} );
+
+		test( 'fromJSON with nested CurvePath', () => {
+
+			const line = new LineCurve3( new Vector3( 0, 0, 0 ), new Vector3( 1, 0, 0 ) );
+			const inner = new CurvePath();
+			inner.add( line );
+			const path = new CurvePath();
+			path.add( inner );
+
+			const geometry = new TubeGeometry( path );
+			const deserialized = TubeGeometry.fromJSON( geometry.toJSON() );
+
+			assert.strictEqual(
+				deserialized.attributes.position.count,
+				geometry.attributes.position.count,
+				'TubeGeometry.fromJSON should deserialize a nested CurvePath'
 			);
 
 		} );

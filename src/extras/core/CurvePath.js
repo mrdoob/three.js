@@ -311,7 +311,9 @@ class CurvePath extends Curve {
 		for ( let i = 0, l = json.curves.length; i < l; i ++ ) {
 
 			const curve = json.curves[ i ];
-			this.curves.push( new Curves[ curve.type ]().fromJSON( curve ) );
+			this.curves.push( curve.type === 'CurvePath'
+				? new CurvePath().fromJSON( curve )
+				: new Curves[ curve.type ]().fromJSON( curve ) );
 
 		}
 
