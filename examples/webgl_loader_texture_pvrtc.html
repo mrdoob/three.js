@@ -51,6 +51,7 @@
 
 					texture.magFilter = THREE.LinearFilter;
 					texture.minFilter = THREE.LinearFilter;
+					texture.mapping = THREE.CubeReflectionMapping;
 					texture.colorSpace = THREE.SRGBColorSpace;
 					material6.envMap = texture;
 					material6.needsUpdate = true;
@@ -62,6 +63,7 @@
 					texture.magFilter = THREE.LinearFilter;
 					// texture.minFilter = LinearMipmapNearestFilter;
 					texture.minFilter = THREE.LinearFilter;
+					texture.mapping = THREE.CubeReflectionMapping;
 					texture.colorSpace = THREE.SRGBColorSpace;
 					material8.envMap = texture;
 					material8.needsUpdate = true;
