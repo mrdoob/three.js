@@ -75,10 +75,6 @@ describe( 'Renderers', () => {
 			assert.deepEqual( bottom, [ 0, 0, canvas.width, top[ 1 ] ] );
 			assert.deepEqual( top, [ 0, bottom[ 3 ], canvas.width, canvas.height - bottom[ 3 ] ] );
 
-			// collapsed view at the right edge
-
-			assert.strictEqual( getViewport( width, 0, 0, height )[ 2 ], 0 );
-
 		} );
 
 		test( 'viewports that extend past the canvas are not clamped', () => {

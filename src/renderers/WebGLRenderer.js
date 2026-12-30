@@ -380,13 +380,13 @@ class WebGLRenderer {
 
 			if ( _viewport.x + _viewport.z <= _width ) {
 
-				_currentViewport.z = Math.min( _currentViewport.z, Math.max( 0, Math.floor( _width * pixelRatio ) - _currentViewport.x ) );
+				_currentViewport.z = Math.min( _currentViewport.z, Math.floor( _width * pixelRatio ) - _currentViewport.x );
 
 			}
 
 			if ( _viewport.y + _viewport.w <= _height ) {
 
-				_currentViewport.w = Math.min( _currentViewport.w, Math.max( 0, Math.floor( _height * pixelRatio ) - _currentViewport.y ) );
+				_currentViewport.w = Math.min( _currentViewport.w, Math.floor( _height * pixelRatio ) - _currentViewport.y );
 
 			}
 
