@@ -1,5 +1,6 @@
 import { BufferGeometry } from '../core/BufferGeometry.js';
 import { Float32BufferAttribute } from '../core/BufferAttribute.js';
+import { CurvePath } from '../extras/core/CurvePath.js';
 import * as Curves from '../extras/curves/Curves.js';
 import { Vector2 } from '../math/Vector2.js';
 import { Vector3 } from '../math/Vector3.js';
@@ -264,10 +265,12 @@ class TubeGeometry extends BufferGeometry {
 	 */
 	static fromJSON( data ) {
 
-		// This only works for built-in curves (e.g. CatmullRomCurve3).
-		// User defined curves or instances of CurvePath will not be deserialized.
+		// This only works for built-in curves (e.g. CatmullRomCurve3) and CurvePath.
+		// User defined curves will not be deserialized.
+		const PathClass = data.path.type === 'CurvePath' ? CurvePath : Curves[ data.path.type ];
+
 		return new TubeGeometry(
-			new Curves[ data.path.type ]().fromJSON( data.path ),
+			new PathClass().fromJSON( data.path ),
 			data.tubularSegments,
 			data.radius,
 			data.radialSegments,
