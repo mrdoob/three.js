@@ -2,6 +2,7 @@ import { assert, beforeEach, describe, test } from 'vitest';
 
 import { TubeGeometry } from '../../../../src/geometries/TubeGeometry.js';
 
+import { CurvePath } from '../../../../src/extras/core/CurvePath.js';
 import { LineCurve3 } from '../../../../src/extras/curves/LineCurve3.js';
 import { Vector3 } from '../../../../src/math/Vector3.js';
 
@@ -50,6 +51,28 @@ describe( 'Geometries', () => {
 				object.type === 'TubeGeometry',
 				'TubeGeometry.type should be TubeGeometry'
 			);
+
+		} );
+
+		// STATIC
+		test( 'fromJSON', () => {
+
+			const line = new LineCurve3( new Vector3( 0, 0, 0 ), new Vector3( 1, 0, 0 ) );
+
+			const curvePath = new CurvePath();
+			curvePath.add( line );
+			curvePath.add( new LineCurve3( new Vector3( 1, 0, 0 ), new Vector3( 1, 1, 0 ) ) );
+
+			for ( const path of [ line, curvePath ] ) {
+
+				const geometry = new TubeGeometry( path, 8 );
+				const json = JSON.parse( JSON.stringify( geometry.toJSON() ) );
+				const copy = TubeGeometry.fromJSON( json );
+
+				assert.strictEqual( copy.parameters.path.type, path.type, path.type + ' is restored' );
+				assert.deepEqual( copy.attributes.position.array, geometry.attributes.position.array, path.type + ' gives the same vertices' );
+
+			}
 
 		} );
 
