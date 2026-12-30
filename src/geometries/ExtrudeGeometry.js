@@ -1,6 +1,7 @@
 import { BufferGeometry } from '../core/BufferGeometry.js';
 import { Float32BufferAttribute } from '../core/BufferAttribute.js';
 import * as Curves from '../extras/curves/Curves.js';
+import { CurvePath } from '../extras/core/CurvePath.js';
 import { Vector2 } from '../math/Vector2.js';
 import { Vector3 } from '../math/Vector3.js';
 import { Shape } from '../extras/core/Shape.js';
@@ -795,7 +796,9 @@ class ExtrudeGeometry extends BufferGeometry {
 
 		if ( extrudePath !== undefined ) {
 
-			data.options.extrudePath = new Curves[ extrudePath.type ]().fromJSON( extrudePath );
+			data.options.extrudePath = extrudePath.type === 'CurvePath'
+				? new CurvePath().fromJSON( extrudePath )
+				: new Curves[ extrudePath.type ]().fromJSON( extrudePath );
 
 		}
 
