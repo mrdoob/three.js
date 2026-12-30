@@ -53,8 +53,9 @@ by representing them as instanced meshes.</p></div>
 				<div class="member">
 					<h3 class="name" id="blending" translate="no">.<a href="#blending">blending</a><span class="type-signature"> : number</span> </h3>
 					<div class="description">
-						<p>Blending is set to <code>NoBlending</code> since transparency
-is not supported, yet.</p>
+						<p>Blending is set to <code>NoBlending</code>. When <code>transparent</code> is <code>true</code>, the line
+is blended in the shader over the opaque scene, so other transparent
+objects are not visible behind it.</p>
 						<p>Default is <code>0</code>.</p>
 					</div>
 						<dl class="details">

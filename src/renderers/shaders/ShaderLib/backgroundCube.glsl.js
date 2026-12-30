@@ -25,6 +25,44 @@ varying vec3 vWorldDirection;
 
 #include <envmap_common_pars_fragment>
 
+#ifndef ENVMAP_TYPE_PMREM
+
+// Samples beyond the edges of a face continue in its plane.
+vec3 cubeDirection( int axis, float side, vec2 uv ) {
+
+	vec3 d = vec3( 2.0 * uv - 1.0, side );
+	return axis == 0 ? d.zxy : axis == 1 ? d.yzx : d;
+
+}
+
+vec4 sampleBlurred( vec3 direction ) {
+
+	vec3 a = abs( direction );
+	int axis = a.x > a.z && a.x > a.y ? 0 : a.z > a.y ? 2 : 1;
+	vec3 d = direction / max( max( a.x, a.y ), a.z );
+	float side = d[ axis ];
+	vec2 uv = 0.5 * ( axis == 0 ? d.yz : axis == 1 ? d.zx : d.xy ) + 0.5;
+	float size = float( textureSize( envMap, 0 ).x );
+	vec2 p = uv * size - 0.5;
+	vec2 i = floor( p );
+	vec2 f = p - i;
+
+	// Fold the cubic weights into two bilinear samples per axis.
+	vec2 s1 = ( 1.0 + f * ( 3.0 + f * ( 3.0 - 2.0 * f ) ) ) / 6.0;
+	vec2 s0 = 1.0 - s1;
+	vec2 q = 1.0 - f;
+	vec2 t0 = ( i + 0.5 - q * q * q / ( 6.0 * s0 ) ) / size;
+	vec2 t1 = ( i + 1.5 + f * f * f / ( 6.0 * s1 ) ) / size;
+	return mix(
+		mix( textureCube( envMap, cubeDirection( axis, side, t0 ) ), textureCube( envMap, cubeDirection( axis, side, vec2( t1.x, t0.y ) ) ), s1.x ),
+		mix( textureCube( envMap, cubeDirection( axis, side, vec2( t0.x, t1.y ) ) ), textureCube( envMap, cubeDirection( axis, side, t1 ) ), s1.x ),
+		s1.y
+	);
+
+}
+
+#endif
+
 void main() {
 
 	#ifdef ENVMAP_TYPE_PMREM
@@ -33,7 +71,18 @@ void main() {
 
 	#else
 
-		vec4 texColor = textureCube( envMap, backgroundRotation * vWorldDirection );
+		vec3 direction = backgroundRotation * vWorldDirection;
+		vec4 texColor;
+
+		if ( backgroundBlurriness > 0.0 ) {
+
+			texColor = sampleBlurred( direction );
+
+		} else {
+
+			texColor = textureCube( envMap, direction );
+
+		}
 
 	#endif
 

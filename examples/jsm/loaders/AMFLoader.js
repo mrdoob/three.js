@@ -412,8 +412,8 @@ class AMFLoader extends Loader {
 		let amfName = '';
 		let amfAuthor = '';
 		const amfScale = loadDocumentScale( xmlData );
-		const amfMaterials = {};
-		const amfObjects = {};
+		const amfMaterials = new Map();
+		const amfObjects = new Map();
 		const childNodes = xmlData.documentElement.childNodes;
 
 		let i, j;
@@ -442,13 +442,13 @@ class AMFLoader extends Loader {
 
 				const loadedMaterial = loadMaterials( child );
 
-				amfMaterials[ loadedMaterial.id ] = loadedMaterial.material;
+				amfMaterials.set( loadedMaterial.id, loadedMaterial.material );
 
 			} else if ( child.nodeName === 'object' ) {
 
 				const loadedObject = loadObject( child );
 
-				amfObjects[ loadedObject.id ] = loadedObject.obj;
+				amfObjects.set( loadedObject.id, loadedObject.obj );
 
 			}
 
@@ -465,9 +465,8 @@ class AMFLoader extends Loader {
 		sceneObject.userData.author = amfAuthor;
 		sceneObject.userData.loader = 'AMF';
 
-		for ( const id in amfObjects ) {
+		for ( const part of amfObjects.values() ) {
 
-			const part = amfObjects[ id ];
 			const meshes = part.meshes;
 			const newObject = new Group();
 			newObject.name = part.name || '';
@@ -518,9 +517,9 @@ class AMFLoader extends Loader {
 
 					}
 
-					if ( amfMaterials[ volume.materialId ] !== undefined ) {
+					if ( amfMaterials.has( volume.materialId ) ) {
 
-						material = amfMaterials[ volume.materialId ];
+						material = amfMaterials.get( volume.materialId );
 
 					}
 

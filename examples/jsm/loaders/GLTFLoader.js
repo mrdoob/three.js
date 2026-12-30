@@ -90,6 +90,7 @@ import { clone } from '../utils/SkeletonUtils.js';
  * - KHR_materials_dispersion
  * - KHR_materials_emissive_strength
  * - KHR_materials_ior
+ * - KHR_materials_retroreflection
  * - KHR_materials_specular
  * - KHR_materials_transmission
  * - KHR_materials_iridescence
@@ -159,6 +160,12 @@ class GLTFLoader extends Loader {
 		this.register( function ( parser ) {
 
 			return new GLTFMaterialsDispersionExtension( parser );
+
+		} );
+
+		this.register( function ( parser ) {
+
+			return new GLTFMaterialsRetroreflectionExtension( parser );
 
 		} );
 
@@ -646,6 +653,7 @@ const EXTENSIONS = {
 	KHR_MATERIALS_DIFFUSE_ROUGHNESS: 'KHR_materials_diffuse_roughness',
 	KHR_MATERIALS_DISPERSION: 'KHR_materials_dispersion',
 	KHR_MATERIALS_IOR: 'KHR_materials_ior',
+	KHR_MATERIALS_RETROREFLECTION: 'KHR_materials_retroreflection',
 	KHR_MATERIALS_SHEEN: 'KHR_materials_sheen',
 	KHR_MATERIALS_SPECULAR: 'KHR_materials_specular',
 	KHR_MATERIALS_TRANSMISSION: 'KHR_materials_transmission',
@@ -1047,6 +1055,52 @@ class GLTFMaterialsDispersionExtension {
 		materialParams.dispersion = extension.dispersion !== undefined ? extension.dispersion : 0;
 
 		return Promise.resolve();
+
+	}
+
+}
+
+/**
+ * Retroreflection Materials Extension
+ *
+ * Specification: https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_retroreflection
+ *
+ * @private
+ */
+class GLTFMaterialsRetroreflectionExtension {
+
+	constructor( parser ) {
+
+		this.parser = parser;
+		this.name = EXTENSIONS.KHR_MATERIALS_RETROREFLECTION;
+
+	}
+
+	getMaterialType( materialIndex ) {
+
+		const extension = getMaterialExtension( this.parser, materialIndex, this.name );
+
+		return extension !== null ? MeshPhysicalMaterial : null;
+
+	}
+
+	extendMaterialParams( materialIndex, materialParams ) {
+
+		const extension = getMaterialExtension( this.parser, materialIndex, this.name );
+
+		if ( extension === null ) return Promise.resolve();
+
+		const pending = [];
+
+		materialParams.retroreflectivity = extension.retroreflectionFactor !== undefined ? extension.retroreflectionFactor : 0;
+
+		if ( extension.retroreflectionTexture !== undefined ) {
+
+			pending.push( this.parser.assignTexture( materialParams, 'retroreflectivityMap', extension.retroreflectionTexture ) );
+
+		}
+
+		return Promise.all( pending );
 
 	}
 
@@ -2681,7 +2735,7 @@ class GLTFParser {
 		this.textureCache = {};
 
 		// Track node names, to ensure no duplicates
-		this.nodeNamesUsed = {};
+		this.nodeNamesUsed = new Map();
 
 		// Use an ImageBitmapLoader if imageBitmaps are supported. Moves much of the
 		// expensive work of uploading a texture to the GPU off the main thread.
@@ -3839,13 +3893,16 @@ class GLTFParser {
 
 		const sanitizedName = PropertyBinding.sanitizeNodeName( originalName || '' );
 
-		if ( sanitizedName in this.nodeNamesUsed ) {
+		if ( this.nodeNamesUsed.has( sanitizedName ) ) {
 
-			return sanitizedName + '_' + ( ++ this.nodeNamesUsed[ sanitizedName ] );
+			const count = this.nodeNamesUsed.get( sanitizedName ) + 1;
+			this.nodeNamesUsed.set( sanitizedName, count );
+
+			return sanitizedName + '_' + count;
 
 		} else {
 
-			this.nodeNamesUsed[ sanitizedName ] = 0;
+			this.nodeNamesUsed.set( sanitizedName, 0 );
 
 			return sanitizedName;
 

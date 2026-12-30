@@ -1,4 +1,4 @@
-import { RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType } from 'three/webgpu';
+import { RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType, HalfFloatType, RGBFormat } from 'three/webgpu';
 import { Fn, float, uv, uniform, convertToTexture, vec2, vec4, passTexture, luminance, abs, exp, max, context } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -178,10 +178,7 @@ class BilateralBlurNode extends Node {
 
 		this.setSize( map.image.width, map.image.height );
 
-		const textureType = map.type;
-
-		this._horizontalRT.texture.type = textureType;
-		this._verticalRT.texture.type = textureType;
+		this._updateTextureType();
 
 		// horizontal
 
@@ -229,7 +226,23 @@ class BilateralBlurNode extends Node {
 	 */
 	setup( builder ) {
 
+		const properties = builder.getNodeProperties( this );
+		properties.textureNode = this.textureNode;
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
+
 		const textureNode = this.textureNode;
+
+		this._updateTextureType();
 
 		//
 
@@ -307,15 +320,6 @@ class BilateralBlurNode extends Node {
 		material.name = 'Bilateral_blur';
 		material.needsUpdate = true;
 
-		//
-
-		const properties = builder.getNodeProperties( this );
-		properties.textureNode = textureNode;
-
-		//
-
-		return this._textureNode;
-
 	}
 
 	/**
@@ -330,6 +334,21 @@ class BilateralBlurNode extends Node {
 		this._verticalRT.dispose();
 
 		if ( this._material !== null ) this._material.dispose();
+
+	}
+
+	/**
+	 * Updates the texture type of the internal render targets.
+	 *
+	 * @private
+	 */
+	_updateTextureType() {
+
+		const map = this.textureNode.value;
+		const textureType = ( map.format === RGBFormat ) ? HalfFloatType : map.type;
+
+		this._horizontalRT.texture.type = textureType;
+		this._verticalRT.texture.type = textureType;
 
 	}
 

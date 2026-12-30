@@ -160,8 +160,21 @@ class SharpenNode extends Node {
 	 */
 	setup( builder ) {
 
+		const properties = builder.getNodeProperties( this );
+		properties.textureNode = this.textureNode;
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
+
 		const textureNode = this.textureNode;
-		const inputTex = textureNode.value;
 
 		// RCAS: Robust Contrast-Adaptive Sharpening.
 		//
@@ -174,15 +187,15 @@ class SharpenNode extends Node {
 		const rcas = Fn( () => {
 
 			const targetUV = uv();
-			const texSize = textureSize( textureLoad( inputTex ) );
+			const texSize = textureSize( textureLoad( textureNode ) );
 
 			const p = ivec2( int( floor( targetUV.x.mul( texSize.x ) ) ), int( floor( targetUV.y.mul( texSize.y ) ) ) ).toConst();
 
-			const e = textureLoad( inputTex, p );
-			const b = textureLoad( inputTex, p.add( ivec2( 0, - 1 ) ) );
-			const d = textureLoad( inputTex, p.add( ivec2( - 1, 0 ) ) );
-			const f = textureLoad( inputTex, p.add( ivec2( 1, 0 ) ) );
-			const h = textureLoad( inputTex, p.add( ivec2( 0, 1 ) ) );
+			const e = textureLoad( textureNode, p );
+			const b = textureLoad( textureNode, p.add( ivec2( 0, - 1 ) ) );
+			const d = textureLoad( textureNode, p.add( ivec2( - 1, 0 ) ) );
+			const f = textureLoad( textureNode, p.add( ivec2( 1, 0 ) ) );
+			const h = textureLoad( textureNode, p.add( ivec2( 0, 1 ) ) );
 
 			// Approximate luminance (luma times 2).
 
@@ -241,15 +254,6 @@ class SharpenNode extends Node {
 		material.fragmentNode = rcas();
 		material.name = 'Sharpen_RCAS';
 		material.needsUpdate = true;
-
-		//
-
-		const properties = builder.getNodeProperties( this );
-		properties.textureNode = textureNode;
-
-		//
-
-		return this._textureNode;
 
 	}
 

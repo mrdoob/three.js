@@ -9,13 +9,23 @@ It point-samples a per-pixel rotated Vogel disk and estimates obscurance with a 
 ## Code Example
 
 ```js
+const renderPipeline = new THREE.RenderPipeline( renderer );
+// pre-pass for normals and depth
+const prePass = pass( scene, camera );
+prePass.transparent = false;
+prePass.setMRT( mrt( {
+	output: normalView
+} ) );
+const prePassNormal = prePass.getTextureNode();
+const prePassDepth = prePass.getTextureNode( 'depth' );
+// scene pass
 const scenePass = pass( scene, camera );
-scenePass.setMRT( mrt( { output, normal: normalView } ) );
-const scenePassColor = scenePass.getTextureNode( 'output' );
-const scenePassDepth = scenePass.getTextureNode( 'depth' );
-const scenePassNormal = scenePass.getTextureNode( 'normal' );
-const aoPass = ssao( scenePassDepth, scenePassNormal, camera );
-renderPipeline.outputNode = scenePassColor.mul( aoPass.r );
+// ao
+const aoPass = ssao( prePassDepth, prePassNormal, camera );
+const aoPassOutput = aoPass.getTextureNode();
+// apply the ambient occlusion to the scene
+scenePass.contextNode = builtinAOContext( aoPassOutput.sample( screenUV ).r );
+renderPipeline.outputNode = scenePass;
 ```
 
 ## Import

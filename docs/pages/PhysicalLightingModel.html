@@ -201,13 +201,6 @@
 					</div>
 				</div>
 				<div class="member">
-					<h3 class="name" id="multiScatteringDielectric" translate="no">.<a href="#multiScatteringDielectric">multiScatteringDielectric</a><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
-					<div class="description">
-						<p>The dielectric multi-scattering term, shared by the indirect lighting paths.</p>
-						<p>Default is <code>null</code>.</p>
-					</div>
-				</div>
-				<div class="member">
 					<h3 class="name" id="retroreflection" translate="no">.<a href="#retroreflection">retroreflection</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
 						<p>Whether retroreflection is supported or not.</p>
@@ -236,9 +229,9 @@
 					</div>
 				</div>
 				<div class="member">
-					<h3 class="name" id="singleScatteringDielectric" translate="no">.<a href="#singleScatteringDielectric">singleScatteringDielectric</a><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
+					<h3 class="name" id="totalScatteringDielectric" translate="no">.<a href="#totalScatteringDielectric">totalScatteringDielectric</a><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
 					<div class="description">
-						<p>The dielectric single-scattering term, shared by the indirect lighting paths.</p>
+						<p>The dielectric single- plus multi-scattering term, shared by the indirect lighting paths.</p>
 						<p>Default is <code>null</code>.</p>
 					</div>
 				</div>
@@ -389,6 +382,35 @@ rect area light nodes.</p>
 								</tr>
 							</tbody>
 						</table>
+					</div>
+					<h3 class="name name-method" id="indirectRadiance" translate="no">.<a href="#indirectRadiance">indirectRadiance</a><span class="signature">( radianceAt : <span class="param-type">function</span>, builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Reflects ambient and hemisphere lights as a distant environment.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">radianceAt</strong>
+									</td>
+									<td class="description last">
+										<p>Returns the light's prefiltered radiance for a world space direction and roughness.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="LightingModel.html#indirectRadiance">LightingModel#indirectRadiance</a></dt>
+						</dl>
 					</div>
 					<h3 class="name name-method" id="indirectSpecular" translate="no">.<a href="#indirectSpecular">indirectSpecular</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span> </h3>
 					<div class="method">

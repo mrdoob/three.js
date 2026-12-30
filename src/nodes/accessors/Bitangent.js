@@ -46,7 +46,7 @@ export const bitangentLocal = /*@__PURE__*/ getBitangent( normalLocal.cross( tan
 /**
  * TSL object that represents the bitangent in view space of the current rendered object.
  * In the fragment stage, it is derived from the shading normal {@link normalView}, so it
- * follows normal or bump mapping.
+ * follows normal or bump mapping. Without a `tangent` attribute, it is {@link bitangentViewFrame}.
  *
  * @tsl
  * @type {Node<vec3>}

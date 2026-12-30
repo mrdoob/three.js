@@ -64,9 +64,12 @@ const DotScreenShader = {
 
 			vec4 color = texture2D( tDiffuse, vUv );
 
-			float average = ( color.r + color.g + color.b ) / 3.0;
+			// the threshold below assumes display-referred values, so the linear input is converted first
 
-			gl_FragColor = vec4( vec3( average * 10.0 - 5.0 + pattern() ), color.a );
+			float average = ( color.r + color.g + color.b ) / 3.0;
+			average = sRGBTransferOETF( vec4( max( average, 0.0 ) ) ).r;
+
+			gl_FragColor = vec4( vec3( clamp( average * 10.0 - 5.0 + pattern(), 0.0, 1.0 ) ), color.a );
 
 		}`
 

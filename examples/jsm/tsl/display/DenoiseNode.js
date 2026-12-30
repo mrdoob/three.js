@@ -560,19 +560,27 @@ class DenoiseNode extends Node {
 	/**
 	 * This method is used to setup the effect's TSL code.
 	 *
+	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode} The denoised result.
 	 */
-	setup() {
-
-		if ( this._temporalMaterial === null && this._prepareMaterial === null ) {
-
-			if ( this.temporal ) this._temporalMaterial = this._createTemporalMaterial();
-			if ( this.positionNode !== null || this._prepareTarget !== null ) this._prepareMaterial = this._createPrepareMaterial();
-			if ( this.positionNode !== null ) this._resolveMaterial = this._createResolveMaterial();
-
-		}
+	setup( /* builder */ ) {
 
 		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( /* builder */ ) {
+
+		this._disposeMaterials();
+
+		if ( this.temporal ) this._temporalMaterial = this._createTemporalMaterial();
+		if ( this.positionNode !== null || this._prepareTarget !== null ) this._prepareMaterial = this._createPrepareMaterial();
+		if ( this.positionNode !== null ) this._resolveMaterial = this._createResolveMaterial();
 
 	}
 
@@ -587,13 +595,26 @@ class DenoiseNode extends Node {
 
 		}
 
+		this._disposeMaterials();
+
+		super.dispose();
+
+	}
+
+	/**
+	 * Frees the internal materials. The filter materials are created again on demand.
+	 *
+	 * @private
+	 */
+	_disposeMaterials() {
+
 		for ( const material of [ this._temporalMaterial, this._prepareMaterial, ...this._filterMaterials, this._resolveMaterial ] ) {
 
 			if ( material !== null ) material.dispose();
 
 		}
 
-		super.dispose();
+		this._filterMaterials.fill( null );
 
 	}
 
@@ -1422,35 +1443,39 @@ class DenoiseNode extends Node {
 
 				} );
 
-				if ( fit ) {
+				If( moments.x.greaterThan( 0 ), () => { // zero without a valid normal
 
-					// a weighted linear fit over the taps, in units of the step: the first row of the inverse of the
-					// regularized normal matrix
+					if ( fit ) {
 
-					const ridge = moments.x.mul( 0.1 );
-					const a = moments.x, b = moments.y, c = moments.z;
-					const d = spread.x.add( ridge ), e = spread.y, f = spread.z.add( ridge );
-					const row = vec3( d.mul( f ).sub( e.pow2() ), c.mul( e ).sub( b.mul( f ) ), b.mul( e ).sub( c.mul( d ) ) ).toVar();
-					const determinant = a.mul( row.x ).add( b.mul( row.y ) ).add( c.mul( row.z ) );
-					row.assign( row.div( determinant ) );
+						// a weighted linear fit over the taps, in units of the step: the first row of the inverse of the
+						// regularized normal matrix
 
-					const value = sum.mul( row.x ).add( sumX.mul( row.y ) ).add( sumY.mul( row.z ) ).max( 0 );
-					const valueNoise = row.x.pow2().mul( noise.x ).add( row.y.pow2().mul( noiseSpread.x ) ).add( row.z.pow2().mul( noiseSpread.z ) )
-						.add( row.x.mul( row.y ).mul( noise.y ).mul( 2 ) ).add( row.x.mul( row.z ).mul( noise.z ).mul( 2 ) ).add( row.y.mul( row.z ).mul( noiseSpread.y ).mul( 2 ) );
+						const ridge = moments.x.mul( 0.1 );
+						const a = moments.x, b = moments.y, c = moments.z;
+						const d = spread.x.add( ridge ), e = spread.y, f = spread.z.add( ridge );
+						const row = vec3( d.mul( f ).sub( e.pow2() ), c.mul( e ).sub( b.mul( f ) ), b.mul( e ).sub( c.mul( d ) ) ).toVar();
+						const determinant = a.mul( row.x ).add( b.mul( row.y ) ).add( c.mul( row.z ) );
+						row.assign( row.div( determinant ) );
 
-					// the noise of the fit, with independent noise of the taps
+						const value = sum.mul( row.x ).add( sumX.mul( row.y ) ).add( sumY.mul( row.z ) ).max( 0 );
+						const valueNoise = row.x.pow2().mul( noise.x ).add( row.y.pow2().mul( noiseSpread.x ) ).add( row.z.pow2().mul( noiseSpread.z ) )
+							.add( row.x.mul( row.y ).mul( noise.y ).mul( 2 ) ).add( row.x.mul( row.z ).mul( noise.z ).mul( 2 ) ).add( row.y.mul( row.z ).mul( noiseSpread.y ).mul( 2 ) );
 
-					result.assign( vec4( value, sqrt( valueNoise.max( 0 ) ) ) );
+						// the noise of the fit, with independent noise of the taps
 
-				} else {
+						result.assign( vec4( value, sqrt( valueNoise.max( 0 ) ) ) );
 
-					result.assign( vec4( sum.div( moments.x ), sqrt( noise.x ).div( moments.x ) ) );
+					} else {
 
-				}
+						result.assign( vec4( sum.div( moments.x ), sqrt( noise.x ).div( moments.x ) ) );
 
-				// alpha: the weighted mean; after a direct pass, without an edge stop
+					}
 
-				if ( alpha ) resultAlpha.assign( vec4( sumA.div( moments.x ), direct ? float( 1e3 ) : sqrt( noiseA ).div( moments.x ), 0, 0 ) );
+					// alpha: the weighted mean; after a direct pass, without an edge stop
+
+					if ( alpha ) resultAlpha.assign( vec4( sumA.div( moments.x ), direct ? float( 1e3 ) : sqrt( noiseA ).div( moments.x ), 0, 0 ) );
+
+				} );
 
 			} );
 
@@ -1608,7 +1633,7 @@ function createMaterial( name, count, body ) {
 
 	const outputs = struct( layout );
 
-	const result = Fn( () => outputs( ...body().slice( 0, count ) ) )().toConst();
+	const result = Fn( () => outputs( ...body().slice( 0, count ) ) )();
 
 	material.fragmentNode = outputStruct( ...Object.keys( layout ).map( ( name ) => result.get( name ) ) );
 

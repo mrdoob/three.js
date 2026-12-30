@@ -1,3 +1,5 @@
+import { assert, describe, test } from 'vitest';
+
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial } from 'three/webgpu';
 import { SeamStitchGenerator } from '../../../../examples/jsm/utils/SeamStitchGenerator.js';
 
@@ -16,13 +18,13 @@ function seamCount( generator ) {
 
 }
 
-export default QUnit.module( 'Addons', () => {
+describe( 'Addons', () => {
 
-	QUnit.module( 'Utils', () => {
+	describe( 'Utils', () => {
 
-		QUnit.module( 'SeamStitchGenerator', () => {
+		describe( 'SeamStitchGenerator', () => {
 
-			QUnit.test( 'Finds the UV seam of a smooth cylinder', assert => {
+			test( 'Finds the UV seam of a smooth cylinder', () => {
 
 				const generator = new SeamStitchGenerator( {} );
 
@@ -42,7 +44,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'Does not stitch hard edges', assert => {
+			test( 'Does not stitch hard edges', () => {
 
 				const generator = new SeamStitchGenerator( {} );
 
@@ -56,7 +58,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'Stitches normals computed after splitting at UV seams', assert => {
+			test( 'Stitches normals computed after splitting at UV seams', () => {
 
 				const generator = new SeamStitchGenerator( {} );
 
@@ -77,7 +79,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'Welds meshes in world space', assert => {
+			test( 'Welds meshes in world space', () => {
 
 				const generator = new SeamStitchGenerator( {} );
 
@@ -100,7 +102,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'Uses the UV channel', assert => {
+			test( 'Uses the UV channel', () => {
 
 				const generator = new SeamStitchGenerator( {} );
 				const mesh = new Mesh( new CylinderGeometry( 1, 1, 2, 16, 1, true ), new MeshBasicMaterial() );
@@ -116,7 +118,7 @@ export default QUnit.module( 'Addons', () => {
 
 			} );
 
-			QUnit.test( 'Needs geometry before generating', assert => {
+			test( 'Needs geometry before generating', () => {
 
 				const generator = new SeamStitchGenerator( {} );
 

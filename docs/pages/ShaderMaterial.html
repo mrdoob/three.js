@@ -128,7 +128,7 @@ to pass fog uniforms to the shader.</p>
 recommended to use <code>UniformsUtils.merge()</code> to combine the custom shader uniforms
 with predefined fog uniforms.</p>
 <pre><code class="language-js">const material = new ShaderMaterial( {
-    uniforms: UniformsUtils.merge( [ UniformsLib[ 'fog' ], shaderUniforms ] );
+    uniforms: UniformsUtils.merge( [ UniformsLib[ 'fog' ], shaderUniforms ] ),
     vertexShader: vertexShader,
     fragmentShader: fragmentShader,
     fog: true

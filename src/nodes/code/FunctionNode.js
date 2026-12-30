@@ -46,6 +46,30 @@ class FunctionNode extends CodeNode {
 
 		super( code, includes, language );
 
+		/**
+		 * Whether the function is pure, see {@link FunctionNode#isPure}. It is `null` if the code of
+		 * the function is not analyzed.
+		 *
+		 * @private
+		 * @type {?boolean}
+		 * @default null
+		 */
+		this._pure = null;
+
+	}
+
+	/**
+	 * Whether the function only computes its return value, so its calls are dead code if their values are not read.
+	 * The node builder analyzes the code of a TSL function with layout when it generates it, see {@link NodeBuilder#buildFunctionNode},
+	 * the code of a native function is not analyzed, so it can have side effects.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the function is pure.
+	 */
+	isPure( /*builder*/ ) {
+
+		return this._pure === true;
+
 	}
 
 	/**
@@ -124,10 +148,8 @@ class FunctionNode extends CodeNode {
 
 		if ( propertyName === undefined ) {
 
-			// The includes and the function code are generated once per builder and shader stage,
+			// The function code is generated once per builder and shader stage,
 			// further calls only need the function name.
-
-			super.generate( builder );
 
 			const name = nodeFunction.name;
 			const nodeCode = builder.getCodeFromNode( this, type );
@@ -150,6 +172,8 @@ class FunctionNode extends CodeNode {
 
 		}
 
+		builder.addCode( this );
+
 		if ( output === 'property' ) {
 
 			return propertyName;
@@ -170,7 +194,8 @@ const nativeFn = ( code, includes = [], language = '' ) => {
 
 	const functionNode = new FunctionNode( code, includes, language );
 
-	const fn = ( ...params ) => functionNode.call( ...params );
+	// a call is declared where it was created if it is assigned later, a call whose value is not used is a statement
+	const fn = ( ...params ) => functionNode.call( ...params ).toAssignable();
 
 	return nodeProxyConstructor( fn, functionNode );
 

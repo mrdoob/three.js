@@ -196,7 +196,7 @@ class StandardDrawingPipeline {
 
 			} else if ( object.isLOD ) {
 
-				if ( object.autoUpdate === true ) object.update( camera );
+				if ( object.autoUpdate === true && clippingContext.shadowPass !== true ) object.update( camera );
 
 			} else if ( object.isLight ) {
 

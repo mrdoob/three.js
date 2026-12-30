@@ -20,7 +20,7 @@ this purpose.</p></div>
 			<article>
 				<div class="container-overview">
 					<h2>Constructor</h2>
-					<h3 class="name name-method" id="NodeVar" translate="no">new <a href="#NodeVar">NodeVar</a><span class="signature">( name : <span class="param-type">string</span>, type : <span class="param-type">string</span>, readOnly : <span class="param-type">boolean</span>, count : <span class="param-type">number</span>, local : <span class="param-type">boolean</span> )</span> </h3>
+					<h3 class="name name-method" id="NodeVar" translate="no">new <a href="#NodeVar">NodeVar</a><span class="signature">( name : <span class="param-type">string</span>, type : <span class="param-type">string</span>, readOnly : <span class="param-type">boolean</span>, count : <span class="param-type">number</span>, local : <span class="param-type">boolean</span>, addressSpace : <span class="param-type">string</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Constructs a new node variable.</p>
@@ -70,11 +70,28 @@ this purpose.</p></div>
 										<p>Default is <code>false</code>.</p>
 									</td>
 								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">addressSpace</strong>
+									</td>
+									<td class="description last">
+										<p>The address space of the variable.</p>
+										<p>Default is <code>null</code>.</p>
+									</td>
+								</tr>
 							</tbody>
 						</table>
 					</div>
 				</div>
 				<h2 class="subsection-title">Properties</h2>
+				<div class="member">
+					<h3 class="name" id="addressSpace" translate="no">.<a href="#addressSpace">addressSpace</a><span class="type-signature"> : string</span> </h3>
+					<div class="description">
+						<p>The address space of the variable, e.g. <code>'private'</code>. A variable with an address
+space is declared in module scope. By default the builder defines where it is declared.</p>
+						<p>Default is <code>null</code>.</p>
+					</div>
+				</div>
 				<div class="member">
 					<h3 class="name" id="count" translate="no">.<a href="#count">count</a><span class="type-signature"> : number</span> </h3>
 					<div class="description">

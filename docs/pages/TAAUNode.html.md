@@ -4,7 +4,7 @@
 
 A special node that performs Temporal Anti-Aliasing Upscaling (TAAU).
 
-Like TRAA, the node accumulates jittered samples over multiple frames and reprojects history with motion vectors. Unlike TRAA, the input buffers (beauty, depth, velocity) are expected to be rendered at a lower resolution than the renderer's drawing buffer — typically by lowering the upstream pass's resolution via [PassNode#setResolutionScale](PassNode.html#setResolutionScale) — and the resolve pass reconstructs an output-resolution image using a 9-tap Blackman-Harris filter (Gaussian approximation) over the jittered input samples. The result is an alternative to FSR2/3 that does anti-aliasing and upscaling in a single pass.
+Like TRAA, the node accumulates jittered samples over multiple frames and reprojects history with motion vectors. Unlike TRAA, the input buffers (beauty, depth, velocity) are expected to be rendered at a lower resolution than the renderer's drawing buffer — typically by lowering the upstream pass's resolution via [PassNode#setResolutionScale](PassNode.html#setResolutionScale) — and the resolve pass reconstructs an output-resolution image using a 9-tap Lanczos2 filter over the jittered input samples. The result is an alternative to FSR2/3 that does anti-aliasing and upscaling in a single pass.
 
 References:
 
@@ -103,7 +103,7 @@ A node that represents the scene's velocity.
 
 ### .clearViewOffset()
 
-Clears the view offset from the scene's camera.
+Restores the original projection matrix of the scene's camera.
 
 ### .dispose()
 
@@ -131,7 +131,7 @@ The output height (drawing buffer height).
 
 ### .setViewOffset( inputWidth : number, inputHeight : number )
 
-Defines the TAAU's current jitter as a view offset to the scene's camera. The jitter is shrunk to one _output_ pixel (rather than one input pixel) so that the halton sequence gradually fills the output sub-pixel grid over multiple frames.
+Applies the TAAU's current jitter to the projection matrix of the scene's camera. The jitter is shrunk to one _output_ pixel (rather than one input pixel) so that the halton sequence gradually fills the output sub-pixel grid over multiple frames.
 
 **inputWidth**
 

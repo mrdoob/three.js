@@ -1,7 +1,6 @@
 import {
-	BoxGeometry,
+	Color,
 	Group,
-	InstancedMesh,
 	Matrix4,
 	Quaternion,
 	Vector3
@@ -45,7 +44,7 @@ class CityGenerator {
 		this.layout = cityLayout( this.parameters );
 
 		/**
-		 * The city seed shared by building and proxy materials. Pass this to
+		 * The city seed used by building materials. Pass this to
 		 * {@link createBuildingMaterial} to update the palette when rebuilding.
 		 *
 		 * @type {UniformNode<uint>}
@@ -54,7 +53,7 @@ class CityGenerator {
 
 		this.generators = [];
 
-		// per-tower box specs recorded during build(), consumed by buildProxy()
+		// per-tower box specs recorded during build()
 		this.towers = [];
 
 		this.sidewalk = new SidewalkGenerator( {
@@ -175,8 +174,16 @@ class CityGenerator {
 						group.add( building );
 						this.generators.push( generator );
 
-						// record a plain box matching this tower for the GI proxy
-						this.towers.push( { x: cx, y: curb + totalHeight / 2, z: cz, w: fw, h: totalHeight, d: fd } );
+						// record a plain box matching this tower (with its per-lot masonry tint) for voxel GI
+						this.towers.push( {
+							x: cx,
+							y: curb + totalHeight / 2,
+							z: cz,
+							w: fw,
+							h: totalHeight,
+							d: fd,
+							color: pickTowerColor( bx * L.lotsX + lx, bz * L.lotsZ + lz, this.parameters.seed )
+						} );
 
 					}
 
@@ -193,46 +200,6 @@ class CityGenerator {
 		this.group = group;
 
 		return group;
-
-	}
-
-	/**
-	 * Builds a lightweight stand-in for the city: one instanced box per tower,
-	 * sized to match, in a single draw call. Intended for cheap global-illumination
-	 * bakes, where the detailed facades and street furniture are unnecessary and the
-	 * boxes still cast the same street shadows and bounce the same warm fill.
-	 *
-	 * Call after {@link CityGenerator#build}, which records the tower boxes.
-	 *
-	 * @return {InstancedMesh} The proxy mesh.
-	 */
-	buildProxy() {
-
-		const towers = this.towers;
-
-		// each box takes its tower's own masonry colour ( same node, keyed off world
-		// position ), so the GI bleeds the real per-building tints. mid roughness / metalness
-		// give the boxes a soft, part-glazed sky reflection.
-		const material = new MeshStandardNodeMaterial( { roughness: 0.4, metalness: 0.4 } );
-		material.colorNode = buildingColorNode( this.layout, this.seedNode );
-		const mesh = new InstancedMesh( new BoxGeometry( 1, 1, 1 ), material, towers.length );
-		mesh.name = 'CityProxy';
-
-		const matrix = new Matrix4();
-
-		for ( let i = 0; i < towers.length; i ++ ) {
-
-			const t = towers[ i ];
-			matrix.makeScale( t.w, t.h, t.d );
-			matrix.setPosition( t.x, t.y, t.z );
-			mesh.setMatrixAt( i, matrix );
-
-		}
-
-		mesh.castShadow = true;
-		mesh.receiveShadow = true;
-
-		return mesh;
 
 	}
 
@@ -517,11 +484,40 @@ function gridLine( coord, period, halfWidth ) {
 
 }
 
+function pcgHash( seed ) {
+
+	const state = ( Math.imul( seed >>> 0, 747796405 ) + 2891336453 ) >>> 0;
+	const shift = ( ( state >>> 28 ) + 4 ) >>> 0;
+	const word = Math.imul( ( state >>> shift ) ^ state, 277803737 ) >>> 0;
+	return ( ( ( word >>> 22 ) ^ word ) >>> 0 ) / 4294967296;
+
+}
+
+// the masonry tints, dimmed to stand in for the average albedo of a part-glazed facade
+const _towerPalette = /*@__PURE__*/ buildingPalette.map( ( hex ) => new Color( hex ).multiplyScalar( 0.65 ) );
+
+function pickTowerColor( cellX, cellZ, seed ) {
+
+	const seedHash = Math.imul( seed >>> 0, 2654435761 ) >>> 0;
+	const cellKey = ( Math.imul( ( cellX + 4096 ) >>> 0, 73856093 ) ^ Math.imul( ( cellZ + 4096 ) >>> 0, 19349663 ) ^ seedHash ) >>> 0;
+	const pick = pcgHash( ( cellKey + Math.round( ( 127.1 + 311.7 * 7 ) * 100 ) ) >>> 0 );
+
+	let idx = 0;
+
+	for ( let i = 1; i < _towerPalette.length; i ++ ) {
+
+		if ( pick >= i / _towerPalette.length ) idx = i;
+
+	}
+
+	return _towerPalette[ idx ];
+
+}
+
 /**
  * The per-tower flat masonry colour: one palette entry per lot, picked by hashing the
- * lot's grid cell from world position. Keyed off `positionWorld`, so it colours anything
- * standing on the city grid identically, the towers and their {@link CityGenerator#buildProxy}
- * boxes alike.
+ * lot's grid cell from world position. Keyed off `positionWorld`, so it colours every
+ * tower standing on the city grid consistently.
  *
  * @param {Object} layout - The city layout.
  * @param {number|Node<uint>} [seed=0] - The city seed or a shared seed node.

@@ -67,6 +67,15 @@ They are usually needed in cases like <code>If</code>, <code>Else</code>.</p></d
 						<p>Default is <code>null</code>.</p>
 					</div>
 				</div>
+				<div class="member">
+					<h3 class="name" id="unusedCalls" translate="no">.<a href="#unusedCalls">unusedCalls</a><span class="type-signature"> : Set.&lt;<a href="Node.html">Node</a>></span> </h3>
+					<div class="description">
+						<p>The function calls of the code of this stack whose values are not used yet, e.g. <code>fn()</code>.
+A call is used when it is converted by <code>nodeObject()</code>, e.g. as parameter of another node.
+The call of a function that is not pure is a statement, otherwise it is dead code.</p>
+						<p>Default is <code>null</code>.</p>
+					</div>
+				</div>
 				<h2 class="subsection-title">Methods</h2>
 					<h3 class="name name-method" id="Case" translate="no">.<a href="#Case">Case</a><span class="signature">( &hellip;params : <span class="param-type"><a href="global.html#any">any</a></span> )</span><span class="type-signature"> : <a href="StackNode.html">StackNode</a></span> </h3>
 					<div class="method">
@@ -269,6 +278,29 @@ The last parameter must be the callback method that should be executed in the <c
 						</table>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> A reference to this stack node.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="isPure" translate="no">.<a href="#isPure">isPure</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Whether the nodes of this stack only declare variables and compute values, e.g. the body of a function
+which does not assign a value or call a function that is not pure.
+The output can be the call itself, e.g. of a function with layout.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether the stack is pure.</dt>
 						</dl>
 					</div>
 				<h2 class="subsection-title">Source</h2>

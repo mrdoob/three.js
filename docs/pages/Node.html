@@ -394,7 +394,7 @@ these elements.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The type of the node.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="getHash" translate="no">.<a href="#getHash">getHash</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : string</span> </h3>
+					<h3 class="name name-method" id="getHash" translate="no">.<a href="#getHash">getHash</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : number | string</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Returns the hash of the node which is used to identify the node. By default it's
@@ -474,15 +474,6 @@ depending on their implementation.</p>
 						</table>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> The type of the node.</dt>
-						</dl>
-					</div>
-					<h3 class="name name-method" id="getScope" translate="no">.<a href="#getScope">getScope</a><span class="signature">()</span><span class="type-signature"> : <a href="Node.html">Node</a></span> </h3>
-					<div class="method">
-						<div class="description">
-							<p>Returns the references to this node which is by default <code>this</code>.</p>
-						</div>
-						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> A reference to this node.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getSerializeChildren" translate="no">.<a href="#getSerializeChildren">getSerializeChildren</a><span class="signature">()</span><span class="type-signature"> : Generator.&lt;Object></span> </h3>
@@ -644,6 +635,29 @@ Caching is enabled by default. Override this method to disable it.</p>
 						</table>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> Whether temporary caching is allowed.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="isDeadCode" translate="no">.<a href="#isDeadCode">isDeadCode</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Whether this node is dead code, e.g. an assignment to a variable that is never read.
+Dead code is not analyzed, generated nor updated.
+Nodes are not dead code by default, since they can have side effects.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">builder</strong>
+									</td>
+									<td class="description last">
+										<p>The current node builder.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether this node is dead code.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="isGlobal" translate="no">.<a href="#isGlobal">isGlobal</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
@@ -858,7 +872,7 @@ Only use it with nodes that are not shared, see <a href="Node.html#assignable">N
 							<dt class="tag-returns"><strong>Returns:</strong> The serialized node.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="traverse" translate="no">.<a href="#traverse">traverse</a><span class="signature">( callback : <span class="param-type"><a href="global.html#traverseCallback">traverseCallback</a></span> )</span> </h3>
+					<h3 class="name name-method" id="traverse" translate="no">.<a href="#traverse">traverse</a><span class="signature">( callback : <span class="param-type"><a href="global.html#traverseCallback">traverseCallback</a></span>, visited : <span class="param-type">Set.&lt;<a href="Node.html">Node</a>></span> )</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Can be used to traverse through the node's hierarchy.</p>
@@ -871,6 +885,15 @@ Only use it with nodes that are not shared, see <a href="Node.html#assignable">N
 									</td>
 									<td class="description last">
 										<p>A callback that is executed per node.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">visited</strong>
+									</td>
+									<td class="description last">
+										<p>The nodes already visited, to avoid circular references.</p>
+										<p>Default is <code>new Set()</code>.</p>
 									</td>
 								</tr>
 							</tbody>

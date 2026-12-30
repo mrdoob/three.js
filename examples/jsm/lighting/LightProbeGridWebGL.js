@@ -2,7 +2,6 @@ import {
 	Box3,
 	CubeCamera,
 	Data3DTexture,
-	FloatType,
 	HalfFloatType,
 	Light,
 	LinearFilter,
@@ -534,7 +533,7 @@ class LightProbeGridWebGL extends Light {
 
 		const rt = new WebGL3DRenderTarget( nx, ny, atlasDepth, {
 			format: RGBAFormat,
-			type: FloatType,
+			type: HalfFloatType,
 			minFilter: LinearFilter,
 			magFilter: LinearFilter,
 			generateMipmaps: false,
@@ -831,7 +830,7 @@ function _ensureBatchTarget( totalProbes ) {
 		if ( _batchTarget !== null ) _batchTarget.dispose();
 
 		_batchTarget = new WebGLRenderTarget( 9, totalProbes, {
-			type: FloatType,
+			type: HalfFloatType,
 			minFilter: NearestFilter,
 			magFilter: NearestFilter,
 			depthBuffer: false

@@ -1,5 +1,6 @@
 import { BackSide, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, FloatType, HalfFloatType, Mesh, MeshLambertNodeMaterial, NearestFilter, NoBlending, NodeMaterial, OneFactor, OrthographicCamera, QuadMesh, RedFormat, RGFormat, RendererUtils, RenderTarget, Scene, Vector2, warnOnce } from 'three/webgpu';
 import { Fn, If, Loop, attribute, float, ivec2, lights, luminance, modelViewMatrix, mrt, normalViewGeometry, normalWorldGeometry, output, positionLocal, positionWorld, round, screenCoordinate, texture, textureLoad, uniform, uv, vec2, vec4 } from 'three/tsl';
+import { halton } from '../math/Halton.js';
 
 // half float sums keep their rounding error small up to this many samples, and their weights are scaled
 // down so a sum of this many samples of an irradiance of up to about 4000 stays below the largest half float
@@ -663,23 +664,6 @@ function computeCharts( geometry ) {
 	}
 
 	return { array, count: ids.size };
-
-}
-
-function halton( index, base ) {
-
-	let result = 0;
-	let f = 1;
-
-	while ( index > 0 ) {
-
-		f /= base;
-		result += f * ( index % base );
-		index = Math.floor( index / base );
-
-	}
-
-	return result;
 
 }
 

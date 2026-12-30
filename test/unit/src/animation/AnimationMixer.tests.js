@@ -1,3 +1,5 @@
+import { assert, describe, test } from 'vitest';
+
 import { AnimationMixer } from '../../../../src/animation/AnimationMixer.js';
 
 import { EventDispatcher } from '../../../../src/core/EventDispatcher.js';
@@ -5,6 +7,7 @@ import { AnimationClip } from '../../../../src/animation/AnimationClip.js';
 import { VectorKeyframeTrack } from '../../../../src/animation/tracks/VectorKeyframeTrack.js';
 import { Object3D } from '../../../../src/core/Object3D.js';
 import { zero3, one3, two3 } from '../../utils/math-constants.js';
+import { InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, LoopPingPong, LoopRepeat } from '../../../../src/constants.js';
 
 function getClips( pos1, pos2, scale1, scale2, dur ) {
 
@@ -20,12 +23,12 @@ function getClips( pos1, pos2, scale1, scale2, dur ) {
 
 }
 
-export default QUnit.module( 'Animation', () => {
+describe( 'Animation', () => {
 
-	QUnit.module( 'AnimationMixer', () => {
+	describe( 'AnimationMixer', () => {
 
 		// INHERITANCE
-		QUnit.test( 'Extending', ( assert ) => {
+		test( 'Extending', () => {
 
 			const object = new AnimationMixer();
 			assert.strictEqual(
@@ -36,7 +39,7 @@ export default QUnit.module( 'Animation', () => {
 		} );
 
 		// INSTANCING
-		QUnit.test( 'Instancing', ( assert ) => {
+		test( 'Instancing', () => {
 
 			const object = new AnimationMixer();
 			assert.ok( object, 'Can instantiate a AnimationMixer.' );
@@ -45,7 +48,7 @@ export default QUnit.module( 'Animation', () => {
 
 		// PUBLIC
 
-		QUnit.test( 'stopAllAction', ( assert ) => {
+		test( 'stopAllAction', () => {
 
 			const obj = new Object3D();
 			const animMixer = new AnimationMixer( obj );
@@ -77,7 +80,80 @@ export default QUnit.module( 'Animation', () => {
 
 		} );
 
-		QUnit.test( 'getRoot', ( assert ) => {
+		test( 'setTime', () => {
+
+			const clip = getClips( zero3, one3, one3, one3, 1 )[ 1 ];
+
+			const cases = [
+				{ name: 'LoopRepeat', loop: LoopRepeat, repetitions: Infinity, poses: [[ 2.5, 0.5 ], [ 0.25, 0.25 ], [ 1.75, 0.75 ], [ 0, 0 ]] },
+				{ name: 'LoopRepeat x2', loop: LoopRepeat, repetitions: 2, poses: [[ 1.5, 0.5 ], [ 1.5, 0.5 ], [ 0.25, 0.25 ]] },
+				{ name: 'LoopPingPong', loop: LoopPingPong, repetitions: Infinity, poses: [[ 1.5, 0.5 ], [ 0.25, 0.25 ], [ 3.75, 0.25 ], [ 0, 0 ]] }
+			];
+
+			for ( const { name, loop, repetitions, poses } of cases ) {
+
+				const obj = new Object3D();
+				const animMixer = new AnimationMixer( obj );
+				animMixer.clipAction( clip ).setLoop( loop, repetitions ).play();
+
+				for ( const [ time, x ] of poses ) {
+
+					assert.strictEqual( animMixer.setTime( time ), animMixer, `${ name }: setTime( ${ time } ) returns the mixer` );
+					assert.strictEqual( animMixer.time, time, `${ name }: mixer time is ${ time }` );
+					assert.strictEqual( obj.position.x, x, `${ name }: pose at ${ time } is ${ x }` );
+
+				}
+
+			}
+
+			const obj = new Object3D();
+			const animMixer = new AnimationMixer( obj );
+			animMixer.clipAction( clip ).play();
+			animMixer.timeScale = 0.5;
+			animMixer.setTime( 1.5 );
+
+			assert.strictEqual( animMixer.time, 0.75, 'Mixer time is scaled by timeScale' );
+			assert.strictEqual( obj.position.x, 0.75, 'Pose is evaluated at the scaled time' );
+
+			const track = new VectorKeyframeTrack( '.position', [ 0, 0.25, 0.5, 0.75, 1 ], [ 0, 0, 0, 1, 2, 3, - 1, 0, 1, 2, - 2, 0, 0, 0, 0 ] );
+			const times = [ 0.1, 1.1, 1.9, 0.9, 1.6, 0.4, 1.2 ];
+
+			const interpolations = [
+				{ name: 'InterpolateDiscrete', interpolation: InterpolateDiscrete },
+				{ name: 'InterpolateLinear', interpolation: InterpolateLinear },
+				{ name: 'InterpolateSmooth', interpolation: InterpolateSmooth }
+			];
+
+			for ( const { name: interpolationName, interpolation } of interpolations ) {
+
+				const historyClip = new AnimationClip( 'position', 1, [ track.clone().setInterpolation( interpolation ) ] );
+
+				for ( const { name, loop, repetitions } of cases ) {
+
+					const obj = new Object3D();
+					const animMixer = new AnimationMixer( obj );
+					animMixer.clipAction( historyClip ).setLoop( loop, repetitions ).play();
+
+					for ( const time of times ) {
+
+						const refObj = new Object3D();
+						const refMixer = new AnimationMixer( refObj );
+						refMixer.clipAction( historyClip ).setLoop( loop, repetitions ).play();
+						refMixer.setTime( time );
+
+						animMixer.setTime( time );
+
+						assert.ok( obj.position.equals( refObj.position ), `${ interpolationName }, ${ name }: pose at ${ time } does not depend on previous calls` );
+
+					}
+
+				}
+
+			}
+
+		} );
+
+		test( 'getRoot', () => {
 
 			const obj = new Object3D();
 			const animMixer = new AnimationMixer( obj );

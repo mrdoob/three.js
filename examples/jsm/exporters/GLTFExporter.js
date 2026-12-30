@@ -75,10 +75,12 @@ const KHR_mesh_quantization_ExtraAttrTypes = {
  *
  * - KHR_lights_punctual
  * - KHR_materials_clearcoat
+ * - KHR_materials_diffuse_roughness
  * - KHR_materials_dispersion
  * - KHR_materials_emissive_strength
  * - KHR_materials_ior
  * - KHR_materials_iridescence
+ * - KHR_materials_retroreflection
  * - KHR_materials_specular
  * - KHR_materials_sheen
  * - KHR_materials_transmission
@@ -162,7 +164,19 @@ class GLTFExporter {
 
 		this.register( function ( writer ) {
 
+			return new GLTFMaterialsDiffuseRoughnessExtension( writer );
+
+		} );
+
+		this.register( function ( writer ) {
+
 			return new GLTFMaterialsDispersionExtension( writer );
+
+		} );
+
+		this.register( function ( writer ) {
+
+			return new GLTFMaterialsRetroreflectionExtension( writer );
 
 		} );
 
@@ -3051,6 +3065,53 @@ class GLTFMaterialsClearcoatExtension {
 }
 
 /**
+ * Diffuse Roughness Materials Extension
+ *
+ * Specification: https://github.com/MiiBond/glTF/tree/mbond/EXT_materials_diffuse_roughness/extensions/2.0/Khronos/KHR_materials_diffuse_roughness
+ *
+ * @private
+ */
+class GLTFMaterialsDiffuseRoughnessExtension {
+
+	constructor( writer ) {
+
+		this.writer = writer;
+		this.name = 'KHR_materials_diffuse_roughness';
+
+	}
+
+	async writeMaterialAsync( material, materialDef ) {
+
+		if ( ! material.isMeshPhysicalMaterial || material.diffuseRoughness === 0 ) return;
+
+		const writer = this.writer;
+		const extensionsUsed = writer.extensionsUsed;
+
+		const extensionDef = {};
+
+		extensionDef.diffuseRoughnessFactor = material.diffuseRoughness;
+
+		if ( material.diffuseRoughnessMap ) {
+
+			const diffuseRoughnessMapDef = {
+				index: await writer.processTextureAsync( material.diffuseRoughnessMap ),
+				texCoord: material.diffuseRoughnessMap.channel
+			};
+			writer.applyTextureTransform( diffuseRoughnessMapDef, material.diffuseRoughnessMap );
+			extensionDef.diffuseRoughnessTexture = diffuseRoughnessMapDef;
+
+		}
+
+		materialDef.extensions = materialDef.extensions || {};
+		materialDef.extensions[ this.name ] = extensionDef;
+
+		extensionsUsed[ this.name ] = true;
+
+	}
+
+}
+
+/**
  * Materials dispersion Extension
  *
  * Specification: https://github.com/KhronosGroup/glTF/tree/master/extensions/2.0/Khronos/KHR_materials_dispersion
@@ -3076,6 +3137,53 @@ class GLTFMaterialsDispersionExtension {
 		const extensionDef = {};
 
 		extensionDef.dispersion = material.dispersion;
+
+		materialDef.extensions = materialDef.extensions || {};
+		materialDef.extensions[ this.name ] = extensionDef;
+
+		extensionsUsed[ this.name ] = true;
+
+	}
+
+}
+
+/**
+ * Retroreflection Materials Extension
+ *
+ * Specification: https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_retroreflection
+ *
+ * @private
+ */
+class GLTFMaterialsRetroreflectionExtension {
+
+	constructor( writer ) {
+
+		this.writer = writer;
+		this.name = 'KHR_materials_retroreflection';
+
+	}
+
+	async writeMaterialAsync( material, materialDef ) {
+
+		if ( ! material.isMeshPhysicalMaterial || material.retroreflectivity === 0 ) return;
+
+		const writer = this.writer;
+		const extensionsUsed = writer.extensionsUsed;
+
+		const extensionDef = {};
+
+		extensionDef.retroreflectionFactor = material.retroreflectivity;
+
+		if ( material.retroreflectivityMap ) {
+
+			const retroreflectivityMapDef = {
+				index: await writer.processTextureAsync( material.retroreflectivityMap ),
+				texCoord: material.retroreflectivityMap.channel
+			};
+			writer.applyTextureTransform( retroreflectivityMapDef, material.retroreflectivityMap );
+			extensionDef.retroreflectionTexture = retroreflectivityMapDef;
+
+		}
 
 		materialDef.extensions = materialDef.extensions || {};
 		materialDef.extensions[ this.name ] = extensionDef;

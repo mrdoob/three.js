@@ -22,7 +22,7 @@ existing nodes like the following:</p></div>
 			<article>
 				<div class="container-overview">
 					<h2>Constructor</h2>
-					<h3 class="name name-method" id="VarNode" translate="no">new <a href="#VarNode">VarNode</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span>, name : <span class="param-type">string</span>, readOnly : <span class="param-type">boolean</span> )</span> </h3>
+					<h3 class="name name-method" id="VarNode" translate="no">new <a href="#VarNode">VarNode</a><span class="signature">( node : <span class="param-type"><a href="Node.html">Node</a></span>, name : <span class="param-type">string</span>, readOnly : <span class="param-type">boolean</span>, addressSpace : <span class="param-type">'private'</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Constructs a new variable node.</p>
@@ -55,11 +55,28 @@ existing nodes like the following:</p></div>
 										<p>Default is <code>false</code>.</p>
 									</td>
 								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">addressSpace</strong>
+									</td>
+									<td class="description last">
+										<p>The address space of the variable.</p>
+										<p>Default is <code>null</code>.</p>
+									</td>
+								</tr>
 							</tbody>
 						</table>
 					</div>
 				</div>
 				<h2 class="subsection-title">Properties</h2>
+				<div class="member">
+					<h3 class="name" id="addressSpace" translate="no">.<a href="#addressSpace">addressSpace</a><span class="type-signature"> : 'private'</span> </h3>
+					<div class="description">
+						<p>The address space of the variable. A <code>'private'</code> variable is declared in module scope.
+By default the node system defines where the variable is declared.</p>
+						<p>Default is <code>null</code>.</p>
+					</div>
+				</div>
 				<div class="member">
 					<h3 class="name" id="assignable" translate="no">.<a href="#assignable">assignable</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">

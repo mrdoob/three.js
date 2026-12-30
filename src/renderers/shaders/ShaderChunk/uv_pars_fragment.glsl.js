@@ -84,6 +84,11 @@ export default /* glsl */`
 	varying vec2 vIridescenceThicknessMapUv;
 
 #endif
+#ifdef USE_RETROREFLECTIVITYMAP
+
+	varying vec2 vRetroreflectivityMapUv;
+
+#endif
 #ifdef USE_SHEEN_COLORMAP
 
 	varying vec2 vSheenColorMapUv;

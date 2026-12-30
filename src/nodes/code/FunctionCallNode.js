@@ -43,6 +43,49 @@ class FunctionCallNode extends Node {
 		 */
 		this.parameters = parameters;
 
+		/**
+		 * This flag can be used for type testing.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 * @default true
+		 */
+		this.isFunctionCallNode = true;
+
+	}
+
+	/**
+	 * Whether this call has been set up in the current build.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether this call has been set up.
+	 */
+	isSetup( builder ) {
+
+		return builder.getNodeProperties( this ).initialized === true;
+
+	}
+
+	/**
+	 * Whether the called function is pure, see {@link FunctionNode#isPure}.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the called function is pure.
+	 */
+	isPure( builder ) {
+
+		return this.functionNode.isPure( builder );
+
+	}
+
+	setup( builder ) {
+
+		// a call of a function that is not pure is not pure, see StackNode#isPure()
+
+		if ( this.isPure( builder ) === false ) builder.getNodeProperties( this ).callsFunction = true;
+
+		return super.setup( builder );
+
 	}
 
 	/**
@@ -95,7 +138,16 @@ class FunctionCallNode extends Node {
 
 	}
 
-	generate( builder ) {
+	generate( builder, output ) {
+
+		const type = this.getNodeType( builder );
+		const isStatement = output === 'void' || type === 'void';
+
+		// a statement is generated once, e.g. a call added to the stack again with `toStack()`
+
+		const nodeData = builder.getDataFromNode( this );
+
+		if ( isStatement && nodeData.statementGenerated === true ) return '';
 
 		const params = [];
 
@@ -168,7 +220,21 @@ class FunctionCallNode extends Node {
 
 		const functionName = functionNode.build( builder, 'property' );
 
-		return `${ functionName }( ${ params.join( ', ' ) } )`;
+		const snippet = `${ functionName }( ${ params.join( ', ' ) } )`;
+
+		if ( isStatement ) {
+
+			// a call whose value is not used is a statement, separated from the other ones like a block
+
+			builder.addFlowCode( `\n${ builder.tab }${ snippet };\n\n` );
+
+			nodeData.statementGenerated = true;
+
+			return '';
+
+		}
+
+		return builder.format( snippet, type, output );
 
 	}
 

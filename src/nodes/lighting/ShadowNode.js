@@ -118,6 +118,14 @@ const _shadowFilterLib = [ BasicShadowFilter, PCFShadowFilter, null /* PCFSoftSh
 
 //
 
+// the output of a shadow node is shared between the materials, so the filter of the context must be chosen inside Fn()
+
+const shadowFilter = /*@__PURE__*/ Fn( ( { filterFn, depthTexture, shadowCoord, shadow, depthLayer }, { context } ) => {
+
+	return ( context.shadowFilter || filterFn )( { depthTexture, shadowCoord, shadow, depthLayer } );
+
+} );
+
 let _rendererState;
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 
@@ -218,6 +226,15 @@ class ShadowNode extends ShadowBaseNode {
 		this._currentTransmitted = null;
 
 		/**
+		 * The shadow filter the output node of this shadow node was set up with.
+		 *
+		 * @type {?Function}
+		 * @private
+		 * @default null
+		 */
+		this._currentFilterNode = null;
+
+		/**
 		 * This flag can be used for type testing.
 		 *
 		 * @type {boolean}
@@ -256,7 +273,7 @@ class ShadowNode extends ShadowBaseNode {
 			.and( shadowCoord.y.lessThanEqual( 1 ) )
 			.and( shadowCoord.z.lessThanEqual( 1 ) );
 
-		const shadowNode = filterFn( { depthTexture, shadowCoord, shadow, depthLayer } );
+		const shadowNode = shadowFilter( { filterFn, depthTexture, shadowCoord, shadow, depthLayer } );
 
 		return frustumTest.select( shadowNode, float( 1 ) );
 
@@ -329,10 +346,17 @@ class ShadowNode extends ShadowBaseNode {
 		depthTexture.name = 'Shadow / Depth';
 		depthTexture.compareFunction = builder.renderer.reversedDepthBuffer ? GreaterEqualCompare : LessEqualCompare;
 
-		const shadowMap = builder.createRenderTarget( shadow.mapSize.width, shadow.mapSize.height );
-		shadowMap.texture.name = 'Shadow / Map';
-		shadowMap.texture.type = shadow.mapType;
+		const count = builder.renderer.shadowMap.transmitted === true ? 1 : 0;
+
+		const shadowMap = builder.createRenderTarget( shadow.mapSize.width, shadow.mapSize.height, { count } );
 		shadowMap.depthTexture = depthTexture;
+
+		if ( count > 0 ) {
+
+			shadowMap.texture.name = 'Shadow / Map';
+			shadowMap.texture.type = shadow.mapType;
+
+		}
 
 		return { shadowMap, depthTexture };
 
@@ -549,7 +573,7 @@ class ShadowNode extends ShadowBaseNode {
 
 			let depthNode;
 
-			if ( this.shadowMap.texture.isCubeTexture ) {
+			if ( this.shadowMap.depthTexture.isCubeTexture ) {
 
 				depthNode = cubeTexture( this.shadowMap.depthTexture, equirectDirection() ).r;
 
@@ -594,8 +618,9 @@ class ShadowNode extends ShadowBaseNode {
 
 			const currentShadowType = builder.renderer.shadowMap.type;
 			const currentTransmitted = builder.renderer.shadowMap.transmitted;
+			const currentFilterNode = this.shadow.filterNode;
 
-			if ( this._currentShadowType !== currentShadowType || this._currentTransmitted !== currentTransmitted ) {
+			if ( this._currentShadowType !== currentShadowType || this._currentTransmitted !== currentTransmitted || this._currentFilterNode !== currentFilterNode ) {
 
 				this._reset();
 				this._node = null;
@@ -611,6 +636,7 @@ class ShadowNode extends ShadowBaseNode {
 				this._node = node = this.setupShadow( builder );
 				this._currentShadowType = currentShadowType;
 				this._currentTransmitted = currentTransmitted;
+				this._currentFilterNode = currentFilterNode;
 
 			}
 
@@ -753,6 +779,7 @@ class ShadowNode extends ShadowBaseNode {
 
 		this._currentShadowType = null;
 		this._currentTransmitted = null;
+		this._currentFilterNode = null;
 
 		this.disposeShadowMaterial();
 
@@ -760,6 +787,8 @@ class ShadowNode extends ShadowBaseNode {
 
 			this.shadowMap.dispose();
 			this.shadowMap = null;
+
+			this.needsUpdate = true; // cached builds refer to the disposed shadow map
 
 		}
 

@@ -57,6 +57,16 @@ class LOD extends Object3D {
 		 */
 		this._currentLevel = 0;
 
+		/**
+		 * The progress of the crossfade from the current level to the next one,
+		 * `0` when the current level is drawn alone.
+		 *
+		 * @private
+		 * @type {number}
+		 * @default 0
+		 */
+		this._transitionProgress = 0;
+
 		this.type = 'LOD';
 
 		Object.defineProperties( this, {
@@ -82,6 +92,17 @@ class LOD extends Object3D {
 		 */
 		this.autoUpdate = true;
 
+		/**
+		 * Whether adjacent levels crossfade instead of switching at once. The `hysteresis` of a level
+		 * becomes the band before its distance over which it fades in while the previous level fades out:
+		 * both levels are visible in the band, their materials blend them with {@link lodTransition} or
+		 * {@link lodDither}.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.transition = false;
+
 	}
 
 	copy( source ) {
@@ -99,6 +120,7 @@ class LOD extends Object3D {
 		}
 
 		this.autoUpdate = source.autoUpdate;
+		this.transition = source.transition;
 
 		return this;
 
@@ -111,6 +133,7 @@ class LOD extends Object3D {
 	 * @param {Object3D} object - The 3D object to display at this level.
 	 * @param {number} [distance=0] - The distance at which to display this level of detail.
 	 * @param {number} [hysteresis=0] - Threshold used to avoid flickering at LOD boundaries, as a fraction of distance.
+	 * With {@link LOD#transition}, the band before the distance over which this level crossfades with the previous one.
 	 * @return {LOD} A reference to this instance.
 	 */
 	addLevel( object, distance = 0, hysteresis = 0 ) {
@@ -179,6 +202,18 @@ class LOD extends Object3D {
 	}
 
 	/**
+	 * Returns the progress of the crossfade from the current level to the next one, from `0`
+	 * to `1`. `0` when the current level is drawn alone, see {@link LOD#transition}.
+	 *
+	 * @return {number} The progress of the transition.
+	 */
+	getTransitionProgress() {
+
+		return this._transitionProgress;
+
+	}
+
+	/**
 	 * Returns a reference to the 3D object of the level that is active at the
 	 * given distance, i.e. the last level whose distance (reduced by `distance * hysteresis`
 	 * if its object is visible) is less than or equal to the given distance, or the
@@ -199,7 +234,7 @@ class LOD extends Object3D {
 
 				let levelDistance = levels[ i ].distance;
 
-				if ( levels[ i ].object.visible ) {
+				if ( levels[ i ].object.visible && this.transition === false ) {
 
 					levelDistance -= levelDistance * levels[ i ].hysteresis;
 
@@ -268,7 +303,7 @@ class LOD extends Object3D {
 
 				let levelDistance = levels[ i ].distance;
 
-				if ( levels[ i ].object.visible ) {
+				if ( levels[ i ].object.visible && this.transition === false ) {
 
 					levelDistance -= levelDistance * levels[ i ].hysteresis;
 
@@ -288,6 +323,26 @@ class LOD extends Object3D {
 			}
 
 			this._currentLevel = i - 1;
+			this._transitionProgress = 0;
+
+			// with transitions, the next level fades in over its hysteresis band, before its distance
+
+			if ( this.transition === true && i < l && levels[ i ].hysteresis > 0 ) {
+
+				const end = levels[ i ].distance;
+				const start = end * ( 1 - Math.min( levels[ i ].hysteresis, 1 ) );
+
+				if ( distance > start ) {
+
+					levels[ i ].object.visible = true;
+
+					this._transitionProgress = ( distance - start ) / ( end - start );
+
+					i ++;
+
+				}
+
+			}
 
 			for ( ; i < l; i ++ ) {
 
@@ -304,6 +359,7 @@ class LOD extends Object3D {
 		const data = super.toJSON( meta );
 
 		data.object.autoUpdate = this.autoUpdate;
+		data.object.transition = this.transition;
 
 		data.object.levels = [];
 

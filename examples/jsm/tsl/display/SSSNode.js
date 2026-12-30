@@ -199,14 +199,6 @@ class SSSNode extends Node {
 		this._temporalOffset = uniform( 0 );
 
 		/**
-		 * The frame ID use when temporal filtering is enabled.
-		 *
-		 * @private
-		 * @type {UniformNode<uint>}
-		 */
-		this._frameId = uniform( 0 );
-
-		/**
 		 * A reference to the scene's main light.
 		 *
 		 * @private
@@ -301,12 +293,10 @@ class SSSNode extends Node {
 			const frameId = frame.frameId;
 
 			this._temporalOffset.value = _spatialOffsets[ frameId % 4 ];
-			this._frameId = frame.frameId;
 
 		} else {
 
 			this._temporalOffset.value = 0;
-			this._frameId = 0;
 
 		}
 
@@ -336,7 +326,18 @@ class SSSNode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		const uvNode = uv();
 
@@ -361,7 +362,7 @@ class SSSNode extends Node {
 
 			// compute noise based ray offset
 			const noise = interleavedGradientNoise( screenCoordinate );
-			const offset = fract( noise.add( this._temporalOffset ) ).add( rand( uvNode.add( this._frameId ) ) ).toConst( 'offset' );
+			const offset = fract( noise.add( this._temporalOffset ) ).add( rand( uvNode ) ).toConst( 'offset' );
 
 			// step by pixels of the ray
 
@@ -386,8 +387,6 @@ class SSSNode extends Node {
 		this._material.contextNode = context( builder.getSharedContext() );
 		this._material.fragmentNode = sss();
 		this._material.needsUpdate = true;
-
-		return this._textureNode;
 
 	}
 

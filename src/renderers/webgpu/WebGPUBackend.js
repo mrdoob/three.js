@@ -300,18 +300,31 @@ class WebGPUBackend extends Backend {
 	 *
 	 * @param {RenderTarget} renderTarget - The render target to register the textures for.
 	 * @param {GPUTexture} colorTexture - The shared XR color GPUTexture.
-	 * @param {?Array<Object>} [viewDescriptors=null] - Optional view descriptors, one per XR view.
+	 * @param {?Array<Object>} [viewDescriptors=null] - Optional view descriptors, one per XR view. Used for both the color and depth textures.
+	 * @param {?GPUTexture} [depthTexture=null] - Optional shared XR depth-stencil GPUTexture.
 	 */
-	setXRRenderTargetTextures( renderTarget, colorTexture, viewDescriptors = null ) {
+	setXRRenderTargetTextures( renderTarget, colorTexture, viewDescriptors = null, depthTexture = null ) {
 
 		// Update the external XR texture without replacing the cached MSAA attachments.
 		const textureData = this.get( renderTarget.texture );
 
 		textureData.texture = colorTexture;
 		textureData.format = colorTexture.format;
-		textureData.externalTexture = true;
+		textureData.isXRTexture = true;
 		textureData.xrViewDescriptors = viewDescriptors;
 		textureData.initialized = true;
+
+		if ( depthTexture !== null && renderTarget.depthTexture !== null ) {
+
+			const depthTextureData = this.get( renderTarget.depthTexture );
+
+			depthTextureData.xrDepthTexture = depthTexture;
+			depthTextureData.xrViewDescriptors = viewDescriptors;
+			depthTextureData.isXRTexture = true;
+			depthTextureData.format = depthTexture.format;
+			depthTextureData.initialized = true;
+
+		}
 
 	}
 
@@ -519,7 +532,7 @@ class WebGPUBackend extends Backend {
 
 		for ( let i = 0; i < textures.length; i ++ ) {
 
-			if ( this.get( textures[ i ] ).externalTexture === true ) return true;
+			if ( this.get( textures[ i ] ).isXRTexture === true ) return true;
 
 		}
 
@@ -698,7 +711,7 @@ class WebGPUBackend extends Backend {
 
 				const textureData = this.get( textures[ i ] );
 
-				if ( textureData.externalTexture === true ) {
+				if ( textureData.isXRTexture === true ) {
 
 					textureViews.push( ...this._createExternalTextureViews( renderContext, textureData ) );
 					continue;
@@ -815,8 +828,18 @@ class WebGPUBackend extends Backend {
 				}
 
 				const depthStencilAttachment = new GPURenderPassDepthStencilAttachment();
-				const msaaDepthTexture = depthTextureData.msaaTextures?.[ renderContext.activeCubeFace ];
-				depthStencilAttachment.view = msaaDepthTexture !== undefined ? msaaDepthTexture.createView() : depthTextureData.texture.createView( _viewDescriptor );
+
+				if ( depthTextureData.xrDepthTexture ) {
+
+					depthStencilAttachment.view = depthTextureData.xrDepthTexture.createView( depthTextureData.xrViewDescriptors[ renderContext.activeCubeFace ] );
+
+				} else {
+
+					const msaaDepthTexture = depthTextureData.msaaTextures?.[ renderContext.activeCubeFace ];
+					depthStencilAttachment.view = msaaDepthTexture !== undefined ? msaaDepthTexture.createView() : depthTextureData.texture.createView( _viewDescriptor );
+
+				}
+
 				descriptorBase.depthStencilAttachment = depthStencilAttachment;
 
 				_viewDescriptor.reset();
@@ -1085,9 +1108,18 @@ class WebGPUBackend extends Backend {
 			// The layer descriptors hold views of the depth texture, which can be recreated (dispose, resize)
 			// or belong to another render target, since render contexts are shared by attachment state.
 
-			const depthTextureGPU = this.get( renderContext.depthTexture ).texture;
+			const depthTextureData = this.get( renderContext.depthTexture );
+			const depthTextureGPU = depthTextureData.texture;
+			let hasExternalDepth = false;
 
-			if ( ! renderContextData.layerDescriptors || renderContextData.layerDescriptors.length !== cameras.length || renderContextData.layerDepthTexture !== depthTextureGPU ) {
+			if ( depthTextureData.xrDepthTexture ) {
+
+				hasExternalDepth = true;
+				if ( depthTextureData.viewCache ) depthTextureData.viewCache.length = 0;
+
+			}
+
+			if ( hasExternalDepth === true || ! renderContextData.layerDescriptors || renderContextData.layerDescriptors.length !== cameras.length || renderContextData.layerDepthTexture !== depthTextureGPU ) {
 
 				this._createArrayCameraLayerDescriptors( renderContext, renderContextData, descriptor, cameras );
 				renderContextData.layerDepthTexture = depthTextureGPU;
@@ -1266,23 +1298,31 @@ class WebGPUBackend extends Backend {
 
 				if ( ! depthTextureData.viewCache[ layerIndex ] ) {
 
-					const msaaTexture = depthTextureData.msaaTextures?.[ layerIndex ];
+					if ( depthTextureData.xrDepthTexture ) {
 
-					if ( msaaTexture !== undefined ) {
-
-						depthTextureData.viewCache[ layerIndex ] = msaaTexture.createView();
+						depthTextureData.viewCache[ layerIndex ] = depthTextureData.xrDepthTexture.createView( depthTextureData.xrViewDescriptors[ layerIndex ] );
 
 					} else {
 
-						_viewDescriptor.dimension = GPUTextureViewDimension.TwoD;
-						_viewDescriptor.baseArrayLayer = i;
-						_viewDescriptor.arrayLayerCount = 1;
+						const msaaTexture = depthTextureData.msaaTextures?.[ layerIndex ];
 
-						depthTextureData.viewCache[ layerIndex ] = depthTextureData.texture.createView( _viewDescriptor );
+						if ( msaaTexture !== undefined ) {
+
+							depthTextureData.viewCache[ layerIndex ] = msaaTexture.createView();
+
+						} else {
+
+							_viewDescriptor.dimension = GPUTextureViewDimension.TwoD;
+							_viewDescriptor.baseArrayLayer = i;
+							_viewDescriptor.arrayLayerCount = 1;
+
+							depthTextureData.viewCache[ layerIndex ] = depthTextureData.texture.createView( _viewDescriptor );
+
+						}
+
+						_viewDescriptor.reset();
 
 					}
-
-					_viewDescriptor.reset();
 
 				}
 
@@ -2590,11 +2630,10 @@ class WebGPUBackend extends Backend {
 	 * Destroys the GPU data for the given texture object.
 	 *
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( texture, isDefaultTexture = false ) {
+	destroyTexture( texture ) {
 
-		this.textureUtils.destroyTexture( texture, isDefaultTexture );
+		this.textureUtils.destroyTexture( texture );
 
 	}
 

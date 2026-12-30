@@ -1,6 +1,7 @@
 import { BufferAttribute } from '../core/BufferAttribute.js';
 import { BufferGeometry } from '../core/BufferGeometry.js';
 import { DataTexture } from '../textures/DataTexture.js';
+import { TextureSource } from '../textures/TextureSource.js';
 import { FloatType, RedIntegerFormat, UnsignedIntType, RGBAFormat } from '../constants.js';
 import { Matrix4 } from '../math/Matrix4.js';
 import { Mesh } from './Mesh.js';
@@ -1449,6 +1450,15 @@ class BatchedMesh extends Mesh {
 		const matrixWorld = this.matrixWorld;
 		const batchGeometry = this.geometry;
 
+		// test with bounding sphere first
+
+		if ( this.boundingSphere === null ) this.computeBoundingSphere();
+
+		_sphere.copy( this.boundingSphere );
+		_sphere.applyMatrix4( matrixWorld );
+
+		if ( raycaster.ray.intersectsSphere( _sphere ) === false ) return;
+
 		// iterate over each geometry
 		_mesh.material = this.material;
 		_mesh.geometry.index = batchGeometry.index;
@@ -1546,16 +1556,19 @@ class BatchedMesh extends Mesh {
 		this._multiDrawCount = source._multiDrawCount;
 		this._mergedDrawCount = source._mergedDrawCount;
 
+		const indirectImage = source._indirectTexture.image;
 		this._indirectTexture = source._indirectTexture.clone();
-		this._indirectTexture.image.data = this._indirectTexture.image.data.slice();
+		this._indirectTexture.source = new TextureSource( { data: indirectImage.data.slice(), width: indirectImage.width, height: indirectImage.height } );
 
+		const matricesImage = source._matricesTexture.image;
 		this._matricesTexture = source._matricesTexture.clone();
-		this._matricesTexture.image.data = this._matricesTexture.image.data.slice();
+		this._matricesTexture.source = new TextureSource( { data: matricesImage.data.slice(), width: matricesImage.width, height: matricesImage.height } );
 
 		if ( source._colorsTexture !== null ) {
 
+			const colorsImage = source._colorsTexture.image;
 			this._colorsTexture = source._colorsTexture.clone();
-			this._colorsTexture.image.data = this._colorsTexture.image.data.slice();
+			this._colorsTexture.source = new TextureSource( { data: colorsImage.data.slice(), width: colorsImage.width, height: colorsImage.height } );
 
 		} else {
 

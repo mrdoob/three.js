@@ -91,9 +91,7 @@ class SunShadowNode extends ShadowNode {
 		depthTexture.name = 'Sun Shadow / Depth';
 		depthTexture.compareFunction = builder.renderer.reversedDepthBuffer ? GreaterEqualCompare : LessEqualCompare;
 
-		const shadowMap = builder.createRenderTarget( width, height );
-		shadowMap.texture.name = 'Sun Shadow / Shadow Map';
-		shadowMap.texture.type = shadow.mapType;
+		const shadowMap = builder.createRenderTarget( width, height, { count: 0 } );
 		shadowMap.depthTexture = depthTexture;
 
 		return { shadowMap, depthTexture };

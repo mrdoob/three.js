@@ -26,7 +26,7 @@ Enables alpha hashed transparency, an alternative to [Material#transparent](Mate
 
 Default is `false`.
 
-### .alphaTest : number (readonly)
+### .alphaTest : number
 
 Sets the alpha value to be used when running an alpha test. The material will not be rendered if the opacity is lower than this value.
 
@@ -96,17 +96,19 @@ Defines the blending type of the material.
 
 It must be set to `CustomBlending` if custom blending properties like [Material#blendSrc](Material.html#blendSrc), [Material#blendDst](Material.html#blendDst) or [Material#blendEquation](Material.html#blendEquation) should have any effect.
 
+`SubtractiveBlending` and `MultiplyBlending` require [Material#premultipliedAlpha](Material.html#premultipliedAlpha) to be `true`.
+
 Default is `NormalBlending`.
 
 ### .clipIntersection : boolean
 
-Changes the behavior of clipping planes so that only their intersection is clipped, rather than their union.
+Changes the behavior of clipping planes so that only their intersection is clipped, rather than their union. Only supported with `WebGLRenderer`.
 
 Default is `false`.
 
 ### .clipShadows : boolean
 
-Defines whether to clip shadows according to the clipping planes specified on this material.
+Defines whether to clip shadows according to the clipping planes specified on this material. Only supported with `WebGLRenderer`.
 
 Default is `false`.
 
@@ -114,13 +116,15 @@ Default is `false`.
 
 User-defined clipping planes specified as THREE.Plane objects in world space. These planes apply to the objects this material is attached to. Points in space whose signed distance to the plane is negative are clipped (not rendered). This requires [WebGLRenderer#localClippingEnabled](WebGLRenderer.html#localClippingEnabled) to be `true`.
 
+Only supported with `WebGLRenderer`. With `WebGPURenderer`, use [ClippingGroup](ClippingGroup.html).
+
 Default is `null`.
 
 ### .colorWrite : boolean
 
 Whether to render the material's color.
 
-This can be used in conjunction with Object3D#renderOder to create invisible objects that occlude other objects.
+This can be used in conjunction with [Object3D#renderOrder](Object3D.html#renderOrder) to create invisible objects that occlude other objects.
 
 Default is `true`.
 
@@ -132,7 +136,7 @@ Default is `LessEqualDepth`.
 
 ### .depthTest : boolean
 
-Whether to have depth test enabled when rendering this material. When the depth test is disabled, the depth write will also be implicitly disabled.
+Whether to have depth test enabled when rendering this material. With `WebGLRenderer`, disabling the depth test also implicitly disables the depth write. With the WebGPU backend of `WebGPURenderer`, depth is still written unless [Material#depthWrite](Material.html#depthWrite) is set to `false`.
 
 Default is `true`.
 
@@ -225,6 +229,8 @@ Defines which side of faces cast shadows. If `null`, the side casting shadows is
 *   When [Material#side](Material.html#side) is set to `FrontSide`, the back side cast shadows.
 *   When [Material#side](Material.html#side) is set to `BackSide`, the front side cast shadows.
 *   When [Material#side](Material.html#side) is set to `DoubleSide`, both sides cast shadows.
+
+With `VSMShadowMap`, the side casting shadows matches [Material#side](Material.html#side) instead.
 
 Default is `null`.
 

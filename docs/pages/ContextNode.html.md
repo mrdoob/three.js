@@ -68,7 +68,7 @@ The current node builder.
 
 ### .getFlowContextData() : Object
 
-Gathers the context data from all parent context nodes.
+Gathers the context data from this node and the context nodes it wraps.
 
 **Returns:** The gathered context data.
 
@@ -88,13 +88,17 @@ The member name.
 
 **Returns:** The member type.
 
-### .getScope() : Node
+### .isDeadCode( builder : NodeBuilder ) : boolean
 
-This method is overwritten to ensure it returns the reference to [ContextNode#node](ContextNode.html#node).
+This method is overwritten to ensure it returns whether [ContextNode#node](ContextNode.html#node) is dead code.
 
-**Overrides:** [Node#getScope](Node.html#getScope)
+**builder**
 
-**Returns:** A reference to [ContextNode#node](ContextNode.html#node).
+The current node builder.
+
+**Overrides:** [Node#isDeadCode](Node.html#isDeadCode)
+
+**Returns:** Whether the node is dead code.
 
 ## Source
 

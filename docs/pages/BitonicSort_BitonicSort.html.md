@@ -1,12 +1,8 @@
 # BitonicSort
 
-### new BitonicSort( renderer : Renderer, dataBuffer : StorageBufferNode, options : Object )
+### new BitonicSort( dataBuffer : StorageBufferNode, options : Object )
 
-Constructs a new light probe helper.
-
-**renderer**
-
-The current scene's renderer.
+Constructs a Bitonic Sort helper class.
 
 **dataBuffer**
 
@@ -17,6 +13,12 @@ The data buffer to sort.
 Options that modify the bitonic sort.
 
 Default is `{}`.
+
+**workgroupSize**
+
+The workgroup size of the compute shaders executed during the sort.
+
+Default is `64`.
 
 ## Source
 

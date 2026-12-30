@@ -2,7 +2,7 @@
 
 # ArrayElementNode
 
-Base class for representing element access on an array-like node data structures.
+Represents the element access on array-like nodes, e.g. vectors, matrices, arrays, uniform arrays, storage buffers and workgroup arrays.
 
 ## Constructor
 
@@ -36,6 +36,16 @@ The array-like node.
 
 ## Methods
 
+### .generateAccess( builder : NodeBuilder ) : string
+
+Generates the element access with an index, e.g. `array[ index ]`.
+
+**builder**
+
+The current node builder.
+
+**Returns:** The generated code snippet.
+
 ### .generateNodeType( builder : NodeBuilder ) : string
 
 This method is overwritten since the node type is inferred from the array-like node.
@@ -47,6 +57,26 @@ The current node builder.
 **Overrides:** [Node#generateNodeType](Node.html#generateNodeType)
 
 **Returns:** The node type.
+
+### .generateStorageAccess( builder : NodeBuilder ) : string
+
+Generates the element access of a storage buffer without storage buffer support (WebGL). The element is read from a PBO, otherwise the attribute of the buffer is used.
+
+**builder**
+
+The current node builder.
+
+**Returns:** The generated code snippet.
+
+### .generateUniformArrayAccess( builder : NodeBuilder ) : string
+
+Generates the element access of a uniform array, whose elements are stored with a padded type.
+
+**builder**
+
+The current node builder.
+
+**Returns:** The generated code snippet.
 
 ### .getMemberType( builder : NodeBuilder, name : string ) : string
 
@@ -64,13 +94,15 @@ The member name.
 
 **Returns:** The member type.
 
-### .getScope() : Node
+### .getOutputNode( builder : NodeBuilder ) : Node
 
-Returns the scope of the array-like node so assignments to elements mark the underlying value as mutable.
+A buffer-like array can be known only in the build, e.g. a storage buffer returned by a function or the buffer of a reference node. The access is then redirected to an element of that array.
 
-**Overrides:** [Node#getScope](Node.html#getScope)
+**builder**
 
-**Returns:** The scope of the node.
+The current node builder.
+
+**Returns:** The redirected element, or `null` if the access is not redirected.
 
 ## Source
 

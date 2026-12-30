@@ -27,8 +27,9 @@ class AtomicFunctionNode extends Node {
 	 * @param {string} method - The signature of the atomic function to construct.
 	 * @param {Node} pointerNode - An atomic variable or element of an atomic buffer.
 	 * @param {Node<uint|int>} valueNode - The value that mutates the atomic variable.
+	 * @param {?Node<uint|int>} [compareNode=null] - The value the atomic variable is compared with.
 	 */
-	constructor( method, pointerNode, valueNode ) {
+	constructor( method, pointerNode, valueNode, compareNode = null ) {
 
 		super( 'uint' );
 
@@ -52,6 +53,14 @@ class AtomicFunctionNode extends Node {
 		 * @type {Node}
 		 */
 		this.valueNode = valueNode;
+
+		/**
+		 * The value the atomic variable is compared with.
+		 *
+		 * @type {?Node}
+		 * @default null
+		 */
+		this.compareNode = compareNode;
 
 		/**
 		 * Creates a list of the parents for this node for detecting if the node needs to return a value.
@@ -94,6 +103,38 @@ class AtomicFunctionNode extends Node {
 
 	}
 
+	/**
+	 * Overwritten since a compare-exchange returns a struct.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @param {string} name - The name of the member.
+	 * @return {string} The type of the member.
+	 */
+	getMemberType( builder, name ) {
+
+		if ( this.method === AtomicFunctionNode.ATOMIC_COMPARE_EXCHANGE_WEAK ) {
+
+			if ( name === 'old_value' ) return this.getInputType( builder );
+			if ( name === 'exchanged' ) return 'bool';
+
+		}
+
+		return super.getMemberType( builder, name );
+
+	}
+
+	/**
+	 * Overwritten since WGSL names the `oldValue` member of a compare-exchange `old_value`.
+	 *
+	 * @param {string} name - The name of the member.
+	 * @return {MemberNode} The member node.
+	 */
+	get( name ) {
+
+		return super.get( name === 'oldValue' ? 'old_value' : name );
+
+	}
+
 	generate( builder ) {
 
 		const method = this.method;
@@ -112,10 +153,17 @@ class AtomicFunctionNode extends Node {
 
 		const a = this.pointerNode;
 		const b = this.valueNode;
+		const c = this.compareNode;
 
 		const params = [];
 
 		params.push( `&${ a.build( builder, inputType ) }` );
+
+		if ( c !== null ) {
+
+			params.push( c.build( builder, inputType ) );
+
+		}
 
 		if ( b !== null ) {
 
@@ -205,6 +253,12 @@ class AtomicFunctionNode extends Node {
 
 	}
 
+	static get ATOMIC_COMPARE_EXCHANGE_WEAK() {
+
+		return 'atomicCompareExchangeWeak';
+
+	}
+
 }
 
 export default AtomicFunctionNode;
@@ -217,6 +271,7 @@ export default AtomicFunctionNode;
  * @param {string} method - The signature of the atomic function to construct.
  * @param {Node} pointerNode - An atomic variable or element of an atomic buffer.
  * @param {Node<uint|int>} valueNode - The value that mutates the atomic variable.
+ * @param {?Node<uint|int>} [compareNode=null] - The value the atomic variable is compared with.
  * @returns {AtomicFunctionNode}
  */
 const atomicNode = /*@__PURE__*/ nodeProxy( AtomicFunctionNode );
@@ -229,11 +284,12 @@ const atomicNode = /*@__PURE__*/ nodeProxy( AtomicFunctionNode );
  * @param {string} method - The signature of the atomic function to construct.
  * @param {Node} pointerNode - An atomic variable or element of an atomic buffer.
  * @param {Node<uint|int>} valueNode - The value that mutates the atomic variable.
+ * @param {?Node<uint|int>} [compareNode=null] - The value the atomic variable is compared with.
  * @returns {AtomicFunctionNode}
  */
-export const atomicFunc = ( method, pointerNode, valueNode ) => {
+export const atomicFunc = ( method, pointerNode, valueNode, compareNode = null ) => {
 
-	return atomicNode( method, pointerNode, valueNode ).toStack();
+	return atomicNode( method, pointerNode, valueNode, compareNode ).toStack();
 
 };
 
@@ -353,3 +409,19 @@ export const atomicXor = ( pointerNode, valueNode ) => atomicFunc( AtomicFunctio
  * @returns {AtomicFunctionNode}
  */
 export const atomicExchange = ( pointerNode, valueNode ) => atomicFunc( AtomicFunctionNode.ATOMIC_EXCHANGE, pointerNode, valueNode );
+
+/**
+ * Stores a value in the atomic variable if its current value equals the compare value.
+ *
+ * Returns a struct with the members `oldValue`, the value stored before the operation, and `exchanged`,
+ * whether the value was stored. Read them with `get()`; the struct itself can not be stored with `toVar()`.
+ * The exchange may fail spuriously, so `exchanged` can be `false` even if `oldValue` equals the compare value.
+ *
+ * @tsl
+ * @function
+ * @param {Node} pointerNode - An atomic variable or element of an atomic buffer.
+ * @param {Node<uint|int>} compareNode - The value the atomic variable is compared with.
+ * @param {Node<uint|int>} valueNode - The value that mutates the atomic variable.
+ * @returns {AtomicFunctionNode}
+ */
+export const atomicCompareExchangeWeak = ( pointerNode, compareNode, valueNode ) => atomicFunc( AtomicFunctionNode.ATOMIC_COMPARE_EXCHANGE_WEAK, pointerNode, valueNode, compareNode );

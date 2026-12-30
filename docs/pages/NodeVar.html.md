@@ -4,7 +4,7 @@
 
 ## Constructor
 
-### new NodeVar( name : string, type : string, readOnly : boolean, count : number, local : boolean )
+### new NodeVar( name : string, type : string, readOnly : boolean, count : number, local : boolean, addressSpace : string )
 
 Constructs a new node variable.
 
@@ -34,7 +34,19 @@ Whether the variable is declared locally in the flow.
 
 Default is `false`.
 
+**addressSpace**
+
+The address space of the variable.
+
+Default is `null`.
+
 ## Properties
+
+### .addressSpace : string
+
+The address space of the variable, e.g. `'private'`. A variable with an address space is declared in module scope. By default the builder defines where it is declared.
+
+Default is `null`.
 
 ### .count : number
 

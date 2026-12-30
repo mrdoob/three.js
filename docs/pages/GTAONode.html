@@ -19,6 +19,7 @@
 				<div translate="no"><pre><code class="language-js">const renderPipeline = new THREE.RenderPipeline( renderer );
 // pre-pass for normals and depth
 const prePass = pass( scene, camera );
+prePass.transparent = false;
 prePass.setMRT( mrt( {
 	output: normalView
 } ) );
@@ -136,7 +137,10 @@ in a more expensive runtime behavior.</p>
 				<div class="member">
 					<h3 class="name" id="thickness" translate="no">.<a href="#thickness">thickness</a><span class="type-signature"> : <a href="UniformNode.html">UniformNode</a>.&lt;float></span> </h3>
 					<div class="description">
-						<p>The thickness of the ambient occlusion.</p>
+						<p>The maximum view-space depth difference between the shaded point and a sample
+for the sample to count as an occluder. Lower values keep thin foreground objects
+from darkening the background behind them. Samples farther away than <code>radius</code> are
+always ignored, so this only has an effect when it is smaller than <code>radius</code>.</p>
 					</div>
 				</div>
 				<div class="member">

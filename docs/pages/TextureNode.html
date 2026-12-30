@@ -146,12 +146,10 @@ coordinate before sampling the texture.</p>
 					</div>
 				</div>
 				<div class="member">
-					<h3 class="name" id="updateMatrix" translate="no">.<a href="#updateMatrix">updateMatrix</a><span class="type-signature"> : boolean</span> </h3>
+					<h3 class="name" id="updateMatrix" translate="no">.<a href="#updateMatrix">updateMatrix</a><span class="type-signature"> : boolean</span> <span class="type-signature">(readonly) </span></h3>
 					<div class="description">
-						<p>Whether the uv transformation matrix should be
-automatically updated or not. Use <code>setUpdateMatrix()</code>
-if you want to change the value of the property.</p>
-						<p>Default is <code>false</code>.</p>
+						<p>Whether the UV transformation matrix should be applied. By default, it is used with the default UVs.
+Use <a href="TSL.html#textureMatrix">textureMatrix</a> to apply the matrix to custom UVs.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -585,7 +583,7 @@ if you want to change the value of the property.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The transformed uv node.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="getUniformHash" translate="no">.<a href="#getUniformHash">getUniformHash</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : string</span> </h3>
+					<h3 class="name name-method" id="getUniformHash" translate="no">.<a href="#getUniformHash">getUniformHash</a><span class="signature">( builder : <span class="param-type"><a href="NodeBuilder.html">NodeBuilder</a></span> )</span><span class="type-signature"> : number | string</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Overwritten since the uniform hash is defined by the texture's UUID - if mergeable - and the hash of its reference node otherwise.</p>
@@ -681,7 +679,7 @@ meaning the node must be bound with a comparison sampler.</p>
 										<strong translate="no">uvNode</strong>
 									</td>
 									<td class="description last">
-										<p>The uv node.</p>
+										<p>The integer texel coordinates (not normalized uvs).</p>
 									</td>
 								</tr>
 							</tbody>
@@ -756,7 +754,7 @@ meaning the node must be bound with a comparison sampler.</p>
 					<h3 class="name name-method" id="setUpdateMatrix" translate="no">.<a href="#setUpdateMatrix">setUpdateMatrix</a><span class="signature">( value : <span class="param-type">boolean</span> )</span><span class="type-signature"> : <a href="TextureNode.html">TextureNode</a></span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Defines whether the uv transformation matrix should automatically be updated or not.</p>
+							<p>This method has no effect.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -765,11 +763,14 @@ meaning the node must be bound with a comparison sampler.</p>
 										<strong translate="no">value</strong>
 									</td>
 									<td class="description last">
-										<p>The update toggle.</p>
+										<p>The previous UV matrix setting.</p>
 									</td>
 								</tr>
 							</tbody>
 						</table>
+						<dl class="details">
+							<dt class="important tag-deprecated"><strong>Deprecated:</strong> Use <a href="TSL.html#textureMatrix">textureMatrix</a> to transform explicit UVs instead.</dt>
+						</dl>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> A reference to this node.</dt>
 						</dl>

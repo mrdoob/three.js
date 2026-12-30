@@ -1,7 +1,7 @@
-import { LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, NearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, FloatType, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, NeverCompare, AlwaysCompare, LessCompare, LessEqualCompare, EqualCompare, GreaterEqualCompare, GreaterCompare, NotEqualCompare, NoColorSpace, LinearTransfer, SRGBTransfer, DepthStencilFormat } from '../../../constants.js';
+import { LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, NearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, FloatType, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, NeverCompare, AlwaysCompare, LessCompare, LessEqualCompare, EqualCompare, GreaterEqualCompare, GreaterCompare, NotEqualCompare, NoColorSpace, LinearTransfer, SRGBTransfer, DepthFormat, DepthStencilFormat } from '../../../constants.js';
 import { ColorManagement } from '../../../math/ColorManagement.js';
 import { getByteLength } from '../../../extras/TextureUtils.js';
-import { warn } from '../../../utils.js';
+import { warn, warnOnce } from '../../../utils.js';
 
 let initialized = false, wrappingToGL, filterToGL, compareToGL;
 
@@ -351,14 +351,27 @@ class WebGLTextureUtils {
 
 		}
 
-		gl.texParameteri( textureType, gl.TEXTURE_MAG_FILTER, filterToGL[ texture.magFilter ] );
-
-
 		const hasMipmaps = texture.mipmaps.length > 0;
 
-		// follow WebGPU backend mapping for texture filtering
-		const minFilter = texture.minFilter === LinearFilter && hasMipmaps ? LinearMipmapLinearFilter : texture.minFilter;
+		let magFilter = texture.magFilter;
 
+		// follow WebGPU backend mapping for texture filtering
+		let minFilter = texture.minFilter === LinearFilter && hasMipmaps ? LinearMipmapLinearFilter : texture.minFilter;
+
+		if ( texture.type === FloatType && texture.format !== DepthFormat && texture.format !== DepthStencilFormat && extensions.has( 'OES_texture_float_linear' ) === false ) {
+
+			if ( magFilter !== NearestFilter || ( minFilter !== NearestFilter && minFilter !== NearestMipmapNearestFilter ) ) {
+
+				warnOnce( 'WebGLBackend: Unable to use linear filtering with floating point textures. OES_texture_float_linear not supported on this device. Falling back to nearest filtering.' );
+
+			}
+
+			magFilter = NearestFilter;
+			minFilter = ( minFilter !== NearestFilter && minFilter !== LinearFilter && hasMipmaps ) ? NearestMipmapNearestFilter : NearestFilter;
+
+		}
+
+		gl.texParameteri( textureType, gl.TEXTURE_MAG_FILTER, filterToGL[ magFilter ] );
 		gl.texParameteri( textureType, gl.TEXTURE_MIN_FILTER, filterToGL[ minFilter ] );
 
 		if ( texture.compareFunction ) {
@@ -416,7 +429,8 @@ class WebGLTextureUtils {
 
 		backend.set( texture, {
 			textureGPU,
-			glTextureType
+			glTextureType,
+			isDefaultTexture: true
 		} );
 
 	}
@@ -454,6 +468,9 @@ class WebGLTextureUtils {
 
 			this.setTextureParameters( glTextureType, texture );
 
+			// HTMLTexture storage must stay mutable. It is allocated in updateTexture() once the snapshot size is known.
+			const isHTMLInCanvas = texture.isHTMLTexture === true && typeof gl.texElementSubImage2D === 'function';
+
 			if ( texture.isArrayTexture || texture.isDataArrayTexture || texture.isCompressedArrayTexture ) {
 
 				gl.texStorage3D( gl.TEXTURE_2D_ARRAY, levels, glInternalFormat, width, height, depth );
@@ -462,7 +479,7 @@ class WebGLTextureUtils {
 
 				gl.texStorage3D( gl.TEXTURE_3D, levels, glInternalFormat, width, height, depth );
 
-			} else if ( ! texture.isVideoTexture ) {
+			} else if ( ! texture.isVideoTexture && ! isHTMLInCanvas ) {
 
 				gl.texStorage2D( glTextureType, levels, glInternalFormat, width, height );
 
@@ -475,7 +492,9 @@ class WebGLTextureUtils {
 			glTextureType,
 			glFormat,
 			glType,
-			glInternalFormat
+			glInternalFormat,
+			htmlWidth: 0,
+			htmlHeight: 0
 		} );
 
 	}
@@ -532,7 +551,8 @@ class WebGLTextureUtils {
 
 		const { gl } = this;
 		const { width, height } = options;
-		const { textureGPU, glTextureType, glFormat, glType, glInternalFormat } = this.backend.get( texture );
+		const textureData = this.backend.get( texture );
+		const { textureGPU, glTextureType, glFormat, glType, glInternalFormat } = textureData;
 
 		if ( texture.isRenderTargetTexture || ( textureGPU === undefined /* unsupported texture format */ ) )
 			return;
@@ -697,21 +717,56 @@ class WebGLTextureUtils {
 
 		} else if ( texture.isHTMLTexture ) {
 
-			if ( typeof gl.texElementImage2D === 'function' ) {
+			if ( typeof gl.texElementSubImage2D === 'function' ) {
 
-				if ( gl.texElementImage2D.length === 3 ) {
+				// The snapshot is copied into existing storage, sized to the element snapshot.
 
-					// Chrome 150+
+				const canvas = gl.canvas;
+				const element = options.image;
 
-					gl.texElementImage2D( gl.TEXTURE_2D, gl.RGBA8, options.image );
+				let size;
 
-				} else {
+				try {
 
-					// Chrome 138 - 149
+					size = canvas.getElementImageDefaultSize( element );
 
-					gl.texElementImage2D( gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, options.image );
+				} catch ( e ) {
+
+					if ( e.name !== 'InvalidStateError' ) throw e;
+
+					// No paint record for the element yet. Retry once the canvas has painted it.
+					canvas.addEventListener( 'paint', () => {
+
+						texture.needsUpdate = true;
+
+					}, { once: true } );
+
+					canvas.requestPaint();
+					return;
 
 				}
+
+				// Default sizes are fractional, whereas the copy is rounded up.
+				const elementWidth = Math.ceil( size.width );
+				const elementHeight = Math.ceil( size.height );
+
+				if ( elementWidth === 0 || elementHeight === 0 ) return;
+
+				// Re-allocate only when the size changes since it resets the contents.
+				if ( textureData.htmlWidth !== elementWidth || textureData.htmlHeight !== elementHeight ) {
+
+					gl.texImage2D( gl.TEXTURE_2D, 0, gl.RGBA8, elementWidth, elementHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null );
+
+					// Only level 0 is defined, so mutable storage needs an explicit max level to stay complete.
+					gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0 );
+
+					textureData.htmlWidth = elementWidth;
+					textureData.htmlHeight = elementHeight;
+
+				}
+
+				// The destination size makes the copy fill the texture regardless of the canvas size.
+				gl.texElementSubImage2D( gl.TEXTURE_2D, 0, 0, 0, element, { width: elementWidth, height: elementHeight } );
 
 			}
 
@@ -749,6 +804,8 @@ class WebGLTextureUtils {
 	 */
 	generateMipmaps( texture ) {
 
+		if ( texture.type === FloatType && ( this.extensions.has( 'OES_texture_float_linear' ) === false || this.extensions.has( 'EXT_color_buffer_float' ) === false ) ) return;
+
 		const { gl, backend } = this;
 		const { textureGPU, glTextureType } = backend.get( texture );
 
@@ -782,6 +839,18 @@ class WebGLTextureUtils {
 				}
 
 				delete renderContextData.framebuffers;
+
+			}
+
+			if ( renderContextData.cubeFramebuffers ) {
+
+				for ( const cacheKey in renderContextData.cubeFramebuffers ) {
+
+					gl.deleteFramebuffer( renderContextData.cubeFramebuffers[ cacheKey ] );
+
+				}
+
+				delete renderContextData.cubeFramebuffers;
 
 			}
 
@@ -826,16 +895,17 @@ class WebGLTextureUtils {
 	 * Destroys the GPU data for the given texture object.
 	 *
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( texture, isDefaultTexture = false ) {
+	destroyTexture( texture ) {
 
 		const { gl, backend } = this;
-		const { textureGPU, renderTarget } = backend.get( texture );
+		const { textureGPU, isDefaultTexture } = backend.get( texture );
 
-		this.deallocateRenderBuffers( renderTarget );
+		this.deallocateRenderBuffers( texture.renderTarget );
 
-		if ( isDefaultTexture === false && texture.isExternalTexture !== true ) {
+		// default textures are cached and shared with other textures so they must not be destroyed
+
+		if ( isDefaultTexture !== true && texture.isExternalTexture !== true ) {
 
 			gl.deleteTexture( textureGPU );
 
@@ -1103,7 +1173,7 @@ class WebGLTextureUtils {
 		// Generate mipmaps only when copying level 0
 		if ( dstLevel === 0 && dstTexture.generateMipmaps === true && dstTexture.mipmapsAutoUpdate === true ) {
 
-			gl.generateMipmap( glTextureType );
+			this.generateMipmaps( dstTexture );
 
 		}
 
@@ -1231,7 +1301,7 @@ class WebGLTextureUtils {
 
 				const multisampledRTTExt = this.extensions.get( 'WEBGL_multisampled_render_to_texture' );
 
-				multisampledRTTExt.renderbufferStorageMultisampleEXT( gl.RENDERBUFFER, renderTarget.samples, glInternalFormat, width, height );
+				multisampledRTTExt.renderbufferStorageMultisampleEXT( gl.RENDERBUFFER, Math.min( renderTarget.samples, this.backend.capabilities.getMaxSamples() ), glInternalFormat, width, height );
 
 			} else if ( samples > 0 ) {
 

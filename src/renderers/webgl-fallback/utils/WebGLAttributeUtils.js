@@ -3,6 +3,12 @@ import { DataTexture } from '../../../textures/DataTexture.js';
 
 let _id = 0;
 
+function ascStartSort( a, b ) {
+
+	return a.start - b.start;
+
+}
+
 /**
  * This module is internally used in context of compute shaders.
  * This type of shader is not natively supported in WebGL 2 and
@@ -20,7 +26,7 @@ class DualAttributeData {
 		this.bufferType = attributeData.bufferType;
 		this.pbo = attributeData.pbo;
 		this.byteLength = attributeData.byteLength;
-		this.bytesPerElement = attributeData.BYTES_PER_ELEMENT;
+		this.bytesPerElement = attributeData.bytesPerElement;
 		this.version = attributeData.version;
 		this.isInteger = attributeData.isInteger;
 		this.activeBufferIndex = 0;
@@ -299,11 +305,24 @@ class WebGLAttributeUtils {
 
 		} else {
 
+			// merge adjacent and overlapping ranges to reduce the number of bufferSubData() calls
+
+			updateRanges.sort( ascStartSort );
+
 			for ( let i = 0, l = updateRanges.length; i < l; i ++ ) {
 
-				const range = updateRanges[ i ];
-				gl.bufferSubData( target, range.start * array.BYTES_PER_ELEMENT,
-					array, range.start, range.count );
+				const start = updateRanges[ i ].start;
+				let end = start + updateRanges[ i ].count;
+
+				while ( i + 1 < l && updateRanges[ i + 1 ].start <= end ) {
+
+					const range = updateRanges[ ++ i ];
+					end = Math.max( end, range.start + range.count );
+
+				}
+
+				gl.bufferSubData( target, start * array.BYTES_PER_ELEMENT,
+					array, start, end - start );
 
 			}
 

@@ -97,6 +97,29 @@ materials and creates for each material a mesh that is added to a group.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> A group representing a multi-material object.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="~isInstancedAttribute" translate="no">.<a href="#~isInstancedAttribute">isInstancedAttribute</a><span class="signature">( attribute : <span class="param-type"><a href="BufferAttribute.html">BufferAttribute</a> | <a href="InterleavedBufferAttribute.html">InterleavedBufferAttribute</a></span> )</span><span class="type-signature"> : boolean</span> <span class="type-signature">(inner) </span></h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns <code>true</code> if the given attribute holds per-instance data. Besides instanced
+buffer attributes, this also covers interleaved buffer attributes whose data is
+stored in an instanced interleaved buffer.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">attribute</strong>
+									</td>
+									<td class="description last">
+										<p>The attribute to test.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether the attribute holds per-instance data.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="~reduceVertices" translate="no">.<a href="#~reduceVertices">reduceVertices</a><span class="signature">( object : <span class="param-type"><a href="Object3D.html">Object3D</a></span>, func : <span class="param-type">function</span>, initialValue : <span class="param-type"><a href="global.html#any">any</a></span> )</span><span class="type-signature"> : <a href="global.html#any">any</a></span> <span class="type-signature">(inner) </span></h3>
 					<div class="method">
 						<div class="description">

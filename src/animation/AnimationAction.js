@@ -885,6 +885,8 @@ class AnimationAction {
 	_setEndings( atStart, atEnd, pingPong ) {
 
 		const settings = this._interpolantSettings;
+		const endingStart = settings.endingStart;
+		const endingEnd = settings.endingEnd;
 
 		if ( pingPong ) {
 
@@ -912,6 +914,20 @@ class AnimationAction {
 			} else {
 
 				settings.endingEnd = WrapAroundEnding;
+
+			}
+
+		}
+
+		// invalidate cache when endings change
+
+		if ( settings.endingStart !== endingStart || settings.endingEnd !== endingEnd ) {
+
+			const interpolants = this._interpolants;
+
+			for ( let i = 0, n = interpolants.length; i !== n; ++ i ) {
+
+				interpolants[ i ]._cachedIndex = 0;
 
 			}
 

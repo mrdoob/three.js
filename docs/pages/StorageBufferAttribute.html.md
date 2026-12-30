@@ -16,7 +16,7 @@ Constructs a new storage buffer attribute.
 
 **count**
 
-The item count. It is also valid to pass a typed array as an argument. The subsequent parameters are then obsolete.
+The item count. It is also valid to pass a typed array as an argument. `typeClass` is then ignored but `itemSize` is still required.
 
 **itemSize**
 

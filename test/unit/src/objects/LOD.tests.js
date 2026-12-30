@@ -1,13 +1,16 @@
+import { assert, describe, test } from 'vitest';
+
 import { Object3D } from '../../../../src/core/Object3D.js';
 import { Raycaster } from '../../../../src/core/Raycaster.js';
 import { LOD } from '../../../../src/objects/LOD.js';
+import { PerspectiveCamera } from '../../../../src/cameras/PerspectiveCamera.js';
 
-export default QUnit.module( 'Objects', () => {
+describe( 'Objects', () => {
 
-	QUnit.module( 'LOD', () => {
+	describe( 'LOD', () => {
 
 		// INHERITANCE
-		QUnit.test( 'Extending', ( assert ) => {
+		test( 'Extending', () => {
 
 			const lod = new LOD();
 
@@ -16,7 +19,7 @@ export default QUnit.module( 'Objects', () => {
 		} );
 
 		// PROPERTIES
-		QUnit.test( 'type', ( assert ) => {
+		test( 'type', () => {
 
 			const object = new LOD();
 			assert.ok(
@@ -26,7 +29,7 @@ export default QUnit.module( 'Objects', () => {
 
 		} );
 
-		QUnit.test( 'levels', ( assert ) => {
+		test( 'levels', () => {
 
 			const lod = new LOD();
 			const levels = lod.levels;
@@ -36,7 +39,7 @@ export default QUnit.module( 'Objects', () => {
 
 		} );
 
-		QUnit.test( 'autoUpdate', ( assert ) => {
+		test( 'autoUpdate', () => {
 
 			const lod = new LOD();
 
@@ -45,7 +48,7 @@ export default QUnit.module( 'Objects', () => {
 		} );
 
 		// PUBLIC
-		QUnit.test( 'isLOD', ( assert ) => {
+		test( 'isLOD', () => {
 
 			const lod = new LOD();
 
@@ -53,7 +56,7 @@ export default QUnit.module( 'Objects', () => {
 
 		} );
 
-		QUnit.test( 'copy', ( assert ) => {
+		test( 'copy', () => {
 
 			const lod1 = new LOD();
 			const lod2 = new LOD();
@@ -75,7 +78,7 @@ export default QUnit.module( 'Objects', () => {
 
 		} );
 
-		QUnit.test( 'addLevel', ( assert ) => {
+		test( 'addLevel', () => {
 
 			const lod = new LOD();
 
@@ -94,7 +97,7 @@ export default QUnit.module( 'Objects', () => {
 
 		} );
 
-		QUnit.test( 'getObjectForDistance', ( assert ) => {
+		test( 'getObjectForDistance', () => {
 
 			const lod = new LOD();
 
@@ -120,7 +123,45 @@ export default QUnit.module( 'Objects', () => {
 
 		} );
 
-		QUnit.test( 'raycast', ( assert ) => {
+		test( 'update with transition', () => {
+
+			const lod = new LOD();
+			const camera = new PerspectiveCamera();
+
+			const high = new Object3D();
+			const low = new Object3D();
+
+			lod.transition = true;
+			lod.addLevel( high, 0 );
+			lod.addLevel( low, 50, 0.2 ); // fades in from 40 to 50
+
+			const updateAt = ( distance ) => {
+
+				camera.position.set( 0, 0, distance );
+				camera.updateMatrixWorld();
+				lod.update( camera );
+
+			};
+
+			updateAt( 30 );
+
+			assert.ok( high.visible && ! low.visible, 'Only the first level before the transition.' );
+			assert.strictEqual( lod.getTransitionProgress(), 0, 'No transition before the band.' );
+
+			updateAt( 45 );
+
+			assert.ok( high.visible && low.visible, 'Both levels in the transition.' );
+			assert.strictEqual( lod.getCurrentLevel(), 0, 'The current level is the first one in the transition.' );
+			assert.strictEqual( lod.getTransitionProgress(), 0.5, 'The progress of the transition.' );
+
+			updateAt( 60 );
+
+			assert.ok( ! high.visible && low.visible, 'Only the second level after the transition.' );
+			assert.strictEqual( lod.getTransitionProgress(), 0, 'No transition after the band.' );
+
+		} );
+
+		test( 'raycast', () => {
 
 			const lod = new LOD();
 			const raycaster = new Raycaster();

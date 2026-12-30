@@ -50,7 +50,7 @@ properties and methods for manipulating objects in 3D space.</p></div>
 					<h3 class="name" id="customDepthMaterial" translate="no">.<a href="#customDepthMaterial">customDepthMaterial</a><span class="type-signature"> : <a href="Material.html">Material</a> | undefined</span> </h3>
 					<div class="description">
 						<p>Custom depth material to be used when rendering to the depth map. Can only be used
-in context of meshes. When shadow-casting with a <a href="DirectionalLight.html">DirectionalLight</a> or <a href="SpotLight.html">SpotLight</a>,
+in context of meshes, lines and points. When shadow-casting with a <a href="DirectionalLight.html">DirectionalLight</a> or <a href="SpotLight.html">SpotLight</a>,
 if you are modifying vertex positions in the vertex shader you must specify a custom depth
 material for proper shadows.</p>
 <p>Only relevant in context of <a href="WebGLRenderer.html">WebGLRenderer</a>.</p>
@@ -105,7 +105,6 @@ used to filter out unwanted objects in ray-intersection tests when using <a href
 						<p>When set to <code>true</code>, the engine automatically computes the local matrix from position,
 rotation and scale every frame. If set to <code>false</code>, the app is responsible for recomputing
 the local matrix by calling <code>updateMatrix()</code>.</p>
-<p>The default values for all 3D objects is defined by <code>Object3D.DEFAULT_MATRIX_AUTO_UPDATE</code>.</p>
 						<p>Default is <code>true</code>.</p>
 					</div>
 				</div>
@@ -122,7 +121,6 @@ If the 3D object has no parent, then it's identical to the local transformation 
 						<p>When set to <code>true</code>, the engine automatically computes the world matrix from the current local
 matrix and the object's transformation hierarchy. If set to <code>false</code>, the app is responsible for
 recomputing the world matrix by directly updating the <code>matrixWorld</code> property.</p>
-<p>The default values for all 3D objects is defined by <code>Object3D.DEFAULT_MATRIX_WORLD_AUTO_UPDATE</code>.</p>
 						<p>Default is <code>true</code>.</p>
 					</div>
 				</div>
@@ -193,7 +191,7 @@ instead of the object's origin.</p>
 					<div class="description">
 						<p>This value allows the default rendering order of scene graph objects to be
 overridden although opaque and transparent objects remain sorted independently.
-When this property is set for an instance of <a href="Group.html">Group</a>,all descendants
+When this property is set for an instance of <a href="Group.html">Group</a>, all descendants
 objects will be sorted and rendered together. Sorting is from lowest to highest
 render order.</p>
 						<p>Default is <code>0</code>.</p>
@@ -218,8 +216,9 @@ render order.</p>
 					<div class="description">
 						<p>Whether the 3D object is supposed to be static or not. If set to <code>true</code>, it means
 the 3D object is not going to be changed after the first render. This includes
-geometry and material settings. A static 3D object can be processed by the renderer
-slightly faster since certain state checks can be bypassed.</p>
+world transform, geometry, and material settings. A static 3D object can be processed
+by the renderer slightly faster since certain state checks can be bypassed.</p>
+<p>The flag is not implicitly applied to children.</p>
 <p>Only relevant in context of <a href="WebGPURenderer.html">WebGPURenderer</a>.</p>
 						<p>Default is <code>false</code>.</p>
 					</div>
@@ -267,6 +266,9 @@ should not hold references to functions as these will not be cloned.</p>
 newly created 3D objects.</p>
 						<p>Default is <code>true</code>.</p>
 					</div>
+						<dl class="details">
+							<dt class="important tag-deprecated"><strong>Deprecated:</strong> since r188. Set <a href="Object3D.html#matrixAutoUpdate">Object3D#matrixAutoUpdate</a> per object instead.</dt>
+						</dl>
 				</div>
 				<div class="member">
 					<h3 class="name" id=".DEFAULT_MATRIX_WORLD_AUTO_UPDATE" translate="no">.<a href="#.DEFAULT_MATRIX_WORLD_AUTO_UPDATE">DEFAULT_MATRIX_WORLD_AUTO_UPDATE</a><span class="type-signature"> : boolean</span> </h3>
@@ -275,6 +277,9 @@ newly created 3D objects.</p>
 newly created 3D objects.</p>
 						<p>Default is <code>true</code>.</p>
 					</div>
+						<dl class="details">
+							<dt class="important tag-deprecated"><strong>Deprecated:</strong> since r188. Set <a href="Object3D.html#matrixWorldAutoUpdate">Object3D#matrixWorldAutoUpdate</a> per object instead.</dt>
+						</dl>
 				</div>
 				<div class="member">
 					<h3 class="name" id=".DEFAULT_UP" translate="no">.<a href="#.DEFAULT_UP">DEFAULT_UP</a><span class="type-signature"> : <a href="Vector3.html">Vector3</a></span> </h3>
@@ -563,6 +568,7 @@ itself, and returns all 3D objects with a matching property value.</p>
 									</td>
 									<td class="description last">
 										<p>The method stores the result in this array.</p>
+										<p>Default is <code>[]</code>.</p>
 									</td>
 								</tr>
 							</tbody>
@@ -616,7 +622,7 @@ itself, and returns all 3D objects with a matching property value.</p>
 					<h3 class="name name-method" id="getWorldQuaternion" translate="no">.<a href="#getWorldQuaternion">getWorldQuaternion</a><span class="signature">( target : <span class="param-type"><a href="Quaternion.html">Quaternion</a></span> )</span><span class="type-signature"> : <a href="Quaternion.html">Quaternion</a></span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Returns a Quaternion representing the position of the 3D object in world space.</p>
+							<p>Returns a Quaternion representing the rotation of the 3D object in world space.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -681,7 +687,8 @@ to use frustum culling. The default implementation always returns <code>true</co
 					<h3 class="name name-method" id="localToWorld" translate="no">.<a href="#localToWorld">localToWorld</a><span class="signature">( vector : <span class="param-type"><a href="Vector3.html">Vector3</a></span> )</span><span class="type-signature"> : <a href="Vector3.html">Vector3</a></span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Converts the given vector from this 3D object's local space to world space.</p>
+							<p>Converts the given vector from this 3D object's local space to world space.
+The vector is interpreted as a position, so the translation is applied as well.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -737,7 +744,9 @@ to use frustum culling. The default implementation always returns <code>true</co
 					<h3 class="name name-method" id="onAfterRender" translate="no">.<a href="#onAfterRender">onAfterRender</a><span class="signature">( renderer : <span class="param-type"><a href="Renderer.html">Renderer</a> | <a href="WebGLRenderer.html">WebGLRenderer</a></span>, scene : <span class="param-type"><a href="Object3D.html">Object3D</a></span>, camera : <span class="param-type"><a href="Camera.html">Camera</a></span>, geometry : <span class="param-type"><a href="BufferGeometry.html">BufferGeometry</a></span>, material : <span class="param-type"><a href="Material.html">Material</a></span>, group : <span class="param-type">Object</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>A callback that is executed immediately after a 3D object is rendered.</p>
+							<p>A callback that is executed immediately after a 3D object is rendered.
+Only invoked for renderable 3D objects like meshes, lines, points or sprites, and for
+the scene passed to <code>render()</code> (with different arguments).</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -861,7 +870,9 @@ to use frustum culling. The default implementation always returns <code>true</co
 					<h3 class="name name-method" id="onBeforeRender" translate="no">.<a href="#onBeforeRender">onBeforeRender</a><span class="signature">( renderer : <span class="param-type"><a href="Renderer.html">Renderer</a> | <a href="WebGLRenderer.html">WebGLRenderer</a></span>, scene : <span class="param-type"><a href="Object3D.html">Object3D</a></span>, camera : <span class="param-type"><a href="Camera.html">Camera</a></span>, geometry : <span class="param-type"><a href="BufferGeometry.html">BufferGeometry</a></span>, material : <span class="param-type"><a href="Material.html">Material</a></span>, group : <span class="param-type">Object</span> )</span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>A callback that is executed immediately before a 3D object is rendered.</p>
+							<p>A callback that is executed immediately before a 3D object is rendered.
+Only invoked for renderable 3D objects like meshes, lines, points or sprites, and for
+the scene passed to <code>render()</code> (with different arguments).</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -1083,7 +1094,9 @@ An arbitrary number of objects may be removed.</p>
 					<h3 class="name name-method" id="rotateOnWorldAxis" translate="no">.<a href="#rotateOnWorldAxis">rotateOnWorldAxis</a><span class="signature">( axis : <span class="param-type"><a href="Vector3.html">Vector3</a></span>, angle : <span class="param-type">number</span> )</span><span class="type-signature"> : <a href="Object3D.html">Object3D</a></span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Rotates the 3D object along an axis in world space.</p>
+							<p>Rotates the 3D object along an axis in world space. The method assumes the
+3D object has no rotated parent; otherwise the axis is interpreted in the
+parent's space.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -1463,7 +1476,7 @@ when <a href="Object3D.html#matrixWorldNeedsUpdate">Object3D#matrixWorldNeedsUpd
 							</tbody>
 						</table>
 					</div>
-					<h3 class="name name-method" id="updateWorldMatrix" translate="no">.<a href="#updateWorldMatrix">updateWorldMatrix</a><span class="signature">( updateParents : <span class="param-type">boolean</span>, updateChildren : <span class="param-type">boolean</span>, force : <span class="param-type">boolean</span> )</span> </h3>
+					<h3 class="name name-method" id="updateWorldMatrix" translate="no">.<a href="#updateWorldMatrix">updateWorldMatrix</a><span class="signature">( updateParents : <span class="param-type">boolean</span>, updateChildren : <span class="param-type">boolean</span>, force : <span class="param-type">boolean</span> )</span><span class="type-signature"> : boolean</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>An alternative version of <a href="Object3D.html#updateMatrixWorld">Object3D#updateMatrixWorld</a> with more control over the
@@ -1501,11 +1514,15 @@ when <a href="Object3D.html#matrixWorldNeedsUpdate">Object3D#matrixWorldNeedsUpd
 								</tr>
 							</tbody>
 						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether the world matrix has changed or not.</dt>
+						</dl>
 					</div>
 					<h3 class="name name-method" id="worldToLocal" translate="no">.<a href="#worldToLocal">worldToLocal</a><span class="signature">( vector : <span class="param-type"><a href="Vector3.html">Vector3</a></span> )</span><span class="type-signature"> : <a href="Vector3.html">Vector3</a></span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Converts the given vector from this 3D object's world space to local space.</p>
+							<p>Converts the given vector from world space to this 3D object's local space.
+The vector is interpreted as a position, so the translation is applied as well.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -1528,6 +1545,7 @@ when <a href="Object3D.html#matrixWorldNeedsUpdate">Object3D#matrixWorldNeedsUpd
 					<div class="method">
 						<div class="description">
 							<p>Fires when the object has been added to its parent object.</p>
+<p>Adding 3D objects inside a listener of this event is not supported.</p>
 						</div>
 						<h5>Type:</h5>
 						<ul>
@@ -1540,6 +1558,7 @@ when <a href="Object3D.html#matrixWorldNeedsUpdate">Object3D#matrixWorldNeedsUpd
 					<div class="method">
 						<div class="description">
 							<p>Fires when a new child object has been added.</p>
+<p>Adding 3D objects inside a listener of this event is not supported.</p>
 						</div>
 						<h5>Type:</h5>
 						<ul>
@@ -1552,6 +1571,7 @@ when <a href="Object3D.html#matrixWorldNeedsUpdate">Object3D#matrixWorldNeedsUpd
 					<div class="method">
 						<div class="description">
 							<p>Fires when a child object has been removed.</p>
+<p>Removing 3D objects inside a listener of this event is not supported.</p>
 						</div>
 						<h5>Type:</h5>
 						<ul>
@@ -1576,6 +1596,7 @@ when <a href="Object3D.html#matrixWorldNeedsUpdate">Object3D#matrixWorldNeedsUpd
 					<div class="method">
 						<div class="description">
 							<p>Fires when the object has been removed from its parent object.</p>
+<p>Removing 3D objects inside a listener of this event is not supported.</p>
 						</div>
 						<h5>Type:</h5>
 						<ul>

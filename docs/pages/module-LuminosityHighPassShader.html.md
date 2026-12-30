@@ -12,7 +12,7 @@ import { LuminosityHighPassShader } from 'three/addons/shaders/LuminosityHighPas
 
 ### .LuminosityHighPassShader : ShaderMaterial~Shader (inner, constant)
 
-Luminosity high pass shader.
+Luminosity high pass shader. The output is clamped to the half float range, so the shader is supposed to render into a half float render target.
 
 ## Source
 

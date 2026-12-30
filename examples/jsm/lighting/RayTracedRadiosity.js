@@ -1,8 +1,9 @@
 import { BackSide, BufferAttribute, BufferGeometry, Color, DoubleSide, EquirectangularReflectionMapping, EquirectangularRefractionMapping, FloatType, FrontSide, Matrix4, NodeMaterial, QuadMesh, RendererUtils, RenderTarget, StorageBufferAttribute, Vector3 } from 'three/webgpu';
-import { Fn, If, Loop, abs, asin, atan, cos, cross, dFdx, dFdy, dot, float, fract, hash, instanceIndex, int, length, luminance, mix, normalize, pmremTexture, screenCoordinate, select, sin, smoothstep, sqrt, storage, texture, textureLoad, uint, uniform, uvec2, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, asin, atan, cos, cross, dFdx, dFdy, dot, float, fract, hash, instanceIndex, int, length, luminance, mix, normalize, orthonormalBasis, pmremTexture, screenCoordinate, select, sin, smoothstep, sqrt, storage, texture, textureLoad, uint, uniform, uvec2, vec2, vec3, vec4 } from 'three/tsl';
 import { BVHComputeData, rayIntersectionResultStruct, rayStruct, wgslTagFn } from 'three-mesh-bvh/webgpu';
 
 import { LightMapper } from './LightMapper.js';
+import { rSequence } from '../tsl/utils/RNoise.js';
 
 const _a = /*@__PURE__*/ new Vector3();
 const _b = /*@__PURE__*/ new Vector3();
@@ -11,12 +12,6 @@ const _normal = /*@__PURE__*/ new Vector3();
 
 let _rendererState;
 const _color = /*@__PURE__*/ new Color();
-
-// fixed point increments of the R2 and R3 low-discrepancy sequences, see
-// https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/
-
-const R2 = [ 3242174889, 2447445414 ];
-const R3 = [ 3518319154, 2882110346, 2360945575 ];
 
 // latitude-longitude cells of the sky, sampled by their power, which is measured with a grid of
 // directions per cell
@@ -728,7 +723,9 @@ class RayTracedRadiosity {
 
 			const origin = position.add( faceNormal.mul( this._biasNode ) ).toVar();
 
-			const [ tangent, bitangent ] = orthonormalBasis( normal );
+			const TBN = orthonormalBasis( normal ).toConst();
+			const tangent = TBN[ 0 ];
+			const bitangent = TBN[ 1 ];
 
 			// the low-discrepancy sequences continue over the samples, with one of nine random offsets per
 			// pixel, which decorrelates neighbouring pixels but keeps the rays of a workgroup coherent
@@ -747,7 +744,7 @@ class RayTracedRadiosity {
 
 				// cosine-distributed gathering ray
 
-				const u = fract( offset.add( vec2( float( n.mul( R2[ 0 ] ) ), float( n.mul( R2[ 1 ] ) ) ).mul( 2 ** - 32 ) ) ).toVar();
+				const u = fract( offset.add( rSequence( n, 2 ) ) ).toVar();
 				const radius = sqrt( u.x );
 				const phi = u.y.mul( 2 * Math.PI );
 				const direction = tangent.mul( radius.mul( cos( phi ) ) ).add( bitangent.mul( radius.mul( sin( phi ) ) ) ).add( normal.mul( sqrt( u.x.oneMinus().max( 0 ) ) ) ).toVar();
@@ -792,7 +789,7 @@ class RayTracedRadiosity {
 
 				if ( emitterCount > 0 ) {
 
-					const v = fract( emitterOffset.add( vec3( float( n.mul( R3[ 0 ] ) ), float( n.mul( R3[ 1 ] ) ), float( n.mul( R3[ 2 ] ) ) ).mul( 2 ** - 32 ) ) ).toVar();
+					const v = fract( emitterOffset.add( rSequence( n, 3 ) ) ).toVar();
 
 					const low = int( 0 ).toVar();
 					const high = int( emitterCount - 1 ).toVar();
@@ -850,7 +847,7 @@ class RayTracedRadiosity {
 
 				if ( sky !== null ) {
 
-					const v = fract( skyOffset.add( vec3( float( n.mul( R3[ 0 ] ) ), float( n.mul( R3[ 1 ] ) ), float( n.mul( R3[ 2 ] ) ) ).mul( 2 ** - 32 ) ) ).toVar();
+					const v = fract( skyOffset.add( rSequence( n, 3 ) ) ).toVar();
 
 					const target = v.x.mul( sky.element( SKY_CELLS + SKY_ROWS - 1 ).y ).toVar();
 					const rowIndex = searchSky( SKY_CELLS, SKY_ROWS, target ).toVar();
@@ -982,26 +979,6 @@ function createEmitters( emitters ) {
 	}
 
 	return data;
-
-}
-
-/**
- * Returns a tangent and bitangent around a unit vector, see "Building an Orthonormal Basis,
- * Revisited" (Duff et al., 2017).
- *
- * @private
- * @param {Node<vec3>} normal - The unit vector.
- * @return {Array<Node<vec3>>} The tangent and bitangent.
- */
-function orthonormalBasis( normal ) {
-
-	const signZ = select( normal.z.greaterThanEqual( 0 ), float( 1 ), float( - 1 ) );
-	const a = float( - 1 ).div( signZ.add( normal.z ) );
-	const b = normal.x.mul( normal.y ).mul( a );
-	const tangent = vec3( normal.x.mul( normal.x ).mul( a ).mul( signZ ).add( 1 ), b.mul( signZ ), normal.x.mul( signZ ).negate() ).toVar();
-	const bitangent = vec3( b, normal.y.mul( normal.y ).mul( a ).add( signZ ), normal.y.negate() ).toVar();
-
-	return [ tangent, bitangent ];
 
 }
 

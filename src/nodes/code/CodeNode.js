@@ -102,20 +102,16 @@ class CodeNode extends Node {
 
 	}
 
-	generate( builder ) {
+	generate( builder, output ) {
 
-		const includes = this.getIncludes( builder );
+		const type = this.getNodeType( builder );
 
-		for ( const include of includes ) {
-
-			include.build( builder, 'void' );
-
-		}
-
-		const nodeCode = builder.getCodeFromNode( this, this.getNodeType( builder ) );
+		const nodeCode = builder.getCodeFromNode( this, type );
 		nodeCode.code = this.code;
 
-		return nodeCode.code;
+		builder.addCode( this );
+
+		return builder.format( nodeCode.code, type, output );
 
 	}
 

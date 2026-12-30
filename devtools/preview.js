@@ -279,7 +279,7 @@
 
 		// Only meshes, lines and points have something to preview
 		if ( ! object.isMesh && ! object.isLine && ! object.isPoints ) return null;
-		if ( object.geometry.attributes.position === undefined ) return null;
+		if ( utils.hasVertexData( object.geometry ) === false ) return null;
 
 		try {
 

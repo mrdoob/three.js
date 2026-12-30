@@ -112,6 +112,7 @@ class Performance extends Tab {
 
 		this.currentRender = null;
 		this.currentItem = null;
+		this.previousItem = null; // the item of the call before, in the same parent
 		this.frameItems = new Map();
 
 	}
@@ -133,28 +134,17 @@ class Performance extends Tab {
 
 			}
 
-			this.currentItem.add( item );
 			data.item = item;
 
-		} else {
+		} else if ( this.notInUse.has( stats.cid ) ) {
 
-			if ( this.notInUse.has( stats.cid ) ) {
+			item.domElement.firstElementChild.classList.remove( 'alert' );
 
-				item.domElement.firstElementChild.classList.remove( 'alert' );
-
-				this.notInUse.delete( stats.cid );
-
-			}
-
-			const statsIndex = stats.parent.children.indexOf( stats );
-
-			if ( item.parent !== this.currentItem || item.parent.children.indexOf( item ) !== statsIndex ) {
-
-				this.currentItem.add( item, statsIndex );
-
-			}
+			this.notInUse.delete( stats.cid );
 
 		}
+
+		this.placeItem( item );
 
 		let name = stats.name || `Unnamed ${ stats.cid }`;
 
@@ -172,9 +162,10 @@ class Performance extends Tab {
 
 		//
 
-		const previousItem = this.currentItem;
+		const parentItem = this.currentItem;
 
 		this.currentItem = item;
+		this.previousItem = null;
 
 		for ( const child of stats.children ) {
 
@@ -182,9 +173,26 @@ class Performance extends Tab {
 
 		}
 
-		this.currentItem = previousItem;
+		this.currentItem = parentItem;
+		this.previousItem = item;
 
 		this.frameItems.set( stats.cid, item );
+
+	}
+
+	// keeps the rows where they are: an item in the list stays in its row, and an item that is new or comes back
+	// goes right after the item of the call before it in the frame rather than at the end, so the rows neither
+	// move down nor shuffle as calls come and go
+
+	placeItem( item ) {
+
+		const parent = this.currentItem;
+
+		if ( item.parent === parent ) return;
+
+		const anchor = this.previousItem !== null ? parent.children.indexOf( this.previousItem ) : - 1;
+
+		parent.add( item, anchor + 1 );
 
 	}
 
@@ -325,10 +333,21 @@ class Performance extends Tab {
 		const hasTimestamp = inspector.getRenderer().backend.hasTimestamp;
 
 		this.currentItem = this.frameStats;
+		this.previousItem = null;
 
 		for ( const child of frame.children ) {
 
 			this.resolveStats( inspector, child );
+
+		}
+
+		// the time out of the calls stays last
+
+		const frameChildren = this.frameStats.children;
+
+		if ( frameChildren[ frameChildren.length - 1 ] !== this.miscellaneous ) {
+
+			this.frameStats.add( this.miscellaneous );
 
 		}
 
@@ -376,6 +395,7 @@ class Performance extends Tab {
 		//
 
 		this.currentItem = null;
+		this.previousItem = null;
 
 	}
 

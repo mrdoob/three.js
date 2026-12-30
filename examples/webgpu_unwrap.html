@@ -32,7 +32,7 @@
 		</div>
 
 		<!-- The standard E2E cleanup hides .lbl overlays, including timings and quality warnings. -->
-		<div id="status" class="lbl" role="status">Loading renderer...</div>
+		<div id="status" class="lbl" role="status"></div>
 		<div id="atlas-preview">
 			<canvas id="atlas" width="512" height="512"></canvas>
 		</div>
@@ -50,6 +50,7 @@
 			import * as THREE from 'three/webgpu';
 			import { Fn, color, mix, positionWorld, uniform, uv } from 'three/tsl';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 			import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
@@ -98,6 +99,10 @@
 
 				renderer = new THREE.WebGPURenderer( { antialias: true } );
 				renderer.inspector = new Inspector();
+
+				const loadingScreen = new LoadingScreen( renderer );
+				loadingScreen.show();
+
 				renderer.setPixelRatio( window.devicePixelRatio );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				document.body.appendChild( renderer.domElement );

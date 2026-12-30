@@ -12,7 +12,7 @@ const depth = sampleDepth( uvNode ).toVar( 'depth' );
 
 ## Constructor
 
-### new VarNode( node : Node, name : string, readOnly : boolean )
+### new VarNode( node : Node, name : string, readOnly : boolean, addressSpace : 'private' )
 
 Constructs a new variable node.
 
@@ -32,7 +32,19 @@ The read-only flag.
 
 Default is `false`.
 
+**addressSpace**
+
+The address space of the variable.
+
+Default is `null`.
+
 ## Properties
+
+### .addressSpace : 'private'
+
+The address space of the variable. A `'private'` variable is declared in module scope. By default the node system defines where the variable is declared.
+
+Default is `null`.
 
 ### .assignable : boolean
 

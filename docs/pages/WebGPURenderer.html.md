@@ -4,6 +4,8 @@
 
 This renderer is the new alternative of `WebGLRenderer`. `WebGPURenderer` has the ability to target different backends. By default, the renderer tries to use a WebGPU backend if the browser supports WebGPU. If not, `WebGPURenderer` falls backs to a WebGL 2 backend.
 
+The renderer initializes asynchronously: call `await renderer.init()` before using `render()`, or define the animation loop with `setAnimationLoop()` which waits for the initialization.
+
 ## Constructor
 
 ### new WebGPURenderer( parameters : WebGPURenderer~Options )
@@ -44,7 +46,7 @@ Default is `false`.
 **reversedDepthBuffer**  
 boolean
 
-Whether reversed depth buffer is enabled or not.
+Whether reversed depth buffer is enabled or not. The WebGL 2 backend requires `EXT_clip_control` and otherwise uses a regular depth buffer.
 
 Default is `false`.
 
@@ -72,14 +74,14 @@ Default is `false`.
 **antialias**  
 boolean
 
-Whether MSAA as the default anti-aliasing should be enabled or not.
+Whether MSAA as the default anti-aliasing should be enabled or not. MSAA is disabled on devices running in WebGPU compatibility mode.
 
 Default is `false`.
 
 **samples**  
 number
 
-When `antialias` is `true`, `4` samples are used by default. Set this parameter to any other integer value than 0 to overwrite the default.
+The number of MSAA samples. When `antialias` is `true`, `4` samples are used by default. A value other than `0` overwrites the default and enables MSAA even without `antialias`. The WebGPU backend only supports `4` samples (higher values are clamped to `4`).
 
 Default is `0`.
 
@@ -93,14 +95,41 @@ Default is `false`.
 **multiview**  
 boolean
 
-If set to `true`, the renderer will use multiview during WebXR rendering if supported.
+If set to `true`, the renderer will use multiview during WebXR rendering if `OVR_multiview2` and WebXR layers are supported. WebGL 2 backend only.
 
 Default is `false`.
+
+**canvas**  
+HTMLCanvasElement | OffscreenCanvas
+
+The canvas the renderer draws its output to. If not provided, a new canvas is created.
+
+**context**  
+GPUCanvasContext | WebGL2RenderingContext
+
+An existing rendering context of `canvas`. It must match the backend in use: a `GPUCanvasContext` for WebGPU or a `WebGL2RenderingContext` for WebGL 2.
+
+**powerPreference**  
+string
+
+A hint for the GPU adapter selection, either `'low-power'` or `'high-performance'`. WebGPU backend only.
+
+**requiredLimits**  
+Object
+
+The device limits to request. If the adapter cannot provide them, the WebGPU initialization fails and the renderer falls back to the WebGL 2 backend.
+
+Default is `{}`.
+
+**device**  
+GPUDevice
+
+An existing GPU device to use instead of requesting a new one. `powerPreference` and `requiredLimits` are ignored in this case, and the device is not destroyed when the renderer is disposed.
 
 **outputType**  
 number
 
-Texture type for output to canvas. By default, device's preferred format is used; other formats may incur overhead.
+Texture type for output to canvas. Either `UnsignedByteType` or `HalfFloatType` (extended range, for HDR displays); other types are not supported. By default, device's preferred format is used; other formats may incur overhead. WebGPU backend only.
 
 **outputBufferType**  
 number

@@ -548,7 +548,7 @@ class Texture extends EventDispatcher {
 
 		this.userData = JSON.parse( JSON.stringify( source.userData ) );
 
-		this.needsUpdate = true;
+		this.version ++;
 
 		return this;
 
@@ -639,6 +639,8 @@ class Texture extends EventDispatcher {
 			offset: [ this.offset.x, this.offset.y ],
 			center: [ this.center.x, this.center.y ],
 			rotation: this.rotation,
+			matrixAutoUpdate: this.matrixAutoUpdate,
+			matrix: this.matrix.toArray(),
 
 			wrap: [ this.wrapS, this.wrapT ],
 

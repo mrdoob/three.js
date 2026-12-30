@@ -69,6 +69,10 @@ The coordinate system of the renderer. The value of this property depends on the
 
 The current color space of the renderer. When not producing screen output, the color space is always the working color space.
 
+### .currentDithering : boolean
+
+The current dithering setting of the renderer. When not producing screen output, dithering is always disabled.
+
 ### .currentSamples : number
 
 The current number of samples used for multi-sample anti-aliasing (MSAA).
@@ -89,13 +93,25 @@ Whether the default framebuffer should have a depth buffer or not.
 
 Default is `true`.
 
+### .dithering : boolean
+
+Whether to apply dithering to the output to remove the appearance of banding.
+
+Default is `false`.
+
 ### .domElement : HTMLCanvasElement | OffscreenCanvas
 
-A reference to the canvas element the renderer is drawing to. This value of this property will automatically be created by the renderer.
+A reference to the canvas element the renderer is drawing to. If no `canvas` is passed to the constructor, the renderer creates one.
 
 ### .drawingPipeline : StandardDrawingPipeline
 
 Decides which objects of a scene are rendered and how they are submitted to the render list. Assigning a drawing pipeline binds it to this renderer. The default is a [StandardDrawingPipeline](StandardDrawingPipeline.html). This property is experimental.
+
+### .frameAutoUpdate : boolean
+
+Whether the renderer should automatically update the frame in its internal animation loop or not. If set to `false`, the app must call [Renderer#updateFrame](Renderer.html#updateFrame) once per frame, e.g. when rendering offline or rendering multiple subframes per animation frame.
+
+Default is `true`.
 
 ### .highPrecision : boolean
 
@@ -145,7 +161,7 @@ Default is `false`.
 
 ### .needsFrameBufferTarget : boolean
 
-Returns `true` if a framebuffer target is needed to perform tone mapping or color space conversion. If this is the case, the renderer allocates an internal render target for that purpose.
+Returns `true` if a framebuffer target is needed to perform tone mapping, color space conversion or dithering. If this is the case, the renderer allocates an internal render target for that purpose.
 
 ### .onDeviceLost : function
 
@@ -321,6 +337,8 @@ The camera that is used to render the scene.
 
 If the first argument is a 3D object, this parameter must represent the scene the 3D object is going to be added.
 
+Default is `null`.
+
 **onProgress**
 
 Executed while the compilation is in progress.
@@ -381,9 +399,11 @@ The compute node(s).
 
 **dispatchSize**
 
-*   A single number representing count, or
-*   An array \[x, y, z\] representing dispatch size, or
-*   A IndirectStorageBufferAttribute for indirect dispatch size.
+An argument that defines the number of compute invocations executed in a compute call and the size of the dispatched workgroup grid in which they are executed. It can only be used with compute nodes created via `computeKernel()`. Nodes created via `compute()` with a count or dispatch size throw an error. Depending on the type of the argument, the dispatch size of a compute call will be determined in different ways.
+
+*   A number will dispatch a workgroup grid sized to fit `dispatchSize` invocations.
+*   An array \[x, y, z\] will directly define the size of the workgroup grid. The compute call will execute x \* y \* z \* workgroupSize invocations. WebGPU backend only.
+*   A IndirectStorageBufferAttribute will run an indirect compute dispatch. In an indirect dispatch, the \[x, y, z\] dimensions of the workgroup grid are defined by the first three values stored in the IndirectStorageBufferAttribute. WebGPU backend only.
 
 Default is `null`.
 
@@ -399,9 +419,11 @@ The compute node(s).
 
 **dispatchSize**
 
-*   A single number representing count, or
-*   An array \[x, y, z\] representing dispatch size, or
-*   A IndirectStorageBufferAttribute for indirect dispatch size.
+An argument that defines the number of compute invocations executed in a compute call and the size of the dispatched workgroup grid in which they are executed. It can only be used with compute nodes created via `computeKernel()`. Nodes created via `compute()` with a count or dispatch size throw an error. Depending on the type of the argument, the dispatch size of a compute call will be determined in different ways.
+
+*   A number will dispatch a workgroup grid sized to fit `dispatchSize` invocations.
+*   An array \[x, y, z\] will directly define the size of the workgroup grid. The compute call will execute x \* y \* z \* workgroupSize invocations. WebGPU backend only.
+*   A IndirectStorageBufferAttribute will run an indirect compute dispatch. In an indirect dispatch, the \[x, y, z\] dimensions of the workgroup grid are defined by the first three values stored in the IndirectStorageBufferAttribute. WebGPU backend only.
 
 Default is `null`.
 
@@ -457,9 +479,11 @@ The destination mip level to copy to.
 
 Default is `0`.
 
-### .dispose() (async)
+### .dispose() : Promise (async)
 
 Frees all internal resources of the renderer. Call this method if the renderer is no longer in use by your app.
+
+**Returns:** A Promise that resolves when all resources have been freed.
 
 ### .getActiveCubeFace() : number
 
@@ -482,6 +506,8 @@ Returns the current animation loop callback.
 ### .getArrayBufferAsync( attribute : BufferAttribute, target : ReadbackBuffer | ArrayBuffer, offset : number, count : number ) : Promise.<(ArrayBuffer|ReadbackBuffer)> (async)
 
 Can be used to transfer buffer data from a storage buffer attribute from the GPU to the CPU in context of compute shaders.
+
+When a [ReadbackBuffer](ReadbackBuffer.html) is used, the data is available in its `buffer` property until [ReadbackBuffer#release](ReadbackBuffer.html#release) is called. The readback buffer must be released before it can be used again.
 
 **attribute**
 
@@ -507,6 +533,12 @@ Default is `-1`.
 
 **Returns:** A promise that resolves with the buffer data when the data are ready.
 
+### .getBackgroundBlurGenerator() : BackgroundBlurGenerator
+
+Returns the background blur generator of this renderer. It is disposed together with the renderer.
+
+**Returns:** The background blur generator.
+
 ### .getCanvasTarget() : CanvasTarget
 
 Returns the current canvas target.
@@ -531,7 +563,7 @@ The method writes the result in this target object.
 
 ### .getClearDepth() : number
 
-Returns the clear depth.
+Returns the depth value the depth buffer is cleared with. With a reversed depth buffer, this is `1` minus the value defined via [Renderer#setClearDepth](Renderer.html#setClearDepth).
 
 **Returns:** The clear depth.
 
@@ -573,7 +605,7 @@ Returns the MRT configuration.
 
 ### .getMaxAnisotropy() : number
 
-Returns the maximum available anisotropy for texture filtering.
+Returns the maximum available anisotropy for texture filtering. The renderer must be initialized via [Renderer#init](Renderer.html#init) before.
 
 **Returns:** The maximum available anisotropy.
 
@@ -588,6 +620,12 @@ Returns the output buffer type.
 Returns the current output target.
 
 **Returns:** The current output render target. Returns `null` if no output target is set.
+
+### .getPMREMGenerator() : PMREMGenerator
+
+Returns the PMREM generator of this renderer. It is disposed together with the renderer.
+
+**Returns:** The PMREM generator.
 
 ### .getPixelRatio() : number
 
@@ -645,7 +683,7 @@ The method writes the result in this target object.
 
 ### .hasCompatibility( name : string ) : boolean
 
-Checks if the given compatibility is supported by the selected backend.
+Checks if the given compatibility is supported by the selected backend. The renderer must be initialized via [Renderer#init](Renderer.html#init) before, otherwise this method throws.
 
 **name**
 
@@ -655,7 +693,7 @@ The compatibility's name.
 
 ### .hasFeature( name : string ) : boolean
 
-Checks if the given feature is supported by the selected backend. If the renderer has not been initialized, this method always returns `false`.
+Checks if the given feature is supported by the selected backend. The renderer must be initialized via [Renderer#init](Renderer.html#init) before, otherwise this method throws.
 
 **name**
 
@@ -717,9 +755,9 @@ The texture.
 
 **Returns:** A Promise that resolves when the texture has been initialized.
 
-### .isOccluded( object : Object3D ) : boolean
+### .isOccluded( object : Object3D ) : boolean | null | undefined
 
-This method performs an occlusion query for the given 3D object. It returns `true` if the given 3D object is fully occluded by other 3D objects in the scene.
+Returns `true` if the given 3D object was fully occluded by other 3D objects in a previous render. The object must have `occlusionTest` set to `true`. Occlusion query results are resolved asynchronously so they lag behind by a few frames. This method must be called during a render call (e.g. in a node update or `onBeforeRender()`), otherwise it returns `null`. It returns `undefined` until the first occlusion query results are available.
 
 **object**
 
@@ -741,7 +779,7 @@ The `x` coordinate of the copy region's origin.
 
 **y**
 
-The `y` coordinate of the copy region's origin.
+The `y` coordinate of the copy region's origin. It is measured from the top with the WebGPU backend and from the bottom with the WebGL backend. The row order of the returned data follows the same convention.
 
 **width**
 
@@ -845,6 +883,12 @@ Default is `null`.
 
 Resets the backend's internal state cache. Useful when the rendering context is shared with other libraries that change the state. A no-op for the WebGPU backend.
 
+### .resolveTimestampsAsync() : Promise.<null> (async)
+
+**Deprecated:** since r188. Use [GPUTimer](GPUTimer.html) instead.
+
+**Returns:** A Promise that resolves with `null`.
+
 ### .setAnimationLoop( callback : onAnimationCallback ) : Promise (async)
 
 Applications are advised to always define the animation loop with this method and not manually with `requestAnimationFrame()` for best compatibility.
@@ -871,7 +915,7 @@ Defines the clear alpha.
 
 The clear alpha.
 
-### .setClearColor( color : Color, alpha : number )
+### .setClearColor( color : number | Color | string, alpha : number )
 
 Defines the clear color and optionally the clear alpha.
 
@@ -887,7 +931,7 @@ Default is `1`.
 
 ### .setClearDepth( depth : number )
 
-Defines the clear depth.
+Defines the clear depth in the conventional range where `1` represents the far plane. The value is inverted automatically when a reversed depth buffer is in use.
 
 **depth**
 
@@ -990,7 +1034,7 @@ Default is `0`.
 
 ### .setScissor( x : number | Vector4, y : number, width : number, height : number )
 
-Defines the scissor rectangle.
+Defines the scissor rectangle. Only affects rendering to the canvas. When a render target is set, its own [RenderTarget#scissor](RenderTarget.html#scissor) is used.
 
 **x**
 
@@ -1010,7 +1054,7 @@ The height of the scissor box in logical pixel unit.
 
 ### .setScissorTest( boolean : boolean )
 
-Defines the scissor test.
+Defines the scissor test. For render calls, it only affects rendering to the canvas. When a render target is set, its own [RenderTarget#scissorTest](RenderTarget.html#scissorTest) is used.
 
 **boolean**
 
@@ -1044,7 +1088,7 @@ The sort function.
 
 ### .setViewport( x : number | Vector4, y : number, width : number, height : number, minDepth : number, maxDepth : number )
 
-Defines the viewport.
+Defines the viewport. Only affects rendering to the canvas. When a render target is set, its own [RenderTarget#viewport](RenderTarget.html#viewport) is used.
 
 **x**
 
@@ -1073,6 +1117,14 @@ Default is `0`.
 The maximum depth value of the viewport. WebGPU only.
 
 Default is `1`.
+
+### .updateFrame( deltaTime : number )
+
+Finishes the current frame and starts a new one. Call this method once per frame when [Renderer#frameAutoUpdate](Renderer.html#frameAutoUpdate) is set to `false`.
+
+**deltaTime**
+
+The delta time in seconds. If not defined, the elapsed time since the last frame update is used.
 
 ### .waitForGPU() : Promise (async)
 
@@ -1133,7 +1185,7 @@ Default is `false`.
 **samples**  
 number
 
-When `antialias` is `true`, `4` samples are used by default. This parameter can set to any other integer value than 0 to overwrite the default.
+The number of MSAA samples. When `antialias` is `true`, `4` samples are used by default. A value other than `0` overwrites the default and enables MSAA even without `antialias`. The WebGPU backend only supports `4` samples.
 
 Default is `0`.
 

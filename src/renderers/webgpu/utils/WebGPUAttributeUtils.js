@@ -99,6 +99,12 @@ function writeBufferAligned( device, buffer, array, start, count ) {
 
 }
 
+function ascStartSort( a, b ) {
+
+	return a.start - b.start;
+
+}
+
 /**
  * A WebGPU backend utility module for managing shader attributes.
  *
@@ -234,15 +240,12 @@ class WebGPUAttributeUtils {
 			_bufferDescriptor.label = bufferAttribute.name;
 			_bufferDescriptor.size = size;
 			_bufferDescriptor.usage = usage;
-			_bufferDescriptor.mappedAtCreation = true;
 
 			buffer = device.createBuffer( _bufferDescriptor );
 
 			_bufferDescriptor.reset();
 
-			new array.constructor( buffer.getMappedRange() ).set( array );
-
-			buffer.unmap();
+			writeBufferAligned( device, buffer, array, 0, array.length );
 
 			bufferData.buffer = buffer;
 
@@ -311,22 +314,35 @@ class WebGPUAttributeUtils {
 			const isTyped = isTypedArray( array );
 			const byteOffsetFactor = isTyped ? 1 : array.BYTES_PER_ELEMENT;
 
+			// merge adjacent and overlapping ranges to reduce the number of writeBuffer() calls
+
+			updateRanges.sort( ascStartSort );
+
 			for ( let i = 0, l = updateRanges.length; i < l; i ++ ) {
 
-				const range = updateRanges[ i ];
+				const start = updateRanges[ i ].start;
+				let end = start + updateRanges[ i ].count;
+
+				while ( i + 1 < l && updateRanges[ i + 1 ].start <= end ) {
+
+					const range = updateRanges[ ++ i ];
+					end = Math.max( end, range.start + range.count );
+
+				}
+
 				let dataOffset, size;
 
 				if ( paddedItemSize !== undefined ) {
 
-					const vertexStart = Math.floor( range.start / itemSize );
-					const vertexCount = Math.ceil( ( range.start + range.count ) / itemSize ) - vertexStart;
+					const vertexStart = Math.floor( start / itemSize );
+					const vertexCount = Math.ceil( end / itemSize ) - vertexStart;
 					dataOffset = vertexStart * paddedItemSize * byteOffsetFactor;
 					size = vertexCount * paddedItemSize * byteOffsetFactor;
 
 				} else {
 
-					dataOffset = range.start * byteOffsetFactor;
-					size = range.count * byteOffsetFactor;
+					dataOffset = start * byteOffsetFactor;
+					size = ( end - start ) * byteOffsetFactor;
 
 				}
 

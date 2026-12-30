@@ -34,11 +34,21 @@ A dictionary that holds for each shader stage a Map of used extensions.
 
 An array that holds objects defining the varying and attribute data in context of Transform Feedback.
 
-### .uniformGroups : Object.<string, Object.<string, NodeUniformsGroup>>
+### .uniformGroups : Object.<string, NodeUniformsGroup>
 
-A dictionary holds for each shader stage ('vertex', 'fragment', 'compute') another dictionary which manages UBOs per group ('render','frame','object').
+A dictionary that holds the UBO of each uniform group ('render','frame','object') by group name. The UBOs are shared by all shader stages.
 
 ## Methods
+
+### .addSamplerNode( textureNode : TextureNode )
+
+GLSL samples textures without separate samplers.
+
+**textureNode**
+
+The texture node.
+
+**Overrides:** [NodeBuilder#addSamplerNode](NodeBuilder.html#addSamplerNode)
 
 ### .buildCode()
 
@@ -84,7 +94,7 @@ The shader stage.
 
 Default is `this.shaderStage`.
 
-### .enableHardwareClipping( planeCount : string )
+### .enableHardwareClipping( planeCount : number )
 
 Enables hardware clipping.
 
@@ -130,15 +140,15 @@ Default is `null`.
 
 **Returns:** The GLSL snippet that defines a const variable.
 
-### .generatePBO( storageArrayElementNode : StorageArrayElementNode ) : string
+### .generatePBO( storageArrayElementNode : ArrayElementNode ) : string
 
-Setups the Pixel Buffer Object (PBO) for the given storage buffer node.
+Generates the code that reads the given storage array element from the Pixel Buffer Object (PBO) of its storage buffer.
 
 **storageArrayElementNode**
 
-The storage array element node.
+The element node of the storage buffer.
 
-**Returns:** The property name.
+**Returns:** The name of the variable holding the element.
 
 ### .generateTexture( texture : Texture, textureProperty : string, uvSnippet : string, depthSnippet : string, offsetSnippet : string ) : string
 
@@ -472,7 +482,7 @@ Returns the draw index builtin.
 
 **Overrides:** [NodeBuilder#getDrawIndex](NodeBuilder.html#getDrawIndex)
 
-**Returns:** The drawIndex shader string. Returns `null` if `WEBGL_multi_draw` isn't supported by the device.
+**Returns:** The drawIndex shader string. Returns a uniform if `WEBGL_multi_draw` isn't supported by the device.
 
 ### .getExtensions( shaderStage : string ) : string
 
@@ -645,6 +655,22 @@ The expression to resolve to if the condition is false.
 **Overrides:** [NodeBuilder#getTernary](NodeBuilder.html#getTernary)
 
 **Returns:** The resolved method name.
+
+### .getTextureParameters( name : string, textureNode : TextureNode ) : Object.<string, Node>
+
+Returns the parameters that pass a texture to a function: the texture and its y-flip. Cube textures are not flipped, see [CubeTextureNode#setupUV](CubeTextureNode.html#setupUV).
+
+**name**
+
+The name of the texture parameter.
+
+**textureNode**
+
+The texture node.
+
+**Overrides:** [NodeBuilder#getTextureParameters](NodeBuilder.html#getTextureParameters)
+
+**Returns:** The nodes of the parameters, by name.
 
 ### .getTransforms( shaderStage : string ) : string
 

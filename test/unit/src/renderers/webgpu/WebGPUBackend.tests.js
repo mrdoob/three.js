@@ -1,23 +1,20 @@
+import { assert, describe, test } from 'vitest';
+
 import { mrt, vec4 } from 'three/tsl';
 import { HalfFloatType, NodeMaterial, QuadMesh, RenderTarget, UnsignedByteType } from 'three/webgpu';
 import { getSharedRenderer } from '../../nodes/tsl/gpu-test-utils.js';
 
-export default QUnit.module( 'Renderers', () => {
+describe( 'Renderers', () => {
 
-	QUnit.module( 'WebGPU', () => {
+	describe( 'WebGPU', () => {
 
-		QUnit.module( 'WebGPUBackend', () => {
+		describe( 'WebGPUBackend', () => {
 
-			QUnit.test( 'render pipelines honor the formats of all color attachments', async ( assert ) => {
+			test.runIf( import.meta.env.THREE_GPU_BACKEND === 'webgpu' )( 'render pipelines honor the formats of all color attachments', async ( context ) => {
 
-				const renderer = await getSharedRenderer( 'webgpu' );
+				const renderer = await getSharedRenderer( 'webgpu', context );
 
-				if ( renderer === null || renderer.backend.isWebGPUBackend !== true ) {
-
-					assert.ok( true, 'SKIPPED: WebGPU is not available.' );
-					return;
-
-				}
+				if ( renderer.backend.isWebGPUBackend !== true ) context.skip( 'WebGPU is not available.' );
 
 				// both targets share the format of the first attachment
 

@@ -1,6 +1,7 @@
 import { uv as getUV } from './UV.js';
 import { positionView } from './Position.js';
 import { normalView } from './Normal.js';
+import { subBuild } from '../core/SubBuildNode.js';
 
 // Normal Mapping Without Precomputed Tangents
 // http://www.thetenthplanet.de/archives/1180
@@ -12,7 +13,9 @@ const q1 = positionView.dFdy();
 const st0 = uv.dFdx();
 const st1 = uv.dFdy();
 
-const N = normalView;
+// the tangent frame is derived from the unperturbed normal
+
+const N = subBuild( normalView, 'NORMAL', 'vec3' );
 
 const q1perp = q1.cross( N );
 const q0perp = N.cross( q0 );

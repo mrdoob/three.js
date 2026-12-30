@@ -8,11 +8,15 @@ Creates a tube that extrudes along a 3D curve.
 
 ```js
 class CustomSinCurve extends THREE.Curve {
+	constructor( scale = 1 ) {
+		super();
+		this.scale = scale;
+	}
 	getPoint( t, optionalTarget = new THREE.Vector3() ) {
 		const tx = t * 3 - 1.5;
 		const ty = Math.sin( 2 * Math.PI * t );
 		const tz = 0;
-		return optionalTarget.set( tx, ty, tz );
+		return optionalTarget.set( tx, ty, tz ).multiplyScalar( this.scale );
 	}
 }
 const path = new CustomSinCurve( 10 );
@@ -60,9 +64,21 @@ Default is `false`.
 
 ## Properties
 
+### .binormals : Array.<Vector3> (readonly)
+
+The binormals of the Frenet frames along the path.
+
+### .normals : Array.<Vector3> (readonly)
+
+The normals of the Frenet frames along the path.
+
 ### .parameters : Object
 
 Holds the constructor parameters that have been used to generate the geometry. Any modification after instantiation does not change the geometry.
+
+### .tangents : Array.<Vector3> (readonly)
+
+The tangents of the Frenet frames along the path.
 
 ## Static Methods
 

@@ -32,13 +32,17 @@ Default is `{}`.
 
 ### .accumulate : boolean
 
-When `true`, apply temporal blending after spatial denoising. When `false`, output spatially filtered colour only (alpha is passed through from the input temporal pass).
+When `true`, apply temporal blending after spatial denoising. When `false`, output spatially filtered colour only (the frame weight is passed through from the input temporal pass).
 
 ### .alphaSource : DenoiseAlphaSource
 
-Which channel of the raw texture drives alpha-based edge stopping. `'raylength'` — alpha encodes SSR ray length; `'ao'` — alpha encodes AO factor; `'none'` — skip alpha-based edge stopping.
+What the alpha of the raw texture holds for alpha-based edge stopping. `'ao'` — alpha encodes AO factor; `'none'` — skip alpha-based edge stopping.
 
-Default is `'raylength'`.
+Default is `'none'`.
+
+### .frameWeightNode : Node.<float>
+
+The frame weight of the input, `1 / frame count`, e.g. [TemporalReprojectNode#getFrameWeightNode](TemporalReprojectNode.html#getFrameWeightNode).
 
 ### .mode : DenoiseMode
 

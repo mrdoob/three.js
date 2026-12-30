@@ -16,7 +16,6 @@ import { Fn, vec2, viewportSafeUV, viewportSharedTexture, reflector, float, abs,
  * An advanced water effect that supports reflections, refractions and flow maps.
  *
  * Note that this class can only be used with {@link WebGPURenderer}.
- * When using {@link WebGLRenderer}, use {@link module:Water2}.
  *
  * References:
  *

@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgpu - volumetric particles test</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<meta property="og:title" content="three.js webgpu - volumetric particles test">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://threejs.org/examples/webgpu_test_particles_volumetric.html">
+		<meta property="og:image" content="https://threejs.org/examples/screenshots/webgpu_test_particles_volumetric.jpg">
+		<link type="text/css" rel="stylesheet" href="example.css">
+		<style>
+			.label {
+				padding: 2px 8px;
+				border-radius: 4px;
+				background: rgba( 0, 0, 0, 0.6 );
+				color: #fff;
+				font: 12px sans-serif;
+				text-align: center;
+			}
+			.label span {
+				color: #9ab;
+				font-size: 10px;
+			}
+		</style>
+	</head>
+	<body>
+
+		<div id="info">
+			<a href="https://threejs.org/" target="_blank" rel="noopener" class="logo-link"></a>
+
+			<div class="title-wrapper">
+				<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span>Volumetric Particles Test</span>
+			</div>
+
+			<small>Variations of the materials, the motion and the emission. Select one in the settings to adjust it.</small>
+		</div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.webgpu.js",
+					"three/webgpu": "../build/three.webgpu.js",
+					"three/tsl": "../build/three.tsl.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three/webgpu';
+			import { Fn, If, atan, color, cos, cross, dot, exp, float, fract, fwidth, length, max, min, mix, normalWorldGeometry, normalize, output, pass, positionWorld, saturate, select, sin, smoothstep, sqrt, time, uniform, vec3, vec4 } from 'three/tsl';
+
+			import { volumetricParticlesPass } from 'three/addons/tsl/display/VolumetricParticlesPassNode.js';
+			import { curlNoise } from 'three/addons/tsl/math/curlNoise.js';
+
+			import { VolumetricParticles } from 'three/addons/objects/VolumetricParticles.js';
+			import { VolumetricFireMaterial } from 'three/addons/materials/VolumetricFireMaterial.js';
+			import { VolumetricParticlesMaterial } from 'three/addons/materials/VolumetricParticlesMaterial.js';
+			import { VolumetricSmokeMaterial } from 'three/addons/materials/VolumetricSmokeMaterial.js';
+
+			import { UltraHDRLoader } from 'three/addons/loaders/UltraHDRLoader.js';
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+			import { Inspector } from 'three/addons/inspector/Inspector.js';
+
+			const COLUMNS = 4;
+			const SPACING = 4.4;
+			const PEDESTAL_RADIUS = 1.1;
+			const PEDESTAL_HEIGHT = 0.25;
+
+			const ALL = 'All';
+
+			// a material with its own lighting
+
+			class ToonSmokeMaterial extends VolumetricSmokeMaterial {
+
+				static get type() {
+
+					return 'ToonSmokeMaterial';
+
+				}
+
+				setupDirectLight( { normal, lightDirection, lightColor } ) {
+
+					const light = dot( normal, lightDirection );
+
+					return smoothstep( 0, 0.08, light ).mul( 0.2 ).add( smoothstep( 0.55, 0.63, light ).mul( 0.2 ) ).add( 0.04 ).mul( lightColor );
+
+				}
+
+			}
+
+			// every variation returns its particles
+
+			const variations = {
+
+				// materials
+
+				'Smoke': { info: 'default', create: () => createSmoke() },
+
+				'Dense smoke': { info: 'density, color', create: () => createSmoke( { color: 0x25211e, density: 9, contrast: 1.4, relief: 2 } ) },
+
+				'Steam': { info: 'softness, erosion', create: () => {
+
+					const steam = createSmoke( { color: 0xffffff, density: 0.9, softness: 2, erosion: 0.6, detailSpeed: 2 } );
+					steam.material.emitNode = emitFromDisc( 0.12, 2.2, 0.9 );
+					steam.material.updateNode = drift( 1.6, 0.8 );
+
+					return steam;
+
+				} },
+
+				'Smooth': { info: 'detail = 0', create: () => createSmoke( { detail: 0 } ) },
+
+				'Toon': { info: 'setupDirectLight()', create: () => createSmoke( { color: 0xff8855, density: 5 }, ToonSmokeMaterial ) },
+
+				// emission
+
+				'Fire': { info: 'default', create: () => createFire() },
+
+				'Fire and smoke': { info: 'child, one volume', create: () => {
+
+					const smoke = createSmoke( { color: 0x8a8580 } );
+					smoke.material.densityNode = Fn( ( { age } ) => smoothstep( 0.12, 0.35, age ).mul( smoothstep( 1, 0.4, age ) ) );
+					smoke.add( createFire() );
+
+					return smoke;
+
+				} },
+
+				'Gas flame': { info: 'emissiveNode', create: () => {
+
+					const fire = createFire( { detail: 0.4 } );
+					fire.material.emissiveNode = Fn( ( { value } ) => mix( color( 0x1030ff ), color( 0x70e0ff ), value.pow( 3 ) ).mul( value.pow( 2 ) ).mul( 14 ) );
+
+					return fire;
+
+				} },
+
+				'Plasma': { info: 'lights = false', create: () => {
+
+					const material = new VolumetricParticlesMaterial( { density: 0.35, lights: false, stretch: 0.4 } );
+					material.emitNode = emitFromSphere( 0.7, 0.2, 1.6, 1.4 );
+					material.radiusNode = Fn( ( { age } ) => sin( age.mul( Math.PI ) ).mul( 0.16 ).add( 0.03 ) );
+					material.emissiveNode = Fn( ( { value } ) => mix( color( 0x00ffcc ), color( 0x7020ff ), value ).mul( 1.5 ) );
+
+					material.updateNode = Fn( ( { position, velocity, delta, origin } ) => {
+
+						const toCenter = origin.add( vec3( 0, 1.4, 0 ) ).sub( position ).toVar();
+						const swirl = cross( normalize( toCenter ), normalize( vec3( sin( time ), 1, cos( time ) ) ) ).mul( 1.6 );
+
+						velocity.addAssign( swirl.add( toCenter.mul( 1.2 ) ).add( curlNoise( position.mul( 2 ).add( time ) ).mul( 0.6 ) ).sub( velocity ).mul( delta ).mul( 4 ) );
+
+					} );
+
+					return createParticles( material, { emitRate: 500 } );
+
+				} },
+
+				'Explosion': { info: 'emitRate = 0, emit( count )', create: () => {
+
+					const smoke = createSmoke( { density: 7, detailScale: 0.8, shadowIntensity: 0.3 } );
+					smoke.material.colorNode = Fn( ( { value } ) => mix( color( 0x384252 ), color( 0x92a4c4 ), smoothstep( 0.12, 1, value ) ) ); // soot that gets thinner
+					smoke.material.emitNode = emitFromBlast( 4.6, 3.6, 0.28 );
+					smoke.material.updateNode = roll( 1 );
+					smoke.material.valueNode = Fn( ( { age, data } ) => max( age, data.x ) );
+					smoke.material.radiusNode = Fn( ( { age, seed, data } ) => mix( 0.15, 0.6, sqrt( age ) ).mul( seed.mul( 0.7 ).add( 0.65 ) ).mul( data.x.mul( - 0.7 ).add( 1 ) ) );
+					smoke.material.densityNode = Fn( ( { age } ) => smoothstep( 0.01, 0.15, age ).mul( age.oneMinus().pow( 1.5 ) ) );
+					smoke.bounds.set( new THREE.Vector3( 0, 2.3, 0 ), 3.6 );
+					smoke.emitRate = 0;
+
+					// the fireball, it cools down to smoke
+
+					const fire = createFire( { intensity: 20, temperatureMin: 950, temperatureMax: 2300, detail: 0.65 } );
+					fire.material.emitNode = emitFromBlast( 5, 1.3 );
+					fire.material.updateNode = roll( 1.3 );
+					fire.material.radiusNode = Fn( ( { age, seed } ) => mix( 0.18, 0.42, sqrt( age ) ).mul( seed.mul( 0.7 ).add( 0.65 ) ) );
+					fire.emitRate = 0;
+
+					// sparks, they are a part of the same volume and look like the fire
+
+					const sparks = createFire();
+					sparks.material.stretch = 1;
+					sparks.material.emitNode = emitFromBlast( 10, 1.8 );
+					sparks.material.radiusNode = Fn( ( { age, seed } ) => mix( 0.026, 0.01, age ).mul( seed.mul( 0.8 ).add( 0.6 ) ) );
+					sparks.material.densityNode = float( 5 );
+					sparks.material.valueNode = Fn( ( { age } ) => age.mul( 0.5 ).oneMinus() );
+					sparks.material.updateNode = Fn( ( { velocity, delta } ) => velocity.assign( velocity.mul( delta.mul( - 1.6 ).add( 1 ) ).sub( vec3( 0, delta.mul( 5 ), 0 ) ) ), 'void' );
+					sparks.emitRate = 0;
+
+					smoke.add( fire, sparks );
+
+					// the flash lights the smoke from the inside. It is always part of the scene, as the shaders depend on the number of lights
+
+					smoke.userData.flash = new THREE.PointLight( 0xff8a3c, 0, 8 );
+					scene.add( smoke.userData.flash );
+
+					return smoke;
+
+				}, onFrame: ( smoke, elapsed, time ) => {
+
+					const { flash } = smoke.userData;
+
+					smoke.getWorldPosition( flash.position );
+					flash.position.y += 1.2 + Math.min( time, 1 ) * 0.4;
+					flash.intensity = smoke.parent.visible ? 190 * Math.exp( - 6 * time ) + 45 * Math.exp( - 2 * time ) : 0;
+
+					// the billows blur while the smoke spreads
+
+					const { material } = smoke;
+					const blur = THREE.MathUtils.smoothstep( time, 0.4, 2.2 );
+
+					material.softness = THREE.MathUtils.lerp( 1.6, 2.8, blur );
+					material.erosion = THREE.MathUtils.lerp( 0.7, 0.4, blur );
+					material.roughness = THREE.MathUtils.lerp( 1, 0.3, blur );
+					material.relief = THREE.MathUtils.lerp( 0.8, 0.5, blur );
+
+				}, period: 5, onPeriod: ( smoke ) => {
+
+					const [ fire, sparks ] = smoke.children;
+
+					smoke.emit( 1100 );
+					fire.emit( 500 );
+					sparks.emit( 300 );
+
+				} },
+
+				// nodes
+
+				'Rainbow': { info: 'colorNode', create: () => {
+
+					const smoke = createSmoke( { density: 3 } );
+					smoke.material.colorNode = Fn( ( { position, value } ) => cos( vec3( 0, 2.1, 4.2 ).add( value.mul( 7 ) ).sub( position.y ) ).mul( 0.45 ).add( 0.55 ) );
+
+					return smoke;
+
+				} },
+
+				'Bands': { info: 'shapeNode', create: () => {
+
+					const smoke = createSmoke( { color: 0x9a7bff, density: 4, detail: 0.4 } );
+					smoke.material.shapeNode = Fn( ( { position } ) => smoothstep( - 0.2, 0.5, sin( position.y.mul( 11 ).sub( time.mul( 4 ) ) ) ) );
+
+					return smoke;
+
+				} },
+
+				'Vortex': { info: 'updateNode, positionNode', create: () => {
+
+					const smoke = createSmoke( { color: 0xb8a68c, density: 4, stretch: 0.35 } );
+					smoke.emitRate = 700;
+					smoke.material.radiusNode = Fn( ( { age, seed } ) => mix( 0.07, 0.17, age ).mul( seed.mul( 0.6 ).add( 0.7 ) ) );
+
+					// the axis of the funnel sways, this only moves the particles where they are rendered
+
+					const origin = uniform( new THREE.Vector3() ).onRenderUpdate( ( frame, self ) => smoke.getWorldPosition( self.value ) );
+					const getSway = ( height ) => vec3( sin( height.mul( 1.7 ).sub( time.mul( 1.5 ) ) ), 0, cos( height.mul( 1.3 ).sub( time.mul( 1.1 ) ) ) ).mul( height ).mul( 0.07 );
+
+					smoke.material.positionNode = Fn( ( { position } ) => position.add( getSway( position.y.sub( origin.y ) ) ) );
+
+					smoke.material.emitNode = Fn( ( { position, velocity, life, data, random } ) => {
+
+						// two arms that turn along with the particles, so the rotation can be seen
+
+						const arm = random().greaterThan( 0.5 ).select( Math.PI, 0 );
+						const angle = arm.add( random().sub( 0.5 ).mul( 1.1 ) ).add( time.mul( 4 ) ).toVar();
+						const distance = random().mul( 0.25 ).add( 0.3 ).toVar();
+
+						position.assign( vec3( cos( angle ).mul( distance ), random().mul( 0.05 ).add( 0.05 ), sin( angle ).mul( distance ) ) );
+						velocity.assign( vec3( 0 ) );
+						life.assign( random().mul( 0.6 ).add( 2.2 ) );
+						data.x.assign( random().mul( 0.45 ).add( 0.65 ) ); // the part of the radius where it stays
+
+					} );
+
+					smoke.material.updateNode = Fn( ( { position, velocity, data, origin } ) => {
+
+						// the funnel gets wider with the height
+
+						const height = position.y.sub( origin.y ).toVar();
+						const axis = position.sub( origin ).mul( vec3( 1, 0, 1 ) ).toVar();
+
+						const radius = max( length( axis ), 0.01 ).toVar();
+						const direction = axis.div( radius ).toVar();
+						const targetRadius = height.mul( height ).mul( 0.075 ).add( 0.1 ).add( exp( height.mul( - 7 ) ).mul( 0.4 ) ).mul( data.x );
+
+						// it is faster where it is narrow. The velocity is set directly, otherwise the particles would be thrown out
+
+						const swirl = cross( direction, vec3( 0, 1, 0 ) ).mul( float( 1.1 ).div( radius.add( 0.25 ) ).add( 0.8 ) );
+						const pull = direction.mul( targetRadius.sub( radius ) ).mul( 6 );
+						const air = curlNoise( position.mul( 2 ).add( time ) ).mul( 0.12 );
+
+						velocity.assign( swirl.add( pull ).add( air ).add( vec3( 0, smoothstep( 0, 0.4, height ).mul( 0.8 ).add( 0.35 ), 0 ) ) );
+
+					} );
+
+					// the detail rises by itself, it also has to turn like the particles do on their way up
+
+					smoke.material.setupDetailPosition = Fn( ( { position } ) => {
+
+						const offset = position.sub( origin ).toVar();
+						offset.subAssign( getSway( offset.y ) );
+
+						// the whole funnel turns, and the narrow part turns faster
+
+						const turn = time.mul( 4.5 ).add( atan( offset.y.mul( 0.8 ) ).mul( 9 ) );
+
+						const c = cos( turn ).toVar();
+						const s = sin( turn ).toVar();
+
+						return vec3( offset.x.mul( c ).add( offset.z.mul( s ) ), offset.y, offset.z.mul( c ).sub( offset.x.mul( s ) ) );
+
+					} );
+
+					return smoke;
+
+				} },
+
+				'Ground fog': { info: 'updateNode', create: () => {
+
+					const fog = createSmoke( { color: 0xdfe8f0, density: 1.6, softness: 1.6 } );
+					fog.bounds.set( new THREE.Vector3( 0, 0.2, 0 ), 2.2 );
+					fog.emitRate = 320;
+					fog.material.emitNode = emitFromDisc( 0.3, 0.4, 3.2 );
+					fog.material.radiusNode = Fn( ( { age } ) => mix( 0.14, 0.38, age ) );
+
+					fog.material.updateNode = Fn( ( { position, velocity, delta, origin } ) => {
+
+						// it flows over the edge of the pedestal
+
+						const axis = position.sub( origin ).mul( vec3( 1, 0, 1 ) ).toVar();
+						const height = select( length( axis ).lessThan( PEDESTAL_RADIUS ), origin.y, 0 ).add( 0.16 );
+
+						const flow = normalize( axis.add( 1e-3 ) ).mul( 0.62 ).add( curlNoise( position.mul( 1.4 ).add( time.mul( 0.2 ) ) ).mul( vec3( 0.35, 0.1, 0.35 ) ) );
+
+						velocity.addAssign( flow.add( vec3( 0, height.sub( position.y ).mul( 2.2 ), 0 ) ).sub( velocity ).mul( delta ).mul( 4 ) );
+
+					} );
+
+					return fog;
+
+				} },
+
+				'Ground mist': { info: 'softness, detailSpeed', create: () => {
+
+					// a thin layer around the pedestal. It has few details, and they barely rise
+
+					const mist = createSmoke( { color: 0xd5dde6, density: 0.2, detail: 0.4, detailScale: 0.5, detailSpeed: 0.12, roughness: 0.4, softness: 4, erosion: 0.3, relief: 0.1 } );
+					mist.bounds.set( new THREE.Vector3( 0, 0, 0 ), 2.5 );
+					mist.emitRate = 150;
+
+					mist.material.emitNode = Fn( ( { position, velocity, life, random } ) => {
+
+						const angle = random().mul( Math.PI * 2 ).toVar();
+						const distance = sqrt( random() ).mul( 1.9 ).toVar();
+
+						position.assign( vec3( cos( angle ).mul( distance ), random().mul( 0.3 ).sub( PEDESTAL_HEIGHT ), sin( angle ).mul( distance ) ) );
+						velocity.assign( vec3( 0 ) );
+						life.assign( random().mul( 4 ).add( 5 ) );
+
+					} );
+
+					mist.material.updateNode = Fn( ( { position, velocity, delta } ) => {
+
+						const air = curlNoise( position.mul( 0.7 ).add( time.mul( 0.06 ) ) ).mul( vec3( 0.22, 0.03, 0.22 ) );
+						const settle = float( 0.18 ).sub( position.y ).mul( 0.4 );
+
+						velocity.addAssign( air.add( vec3( 0.05, settle, 0 ) ).sub( velocity ).mul( delta ) );
+
+					} );
+
+					mist.material.radiusNode = Fn( ( { age, seed } ) => mix( 0.36, 0.56, age ).mul( seed.mul( 0.5 ).add( 0.75 ) ) );
+					mist.material.densityNode = Fn( ( { age } ) => smoothstep( 0, 0.35, age ).mul( smoothstep( 1, 0.55, age ) ) );
+
+					return mist;
+
+				} },
+
+				'Trail': { info: 'moving object', create: () => {
+
+					const smoke = createSmoke( { color: 0x66c0ff, density: 3 } );
+					smoke.bounds.set( new THREE.Vector3( 0, 0.2, 0 ), 2.3 );
+					smoke.emitRate = 500;
+					smoke.material.emitNode = emitFromSphere( 0.05, 0.2, 1.6 );
+					smoke.material.updateNode = drift( 0.25, 0.4 );
+					smoke.material.radiusNode = Fn( ( { age } ) => mix( 0.06, 0.24, age ) );
+
+					return smoke;
+
+				}, onFrame: ( smoke, elapsed ) => {
+
+					smoke.position.set( Math.cos( elapsed * 2.2 ) * 0.9, PEDESTAL_HEIGHT + 1.2 + Math.sin( elapsed * 1.7 ) * 0.4, Math.sin( elapsed * 2.2 ) * 0.9 );
+
+				} }
+
+			};
+
+			let camera, scene, renderer, renderPipeline, labelRenderer, controls, timer;
+			let sun, pointLight, smokePass;
+
+			const items = []; // { name, group, particles, variation, defaults, time }
+			const center = new THREE.Vector3();
+
+			const params = {
+				view: ALL,
+				labels: false,
+				movePointLight: true
+			};
+
+			// values of the selected particles
+
+			const values = {
+				emitRate: 250,
+				lights: true,
+				color: 0xffffff,
+				density: 2,
+				detail: 0.75,
+				detailScale: 1,
+				shadowIntensity: 1,
+				anisotropy: 0.8,
+				stretch: 0
+			};
+
+			init();
+
+			async function init() {
+
+				camera = new THREE.PerspectiveCamera( 40, window.innerWidth / window.innerHeight, 0.1, 100 );
+				camera.position.set( - 8.8, 4.1, 18.7 );
+
+				scene = new THREE.Scene();
+
+				const environment = await new UltraHDRLoader().loadAsync( 'textures/equirectangular/moonless_golf_2k.hdr.jpg' );
+				environment.mapping = THREE.EquirectangularReflectionMapping;
+
+				scene.environment = environment;
+				scene.environmentIntensity = 0.5;
+
+				timer = new THREE.Timer();
+				timer.connect( document );
+
+				// lights
+
+				sun = new THREE.DirectionalLight( 0xffffff, 3 );
+				sun.position.set( 8, 12, 5 );
+				sun.castShadow = true;
+				sun.shadow.mapSize.set( 2048, 2048 );
+				sun.shadow.camera.left = sun.shadow.camera.bottom = - 14;
+				sun.shadow.camera.right = sun.shadow.camera.top = 14;
+				sun.shadow.camera.far = 40;
+				sun.shadow.normalBias = 0.03;
+				scene.add( sun );
+
+				pointLight = new THREE.PointLight( 0x4aa8ff, 30 );
+				pointLight.add( new THREE.Mesh( new THREE.SphereGeometry( 0.08 ), new THREE.MeshBasicNodeMaterial( { color: 0xbfe2ff } ) ) );
+				scene.add( pointLight );
+
+				createFloor();
+
+				// variations
+
+				createItems();
+
+				// renderer
+
+				renderer = new THREE.WebGPURenderer( { antialias: false } );
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.toneMapping = THREE.ACESFilmicToneMapping;
+				renderer.shadowMap.enabled = true;
+				renderer.inspector = new Inspector();
+				document.body.appendChild( renderer.domElement );
+
+				labelRenderer = new CSS2DRenderer();
+				labelRenderer.setSize( window.innerWidth, window.innerHeight );
+				labelRenderer.domElement.style.position = 'absolute';
+				labelRenderer.domElement.style.top = '0px';
+				labelRenderer.domElement.style.pointerEvents = 'none';
+				document.body.appendChild( labelRenderer.domElement );
+
+				// passes
+
+				const scenePass = pass( scene, camera, { samples: 4 } );
+
+				smokePass = volumetricParticlesPass( scene, camera );
+				smokePass.depthNode = scenePass.getTextureNode( 'depth' );
+				smokePass.setResolutionScale( 0.25 );
+
+				sun.colorNode = smokePass.getTransmittance(); // the volumes shadow the floor
+
+				renderPipeline = new THREE.RenderPipeline( renderer );
+				renderPipeline.outputNode = vec4( scenePass.rgb.mul( smokePass.a.oneMinus() ).add( smokePass.rgb ), 1 );
+
+				// controls
+
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.enableDamping = true;
+				controls.maxPolarAngle = Math.PI * 0.5;
+
+				updateView();
+
+				window.addEventListener( 'resize', onWindowResize );
+
+				await renderer.init();
+
+				await Promise.all( [ smokePass.compileAsync( renderer ), scenePass.compileAsync( renderer ) ] );
+
+				// start with developed particles
+
+				for ( let i = 0; i < 60; i ++ ) smokePass.simulate( renderer, 1 / 30 );
+
+				renderer.setAnimationLoop( animate );
+
+				createGUI();
+
+			}
+
+			// particles
+
+			function createParticles( material, { emitRate = 250, maxCount = 4000 } = {} ) {
+
+				const particles = new VolumetricParticles( material );
+				particles.maxCount = maxCount;
+				particles.emitRate = emitRate;
+				particles.bounds.set( new THREE.Vector3( 0, 1.5, 0 ), 1.9 );
+
+				return particles;
+
+			}
+
+			function createSmoke( parameters, Material = VolumetricSmokeMaterial ) {
+
+				const material = new Material( { density: 2, ...parameters } );
+				material.emitNode = emitFromDisc( 0.22, 1, 2.4 );
+				material.updateNode = drift( 0.95, 0.5 );
+				material.radiusNode = Fn( ( { age, seed } ) => mix( 0.1, 0.42, age ).mul( seed.mul( 0.5 ).add( 0.75 ) ) );
+				material.densityNode = Fn( ( { age } ) => smoothstep( 0, 0.12, age ).mul( smoothstep( 1, 0.4, age ) ) );
+
+				return createParticles( material );
+
+			}
+
+			function createFire( parameters ) {
+
+				const material = new VolumetricFireMaterial( { intensity: 14, ...parameters } );
+				material.emitNode = emitFromDisc( 0.26, 0.5, 0.8 );
+				material.radiusNode = Fn( ( { age, seed } ) => mix( 0.16, 0.07, age ).mul( seed.mul( 0.5 ).add( 0.75 ) ) );
+				material.densityNode = Fn( ( { age } ) => smoothstep( 0, 0.14, age ).mul( smoothstep( 1, 0.55, age ) ).mul( 0.07 ) );
+				material.valueNode = Fn( ( { age } ) => age.pow( 1.5 ).mul( 0.8 ).oneMinus() );
+
+				// the flames are pulled together
+
+				material.updateNode = Fn( ( { position, velocity, delta, origin } ) => {
+
+					const axis = position.sub( origin ).mul( vec3( 1, 0, 1 ) );
+					const air = curlNoise( position.mul( 1.8 ).sub( vec3( 0, time.mul( 2 ), 0 ) ) ).mul( 0.35 );
+
+					velocity.addAssign( air.sub( axis.mul( 1.6 ) ).add( vec3( 0, 1.9, 0 ) ).sub( velocity ).mul( delta ).mul( 4 ) );
+
+				} );
+
+				return createParticles( material, { emitRate: 900 } );
+
+			}
+
+			// motion, the birth is in the local space of the object
+
+			function emitFromDisc( radius, speed, duration ) {
+
+				return Fn( ( { position, velocity, life, random } ) => {
+
+					const angle = random().mul( Math.PI * 2 ).toVar();
+					const distance = sqrt( random() ).mul( radius ).toVar();
+
+					position.assign( vec3( cos( angle ).mul( distance ), random().mul( 0.1 ).add( 0.05 ), sin( angle ).mul( distance ) ) );
+					velocity.assign( vec3( 0, random().mul( 0.5 ).add( 0.75 ).mul( speed ), 0 ) );
+					life.assign( random().mul( 0.5 ).add( 0.75 ).mul( duration ) );
+
+				} );
+
+			}
+
+			function emitFromSphere( radius, speed, duration, height = 0 ) {
+
+				return Fn( ( { position, velocity, life, random } ) => {
+
+					const angle = random().mul( Math.PI * 2 ).toVar();
+					const y = random().mul( 2 ).sub( 1 ).toVar();
+					const r = sqrt( y.mul( y ).oneMinus() ).toVar();
+					const direction = vec3( cos( angle ).mul( r ), y, sin( angle ).mul( r ) ).toVar();
+
+					position.assign( direction.mul( radius ).add( vec3( 0, height, 0 ) ) );
+					velocity.assign( direction.mul( random().mul( 0.7 ).add( 0.3 ) ).mul( speed ) );
+					life.assign( random().mul( 0.5 ).add( 0.75 ).mul( duration ) );
+
+				} );
+
+			}
+
+			// an uneven blast, some directions are faster than others
+
+			function emitFromBlast( speed, duration, dust = 0 ) {
+
+				return Fn( ( { position, velocity, life, data, random } ) => {
+
+					const angle = random().mul( Math.PI * 2 ).toVar();
+					const y = random().mul( 1.5 ).sub( 0.5 ).toVar();
+					const r = sqrt( y.mul( y ).oneMinus() ).toVar();
+					const direction = vec3( cos( angle ).mul( r ), y, sin( angle ).mul( r ) ).toVar();
+
+					const lobes = curlNoise( direction.mul( 0.9 ).add( time.mul( 3 ) ) ).toVar();
+					const strength = smoothstep( - 0.6, 0.8, lobes.x ).mul( 0.75 ).add( 0.35 );
+
+					position.assign( direction.mul( random() ).mul( 0.18 ).add( vec3( 0, 0.7, 0 ) ) );
+					velocity.assign( direction.add( lobes.mul( 0.25 ) ).mul( strength ).mul( sqrt( random() ) ).mul( speed ) );
+					life.assign( random().mul( 0.7 ).add( 0.6 ).mul( duration ) );
+
+					if ( dust > 0 ) {
+
+						// the shock wave blows a part of it along the floor
+
+						data.x.assign( 0 );
+
+						If( random().lessThan( dust ), () => {
+
+							data.x.assign( 0.42 ); // dust is lighter than soot
+
+							position.assign( vec3( cos( angle ).mul( 0.3 ), 0.05, sin( angle ).mul( 0.3 ) ) );
+							velocity.assign( vec3( cos( angle ), 0, sin( angle ) ).mul( random().mul( 4 ).add( 8 ) ) );
+							life.assign( random().mul( 0.3 ).add( 0.9 ).mul( duration ) ); // it is what the stem is made of
+
+						} );
+
+					}
+
+				} );
+
+			}
+
+			// the hot air climbs and rolls down at the outside, which pulls up a stem like the one of a mushroom
+
+			function roll( heat ) {
+
+				return Fn( ( { position, velocity, age, life, delta, origin } ) => {
+
+					const climb = exp( age.mul( life ).mul( - 0.65 ) ).toVar(); // it gets slower
+					const offset = position.sub( origin ).sub( vec3( 0, climb.oneMinus().mul( 1.6 ).add( 0.9 ), 0 ) ).toVar(); // to the center of the cap
+					const axis = offset.mul( vec3( 1, 0, 1 ) ).toVar();
+					const distanceSquared = dot( axis, axis ).toVar();
+
+					const ring = axis.mul( offset.y ).mul( 2 ).add( vec3( 0, distanceSquared.mul( - 2.4 ).add( 1 ).mul( 1.5 ).add( climb ), 0 ) ).mul( exp( dot( offset, offset ).mul( - 1.3 ) ) );
+					const stem = axis.mul( - 1.4 ).add( vec3( 0, exp( distanceSquared.mul( - 2.5 ) ), 0 ) ).mul( smoothstep( - 0.3, - 1, offset.y ) );
+					const spread = axis.div( distanceSquared.add( 0.2 ).sqrt() ).mul( climb.oneMinus().mul( 1.7 ) ).mul( smoothstep( - 0.8, 0.2, offset.y ) ); // the cap gets wider
+					const air = curlNoise( position.mul( 1.5 ).sub( vec3( 0, time.mul( 0.5 ), 0 ) ) ).mul( 0.6 );
+
+					// the drag grows with the speed, so it expands at once and then slows down
+
+					velocity.addAssign( ring.mul( heat ).add( stem ).add( spread ).add( air ).sub( velocity ).mul( min( length( velocity ).mul( 1.1 ).add( 1.6 ).mul( delta ), 1 ) ) );
+					velocity.y.addAssign( max( float( 0.2 ).sub( position.y ), 0 ).mul( delta ).mul( 60 ) ); // the floor
+
+				} );
+
+			}
+
+			function drift( rise, turbulence, drag = 2 ) {
+
+				return Fn( ( { position, velocity, delta } ) => {
+
+					const air = curlNoise( position.mul( 1.1 ).sub( vec3( 0, time.mul( 0.6 ), 0 ) ) ).mul( turbulence );
+
+					velocity.addAssign( air.add( vec3( 0, rise, 0 ) ).sub( velocity ).mul( delta ).mul( float( drag ) ) );
+
+				} );
+
+			}
+
+			// a grid that fades into the background, so there is no edge
+
+			function createFloor() {
+
+				const horizonColor = color( 0x2b323d );
+
+				scene.backgroundNode = mix( horizonColor, color( 0x07080a ), smoothstep( 0, 0.6, normalWorldGeometry.y ) );
+
+				// anti-aliased lines, they get fainter instead of thinner than a pixel
+
+				const getLines = ( coord, width ) => {
+
+					const pixel = fwidth( coord ).toVar();
+					const lineWidth = max( pixel, width ).toVar();
+					const distance = fract( coord ).sub( 0.5 ).abs().oneMinus().sub( 0.5 ); // to the closest line
+
+					const lines = smoothstep( lineWidth.add( pixel ), lineWidth.sub( pixel ), distance ).mul( saturate( float( width ).div( lineWidth ) ) ).toVar();
+
+					return max( lines.x, lines.y );
+
+				};
+
+				const material = new THREE.MeshStandardNodeMaterial( { roughness: 0.85 } );
+
+				material.colorNode = Fn( () => {
+
+					// three scales, each one is five times smaller. Every item is in the middle of the largest tiles
+
+					const tile = positionWorld.xz.div( SPACING ).toVar();
+
+					const small = mix( color( 0x3c4148 ), color( 0x4a5059 ), getLines( tile.mul( 25 ), 0.02 ) );
+					const medium = mix( small, color( 0x68758a ), getLines( tile.mul( 5 ), 0.008 ) );
+
+					return mix( medium, color( 0xa9c4e8 ), getLines( tile, 0.0035 ) );
+
+				} )();
+
+				material.outputNode = mix( output, vec4( horizonColor, 1 ), smoothstep( 9, 30, length( positionWorld.xz ) ) );
+
+				const floor = new THREE.Mesh( new THREE.CircleGeometry( 60, 64 ), material );
+				floor.rotation.x = - Math.PI / 2;
+				floor.receiveShadow = true;
+				scene.add( floor );
+
+			}
+
+			// items
+
+			function createItems() {
+
+				const pedestalGeometry = new THREE.CylinderGeometry( PEDESTAL_RADIUS, PEDESTAL_RADIUS * 1.05, PEDESTAL_HEIGHT, 48 );
+				const pedestalMaterial = new THREE.MeshStandardNodeMaterial( { color: 0x8a8d92, roughness: 0.7 } );
+
+				const names = Object.keys( variations );
+				const rows = Math.ceil( names.length / COLUMNS );
+
+				names.forEach( ( name, i ) => {
+
+					const variation = variations[ name ];
+
+					const group = new THREE.Group();
+					group.position.x = ( i % COLUMNS - ( COLUMNS - 1 ) / 2 ) * SPACING;
+					group.position.z = ( Math.floor( i / COLUMNS ) - ( rows - 1 ) / 2 ) * SPACING;
+					scene.add( group );
+
+					const pedestal = new THREE.Mesh( pedestalGeometry, pedestalMaterial );
+					pedestal.position.y = PEDESTAL_HEIGHT / 2;
+					pedestal.castShadow = true;
+					pedestal.receiveShadow = true;
+					group.add( pedestal );
+
+					const particles = variation.create();
+					particles.position.y = PEDESTAL_HEIGHT;
+					group.add( particles );
+
+					const element = document.createElement( 'div' );
+					element.className = 'label';
+					element.innerHTML = `${ name }<br /><span>${ variation.info }</span>`;
+
+					const label = new CSS2DObject( element );
+					label.position.set( 0, 0, PEDESTAL_RADIUS + 0.25 );
+					group.add( label );
+
+					items.push( { name, group, particles, variation, time: Infinity } ); // time: seconds since the last period
+
+				} );
+
+				for ( const { particles } of getSources( items ) ) particles.userData.defaults = getValues( particles );
+
+			}
+
+			function getSelectedItems() {
+
+				return params.view === ALL ? items : items.filter( ( { name } ) => name === params.view );
+
+			}
+
+			// a volume can have a child, like the fire in the smoke
+
+			function getSources( items ) {
+
+				return items.flatMap( ( { particles } ) => [ particles, ...particles.children.filter( ( child ) => child.isVolumetricParticles ) ].map( ( particles ) => ( { particles } ) ) );
+
+			}
+
+			function getValues( { emitRate, material } ) {
+
+				const { lights, color, density, detail, detailScale, shadowIntensity, anisotropy, stretch } = material;
+
+				return { emitRate, lights, color: color.getHex(), density, detail, detailScale, shadowIntensity, anisotropy, stretch };
+
+			}
+
+			function setValue( particles, property, value ) {
+
+				const { material } = particles;
+
+				if ( property === 'emitRate' ) {
+
+					particles.emitRate = value;
+
+				} else if ( property === 'color' ) {
+
+					material.color.set( value );
+
+				} else {
+
+					// these ones are part of the shader
+
+					if ( property === 'lights' && material.lights !== value || property === 'stretch' && ( material.stretch > 0 ) !== ( value > 0 ) ) material.needsUpdate = true;
+
+					material[ property ] = value;
+
+				}
+
+			}
+
+			function updateView() {
+
+				const [ item ] = getSelectedItems();
+				const isAll = params.view === ALL;
+
+				for ( const { group, name } of items ) {
+
+					group.visible = isAll || name === params.view;
+
+				}
+
+				center.set( 0, isAll ? 0.5 : 1.4, 0 );
+				if ( isAll === false ) center.add( item.group.position );
+
+				const direction = camera.position.clone().sub( controls.target ).normalize();
+
+				controls.target.copy( center );
+				camera.position.copy( center ).addScaledVector( direction, isAll ? 21 : 7 );
+				controls.update();
+
+			}
+
+			// gui
+
+			function createGUI() {
+
+				const gui = renderer.inspector.createParameters( 'Settings' );
+
+				const viewFolder = gui.addFolder( 'View' );
+
+				viewFolder.add( params, 'view', [ ALL, ...items.map( ( { name } ) => name ) ] ).onChange( () => {
+
+					updateView();
+					updateControllers();
+
+				} );
+
+				viewFolder.add( params, 'labels' );
+
+				const passFolder = gui.addFolder( 'Pass' );
+				passFolder.add( { resolution: smokePass.getResolutionScale() }, 'resolution', 0.1, 1, 0.05 ).onChange( ( value ) => smokePass.setResolutionScale( value ) );
+				passFolder.add( smokePass, 'slices', 8, 64, 1 );
+				passFolder.add( smokePass, 'autoUpdate' ).name( 'simulate' );
+
+				const lightsFolder = gui.addFolder( 'Lights' );
+				lightsFolder.add( scene, 'environmentIntensity', 0, 2, 0.01 ).name( 'environment' );
+				lightsFolder.add( sun, 'intensity', 0, 10, 0.01 ).name( 'sun' );
+				lightsFolder.add( pointLight, 'intensity', 0, 100, 0.1 ).name( 'point' );
+				lightsFolder.add( params, 'movePointLight' ).name( 'move point' );
+
+				// the values are applied to the selected particles
+
+				const folder = gui.addFolder( 'Selected Particles' );
+				const controllers = {};
+
+				const shown = {}; // to ignore the events of the controllers that were only updated
+
+				const add = ( property, ...parameters ) => {
+
+					const controller = property === 'color' ? folder.addColor( values, property ) : folder.add( values, property, ...parameters );
+
+					controller.onChange( ( value ) => {
+
+						if ( value === shown[ property ] ) return;
+
+						shown[ property ] = value;
+
+						for ( const { particles } of getSources( getSelectedItems() ) ) setValue( particles, property, value );
+
+					} );
+
+					controllers[ property ] = controller;
+
+				};
+
+				add( 'emitRate', 0, 1500, 1 );
+				add( 'lights' );
+				add( 'color' );
+				add( 'density', 0, 10, 0.01 );
+				add( 'detail', 0, 1, 0.01 );
+				add( 'detailScale', 0.25, 4, 0.01 );
+				add( 'shadowIntensity', 0, 3, 0.01 );
+				add( 'anisotropy', - 0.9, 0.9, 0.01 );
+				add( 'stretch', 0, 2, 0.01 );
+
+				function updateControllers() {
+
+					const current = getValues( getSelectedItems()[ 0 ].particles );
+
+					for ( const property in controllers ) {
+
+						controllers[ property ].setValue( current[ property ] );
+						shown[ property ] = controllers[ property ].getValue();
+
+					}
+
+				}
+
+				const actions = {
+
+					'emit 300': () => {
+
+						for ( const { particles } of getSources( getSelectedItems() ) ) particles.emit( 300 );
+
+					},
+
+					'reset': () => {
+
+						for ( const { particles } of getSources( getSelectedItems() ) ) {
+
+							const { defaults } = particles.userData;
+
+							for ( const property in defaults ) setValue( particles, property, defaults[ property ] );
+
+						}
+
+						updateControllers();
+
+					}
+
+				};
+
+				folder.add( actions, 'emit 300' );
+				folder.add( actions, 'reset' );
+
+				updateControllers();
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				labelRenderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate() {
+
+				timer.update();
+
+				const delta = Math.min( timer.getDelta(), 1 / 30 );
+				const elapsed = timer.getElapsed();
+
+				controls.update();
+
+				for ( const item of items ) {
+
+					const { variation, particles } = item;
+
+					if ( variation.onFrame !== undefined ) variation.onFrame( particles, elapsed, item.time );
+
+					if ( variation.period !== undefined ) {
+
+						item.time += delta;
+
+						if ( item.time > variation.period ) {
+
+							item.time = 0;
+							variation.onPeriod( particles );
+
+						}
+
+					}
+
+				}
+
+				// it moves around what is selected
+
+				if ( params.movePointLight ) {
+
+					const isAll = params.view === ALL;
+					const angle = elapsed * ( isAll ? 0.3 : 0.7 );
+
+					pointLight.position.set( Math.cos( angle ) * ( isAll ? 8 : 1.5 ), 1.6, Math.sin( angle ) * ( isAll ? 2.4 : 1.5 ) ).add( center );
+
+				}
+
+				renderPipeline.render();
+
+				labelRenderer.domElement.style.display = params.labels ? '' : 'none';
+				labelRenderer.render( scene, camera );
+
+			}
+
+		</script>
+	</body>
+</html>

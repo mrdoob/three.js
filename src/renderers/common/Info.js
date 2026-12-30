@@ -163,6 +163,19 @@ class Info {
 	}
 
 	/**
+	 * The render or compute call in progress, `null` outside of them.
+	 * The calls are the entries of the `creator` of {@link Info#resources}.
+	 *
+	 * @type {?Object}
+	 * @readonly
+	 */
+	get currentCall() {
+
+		return this._calls.length > 0 ? this._calls[ this._calls.length - 1 ] : null;
+
+	}
+
+	/**
 	 * Called when a render call begins.
 	 *
 	 * @param {Object3D} scene - The scene or 3D object to render.
@@ -285,15 +298,16 @@ class Info {
 	 *
 	 * @param {Texture} texture
 	 * @param {Object} options - The texture's size and level information.
+	 * @param {Object} [resource=texture] - The resource to track.
 	 */
-	createTexture( texture, options ) {
+	createTexture( texture, options, resource = texture ) {
 
-		this._createResource( texture, 'textures', this._getTextureMemorySize( texture, options ) );
+		this._createResource( resource, 'textures', this._getTextureMemorySize( texture, options ) );
 
 	}
 
 	/**
-	 * Updates the tracked memory of a texture when its default texture is replaced with the loaded one.
+	 * Updates the tracked memory of a texture when its allocation changes.
 	 *
 	 * @param {Texture} texture
 	 * @param {Object} options - The texture's size and level information.
@@ -314,11 +328,11 @@ class Info {
 	/**
 	 * Tracks texture memory explicitly, updating counts and byte tracking.
 	 *
-	 * @param {Texture} texture
+	 * @param {Object} resource - The tracked resource.
 	 */
-	destroyTexture( texture ) {
+	destroyTexture( resource ) {
 
-		this._destroyResource( texture );
+		this._destroyResource( resource );
 
 	}
 

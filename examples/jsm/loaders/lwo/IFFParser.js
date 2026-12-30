@@ -315,7 +315,7 @@ class IFFParser {
 
 		if ( ! this.currentForm[ type ] ) {
 
-			this.currentForm[ type ] = {};
+			this.currentForm[ type ] = Object.create( null );
 			this.currentForm = this.currentForm[ type ];
 
 
@@ -400,9 +400,9 @@ class IFFParser {
 		this.reader.skip( 8 ); // NRNM + length
 		const name = this.reader.getString();
 
-		const node = {
-			name: name
-		};
+		const node = Object.create( null );
+		node.name = name;
+
 		this.currentForm = node;
 		this.currentNode = node;
 

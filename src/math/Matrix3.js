@@ -85,15 +85,15 @@ class Matrix3 {
 	 * Sets the elements of the matrix.The arguments are supposed to be
 	 * in row-major order.
 	 *
-	 * @param {number} [n11] - 1-1 matrix element.
-	 * @param {number} [n12] - 1-2 matrix element.
-	 * @param {number} [n13] - 1-3 matrix element.
-	 * @param {number} [n21] - 2-1 matrix element.
-	 * @param {number} [n22] - 2-2 matrix element.
-	 * @param {number} [n23] - 2-3 matrix element.
-	 * @param {number} [n31] - 3-1 matrix element.
-	 * @param {number} [n32] - 3-2 matrix element.
-	 * @param {number} [n33] - 3-3 matrix element.
+	 * @param {number} n11 - 1-1 matrix element.
+	 * @param {number} n12 - 1-2 matrix element.
+	 * @param {number} n13 - 1-3 matrix element.
+	 * @param {number} n21 - 2-1 matrix element.
+	 * @param {number} n22 - 2-2 matrix element.
+	 * @param {number} n23 - 2-3 matrix element.
+	 * @param {number} n31 - 3-1 matrix element.
+	 * @param {number} n32 - 3-2 matrix element.
+	 * @param {number} n33 - 3-3 matrix element.
 	 * @return {Matrix3} A reference to this matrix.
 	 */
 	set( n11, n12, n13, n21, n22, n23, n31, n32, n33 ) {

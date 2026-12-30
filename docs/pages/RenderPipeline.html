@@ -46,6 +46,7 @@ renderPipeline.outputNode = scenePass;
 									</td>
 									<td class="description last">
 										<p>An optional output node.</p>
+										<p>Default is <code>vec4(0,0,1,1)</code>.</p>
 									</td>
 								</tr>
 							</tbody>
@@ -61,9 +62,11 @@ renderPipeline.outputNode = scenePass;
 					</div>
 				</div>
 				<div class="member">
-					<h3 class="name" id="needsUpdate" translate="no">.<a href="#needsUpdate">needsUpdate</a><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;vec4></span> </h3>
+					<h3 class="name" id="needsUpdate" translate="no">.<a href="#needsUpdate">needsUpdate</a><span class="type-signature"> : boolean</span> </h3>
 					<div class="description">
-						<p>Must be set to <code>true</code> when the output node changes.</p>
+						<p>Must be set to <code>true</code> when the output node or
+<a href="RenderPipeline.html#outputColorTransform">RenderPipeline#outputColorTransform</a> changes.</p>
+						<p>Default is <code>true</code>.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -79,6 +82,7 @@ requires sRGB input.</p>
 transformation with <code>RenderOutputNode</code>.</p>
 <pre><code class="language-js">const outputPass = renderOutput( scenePass );
 </code></pre>
+						<p>Default is <code>true</code>.</p>
 					</div>
 				</div>
 				<div class="member">

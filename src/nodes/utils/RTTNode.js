@@ -159,7 +159,12 @@ class RTTNode extends TextureNode {
 
 	}
 
-	setup( builder ) {
+	/**
+	 * Sets up the internal material that renders the node into the texture.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		if ( this._quadMesh !== null ) {
 
@@ -169,8 +174,6 @@ class RTTNode extends TextureNode {
 			this._quadMesh.material.needsUpdate = true;
 
 		}
-
-		return super.setup( builder );
 
 	}
 
@@ -340,6 +343,7 @@ class RTTNode extends TextureNode {
 
 export default RTTNode;
 
+/* eslint-disable jsdoc/check-param-names */
 /**
  * TSL function for creating a RTT node.
  *
@@ -378,3 +382,4 @@ export const convertToTexture = ( node, ...params ) => {
 	return rtt( node, ...params );
 
 };
+/* eslint-enable jsdoc/check-param-names */

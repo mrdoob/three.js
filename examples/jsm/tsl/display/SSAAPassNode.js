@@ -1,6 +1,7 @@
 import { AdditiveBlending, Color, Vector2, PassNode, QuadMesh, NodeMaterial } from 'three/webgpu';
 import { uniform, mrt, texture, unpremultiplyAlpha } from 'three/tsl';
 
+const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
 const _clearColor = /*@__PURE__*/ new Color();
 
@@ -78,12 +79,13 @@ class SSAAPassNode extends PassNode {
 		this._sampleRenderTarget = null;
 
 		/**
-		 * Reference to the internal quad mesh.
+		 * The material that accumulates the samples.
 		 *
 		 * @private
-		 * @type {QuadMesh}
+		 * @type {?NodeMaterial}
+		 * @default null
 		 */
-		this._quadMesh = new QuadMesh();
+		this._material = null;
 
 	}
 
@@ -194,8 +196,9 @@ class SSAAPassNode extends PassNode {
 
 			}
 
-			this._quadMesh.name = `${ sampleName } / Accumulate`;
-			this._quadMesh.render( renderer );
+			_quadMesh.material = this._material;
+			_quadMesh.name = `${ sampleName } / Accumulate`;
+			_quadMesh.render( renderer );
 
 		}
 
@@ -228,7 +231,7 @@ class SSAAPassNode extends PassNode {
 	}
 
 	/**
-	 * This method is used to setup the effect's MRT configuration and quad mesh.
+	 * This method is used to setup the render target of the samples.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
@@ -240,6 +243,17 @@ class SSAAPassNode extends PassNode {
 			this._sampleRenderTarget = this.renderTarget.clone();
 
 		}
+
+		return super.setup( builder );
+
+	}
+
+	/**
+	 * Sets up the MRT configuration and the internal material of the pass.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( /* builder */ ) {
 
 		let sampleTexture;
 
@@ -263,16 +277,15 @@ class SSAAPassNode extends PassNode {
 
 		}
 
-		this._quadMesh.material = new NodeMaterial();
-		this._quadMesh.material.fragmentNode = unpremultiplyAlpha( sampleTexture );
-		this._quadMesh.material.transparent = true;
-		this._quadMesh.material.depthTest = false;
-		this._quadMesh.material.depthWrite = false;
-		this._quadMesh.material.premultipliedAlpha = true;
-		this._quadMesh.material.blending = AdditiveBlending;
-		this._quadMesh.material.name = 'SSAA';
-
-		return super.setup( builder );
+		const material = this._material || ( this._material = new NodeMaterial() );
+		material.fragmentNode = unpremultiplyAlpha( sampleTexture );
+		material.transparent = true;
+		material.depthTest = false;
+		material.depthWrite = false;
+		material.premultipliedAlpha = true;
+		material.blending = AdditiveBlending;
+		material.name = 'SSAA';
+		material.needsUpdate = true;
 
 	}
 
@@ -287,6 +300,12 @@ class SSAAPassNode extends PassNode {
 		if ( this._sampleRenderTarget !== null ) {
 
 			this._sampleRenderTarget.dispose();
+
+		}
+
+		if ( this._material !== null ) {
+
+			this._material.dispose();
 
 		}
 

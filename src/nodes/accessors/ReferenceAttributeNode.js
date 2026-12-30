@@ -240,7 +240,9 @@ class ReferenceAttributeNode extends Node {
 
 		const type = this.getNodeType( builder );
 
-		if ( attribute.isStorageBufferAttribute === true || attribute.isStorageInstancedBufferAttribute === true ) {
+		const isStorage = attribute.isStorageBufferAttribute === true || attribute.isStorageInstancedBufferAttribute === true;
+
+		if ( isStorage && builder.isAvailable( 'storageBuffer' ) ) {
 
 			const index = attribute.isStorageInstancedBufferAttribute === true ? instanceIndex : vertexIndex;
 

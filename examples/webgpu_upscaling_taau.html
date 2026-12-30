@@ -128,6 +128,9 @@
 				} );
 				const scenePassVelocity = scenePass.getTextureNode( 'velocity' ).toInspector( 'Velocity' );
 
+				const velocityTexture = scenePass.getTexture( 'velocity' );
+				velocityTexture.format = THREE.RGFormat;
+
 				const taauNode = taau( scenePassColor, scenePassDepth, scenePassVelocity, camera );
 				const sharpenNode = sharpen( taauNode.getTextureNode(), params.sharpness );
 

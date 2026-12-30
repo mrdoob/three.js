@@ -148,17 +148,17 @@ class ExtrudeGeometry extends BufferGeometry {
 
 				vertices = vertices.reverse();
 
-				// Maybe we should also check if holes are in the opposite direction, just to be safe ...
+			}
 
-				for ( let h = 0, hl = holes.length; h < hl; h ++ ) {
+			// Holes must wind opposite to the shape, whatever direction the shape was drawn in
 
-					const ahole = holes[ h ];
+			for ( let h = 0, hl = holes.length; h < hl; h ++ ) {
 
-					if ( ShapeUtils.isClockWise( ahole ) ) {
+				const ahole = holes[ h ];
 
-						holes[ h ] = ahole.reverse();
+				if ( ShapeUtils.isClockWise( ahole ) ) {
 
-					}
+					holes[ h ] = ahole.reverse();
 
 				}
 

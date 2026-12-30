@@ -656,7 +656,18 @@ class OutlineNode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup() {
+	setup( /* builder */ ) {
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( /* builder */ ) {
 
 		// prepare mask material
 
@@ -772,8 +783,6 @@ class OutlineNode extends Node {
 
 		this._compositeMaterial.fragmentNode = composite();
 		this._compositeMaterial.needsUpdate = true;
-
-		return this._textureNode;
 
 	}
 

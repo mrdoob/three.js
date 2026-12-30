@@ -325,7 +325,7 @@ class VXGINode extends Node {
 
 	/**
 	 * Returns the GI result of the effect as a texture node. The texture holds the indirect
-	 * diffuse irradiance, ready to be added to the lighting via `builtinGIContext()`.
+	 * diffuse irradiance, ready to be applied to the lighting via `builtinIndirectDiffuseContext()`.
 	 *
 	 * @return {PassTextureNode} A texture node that represents the GI result of the effect.
 	 */
@@ -412,12 +412,21 @@ class VXGINode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this._aoNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		this._sharedContext = builder.getSharedContext();
 		this._setupMaterial();
-
-		return this._aoNode;
 
 	}
 
@@ -559,7 +568,7 @@ class VXGINode extends Node {
 
 		} );
 
-		const result = gi().toConst();
+		const result = gi();
 
 		this._material.contextNode = context( this._sharedContext );
 		this._material.fragmentNode = outputStruct( result.w, vec4( result.xyz, 1 ) );

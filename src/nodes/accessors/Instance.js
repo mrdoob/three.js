@@ -33,7 +33,7 @@ function createInstanceMatrixNode( builder, instanceMatrix ) {
 	let instanceMatrixNode;
 	const matrixCount = Math.max( instanceMatrix.count, 1 );
 
-	const isStorageMatrix = instanceMatrix.isStorageInstancedBufferAttribute === true;
+	const isStorageMatrix = instanceMatrix.isStorageInstancedBufferAttribute === true && builder.isAvailable( 'storageBuffer' );
 
 	if ( isStorageMatrix ) {
 

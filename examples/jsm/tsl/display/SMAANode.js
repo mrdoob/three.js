@@ -279,7 +279,18 @@ class SMAANode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		const SMAA_THRESHOLD = 0.1;
 		const SMAA_MAX_SEARCH_STEPS = 8;
@@ -664,8 +675,6 @@ class SMAANode extends Node {
 		this._materialBlend.contextNode = sharedContext;
 		this._materialBlend.fragmentNode = SMAABlend();
 		this._materialBlend.needsUpdate = true;
-
-		return this._textureNode;
 
 	}
 

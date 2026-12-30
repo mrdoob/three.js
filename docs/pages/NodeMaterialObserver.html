@@ -93,7 +93,7 @@ monitor must maintain a list of render objects.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> Whether the node builder's context uses node properties or not.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="equals" translate="no">.<a href="#equals">equals</a><span class="signature">( renderObject : <span class="param-type"><a href="RenderObject.html">RenderObject</a></span>, lightsData : <span class="param-type">Array.&lt;<a href="Light.html">Light</a>></span>, renderId : <span class="param-type">number</span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<h3 class="name name-method" id="equals" translate="no">.<a href="#equals">equals</a><span class="signature">( renderObject : <span class="param-type"><a href="RenderObject.html">RenderObject</a></span>, lightsData : <span class="param-type">Array.&lt;Object></span>, renderId : <span class="param-type">number</span> )</span><span class="type-signature"> : boolean</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Returns <code>true</code> if the given render object has not changed its state.</p>
@@ -113,7 +113,7 @@ monitor must maintain a list of render objects.</p>
 										<strong translate="no">lightsData</strong>
 									</td>
 									<td class="description last">
-										<p>The current material lights.</p>
+										<p>The lights data of the current material lights.</p>
 									</td>
 								</tr>
 								<tr>
@@ -128,6 +128,38 @@ monitor must maintain a list of render objects.</p>
 						</table>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> Whether the given render object is equal to its cached state or not.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="equalsMaterialData" translate="no">.<a href="#equalsMaterialData">equalsMaterialData</a><span class="signature">( material : <span class="param-type"><a href="Material.html">Material</a></span>, materialData : <span class="param-type">Object</span> )</span><span class="type-signature"> : boolean</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Compares the monitored material properties with the current values of the
+given material and updates the monitored values. Most properties hold
+primitives or <code>null</code> and don't change between renders, so a strict equality
+check comes first.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">material</strong>
+									</td>
+									<td class="description last">
+										<p>The material.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">materialData</strong>
+									</td>
+									<td class="description last">
+										<p>The monitored material data.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> Whether the given material is equal to its monitored data or not.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="equalsTextureTransform" translate="no">.<a href="#equalsTextureTransform">equalsTextureTransform</a><span class="signature">( transformData : <span class="param-type">Object</span>, texture : <span class="param-type"><a href="Texture.html">Texture</a></span> )</span><span class="type-signature"> : boolean</span> </h3>
@@ -253,7 +285,7 @@ monitoring.</p>
 							<dt class="tag-returns"><strong>Returns:</strong> The lights for the given lights node and render ID.</dt>
 						</dl>
 					</div>
-					<h3 class="name name-method" id="getLightsData" translate="no">.<a href="#getLightsData">getLightsData</a><span class="signature">( materialLights : <span class="param-type">Array.&lt;<a href="Light.html">Light</a>></span> )</span><span class="type-signature"> : Array.&lt;Object></span> </h3>
+					<h3 class="name name-method" id="getLightsData" translate="no">.<a href="#getLightsData">getLightsData</a><span class="signature">( materialLights : <span class="param-type">Array.&lt;<a href="Light.html">Light</a>></span>, lights : <span class="param-type">Array.&lt;Object></span> )</span><span class="type-signature"> : Array.&lt;Object></span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Returns the lights data for the given material lights.</p>
@@ -268,6 +300,14 @@ monitoring.</p>
 										<p>The material lights.</p>
 									</td>
 								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">lights</strong>
+									</td>
+									<td class="description last">
+										<p>The target array that receives the lights data.</p>
+									</td>
+								</tr>
 							</tbody>
 						</table>
 						<dl class="details">
@@ -278,7 +318,8 @@ monitoring.</p>
 					<div class="method">
 						<div class="description">
 							<p>Returns a material data structure holding the material property values for
-monitoring.</p>
+monitoring. The monitored property names and their values are kept in two
+parallel arrays so the per-render check can walk them by index.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -348,6 +389,29 @@ target for monitoring. Its version is incremented whenever a size change is obse
 							<dt class="tag-returns"><strong>Returns:</strong> An object for monitoring the output target size.</dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="getPropertyData" translate="no">.<a href="#getPropertyData">getPropertyData</a><span class="signature">( value : <span class="param-type"><a href="global.html#any">any</a></span> )</span><span class="type-signature"> : <a href="global.html#any">any</a></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the monitored copy of a material property value: <code>null</code> for unset
+properties, a texture data structure for textures, a clone for objects
+like colors or vectors and the value itself otherwise.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">value</strong>
+									</td>
+									<td class="description last">
+										<p>The material property value.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The monitored value.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="getRenderObjectData" translate="no">.<a href="#getRenderObjectData">getRenderObjectData</a><span class="signature">( renderObject : <span class="param-type"><a href="RenderObject.html">RenderObject</a></span> )</span><span class="type-signature"> : Object</span> </h3>
 					<div class="method">
 						<div class="description">
@@ -389,6 +453,36 @@ monitoring.</p>
 						</table>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> An object for monitoring the texture.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="getTexturePropertyData" translate="no">.<a href="#getTexturePropertyData">getTexturePropertyData</a><span class="signature">( texture : <span class="param-type"><a href="Texture.html">Texture</a></span>, version : <span class="param-type">number</span> )</span><span class="type-signature"> : Object</span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns a data structure holding the state of a texture assigned to a material
+property for monitoring.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">texture</strong>
+									</td>
+									<td class="description last">
+										<p>The texture.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">version</strong>
+									</td>
+									<td class="description last">
+										<p>The texture version to record.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> An object for monitoring the texture property.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getTextureTransformData" translate="no">.<a href="#getTextureTransformData">getTextureTransformData</a><span class="signature">( texture : <span class="param-type"><a href="Texture.html">Texture</a></span> )</span><span class="type-signature"> : Object</span> </h3>

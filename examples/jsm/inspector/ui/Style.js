@@ -1096,6 +1096,26 @@ export class Style {
 		min-height: 21px;
 	}
 
+	.parameters .list-item-row:has(> .parameters-share-button) {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.parameters .parameters-share-button {
+		margin-left: auto;
+		margin-right: -6px;
+		padding: 0;
+		width: 22px;
+		height: 22px;
+		border-radius: 4px;
+		color: #ffffff;
+		background-color: rgba(0, 170, 255, 0.12);
+	}
+
+	.parameters .parameters-share-button:hover {
+		color: #ffffff;
+		background-color: rgba(0, 170, 255, 0.3);
+	}
+
 	.list-item-wrapper {
 		margin-top: 2px;
 		margin-bottom: 2px;
@@ -1717,6 +1737,11 @@ export class Style {
 		position: relative;
 		top: 1px;
 		margin-left: 2px;
+	}
+
+	.list-container.parameters .list-item-row:has(.custom-checkbox),
+	.mini-panel-content .list-container.parameters .list-item-row:has(.param-control > input[type="number"]:only-child) {
+		grid-template-columns: minmax(0, 1fr) auto;
 	}
 
 	.list-container.parameters .list-item-cell:first-child .value {

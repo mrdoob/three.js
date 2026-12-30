@@ -15,15 +15,33 @@ let _rendererState;
  * lower cost. A built-in separable, depth-aware blur denoises the result so it can be used without
  * temporal accumulation.
  * ```js
+ * const renderPipeline = new THREE.RenderPipeline( renderer );
+ *
+ * // pre-pass for normals and depth
+ *
+ * const prePass = pass( scene, camera );
+ * prePass.transparent = false;
+ * prePass.setMRT( mrt( {
+ * 	output: normalView
+ * } ) );
+ *
+ * const prePassNormal = prePass.getTextureNode();
+ * const prePassDepth = prePass.getTextureNode( 'depth' );
+ *
+ * // scene pass
+ *
  * const scenePass = pass( scene, camera );
- * scenePass.setMRT( mrt( { output, normal: normalView } ) );
- * const scenePassColor = scenePass.getTextureNode( 'output' );
- * const scenePassDepth = scenePass.getTextureNode( 'depth' );
- * const scenePassNormal = scenePass.getTextureNode( 'normal' );
  *
- * const aoPass = ssao( scenePassDepth, scenePassNormal, camera );
+ * // ao
  *
- * renderPipeline.outputNode = scenePassColor.mul( aoPass.r );
+ * const aoPass = ssao( prePassDepth, prePassNormal, camera );
+ * const aoPassOutput = aoPass.getTextureNode();
+ *
+ * // apply the ambient occlusion to the scene
+ *
+ * scenePass.contextNode = builtinAOContext( aoPassOutput.sample( screenUV ).r );
+ *
+ * renderPipeline.outputNode = scenePass;
  * ```
  *
  * @augments Node
@@ -316,7 +334,18 @@ class SSAONode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this._textureNode;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		const uvNode = uv();
 
@@ -384,8 +413,6 @@ class SSAONode extends Node {
 		this._blurMaterial.contextNode = sharedContext;
 		this._blurMaterial.fragmentNode = depthAwareBlur( this._blurInput, this.depthNode, this._blurDirection, this._camera, this.blurSharpness, this.radius );
 		this._blurMaterial.needsUpdate = true;
-
-		return this._textureNode;
 
 	}
 

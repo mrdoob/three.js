@@ -19,7 +19,7 @@ class USDAParser {
 		// Preprocess: strip comments and normalize multiline values
 		text = this._preprocess( text );
 
-		const root = {};
+		const root = Object.create( null );
 
 		const lines = text.split( '\n' );
 
@@ -47,7 +47,7 @@ class USDAParser {
 
 				if ( rhs.endsWith( '{' ) ) {
 
-					const group = {};
+					const group = Object.create( null );
 					stack.push( group );
 
 					target[ lhs ] = group;
@@ -60,8 +60,8 @@ class USDAParser {
 					const values = rhs.slice( 0, - 1 ).trim();
 					target[ lhs ] = values;
 
-					const meta = {};
-					if ( target[ VALUE_METADATA ] === undefined ) target[ VALUE_METADATA ] = {};
+					const meta = Object.create( null );
+					if ( target[ VALUE_METADATA ] === undefined ) target[ VALUE_METADATA ] = Object.create( null );
 					target[ VALUE_METADATA ][ lhs ] = meta;
 					stack.push( meta );
 
@@ -91,7 +91,7 @@ class USDAParser {
 
 				string = line.slice( 0, - 1 ).trim() || string;
 
-				const group = target[ string ] || {};
+				const group = target[ string ] || Object.create( null );
 				stack.push( group );
 
 				target[ string ] = group;
@@ -107,7 +107,7 @@ class USDAParser {
 
 			} else if ( line.endsWith( '(' ) ) {
 
-				const meta = {};
+				const meta = Object.create( null );
 				stack.push( meta );
 
 				string = line.split( '(' )[ 0 ].trim() || string;
@@ -637,9 +637,9 @@ class USDAParser {
 				const metadata = data[ VALUE_METADATA ]?.[ key ];
 				const fields = { targetPaths: [ target ] };
 
-				if ( metadata?.bindMaterialAs !== undefined ) {
+				if ( typeof metadata?.bindMaterialAs === 'string' ) {
 
-					fields.bindMaterialAs = this._parseString( String( metadata.bindMaterialAs ).trim() );
+					fields.bindMaterialAs = this._parseString( metadata.bindMaterialAs.trim() );
 
 				}
 
@@ -675,11 +675,13 @@ class USDAParser {
 				// Handle connection attributes (e.g., "inputs:normal.connect = </path>")
 				if ( attrName.endsWith( '.connect' ) ) {
 
+					if ( typeof rawValue !== 'string' ) continue;
+
 					const baseAttrName = attrName.slice( 0, - 8 ); // Remove '.connect'
 					const attrPath = path + '.' + baseAttrName;
 
 					// Parse connection path - extract from <path> format
-					let connPath = String( rawValue ).trim();
+					let connPath = rawValue.trim();
 					if ( connPath.startsWith( '<' ) ) connPath = connPath.slice( 1 );
 					if ( connPath.endsWith( '>' ) ) connPath = connPath.slice( 0, - 1 );
 
@@ -729,7 +731,7 @@ class USDAParser {
 						}
 					};
 
-				} else {
+				} else if ( typeof rawValue !== 'object' ) {
 
 					// Parse value based on type
 					const parsedValue = this._parseAttributeValue( valueType, rawValue );
@@ -762,7 +764,7 @@ class USDAParser {
 
 	_parseAttributeValue( valueType, rawValue ) {
 
-		if ( rawValue === undefined || rawValue === null ) return undefined;
+		if ( rawValue === undefined || rawValue === null || rawValue === 'None' || typeof rawValue === 'object' ) return undefined;
 
 		const str = String( rawValue ).trim();
 

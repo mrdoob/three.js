@@ -20,7 +20,7 @@ import { AmmoPhysics } from 'three/addons/physics/AmmoPhysics.js';
 
 ## Methods
 
-### .addMesh( mesh : Mesh, mass : number, restitution : number )
+### .addMesh( mesh : Mesh, mass : number, restitution : number, friction : number, linearDamping : number, angularDamping : number )
 
 Adds the given mesh to this physics simulation.
 
@@ -40,12 +40,30 @@ The restitution of the mesh, usually from 0 to 1. Represents how "bouncy" object
 
 Default is `0`.
 
+**friction**
+
+The friction of the mesh, usually from 0 to 1.
+
+Default is `0.5`.
+
+**linearDamping**
+
+The linear damping of the mesh, from 0 to 1. Represents how quickly its translation slows down.
+
+Default is `0`.
+
+**angularDamping**
+
+The angular damping of the mesh, from 0 to 1. Represents how quickly its rotation slows down.
+
+Default is `0`.
+
 ### .addScene( scene : Object3D )
 
-Adds the given scene to this physics simulation. Only meshes with a `physics` object in their [Object3D#userData](Object3D.html#userData) field will be honored. The object can be used to store the mass of the mesh. E.g.:
+Adds the given scene to this physics simulation. Only meshes with a `physics` object in their [Object3D#userData](Object3D.html#userData) field will be honored. The object can be used to store the mass, restitution, friction, linear damping and angular damping of the mesh. E.g.:
 
 ```js
-box.userData.physics = { mass: 1 };
+box.userData.physics = { mass: 1, restitution: 0, friction: 0.5, linearDamping: 0.1, angularDamping: 0.1 };
 ```
 
 **scene**

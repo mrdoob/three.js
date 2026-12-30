@@ -63,7 +63,7 @@ class Lut3DNode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {ShaderCallNodeInternal}
 	 */
-	setup() {
+	setup( /*builder*/ ) {
 
 		const { inputNode, lutNode } = this;
 

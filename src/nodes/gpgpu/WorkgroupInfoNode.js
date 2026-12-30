@@ -1,6 +1,5 @@
 import Node from '../core/Node.js';
-import { error, warn } from '../../utils.js';
-import StackTrace from '../core/StackTrace.js';
+import { error } from '../../utils.js';
 
 /**
  * A node allowing the user to create a 'workgroup' scoped buffer within the
@@ -100,21 +99,6 @@ class WorkgroupInfoNode extends Node {
 		this.name = name;
 
 		return this;
-
-	}
-
-	/**
-	 * Sets the name/label of this node.
-	 *
-	 * @deprecated
-	 * @param {string} name - The name to set.
-	 * @return {WorkgroupInfoNode} A reference to this node.
-	 */
-	label( name ) {
-
-		warn( 'TSL: "label()" has been deprecated. Use "setName()" instead.', new StackTrace() ); // @deprecated r179
-
-		return this.setName( name );
 
 	}
 

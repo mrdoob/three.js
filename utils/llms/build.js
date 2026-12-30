@@ -134,10 +134,11 @@ import * as THREE from 'three';
 const renderer = new THREE.WebGLRenderer();
 \`\`\`
 
-**Use WebGPURenderer** when you need:
+**Use WebGPURenderer** (automatically falls back to WebGL 2) when you need:
 - Custom shaders/materials using TSL (Three.js Shading Language)
 - Compute shaders
 - Advanced node-based materials
+- Modern post-processing via \`RenderPipeline\` and TSL display nodes (for ambient occlusion, \`GTAOPass\`, \`SAOPass\`, and \`SSAOPass\` have been removed; use \`ao()\` from \`three/addons/tsl/display/GTAONode.js\` or \`ssao()\` from \`three/addons/tsl/display/SSAONode.js\` fed from an opaque pre-pass into \`builtinAOContext()\`, as in \`examples/webgpu_postprocessing_ao.html\`)
 
 With import maps, WebGPURenderer pages map \`three\` to the WebGPU build and add the \`three/webgpu\` and \`three/tsl\` entries:
 \`\`\`html
@@ -196,6 +197,7 @@ When using TSL, use node-based materials:
 ## Renderer Guides
 
 - [WebGPURenderer](https://threejs.org/manual/#webgpurenderer)
+- [Post-Processing with WebGPURenderer](https://threejs.org/manual/#webgpu-postprocessing)
 
 ## Core Concepts
 
@@ -311,10 +313,11 @@ import * as THREE from 'three';
 const renderer = new THREE.WebGLRenderer();
 \`\`\`
 
-**Use WebGPURenderer** when you need:
+**Use WebGPURenderer** (automatically falls back to WebGL 2) when you need:
 - Custom shaders/materials using TSL (Three.js Shading Language)
 - Compute shaders
 - Advanced node-based materials
+- Modern post-processing via \`RenderPipeline\` and TSL display nodes (for ambient occlusion, \`GTAOPass\`, \`SAOPass\`, and \`SSAOPass\` have been removed; use \`ao()\` from \`three/addons/tsl/display/GTAONode.js\` or \`ssao()\` from \`three/addons/tsl/display/SSAONode.js\` fed from an opaque pre-pass into \`builtinAOContext()\`, as in \`examples/webgpu_postprocessing_ao.html\`)
 
 With import maps, WebGPURenderer pages map \`three\` to the WebGPU build and add the \`three/webgpu\` and \`three/tsl\` entries:
 \`\`\`html

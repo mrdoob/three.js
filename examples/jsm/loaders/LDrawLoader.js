@@ -499,7 +499,7 @@ class LDrawParsedCache {
 	constructor( loader ) {
 
 		this.loader = loader;
-		this._cache = {};
+		this._cache = new Map();
 
 	}
 
@@ -1082,7 +1082,7 @@ class LDrawParsedCache {
 	getData( fileName, clone = true ) {
 
 		const key = fileName.toLowerCase();
-		const result = this._cache[ key ];
+		const result = this._cache.get( key );
 		if ( result === null || result instanceof Promise ) {
 
 			return null;
@@ -1106,20 +1106,20 @@ class LDrawParsedCache {
 	async ensureDataLoaded( fileName ) {
 
 		const key = fileName.toLowerCase();
-		if ( ! ( key in this._cache ) ) {
+		if ( this._cache.has( key ) === false ) {
 
 			// replace the promise with a copy of the parsed data for immediate processing
-			this._cache[ key ] = this.fetchData( fileName ).then( text => {
+			this._cache.set( key, this.fetchData( fileName ).then( text => {
 
 				const info = this.parse( text, fileName );
-				this._cache[ key ] = info;
+				this._cache.set( key, info );
 				return info;
 
-			} );
+			} ) );
 
 		}
 
-		await this._cache[ key ];
+		await this._cache.get( key );
 
 	}
 
@@ -1127,7 +1127,7 @@ class LDrawParsedCache {
 	setData( fileName, text ) {
 
 		const key = fileName.toLowerCase();
-		this._cache[ key ] = this.parse( text, fileName );
+		this._cache.set( key, this.parse( text, fileName ) );
 
 	}
 
@@ -1155,7 +1155,7 @@ class LDrawPartsGeometryCache {
 
 		this.loader = loader;
 		this.parseCache = new LDrawParsedCache( loader );
-		this._cache = {};
+		this._cache = new Map();
 
 	}
 
@@ -1375,7 +1375,7 @@ class LDrawPartsGeometryCache {
 
 	hasCachedModel( fileName ) {
 
-		return fileName !== null && fileName.toLowerCase() in this._cache;
+		return fileName !== null && this._cache.has( fileName.toLowerCase() );
 
 	}
 
@@ -1384,7 +1384,7 @@ class LDrawPartsGeometryCache {
 		if ( fileName !== null && this.hasCachedModel( fileName ) ) {
 
 			const key = fileName.toLowerCase();
-			const group = await this._cache[ key ];
+			const group = await this._cache.get( key );
 			return group.clone();
 
 		} else {
@@ -1426,7 +1426,7 @@ class LDrawPartsGeometryCache {
 			// Cache object if it's a part so it can be reused later.
 			if ( isPartType( info.type ) ) {
 
-				this._cache[ key ] = promise;
+				this._cache.set( key, promise );
 
 			}
 

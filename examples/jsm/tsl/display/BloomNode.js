@@ -1,5 +1,5 @@
 import { HalfFloatType, RenderTarget, Vector2, Vector3, Node, QuadMesh, NodeMaterial, RendererUtils, NodeUpdateType } from 'three/webgpu';
-import { nodeObject, Fn, float, uv, passTexture, uniform, Loop, texture, luminance, smoothstep, mix, vec4, uniformArray, add, int, array, context } from 'three/tsl';
+import { nodeObject, Fn, float, uv, passTexture, uniform, Loop, texture, luminance, smoothstep, mix, vec4, uniformArray, add, int, array, context, safeHalfFloat } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -11,10 +11,12 @@ let _rendererState;
 
 const luminosityHighPass = Fn( ( { input, threshold, smoothWidth } ) => {
 
-	const v = luminance( input.rgb );
-	const alpha = smoothstep( threshold, threshold.add( smoothWidth ), v );
+	const color = safeHalfFloat( input ).toConst();
 
-	return mix( vec4( 0 ), input, alpha );
+	const v = luminance( color.rgb ).toConst();
+	const alpha = smoothstep( threshold, threshold.add( smoothWidth ), v ).toConst();
+
+	return mix( vec4( 0 ), color, alpha );
 
 } );
 
@@ -406,7 +408,18 @@ class BloomNode extends Node {
 	 * @param {NodeBuilder} builder - The current node builder.
 	 * @return {PassTextureNode}
 	 */
-	setup( builder ) {
+	setup( /* builder */ ) {
+
+		return this._textureOutput;
+
+	}
+
+	/**
+	 * Sets up the internal materials of the effect.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 */
+	setupPipeline( builder ) {
 
 		const sharedContext = context( builder.getSharedContext() );
 
@@ -454,10 +467,6 @@ class BloomNode extends Node {
 		this._compositeMaterial.fragmentNode = compositePass();
 		this._compositeMaterial.name = 'Bloom_comp';
 		this._compositeMaterial.needsUpdate = true;
-
-		//
-
-		return this._textureOutput;
 
 	}
 

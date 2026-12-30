@@ -20,11 +20,12 @@ resolve pass shades the visibility buffer with the material of the meshes: its n
 the reconstructed surface (position, normal, model matrices and the attributes of the geometry) with
 analytic derivatives, so custom nodes, lights, shadows and the environment work as usual and the meshes
 depth test against other objects.</p>
-<p>The visibility buffer stores the triangle in 16 bits, so only the levels of detail whose triangles fit
-into this range are used. Geometries whose most detailed level doesn't fit are drawn by the hardware
-pipeline of <a href="MeshletDrawingPipeline.html">MeshletDrawingPipeline</a>. The resolve only writes the color, so render calls with MRT, like the
+<p>The visibility buffer stores the visible cluster and the triangle in the cluster, so the geometries and the objects
+of any size are drawn. Alpha-tested materials ( the software rasterizer doesn't evaluate the material ), double sided
+materials and impostors are drawn by the hardware pipeline of <a href="MeshletDrawingPipeline.html">MeshletDrawingPipeline</a>. Objects drawn as impostors don't resolve their box. The resolve only writes the color, so render calls with MRT, like the
 velocity of TRAA, draw all clusters with the hardware pipeline. The position node of the material is evaluated
-per corner of the triangles by the software rasterizer and by the resolve.</p>
+per corner of the triangles by the software rasterizer and by the resolve.
+With <code>renderer.reversedDepthBuffer</code> enabled, all clusters are drawn with the hardware pipeline.</p>
 <p>This class is experimental and its interface might change.</p></div>
 				<h2>Code Example</h2>
 				<div translate="no"><pre><code class="language-js">renderer.drawingPipeline = new VisibilityBufferDrawingPipeline();
@@ -55,6 +56,25 @@ per corner of the triangles by the software rasterizer and by the resolve.</p>
 									<td class="description last">
 										<p>The projected error in pixels below which a simpler level of detail is selected.</p>
 										<p>Default is <code>1</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">lodTransition</strong>
+									</td>
+									<td class="description last">
+										<p>The fraction of <code>lodThreshold</code> over which adjacent levels of detail crossfade with a screen-door dither mask.
+Only the clusters drawn by the hardware rasterizer crossfade, the levels of the software rasterizer switch at once.</p>
+										<p>Default is <code>0</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">transitionScreenRadius</strong>
+									</td>
+									<td class="description last">
+										<p>The radius in pixels below which the levels of detail of objects switch without a transition, <code>0</code> crossfades all objects.</p>
+										<p>Default is <code>0</code>.</p>
 									</td>
 								</tr>
 								<tr>
@@ -93,6 +113,15 @@ per corner of the triangles by the software rasterizer and by the resolve.</p>
 										<p>Default is <code>true</code>.</p>
 									</td>
 								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">dag</strong>
+									</td>
+									<td class="description last">
+										<p>Whether the levels of detail of the geometries are a DAG of meshlet groups, so each region selects its own level.</p>
+										<p>Default is <code>false</code>.</p>
+									</td>
+								</tr>
 							</tbody>
 						</table>
 									</td>
@@ -102,15 +131,6 @@ per corner of the triangles by the software rasterizer and by the resolve.</p>
 					</div>
 				</div>
 				<h2 class="subsection-title">Properties</h2>
-				<div class="member">
-					<h3 class="name" id="maxInstances" translate="no">.<a href="#maxInstances">maxInstances</a><span class="type-signature"> : number</span> <span class="type-signature">(readonly) </span></h3>
-					<div class="description">
-						<p>The maximum number of objects per render list, limited by the instance index of the visibility buffer.</p>
-					</div>
-						<dl class="details">
-							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="MeshletDrawingPipeline.html#maxInstances">MeshletDrawingPipeline#maxInstances</a></dt>
-						</dl>
-				</div>
 				<div class="member">
 					<h3 class="name" id="maxRasterSize" translate="no">.<a href="#maxRasterSize">maxRasterSize</a><span class="type-signature"> : number</span> </h3>
 					<div class="description">

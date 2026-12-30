@@ -64,7 +64,6 @@ export default [
 				GPUTextureUsage: 'readonly',
 				GPUTexture: 'readonly',
 				GPUMapMode: 'readonly',
-				QUnit: 'readonly',
 				Ammo: 'readonly',
 				XRRigidTransform: 'readonly',
 				XRMediaBinding: 'readonly',
@@ -121,6 +120,10 @@ export default [
 			'no-loss-of-precision': 'off',
 			'no-unused-vars': [ 'error', {
 				caughtErrors: 'none',
+			} ],
+			'jsdoc/check-param-names': [ 'error', {
+				allowCommentedOutParams: true,
+				checkDestructured: false
 			} ],
 			'jsdoc/check-types': 'error',
 			'jsdoc/require-returns': 'off',

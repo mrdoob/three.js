@@ -23,6 +23,14 @@ levels of detail, used by the meshlet drawing pipelines.</p></div>
 				</div>
 				<h2 class="subsection-title">Static Properties</h2>
 				<div class="member">
+					<h3 class="name" id=".CHUNK_STRIDE" translate="no">.<a href="#.CHUNK_STRIDE">CHUNK_STRIDE</a><span class="type-signature"> : number</span> <span class="type-signature">(constant) </span></h3>
+					<div class="description">
+						<p>The vec4 elements of the data of a cluster: the bounding sphere, the normal cone, and for the cluster hierarchy
+the sphere and the error of the cluster and the sphere and the error of its parents ( see createMeshlets() ):
+[ center, radius ], [ cone axis, cutoff ], [ center, radius ], [ center, radius ], [ error, parent error, 0, 0 ].</p>
+					</div>
+				</div>
+				<div class="member">
 					<h3 class="name" id=".MAX_LODS" translate="no">.<a href="#.MAX_LODS">MAX_LODS</a><span class="type-signature"> : number</span> <span class="type-signature">(constant) </span></h3>
 					<div class="description">
 						<p>The maximum number of levels of detail of a geometry.</p>
@@ -35,18 +43,28 @@ levels of detail, used by the meshlet drawing pipelines.</p></div>
 					</div>
 				</div>
 				<div class="member">
+					<h3 class="name" id=".ROOT_ERROR" translate="no">.<a href="#.ROOT_ERROR">ROOT_ERROR</a><span class="type-signature"> : number</span> <span class="type-signature">(constant) </span></h3>
+					<div class="description">
+						<p>The error of the clusters without parents, the roots of the cluster hierarchy.</p>
+					</div>
+				</div>
+				<div class="member">
 					<h3 class="name" id=".ready" translate="no">.<a href="#.ready">ready</a><span class="type-signature"> : Promise</span> <span class="type-signature">(constant) </span></h3>
 					<div class="description">
 						<p>Resolves when the meshoptimizer modules are ready to process geometries.</p>
 					</div>
 				</div>
 				<h2 class="subsection-title">Static Methods</h2>
-					<h3 class="name name-method" id=".createMeshlets" translate="no">.<a href="#.createMeshlets">createMeshlets</a><span class="signature">( geometry : <span class="param-type"><a href="BufferGeometry.html">BufferGeometry</a></span>, group : <span class="param-type">Object</span> )</span><span class="type-signature"> : Object</span> </h3>
+					<h3 class="name name-method" id=".createMeshlets" translate="no">.<a href="#.createMeshlets">createMeshlets</a><span class="signature">( geometry : <span class="param-type"><a href="BufferGeometry.html">BufferGeometry</a></span>, group : <span class="param-type">Object</span>, options : <span class="param-type">Object</span> )</span><span class="type-signature"> : Object</span> </h3>
 					<div class="method">
 						<div class="description">
 							<p>Builds meshlets of 64 triangles and a chain of simplified levels of detail for the given geometry.
 Identical vertices are welded first and all levels index the same vertices. The vertex data is
 interleaved into one storage buffer and accessed through the returned functions.</p>
+<p>With <code>hierarchy</code>, the levels of detail are a hierarchy of clusters instead of a chain of levels: groups of
+neighboring clusters are simplified with their shared borders locked, so each region of a large geometry
+selects its own level without cracks. All clusters of the hierarchy form one level, each cluster stores its
+error and the error of its parents, see CHUNK_STRIDE.</p>
 						</div>
 						<table class="params">
 							<tbody>
@@ -65,6 +83,27 @@ interleaved into one storage buffer and accessed through the returned functions.
 									<td class="description last">
 										<p>An optional material group whose triangles are processed independently.</p>
 										<p>Default is <code>null</code>.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">options</strong>
+									</td>
+									<td class="description last">
+										<p>The options.</p>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">hierarchy</strong>
+									</td>
+									<td class="description last">
+										<p>Whether the levels of detail are a hierarchy of clusters.</p>
+										<p>Default is <code>false</code>.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
 									</td>
 								</tr>
 							</tbody>

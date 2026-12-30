@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="440" height="440" viewBox="0 0 440 440">
+	<defs>
+		<linearGradient id="percentStops">
+			<stop offset="0%" stop-color="#ff0000"/>
+			<stop offset="50%" stop-color="#ffffff"/>
+			<stop offset="100%" stop-color="#0000ff"/>
+		</linearGradient>
+		<linearGradient id="mixedStops">
+			<stop offset="0" stop-color="#000000"/>
+			<stop offset="25%" stop-color="#ff0000"/>
+			<stop offset="0.75" stop-color="#ffff00"/>
+			<stop offset="100%" stop-color="#000000"/>
+		</linearGradient>
+		<linearGradient id="hardStop">
+			<stop offset="50%" stop-color="#ffff00"/>
+			<stop offset="50%" stop-color="#000000"/>
+		</linearGradient>
+		<radialGradient id="bboxRadial">
+			<stop offset="0%" stop-color="#ffffff"/>
+			<stop offset="95%" stop-color="#7c3aed"/>
+			<stop offset="100%" stop-color="#1e1b4b"/>
+		</radialGradient>
+		<radialGradient id="transformedRadial" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(270 370) rotate(30) scale(60 20)">
+			<stop offset="0%" stop-color="#ffffff"/>
+			<stop offset="95%" stop-color="#f97316"/>
+			<stop offset="100%" stop-color="#7c2d12"/>
+		</radialGradient>
+		<radialGradient id="focalRadial" fx="0.3" fy="0.3" gradientTransform="translate(0.5,0.5),scale(1,0.6),rotate(45),translate(-0.5,-0.5)">
+			<stop offset="0%" stop-color="#ffffff"/>
+			<stop offset="60%" stop-color="#22c55e"/>
+			<stop offset="100%" stop-color="#14532d"/>
+		</radialGradient>
+	</defs>
+	<g fill="#3b82f6">
+		<rect x="20" y="38" width="160" height="24" rx="999"/>
+		<rect x="200" y="20" width="60" height="60" rx="999"/>
+		<rect x="280" y="30" width="60" height="40" rx="40"/>
+		<rect x="360" y="20" width="50" height="60" rx="10" ry="999"/>
+		<rect x="430" y="30" width="-40" height="40" fill="#ff0000"/>
+	</g>
+	<g fill="#22c55e">
+		<rect width="20" height="20" transform="translate(20, 120), scale(2)"/>
+		<rect width="20" height="20" transform="translate(90,120),scale(2)"/>
+		<rect width="40" height="20" transform="translate(140 120) , rotate(90 , 20 , 20)"/>
+		<rect width="20" height="20" transform="translate(230 120) scale (2)"/>
+		<rect width="20" height="20" transform="translate(300,120)&#10;,&#9;scale(2)"/>
+		<rect width="20" height="20" transform="translate(410,160),rotate(180),scale(2)"/>
+	</g>
+	<g fill="none" stroke="#000000">
+		<rect x="20" y="120" width="40" height="40"/>
+		<rect x="90" y="120" width="40" height="40"/>
+		<rect x="160" y="120" width="20" height="40"/>
+		<rect x="230" y="120" width="40" height="40"/>
+		<rect x="300" y="120" width="40" height="40"/>
+		<rect x="370" y="120" width="40" height="40"/>
+	</g>
+	<rect x="20" y="200" width="400" height="20" fill="url(#percentStops)"/>
+	<rect x="20" y="230" width="400" height="20" fill="url(#mixedStops)"/>
+	<rect x="20" y="260" width="400" height="20" fill="url(#hardStop)"/>
+	<line x1="220" y1="195" x2="220" y2="285" stroke="#000000"/>
+	<rect x="20" y="320" width="160" height="60" fill="url(#bboxRadial)"/>
+	<rect x="200" y="320" width="140" height="100" fill="url(#transformedRadial)"/>
+	<rect x="350" y="320" width="80" height="80" fill="url(#focalRadial)"/>
+</svg>

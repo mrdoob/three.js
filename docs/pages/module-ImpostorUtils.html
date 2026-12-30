@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>ImpostorUtils - Three.js Docs</title>
+	<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+	<script src="../scripts/highlight.min.js"></script>
+	<link type="text/css" rel="stylesheet" href="../styles/highlight-three.css">
+	<link type="text/css" rel="stylesheet" href="../styles/page.css">
+</head>
+<body>
+	<h1 translate="no">ImpostorUtils</h1>
+		<section>
+			<header>
+			</header>
+			<article>
+				<h2 class="subsection-title">Import</h2>
+				<p><span translate="no">ImpostorUtils</span> is an addon, and must be imported explicitly, see <a href="https://threejs.org/manual/#installation#addons" target="_blank" rel="noopener">Installation#Addons</a>.</p>
+				<pre><code class="language-js">import { impostorBlendDither, impostorBlendLinear } from 'three/addons/tsl/utils/ImpostorUtils.js';</code></pre>
+				<div class="container-overview">
+				</div>
+				<h2 class="subsection-title">Static Methods</h2>
+					<h3 class="name name-method" id=".impostorBlendDither" translate="no">.<a href="#.impostorBlendDither">impostorBlendDither</a><span class="signature">( inputs : <span class="param-type">Object</span> )</span><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;vec4></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Blends the views of an impostor with a dither: one of the two nearest elevation rows is picked per pixel, and its
+two views nearest to the azimuth of the camera are blended, weighted by their coverage. It samples half the views
+of impostorBlendLinear, but the dither shows a pattern where the impostor is large on the screen.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">inputs</strong>
+									</td>
+									<td class="description last">
+										<p>The input parameter object.</p>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">atlas</strong>
+									</td>
+									<td class="description last">
+										<p>The atlas.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">name</strong>
+									</td>
+									<td class="description last">
+										<p>The name of the output.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">row</strong>
+									</td>
+									<td class="description last">
+										<p>The row of views at the elevation of the camera, with its fraction between two rows.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">blend</strong>
+									</td>
+									<td class="description last">
+										<p>The blend of the two views nearest to the azimuth of the camera.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The value of the output.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id=".impostorBlendLinear" translate="no">.<a href="#.impostorBlendLinear">impostorBlendLinear</a><span class="signature">( inputs : <span class="param-type">Object</span> )</span><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;vec4></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Blends the views of an impostor linearly: the views of the two nearest elevation rows and of the two nearest
+azimuths, weighted by their coverage. The default of <a href="ImpostorAtlas.html#impostorBlendNode">ImpostorAtlas#impostorBlendNode</a>.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">inputs</strong>
+									</td>
+									<td class="description last">
+										<p>The input parameter object.</p>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">atlas</strong>
+									</td>
+									<td class="description last">
+										<p>The atlas.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">name</strong>
+									</td>
+									<td class="description last">
+										<p>The name of the output.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">row</strong>
+									</td>
+									<td class="description last">
+										<p>The row of views at the elevation of the camera, with its fraction between two rows.</p>
+									</td>
+								</tr>
+								<tr>
+									<td class="name">
+										<strong translate="no">blend</strong>
+									</td>
+									<td class="description last">
+										<p>The blend of the two views nearest to the azimuth of the camera.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> The value of the output.</dt>
+						</dl>
+					</div>
+				<h2 class="subsection-title">Source</h2>
+				<p>
+					<a href="https://github.com/mrdoob/three.js/blob/master/examples/jsm/tsl/utils/ImpostorUtils.js" translate="no" target="_blank" rel="noopener">examples/jsm/tsl/utils/ImpostorUtils.js</a>
+				</p>
+			</article>
+		</section>
+<script src="../scripts/linenumber.js"></script>
+<script src="../scripts/page.js"></script>
+</body>
+</html>

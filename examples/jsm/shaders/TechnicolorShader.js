@@ -1,6 +1,6 @@
 /**
- * @module TriangleBlurShader
- * @three_import import { TriangleBlurShader } from 'three/addons/shaders/TriangleBlurShader.js';
+ * @module TechnicolorShader
+ * @three_import import { TechnicolorShader } from 'three/addons/shaders/TechnicolorShader.js';
  */
 
 /**

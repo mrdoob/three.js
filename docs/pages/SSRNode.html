@@ -14,6 +14,8 @@
 		<section>
 			<header>
 				<div class="class-description"><p>Post processing node for computing screen space reflections (SSR).</p>
+<p>Outputs the reflected radiance premultiplied by its coverage, with the coverage in alpha and no BRDF
+applied, for <code>builtinIndirectSpecularContext()</code>. Trace a <code>reprojectedBeauty()</code> to run before the beauty pass.</p>
 <p>Reference: <a href="https://lettier.github.io/3d-game-shaders-for-beginners/screen-space-reflection.html" target="_blank" rel="noopener">https://lettier.github.io/3d-game-shaders-for-beginners/screen-space-reflection.html</a></p></div>
 			</header>
 			<article>
@@ -50,7 +52,7 @@
 										<strong translate="no">normalNode</strong>
 									</td>
 									<td class="description last">
-										<p>A node that represents the beauty pass's normals.</p>
+										<p>A node that represents the beauty pass's unit view-space normals.</p>
 									</td>
 								</tr>
 								<tr>
@@ -58,7 +60,7 @@
 										<strong translate="no">options</strong>
 									</td>
 									<td class="description last">
-										<p>Optional inputs for material and environment data.</p>
+										<p>Optional inputs for material data.</p>
 									</td>
 								</tr>
 							</tbody>
@@ -92,17 +94,6 @@ sample loop unrolls; assigning a new value recompiles the blur material.</p>
 surfaces are discarded for a noticeable performance gain; set <code>true</code> to also
 reflect dielectrics. Baked into the shader as a compile-time constant; assigning a
 new value recompiles the SSR material.</p>
-						<p>Default is <code>false</code>.</p>
-					</div>
-				</div>
-				<div class="member">
-					<h3 class="name" id="_screenEdgeFadeBlack" translate="no">.<a href="#_screenEdgeFadeBlack">_screenEdgeFadeBlack</a><span class="type-signature"> : boolean</span> </h3>
-					<div class="description">
-						<p>When <code>true</code>, SSR fades to zero near screen borders instead of blending toward
-the environment map. Hits are faded by the reflection sample UV; misses are
-faded by the surface pixel UV.</p>
-<p>Baked into the shader as a compile-time constant so the unused fade branch is
-eliminated; assigning a new value recompiles the SSR material.</p>
 						<p>Default is <code>false</code>.</p>
 					</div>
 				</div>
@@ -151,47 +142,6 @@ blur material.</p>
 					</div>
 				</div>
 				<div class="member">
-					<h3 class="name" id="diffuseNode" translate="no">.<a href="#diffuseNode">diffuseNode</a><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;vec4></span> </h3>
-					<div class="description">
-						<p>A node that represents the scene's diffuse color (typically the MRT <code>diffuseColor</code> attachment).
-When <code>null</code>, the shader uses <code>vec3(1)</code>.</p>
-					</div>
-				</div>
-				<div class="member">
-					<h3 class="name" id="envImportanceSampling" translate="no">.<a href="#envImportanceSampling">envImportanceSampling</a><span class="type-signature"> : boolean</span> </h3>
-					<div class="description">
-						<p>When <code>true</code>, env-luminance CDF tables are built and MIS is used for environment misses.
-Fixed at construction time.</p>
-					</div>
-				</div>
-				<div class="member">
-					<h3 class="name" id="envMapIntensity" translate="no">.<a href="#envMapIntensity">envMapIntensity</a><span class="type-signature"> : <a href="UniformNode.html">UniformNode</a>.&lt;float></span> </h3>
-					<div class="description">
-						<p>Intensity multiplier for the importance-sampled env contribution.
-Only available after setEnvMap has been called.</p>
-					</div>
-				</div>
-				<div class="member">
-					<h3 class="name" id="environmentIntensity" translate="no">.<a href="#environmentIntensity">environmentIntensity</a><span class="type-signature"> : <a href="UniformNode.html">UniformNode</a>.&lt;float></span> </h3>
-					<div class="description">
-						<p>Intensity multiplier applied to environment-map reflections on screen-space
-misses and at screen edges. Defaults to π to match the former hardcoded multiplier.</p>
-						<p>Default is <code>Math.PI</code>.</p>
-					</div>
-				</div>
-				<div class="member">
-					<h3 class="name" id="environmentNode" translate="no">.<a href="#environmentNode">environmentNode</a><span class="type-signature"> : <a href="Texture.html">Texture</a></span> </h3>
-					<div class="description">
-						<p>HDR environment map for screen-space misses.</p>
-					</div>
-				</div>
-				<div class="member">
-					<h3 class="name" id="historyTexture" translate="no">.<a href="#historyTexture">historyTexture</a><span class="type-signature"> : <a href="Texture.html">Texture</a></span> </h3>
-					<div class="description">
-						<p>A node that represents the history texture for multi-bounce reflections.</p>
-					</div>
-				</div>
-				<div class="member">
 					<h3 class="name" id="intensity" translate="no">.<a href="#intensity">intensity</a><span class="type-signature"> : <a href="UniformNode.html">UniformNode</a>.&lt;float></span> </h3>
 					<div class="description">
 						<p>A multiplier for the overall reflection intensity. <code>1</code> leaves the
@@ -209,15 +159,15 @@ computational overhead but also increases the reflection distance.</p>
 				<div class="member">
 					<h3 class="name" id="maxLuminance" translate="no">.<a href="#maxLuminance">maxLuminance</a><span class="type-signature"> : <a href="UniformNode.html">UniformNode</a>.&lt;float></span> </h3>
 					<div class="description">
-						<p>Absolute env luminance cap. HDR env samples above this are scaled down (hue preserved).</p>
+						<p>Absolute luminance cap. Hits above this are scaled down (hue preserved).</p>
 						<p>Default is <code>10</code>.</p>
 					</div>
 				</div>
 				<div class="member">
 					<h3 class="name" id="metalnessNode" translate="no">.<a href="#metalnessNode">metalnessNode</a><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;float></span> </h3>
 					<div class="description">
-						<p>Per-pixel metalness, used to drive the GGX reflection sampling and the non-metal
-early-out. When <code>null</code>, the shader treats surfaces as non-metallic.</p>
+						<p>Per-pixel metalness for the non-metal early-out of the mirror path. When <code>null</code>,
+the shader treats surfaces as non-metallic.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -274,35 +224,9 @@ selection. When <code>null</code>, the shader treats surfaces as fully smooth.</
 					<h3 class="name" id="screenEdgeFade" translate="no">.<a href="#screenEdgeFade">screenEdgeFade</a><span class="type-signature"> : <a href="UniformNode.html">UniformNode</a>.&lt;float></span> </h3>
 					<div class="description">
 						<p>Screen-edge fade width, in UV units. As a screen-space hit approaches a screen
-border, the reflection is faded over this distance — either toward the environment
-reflection (<a href="SSRNode.html#screenEdgeFadeBlack">SSRNode#screenEdgeFadeBlack</a> <code>false</code>) or to zero intensity
-(<code>true</code>). <code>0</code> disables it.</p>
+border, its coverage is faded over this distance so the material's environment
+takes over. Only used by the stochastic path. <code>0</code> disables it.</p>
 						<p>Default is <code>0.2</code>.</p>
-					</div>
-				</div>
-				<div class="member">
-					<h3 class="name" id="screenEdgeFadeBlack" translate="no">.<a href="#screenEdgeFadeBlack">screenEdgeFadeBlack</a><span class="type-signature"> : boolean</span> </h3>
-					<div class="description">
-						<p>Whether SSR fades to black near screen borders (compile-time constant). Assigning
-a new value recompiles the SSR material.</p>
-					</div>
-				</div>
-				<div class="member">
-					<h3 class="name" id="specularF90Node" translate="no">.<a href="#specularF90Node">specularF90Node</a><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;float></span> </h3>
-					<div class="description">
-						<p>Stochastic mode only: per-pixel grazing reflectance (F90), typically an MRT
-<code>specularF90</code> attachment. When <code>null</code>, the shader uses <code>1</code>.</p>
-						<p>Default is <code>null</code>.</p>
-					</div>
-				</div>
-				<div class="member">
-					<h3 class="name" id="specularNode" translate="no">.<a href="#specularNode">specularNode</a><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;vec3></span> </h3>
-					<div class="description">
-						<p>Stochastic mode only: per-pixel normal-incidence reflectance (F0), typically an MRT
-<code>specularColorBlended</code> attachment, which already includes IOR, specular intensity and
-metalness (raw <code>material.specularColor</code> reflects too brightly). When <code>null</code>, F0 is
-derived from metalness and the diffuse color.</p>
-						<p>Default is <code>null</code>.</p>
 					</div>
 				</div>
 				<div class="member">
@@ -337,12 +261,6 @@ its effect once per frame in <code>updateBefore()</code>.</p>
 							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="Node.html#updateBeforeType">Node#updateBeforeType</a></dt>
 						</dl>
 				</div>
-				<div class="member">
-					<h3 class="name" id="velocityTexture" translate="no">.<a href="#velocityTexture">velocityTexture</a><span class="type-signature"> : <a href="Node.html">Node</a>.&lt;vec2></span> </h3>
-					<div class="description">
-						<p>A node that represents the velocity texture for reprojection.</p>
-					</div>
-				</div>
 				<h2 class="subsection-title">Methods</h2>
 					<h3 class="name name-method" id="dispose" translate="no">.<a href="#dispose">dispose</a><span class="signature">()</span> </h3>
 					<div class="method">
@@ -354,6 +272,37 @@ when the effect is no longer required.</p>
 							<dt class="tag-overrides"><strong>Overrides:</strong> <a href="Node.html#dispose">Node#dispose</a></dt>
 						</dl>
 					</div>
+					<h3 class="name name-method" id="getBlurredTextureNode" translate="no">.<a href="#getBlurredTextureNode">getBlurredTextureNode</a><span class="signature">( roughnessNode : <span class="param-type"><a href="Node.html">Node</a>.&lt;float></span> )</span><span class="type-signature"> : <a href="PassTextureNode.html">PassTextureNode</a></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the blurred reflections at the blur level of the given roughness. Only for <code>stochastic=false</code>.</p>
+						</div>
+						<table class="params">
+							<tbody>
+								<tr>
+									<td class="name">
+										<strong translate="no">roughnessNode</strong>
+									</td>
+									<td class="description last">
+										<p>The roughness that selects the blur level, e.g. <code>roughness</code> when sampled by a material.</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> A texture node that represents the blurred reflections.</dt>
+						</dl>
+					</div>
+					<h3 class="name name-method" id="getHitDistanceNode" translate="no">.<a href="#getHitDistanceNode">getHitDistanceNode</a><span class="signature">()</span><span class="type-signature"> : <a href="PassTextureNode.html">PassTextureNode</a></span> </h3>
+					<div class="method">
+						<div class="description">
+							<p>Returns the world-space hit distance of the reflection, <code>ENV_RAY_LENGTH</code> for a miss and 0 without a reflection.
+Only available when <code>stochastic</code> is <code>true</code>.</p>
+						</div>
+						<dl class="details">
+							<dt class="tag-returns"><strong>Returns:</strong> A texture node that represents the hit distance.</dt>
+						</dl>
+					</div>
 					<h3 class="name name-method" id="getTextureNode" translate="no">.<a href="#getTextureNode">getTextureNode</a><span class="signature">()</span><span class="type-signature"> : <a href="PassTextureNode.html">PassTextureNode</a></span> </h3>
 					<div class="method">
 						<div class="description">
@@ -362,63 +311,6 @@ when the effect is no longer required.</p>
 						<dl class="details">
 							<dt class="tag-returns"><strong>Returns:</strong> A texture node that represents the result of the effect.</dt>
 						</dl>
-					</div>
-					<h3 class="name name-method" id="setEnvMap" translate="no">.<a href="#setEnvMap">setEnvMap</a><span class="signature">( hdr : <span class="param-type"><a href="Texture.html">Texture</a> | null</span> )</span> </h3>
-					<div class="method">
-						<div class="description">
-							<p>Sets the environment map for importance-sampled env lighting when
-screen-space rays miss. Call this whenever the scene's env map changes.</p>
-<p>Uses <a href="ImportanceSampledEnvironment.html">ImportanceSampledEnvironment</a> (CDF + MIS adapted from
-<a href="https://github.com/gkjohnson/three-gpu-pathtracer" target="_blank" rel="noopener">three-gpu-pathtracer</a>).</p>
-						</div>
-						<table class="params">
-							<tbody>
-								<tr>
-									<td class="name">
-										<strong translate="no">hdr</strong>
-									</td>
-									<td class="description last">
-										<p>The equirectangular HDR environment map, or null to disable.</p>
-									</td>
-								</tr>
-							</tbody>
-						</table>
-						<dl class="details">
-							<dt class="tag-see">See:</dt>
-							<dd class="tag-see">
-								<ul>
-									<li><a href="https://github.com/gkjohnson/three-gpu-pathtracer" target="_blank" rel="noopener">https://github.com/gkjohnson/three-gpu-pathtracer</a></li>
-								</ul>
-							</dd>
-						</dl>
-					</div>
-					<h3 class="name name-method" id="setHistory" translate="no">.<a href="#setHistory">setHistory</a><span class="signature">( history : <span class="param-type"><a href="Texture.html">Texture</a></span>, velocity : <span class="param-type"><a href="Node.html">Node</a>.&lt;vec2></span> )</span> </h3>
-					<div class="method">
-						<div class="description">
-							<p>Wires the feedback inputs for multi-bounce reflections: the previous frame's
-denoised result (<code>history</code>) and the velocity buffer used to reproject it
-(<code>velocity</code>). <code>history</code> accepts the producing node (e.g. a
-<a href="RecurrentDenoiseNode.html">RecurrentDenoiseNode</a>) — its output render target is used — or a raw
-texture. Pass <code>null</code> for both to disable multi-bounce.</p>
-						</div>
-						<table class="params">
-							<tbody>
-								<tr>
-									<td class="name">
-										<strong translate="no">history</strong>
-									</td>
-									<td class="description last">
-									</td>
-								</tr>
-								<tr>
-									<td class="name">
-										<strong translate="no">velocity</strong>
-									</td>
-									<td class="description last">
-									</td>
-								</tr>
-							</tbody>
-						</table>
 					</div>
 					<h3 class="name name-method" id="setSize" translate="no">.<a href="#setSize">setSize</a><span class="signature">( width : <span class="param-type">number</span>, height : <span class="param-type">number</span> )</span> </h3>
 					<div class="method">

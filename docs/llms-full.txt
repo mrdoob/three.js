@@ -18,8 +18,8 @@ CORRECT - modern pattern (always use latest version):
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
   }
 }
 </script>
@@ -43,10 +43,25 @@ import * as THREE from 'three';
 const renderer = new THREE.WebGLRenderer();
 ```
 
-**Use WebGPURenderer** when you need:
+**Use WebGPURenderer** (automatically falls back to WebGL 2) when you need:
 - Custom shaders/materials using TSL (Three.js Shading Language)
 - Compute shaders
 - Advanced node-based materials
+- Modern post-processing via `RenderPipeline` and TSL display nodes (for ambient occlusion, `GTAOPass`, `SAOPass`, and `SSAOPass` have been removed; use `ao()` from `three/addons/tsl/display/GTAONode.js` or `ssao()` from `three/addons/tsl/display/SSAONode.js` fed from an opaque pre-pass into `builtinAOContext()`, as in `examples/webgpu_postprocessing_ao.html`)
+
+With import maps, WebGPURenderer pages map `three` to the WebGPU build and add the `three/webgpu` and `three/tsl` entries:
+```html
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+    "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+    "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.tsl.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+  }
+}
+</script>
+```
 
 ```js
 import * as THREE from 'three/webgpu';
@@ -59,6 +74,7 @@ await renderer.init();
 When using WebGPURenderer, use TSL instead of raw GLSL for custom materials:
 
 ```js
+import * as THREE from 'three/webgpu';
 import { texture, uv, color } from 'three/tsl';
 
 const material = new THREE.MeshStandardNodeMaterial();
@@ -100,8 +116,8 @@ When using TSL, use node-based materials:
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
   }
 }
 </script>
@@ -175,14 +191,15 @@ renderer.setAnimationLoop( animate );
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
-    "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+    "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+    "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.tsl.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
   }
 }
 </script>
 <script type="module">
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { color, positionLocal, sin, time } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -256,7 +273,10 @@ loader.load(
     scene.add( gltf.scene );
   },
   ( progress ) => {
-    console.log( ( progress.loaded / progress.total * 100 ) + '% loaded' );
+    // total is 0 when the server sends no Content-Length header
+    if ( progress.lengthComputable ) {
+      console.log( ( progress.loaded / progress.total * 100 ) + '% loaded' );
+    }
   },
   ( error ) => {
     console.error( 'Error loading model:', error );
@@ -439,6 +459,10 @@ flowchart TD
     Phases --> Events
     Events --> Operations
 ```
+
+### Dead Code Elimination
+
+`NodeBuilder` removes the code that does not contribute to the output: variables that are never read, the assignments to them, and branches or loops that only assign such variables are not analyzed, generated or updated. The call of a TSL function whose return value is not used is kept as a statement only if the function has side effects, e.g. it writes to a storage buffer or assigns a global variable.
 
 ### Node
 
@@ -1617,6 +1641,10 @@ TSL provides all standard mathematical constants and functions as both direct fu
 - **x**: `Node | number` - Input value or node.
 :::
 
+::: api orthonormalBasis( normal ) : mat3 - Returns a right-handed orthonormal basis around a unit vector, with the tangent, the bitangent and the normal as columns. Useful to transform directions sampled in tangent space, e.g. hemisphere samples, to the space of the normal.
+- **normal**: `vec3` - The unit vector.
+:::
+
 ::: api pow( x, y ) : Node - Computes `x` raised to power `y` (`x^y`).
 - **x**: `Node | number` - Base value or node.
 - **y**: `Node | number` - Exponent value or node.
@@ -1891,7 +1919,9 @@ A **Layout** defines the signature of a TSL function, specifying its parameter t
 - **Layout**:
   - Generates an equivalent native function based on the `NodeBuilder` target backend (e.g. WGSL or GLSL).
   - Compiled once into the shader program and efficiently reused across materials via a persistent cache.
-  - The function body must depend only on its explicit inputs and constants, not on uniforms or material context, since the generated function is shared across shaders.
+  - The function body must depend only on its explicit inputs, constants and uniforms, not on material context. A function that only uses its inputs and constants is shared across shaders, while a function that reads uniforms is generated per shader, since each shader declares its own uniforms.
+  - Inputs can be textures, declared with the types `'texture'`, `'cubeTexture'` or `'texture3D'`, so each call samples the texture node passed to it.
+  - Variables declared outside of the function with `.toVar()` can be read and assigned in its body. They are declared in module scope and shared with the caller, see [Variables](#variables).
   - Parameters can have default values. Missing inputs are completed with the defaults at the call site, so values like `uv()` are evaluated where the function is called.
 
 <code name="layoutExample">Layout example</code>
@@ -1931,6 +1961,15 @@ const scaleUV = Fn( ( [ scale = float( 2 ), coord = uv() ] ) => {
 	return coord.mul( scale );
 
 }, { scale: 'float', coord: 'vec2', return: 'vec2' } );
+
+// Layout with a texture input: each call passes its own texture node
+const sampleMap = Fn( ( [ map, coord ] ) => {
+
+	return map.sample( coord ).rgb;
+
+}, { map: 'texture', coord: 'vec2', return: 'vec3' } );
+
+const blended = sampleMap( texture( mapA ), uv() ).add( sampleMap( texture( mapB ), uv().yx ) );
 ```
 
 > AI: Prefer the compact layout object `Fn( fn, { a: 'float', return: 'vec3' } )` over the verbose `.setLayout( { name, type, inputs } )` form. Since r187, layout functions support default parameters. The defaults are resolved once per function and shared by all calls, so a default that must be evaluated per build should be a node like `Fn( ... ).once()().toVar( name )` (e.g. `workingLuminanceCoefficients`). If a default depends on another parameter, the call is expanded inline instead of generating a native function.
@@ -2094,8 +2133,9 @@ TSL allows creating explicit shader variables and constants to store intermediat
 
 ### Chainable Methods
 
-::: api .toVar( name? )
+::: api .toVar( name?, addressSpace? )
 - **name**: `string` - (Optional) Name of the variable in the shader. Defaults to `null`.
+- **addressSpace**: `'private'` - (Optional) Declares the variable in module scope, outside of the shader's main function. Defaults to `null`, in which case the node system defines where the variable is declared.
 :::
 
 ::: api .toConst( name? )
@@ -2108,9 +2148,10 @@ Direct functions create variables or constants explicitly by taking a TSL node a
 
 > Note: Notice here `Var` and `Const` are capitalized.
 
-::: api Var( node, name? )
+::: api Var( node, name?, addressSpace? )
 - **node**: `Node` - TSL node or expression to initialize the variable with.
 - **name**: `string` - (Optional) Name of the variable in the shader. Defaults to `null`.
+- **addressSpace**: `'private'` - (Optional) Declares the variable in module scope. Defaults to `null`.
 :::
 
 <code name="varyingPropertyExample">Varying property example</code>
@@ -2811,7 +2852,7 @@ const geometry = new THREE.TorusGeometry( 1, 0.35, 64, 128 );
 const count = geometry.attributes.position.count;
 
 // 2. Create storage buffers for base and computed positions
-const basePositions = storage( new THREE.StorageBufferAttribute( geometry.attributes.position.array, 3 ), 'vec3', count );
+const basePositions = storage( new THREE.StorageBufferAttribute( geometry.attributes.position.array, 3 ), 'vec3' );
 const currentPositions = attributeArray( count, 'vec3' );
 
 // 3. Define a compute shader that deforms vertices over time
@@ -3142,11 +3183,42 @@ import { storage, atomicAdd } from 'three/tsl';
 const counterAttr = new THREE.StorageBufferAttribute( new Uint32Array( [ 0 ] ), 1 );
 
 // 2. Define the storage buffer in TSL and mark it as atomic
-const counter = storage( counterAttr, 'uint', 1 ).toAtomic();
+const counter = storage( counterAttr, 'uint' ).toAtomic();
 
 // 3. Perform an atomic add operation in your shader (increments the counter and returns the previous value)
 const previousValue = atomicAdd( counter.element( 0 ), 1 );
 ```
+
+### Functions
+
+All atomic functions take a pointer to an atomic variable, such as an element of an atomic storage buffer, a member of an atomic struct or an element of an atomic `workgroupArray()`. `atomicLoad()` returns the stored value, `atomicStore()` returns nothing, and the other functions return the value stored before the operation.
+
+::: api atomicLoad( pointer ) : Node - Loads the value stored in the atomic variable. :::
+
+::: api atomicStore( pointer, value ) : void - Stores a value in the atomic variable. :::
+
+::: api atomicAdd( pointer, value ) : Node - Adds a value to the atomic variable. :::
+
+::: api atomicSub( pointer, value ) : Node - Subtracts a value from the atomic variable. :::
+
+::: api atomicMax( pointer, value ) : Node - Stores the maximum between the atomic variable and a value. :::
+
+::: api atomicMin( pointer, value ) : Node - Stores the minimum between the atomic variable and a value. :::
+
+::: api atomicAnd( pointer, value ) : Node - Stores the bitwise AND of the atomic variable and a value. :::
+
+::: api atomicOr( pointer, value ) : Node - Stores the bitwise OR of the atomic variable and a value. :::
+
+::: api atomicXor( pointer, value ) : Node - Stores the bitwise XOR of the atomic variable and a value. :::
+
+::: api atomicExchange( pointer, value ) : Node - Stores a value in the atomic variable and returns the original value. :::
+
+```js
+// Claim a slot: write the new value and get the previous one in a single operation
+const previousOwner = atomicExchange( owners.element( cellIndex ), instanceIndex );
+```
+
+> AI: `atomicExchange()` was added in r188. Use it instead of an `atomicLoad()` followed by an `atomicStore()`, since another invocation can modify the value between the two calls.
 
 ## Inputs
 
@@ -3279,6 +3351,10 @@ In TSL, `texture( map, uv? )` samples a 2D texture with automatic filtering, mip
 - **value**: `Texture | Node` - The texture instance or node.
 :::
 
+::: api textureMatrix( value ) : mat3 - Returns a uniform with the UV transformation matrix of the texture (`offset`, `repeat`, `rotation` and `center`). If a texture node is given, the matrix follows the node's current texture.
+- **value**: `Texture | TextureNode` - The texture or texture node that provides the matrix.
+:::
+
 ### Methods
 
 ::: api .uv( uvNode ) : Node - Returns a sample of the texture using new UV coordinates.
@@ -3325,6 +3401,31 @@ model.material.colorNode = mapNode.rgb;
 ```
 
 > IA: Avoid using `textureNode.uv( uv() )` to sample a texture with different coordinates; use `textureNode.sample( uv() )` instead. Calling `.uv()` mutates the texture node's UV property, whereas `.sample( customUV )` performs a dedicated sample operation at the given coordinates.
+
+### UV Transformation
+
+The UV transformation of the texture (`offset`, `repeat`, `rotation` and `center`) is applied only when the texture is sampled with its default UVs, e.g. `texture( map )`. Custom UVs are used as they are; use `textureMatrix()` to apply the transformation to them:
+
+```js
+import { texture, textureMatrix, uv, vec3 } from 'three/tsl';
+
+const customUV = uv().mul( 2 );
+
+// apply map.offset, map.repeat, map.rotation and map.center to the custom UVs
+const transformedUV = textureMatrix( map ).mul( vec3( customUV, 1 ) ).xy;
+
+const color = texture( map, transformedUV );
+```
+
+Texture methods such as `.sample()`, `.level()`, `.load()` or `.size()` can also be called on nodes that resolve to a texture during the build, e.g. the return of a TSL function:
+
+```js
+const getDetailMap = Fn( ( [ scale ] ) => texture( detailMap, uv().mul( scale ) ) );
+
+const detail = getDetailMap( 4 );
+
+const color = detail.level( 2 ).add( detail.sample( uv().mul( 8 ) ) );
+```
 
 ## Uniform
 
@@ -3454,7 +3555,7 @@ model.material.colorNode = Fn( () => {
 It is possible to use the same [Array](#array) logic for uniforms using Three.js native components or primitive values.
 
 ::: api uniformArray( values, type? )
-- **values**: `Array` - Array of initial values (e.g. `Color`, `Vector3`, numbers, etc.).
+- **values**: `Array` - Array of initial values (e.g. `Color`, `Vector3`, numbers, or constant nodes such as `vec3( 1, 0, 0 )`).
 - **type**: `string` - (Optional) Explicit TSL type name (e.g. `'color'`, `'vec3'`, etc.). Defaults to `null`.
 :::
 
@@ -3499,10 +3600,14 @@ Unlike standard uniforms, storage buffers can be modified directly on the GPU â€
 
 ### Functions
 
-::: api storage( value, type?, count? ) : Node - Creates a storage buffer node for read/write GPU buffer access.
+::: api storage( value, type? ) : Node - Creates a storage buffer node for read/write GPU buffer access. The number of elements is taken from the buffer attribute.
 - **value**: `StorageBufferAttribute | StorageInstancedBufferAttribute | BufferAttribute` - The buffer data attribute.
 - **type**: `string` - (Optional) TSL type name (e.g. `'float'`, `'vec3'`, `'mat4'`, or a Struct).
-- **count**: `number` - (Optional) Number of elements in the buffer.
+:::
+
+::: api storageStruct( value, structType ) : Node - Binds a storage buffer as a single struct instead of an array of elements. The last member of the struct can be a runtime-sized array, whose length follows the size of the buffer. Members are accessed directly with `.get( name )`. WebGPU only.
+- **value**: `StorageBufferAttribute` - The buffer data attribute.
+- **structType**: `Struct` - The struct type created with `struct()`.
 :::
 
 ::: api storageBarrier() : Node - Emits a memory barrier ensuring all pending storage reads and writes are synchronized across GPU invocations.
@@ -3532,7 +3637,7 @@ import { storage, Fn, instanceIndex, time, float, color, positionLocal, normalLo
 // 1. Create a storage buffer for dynamic vertex displacement
 const count = 1024;
 const bufferAttribute = new THREE.StorageBufferAttribute( count, 1 );
-const displacementBuffer = storage( bufferAttribute, 'float', count );
+const displacementBuffer = storage( bufferAttribute, 'float' );
 
 // 2. Compute shader that writes harmonic wave oscillations into the storage buffer
 const computeDisplacement = Fn( () => {
@@ -3559,6 +3664,28 @@ model.material.positionNode = positionLocal.add( normalLocal.mul( disp ) );
 // 5. Color the mesh based on displacement intensity
 const heatColor = disp.mul( 10.0 ).add( 0.5 );
 model.material.colorNode = heatColor.mix( color( 0x112244 ), color( 0x00ffcc ) );
+```
+
+A buffer bound with `storageStruct()` is a single struct, so a header like an atomic counter can be followed by a runtime-sized array:
+
+```js
+import * as THREE from 'three/webgpu';
+import { struct, storageStruct, atomicAdd, instanceIndex, Fn } from 'three/tsl';
+
+const Queue = struct( {
+	length: { type: 'uint', atomic: true },
+	elements: 'array<u32>'
+}, 'Queue' );
+
+const queue = storageStruct( new THREE.StorageBufferAttribute( new Uint32Array( count + 1 ), 1 ), Queue );
+
+const enqueue = Fn( () => {
+
+	const index = atomicAdd( queue.get( 'length' ), 1 );
+
+	queue.get( 'elements' ).element( index ).assign( instanceIndex );
+
+} )().compute( count );
 ```
 
 #### Related
@@ -4040,6 +4167,31 @@ const ripple = wave.sin().abs().oneMinus().pow( 3.0 ); // Soft, high-contrast gl
 model.material.colorNode = ripple.mix( color( 0x050c18 ), color( 0xffaa00 ) );
 ```
 
+### Level of Detail Transition
+
+With `lod.transition = true`, adjacent levels of a `LOD` crossfade instead of switching at once: the `hysteresis` of a level, a fraction of its distance, becomes the band before that distance over which it fades in while the previous level fades out. Both levels are drawn in the band, and their materials blend them with `lodTransition` or `lodDither()`.
+
+::: api lodTransition : float - Opacity of the level of detail drawn by the current object, from `0` to `1`. The opacities of the two levels in a transition add up to `1`. `1` for objects outside of a `LOD` and levels drawn alone. :::
+
+::: api lodDither( noise? ) : bool - Returns whether the current fragment is drawn during a transition, a screen-door mask without blending. The masks of the two levels are complementary, so every pixel is drawn by one of them.
+- **noise**: `float` - (Optional) The threshold of the fragment in `[0, 1)`, the same for both levels. Defaults to `interleavedGradientNoise( screenCoordinate )`.
+:::
+
+::: api lodTransitionState : float - Crossfade state of the level of the nearest `LOD` above the object: the progress of the transition when the level fades in, the progress minus one when it fades out, and `1` when it is drawn alone. :::
+
+```js
+import * as THREE from 'three/webgpu';
+import { lodDither } from 'three/tsl';
+
+statueMaterial.maskNode = lodDither();
+impostorMaterial.maskNode = lodDither();
+
+const lod = new THREE.LOD();
+lod.transition = true;
+lod.addLevel( statue, 0 );
+lod.addLevel( impostor, 50, 0.2 ); // crossfade from 40 to 50 units: the hysteresis is a fraction of the distance
+```
+
 ## Screen
 
 Screen nodes return values related to the current frame buffer, either normalized or in physical pixel units considering the current device pixel ratio (DPR).
@@ -4115,6 +4267,22 @@ Viewport nodes return values and textures representing the screen-space viewport
 
 ::: api isBackgroundDepth( depth ) : bool - Returns `true` if the depth value belongs to the background (the cleared far plane). Takes the renderer's reversed depth buffer into account.
 - **depth**: `float` - Depth value, e.g. sampled from a depth texture.
+:::
+
+::: api isDepthInFront( depth, referenceDepth ) : bool - Returns `true` if the depth value is in front of the reference depth value, i.e. closer to the camera. Takes the renderer's reversed depth buffer into account.
+- **depth**: `float` - The depth value.
+- **referenceDepth**: `float` - The reference depth value.
+:::
+
+::: api linearDepth( depth? ) : float - Converts a depth buffer value to linear depth in the `[0, 1]` range (near to far). Perspective, orthographic, logarithmic and reversed depth are handled according to the camera and renderer.
+- **depth**: `float` - (Optional) The depth buffer value. Defaults to the depth of the current fragment.
+:::
+
+::: api depthToViewZ( depth, near, far, camera ) : float - Converts a depth buffer value to view-space Z. Supports perspective and orthographic cameras and any depth buffer type.
+- **depth**: `float` - The depth buffer value.
+- **near**: `float` - The camera's near value.
+- **far**: `float` - The camera's far value.
+- **camera**: `Camera` - The camera that produced the depth value.
 :::
 
 > AI: Prefer `isBackgroundDepth( depth )` over manual checks like `depth.greaterThanEqual( 1.0 )` or `depth.equal( 1.0 )` to detect background pixels in post-processing, since the far plane is `0` with a reversed depth buffer.
@@ -4371,6 +4539,8 @@ Beyond standard shadow mapping, [Node Material](#node-material) provides dedicat
 `shadowPositionWorld` represents the world-space position evaluated when sampling shadow maps. It defaults to `positionWorld`, but can be overridden per-material via `receivedShadowPositionNode` or inside custom shading contexts (e.g. volumetric raymarching) via `context.shadowPositionWorld`:
 
 ::: api shadowPositionWorld : vec3 - Accessor representing the world-space position evaluated during shadow map sampling and shadow passes. :::
+
+Custom shading contexts can also replace the shadow filter of the lights with `context.shadowFilter`, e.g. a single shadow sample per step in volumetric raymarching, where the steps of the ray already smooth the shadow. The function receives the same object as the built-in filters, such as `BasicShadowFilter`, `PCFShadowFilter`, `VSMShadowFilter` and `BasicPointShadowFilter`: `{ depthTexture, shadowCoord, shadow, depthLayer }` for directional and spot lights, and `{ depthTexture, bd3D, dp, distance, shadow }` for point lights.
 
 ```tsl castShadowNode
 import 'scenes/plane';
@@ -4840,6 +5010,26 @@ glowMaterial.mrtNode = mrt( {
 } );
 ```
 
+### Motion Vectors
+
+Temporal effects such as TRAA, motion blur, SSR and SSGI reproject the previous frame with motion vectors written to an MRT attachment:
+
+::: api velocity : vec2 - The screen-space motion of the fragment since the previous frame, the difference between the current and previous position in NDC space (`xy`, Y up). Skinned, morphed, instanced and batched meshes are supported. :::
+
+::: api velocityViewZ : float - The change of the view-space depth of the fragment since the previous frame. It depends on the uniforms of `velocity`, so both must be used in the same material. :::
+
+```js
+import { pass, mrt, output, normalView, velocity, velocityViewZ, vec3 } from 'three/tsl';
+
+const scenePass = pass( scene, camera );
+
+scenePass.setMRT( mrt( {
+	output,
+	normal: normalView,
+	velocity: vec3( velocity, velocityViewZ )
+} ) );
+```
+
 ```tsl splitView
 import 'scenes/shaderball';
 import { pass, mrt, output, normalWorld, positionWorld, screenUV, step, mix } from 'three/tsl';
@@ -5011,6 +5201,15 @@ Effects are encapsulated into reusable nodes from `three/addons/tsl/display/` th
 - **options**: `Object` - (Optional) Additional options.
 :::
 
+::: api reprojectedBeauty( beautyPass, prePass ) : ReprojectedBeautyNode - Reprojects the beauty of the previous frame into the current one, so screen-space effects such as SSR or SSGI can trace it before the beauty of the current frame is rendered. RGB holds the color, alpha the history support. Import from `three/addons/tsl/display/ReprojectedBeautyNode.js`.
+- **beautyPass**: `PassNode` - The beauty pass, rendered after the effect.
+- **prePass**: `PassNode` - The pre-pass providing the depth and a `velocity` output with `vec3( velocity, velocityViewZ )`.
+:::
+
+::: api safeHalfFloat( color ) : vec4 - Sanitizes a color so it is safe for half float render targets, e.g. the history of temporal effects. NaN and negative values become `0`, values above the half float range, including infinity, become `65504`.
+- **color**: `vec4` - The color to sanitize.
+:::
+
 ```tsl bloomExample
 import 'scenes/shaderball';
 import { pass } from 'three/tsl';
@@ -5176,10 +5375,17 @@ For such scenarios, set **`renderPipeline.outputColorTransform = false`** and us
 
 ::: api renderPipeline.outputColorTransform : boolean - Controls whether default tone mapping and color space transformation are automatically applied to the pipeline's output node. Defaults to `true`. :::
 
-::: api renderOutput( colorNode, toneMapping?, outputColorSpace? ) : RenderOutputNode - Applies tone mapping and color space transformation to a color node.
+::: api renderOutput( colorNode, toneMapping?, outputColorSpace?, dithering? ) : RenderOutputNode - Applies tone mapping, color space transformation and dithering to a color node.
 - **colorNode**: `Node` - The color or pass node to transform.
 - **toneMapping**: `number` - (Optional) Tone mapping technique to apply. Defaults to the renderer's active tone mapping.
 - **outputColorSpace**: `string` - (Optional) Target color space. Defaults to the renderer's active output color space (typically `SRGBColorSpace`).
+- **dithering**: `boolean` - (Optional) Whether to apply dithering. Defaults to the renderer's `dithering` setting.
+:::
+
+::: api renderer.dithering : boolean - Adds a small amount of screen-space noise to the final output to remove the appearance of banding in smooth gradients. Defaults to `false`. :::
+
+::: api dither( color ) : vec4 - Applies the dithering of the output to a color: noise in the range of Â±0.5/255, to be used on the final color right before it is written to an 8-bit target.
+- **color**: `vec4` - The input color.
 :::
 
 ```js
@@ -5301,6 +5507,26 @@ Timer nodes allow accessing the elapsed time and the delta time of the current f
 ::: api time : float - Represents the elapsed time in seconds. :::
 
 ::: api deltaTime : float - Represents the delta time in seconds. :::
+
+By default, the renderer starts a new frame on each tick of its animation loop, which updates `time`, `deltaTime` and the nodes with frame events. To render offline at a fixed frame rate or render multiple subframes per animation frame, disable `frameAutoUpdate` and update the frame manually:
+
+::: api renderer.frameAutoUpdate : boolean - Whether the renderer starts a new frame automatically in its animation loop. Defaults to `true`. :::
+
+::: api renderer.updateFrame( deltaTime? ) : void - Finishes the current frame and starts a new one. Call it once per frame when `frameAutoUpdate` is `false`.
+- **deltaTime**: `number` - (Optional) The delta time in seconds. Defaults to the elapsed time since the last frame update.
+:::
+
+```js
+// Render a video at a fixed rate of 30 frames per second
+renderer.frameAutoUpdate = false;
+
+for ( let i = 0; i < frameCount; i ++ ) {
+
+	renderer.updateFrame( 1 / 30 );
+	renderer.render( scene, camera );
+
+}
+```
 
 ```tsl timeExample
 import 'scenes/shaderball';
@@ -5927,6 +6153,14 @@ In modern rendering and deferred pipelines (MRT), packing reduces memory bandwid
 
 ::: api unpackNormal( xy ) : vec3 - Reconstructs a full 3D normal vector from 2D XY coordinates by projecting onto a hemisphere.
 - **xy**: `vec2` - The X and Y coordinates in the `[-1, 1]` range.
+:::
+
+::: api packNormalToOctahedral( normal ) : vec2 - Encodes a nonzero direction as signed octahedral coordinates in `[-1, 1]`. The input does not need to be normalized. Store the result in a signed two-channel format such as RG16F.
+- **normal**: `vec3` - The nonzero direction to encode.
+:::
+
+::: api unpackOctahedralToNormal( encoded ) : vec3 - Decodes signed octahedral coordinates back into a normalized direction.
+- **encoded**: `vec2` - The signed octahedral coordinates in `[-1, 1]`.
 :::
 
 ### Float & Vector Bit-Packing
@@ -6859,7 +7093,7 @@ plane.material.colorNode = finalColor.debug();
 
 ## Builtin Context
 
-TSL provides pre-built context helpers such as **`builtinAOContext()`** and **`builtinShadowContext()`** to quickly modify ambient occlusion and lighting shadow behavior across a material or node sub-graph without manually writing custom `getAO` or `getShadow` context handler objects.
+TSL provides pre-built context helpers such as **`builtinAOContext()`**, **`builtinShadowContext()`**, **`builtinIndirectDiffuseContext()`** and **`builtinIndirectSpecularContext()`** to quickly modify ambient occlusion, shadows and indirect lighting across a material or node sub-graph without manually writing custom context handler objects. They are typically assigned to `pass.contextNode` to feed screen-space effects such as SSAO, SSGI and SSR back into the lighting of the scene.
 
 ::: api builtinAOContext( aoNode, node? ) : ContextNode - Intercepts `getAO` to modulate ambient occlusion for non-transparent materials by `aoNode`.
 - **aoNode**: `Node` - The ambient occlusion node to multiply.
@@ -6876,6 +7110,20 @@ TSL provides pre-built context helpers such as **`builtinAOContext()`** and **`b
 
 ::: api .builtinShadowContext( shadowNode, light ) : ContextNode - Method chaining helper to wrap the current node expression with a built-in shadow context. :::
 
+::: api builtinIndirectDiffuseContext( diffuseNode, node? ) : ContextNode - Adds indirect diffuse lighting, e.g. global illumination, to the materials. The materials add the irradiance as is, without applying occlusion, and scale their own occluded irradiance by one minus the coverage. Materials with `transparent` enabled are skipped.
+- **diffuseNode**: `vec4` - The indirect diffuse irradiance in RGB and its coverage in alpha.
+- **node**: `Node` - (Optional) Node expression to wrap with this context. Defaults to `null`.
+:::
+
+::: api .builtinIndirectDiffuseContext( diffuseNode ) : ContextNode - Method chaining helper to wrap the current node expression with a built-in indirect diffuse context. :::
+
+::: api builtinIndirectSpecularContext( specularNode, node? ) : ContextNode - Adds indirect specular lighting, e.g. screen-space reflections, to the materials. The materials add the radiance as is and scale their own radiance by one minus the coverage, then shade the sum with their BRDF. Materials with `transparent` enabled are skipped.
+- **specularNode**: `vec4` - The indirect specular radiance in RGB and its coverage in alpha.
+- **node**: `Node` - (Optional) Node expression to wrap with this context. Defaults to `null`.
+:::
+
+::: api .builtinIndirectSpecularContext( specularNode ) : ContextNode - Method chaining helper to wrap the current node expression with a built-in indirect specular context. :::
+
 ### Example
 
 ```js
@@ -6883,6 +7131,18 @@ import { builtinAOContext } from 'three/tsl';
 
 // Modulate global ambient occlusion and shadow for the material
 myPass.contextNode = builtinAOContext( screenSpaceAO ).builtinShadowContext( screenSpaceShadow, dirLight );
+```
+
+```js
+import { builtinIndirectDiffuseContext, builtinIndirectSpecularContext, vec4, screenUV } from 'three/tsl';
+
+// SSGI: irradiance in RGB, the coverage of the AO in alpha
+const giContext = builtinIndirectDiffuseContext( vec4( gi.sample( screenUV ).rgb.mul( Math.PI ), ao.sample( screenUV ).r.oneMinus() ) );
+
+// SSR: reflected radiance in RGB, the coverage of the hits in alpha
+const ssrContext = builtinIndirectSpecularContext( ssr.sample( screenUV ) );
+
+beautyPass.contextNode = giContext;
 ```
 
 ## Override Node
@@ -7765,7 +8025,6 @@ The following documentation pages are available in markdown format at `https://t
 - [Earcut](https://threejs.org/docs/pages/Earcut.html.md)
 - [EdgeSplitModifier](https://threejs.org/docs/pages/EdgeSplitModifier.html.md)
 - [EffectComposer](https://threejs.org/docs/pages/EffectComposer.html.md)
-- [EnvMapCDFGenerator](https://threejs.org/docs/pages/EnvMapCDFGenerator.html.md)
 - [EventDispatcher](https://threejs.org/docs/pages/EventDispatcher.html.md)
 - [FaceFrame](https://threejs.org/docs/pages/FaceFrame.html.md)
 - [FigureEightPolynomialKnot](https://threejs.org/docs/pages/FigureEightPolynomialKnot.html.md)
@@ -7784,15 +8043,18 @@ The following documentation pages are available in markdown format at `https://t
 - [GLTFExporter](https://threejs.org/docs/pages/GLTFExporter.html.md)
 - [GLTFGaussianSplatLoaderExtension](https://threejs.org/docs/pages/GLTFGaussianSplatLoaderExtension.html.md)
 - [GPUComputationRenderer](https://threejs.org/docs/pages/GPUComputationRenderer.html.md)
+- [GPUTimer](https://threejs.org/docs/pages/GPUTimer.html.md)
 - [GaussianSplat](https://threejs.org/docs/pages/GaussianSplat.html.md)
 - [GrannyKnot](https://threejs.org/docs/pages/GrannyKnot.html.md)
 - [GroundedSkybox](https://threejs.org/docs/pages/GroundedSkybox.html.md)
 - [Group](https://threejs.org/docs/pages/Group.html.md)
+- [GutterFillGenerator](https://threejs.org/docs/pages/GutterFillGenerator.html.md)
 - [Gyroscope](https://threejs.org/docs/pages/Gyroscope.html.md)
 - [HTMLMesh](https://threejs.org/docs/pages/HTMLMesh.html.md)
 - [HydrantGenerator](https://threejs.org/docs/pages/HydrantGenerator.html.md)
 - [ImageUtils](https://threejs.org/docs/pages/ImageUtils.html.md)
-- [ImportanceSampledEnvironment](https://threejs.org/docs/pages/ImportanceSampledEnvironment.html.md)
+- [Impostor](https://threejs.org/docs/pages/Impostor.html.md)
+- [ImpostorAtlas](https://threejs.org/docs/pages/ImpostorAtlas.html.md)
 - [ImprovedNoise](https://threejs.org/docs/pages/ImprovedNoise.html.md)
 - [IndirectStorageBufferAttribute](https://threejs.org/docs/pages/IndirectStorageBufferAttribute.html.md)
 - [Info](https://threejs.org/docs/pages/Info.html.md)
@@ -7824,6 +8086,7 @@ The following documentation pages are available in markdown format at `https://t
 - [LightProbeGenerator](https://threejs.org/docs/pages/LightProbeGenerator.html.md)
 - [LightProbeGrid](https://threejs.org/docs/pages/LightProbeGrid.html.md)
 - [LightProbeGridHelperWebGL](https://threejs.org/docs/pages/LightProbeGridHelperWebGL.html.md)
+- [LightProbeGridVoxelBaker](https://threejs.org/docs/pages/LightProbeGridVoxelBaker.html.md)
 - [LightProbeGridWebGL](https://threejs.org/docs/pages/LightProbeGridWebGL.html.md)
 - [LightShadow](https://threejs.org/docs/pages/LightShadow.html.md)
 - [LightingModel](https://threejs.org/docs/pages/LightingModel.html.md)
@@ -7836,6 +8099,7 @@ The following documentation pages are available in markdown format at `https://t
 - [LinearInterpolant](https://threejs.org/docs/pages/LinearInterpolant.html.md)
 - [LoaderUtils](https://threejs.org/docs/pages/LoaderUtils.html.md)
 - [LoadingManager](https://threejs.org/docs/pages/LoadingManager.html.md)
+- [LoadingScreen](https://threejs.org/docs/pages/LoadingScreen.html.md)
 - [Lut](https://threejs.org/docs/pages/Lut.html.md)
 - [MD2Character](https://threejs.org/docs/pages/MD2Character.html.md)
 - [MD2CharacterComplex](https://threejs.org/docs/pages/MD2CharacterComplex.html.md)
@@ -7879,7 +8143,7 @@ The following documentation pages are available in markdown format at `https://t
 - [PointLightShadow](https://threejs.org/docs/pages/PointLightShadow.html.md)
 - [Points](https://threejs.org/docs/pages/Points.html.md)
 - [PostProcessing](https://threejs.org/docs/pages/PostProcessing.html.md)
-- [ProgressiveLightMap](https://threejs.org/docs/pages/ProgressiveLightMap.html.md)
+- [PrefixSum](https://threejs.org/docs/pages/PrefixSum.html.md)
 - [Projector](https://threejs.org/docs/pages/Projector.html.md)
 - [PropertyBinding](https://threejs.org/docs/pages/PropertyBinding.html.md)
 - [PropertyMixer](https://threejs.org/docs/pages/PropertyMixer.html.md)
@@ -7889,7 +8153,6 @@ The following documentation pages are available in markdown format at `https://t
 - [RectAreaLightTexturesLib](https://threejs.org/docs/pages/RectAreaLightTexturesLib.html.md)
 - [RectAreaLightUniformsLib](https://threejs.org/docs/pages/RectAreaLightUniformsLib.html.md)
 - [Reflector](https://threejs.org/docs/pages/Reflector.html.md)
-- [Refractor](https://threejs.org/docs/pages/Refractor.html.md)
 - [RenderPipeline](https://threejs.org/docs/pages/RenderPipeline.html.md)
 - [RenderTarget](https://threejs.org/docs/pages/RenderTarget.html.md)
 - [RenderTarget3D](https://threejs.org/docs/pages/RenderTarget3D.html.md)
@@ -7902,6 +8165,7 @@ The following documentation pages are available in markdown format at `https://t
 - [Scene](https://threejs.org/docs/pages/Scene.html.md)
 - [SceneOptimizer](https://threejs.org/docs/pages/SceneOptimizer.html.md)
 - [Sculptor](https://threejs.org/docs/pages/Sculptor.html.md)
+- [SeamStitchGenerator](https://threejs.org/docs/pages/SeamStitchGenerator.html.md)
 - [SelectionBox](https://threejs.org/docs/pages/SelectionBox.html.md)
 - [ShadowMapViewer](https://threejs.org/docs/pages/ShadowMapViewer.html.md)
 - [ShadowMaskModel](https://threejs.org/docs/pages/ShadowMaskModel.html.md)
@@ -8256,6 +8520,7 @@ The following documentation pages are available in markdown format at `https://t
 - [QuaternionKeyframeTrack](https://threejs.org/docs/pages/QuaternionKeyframeTrack.html.md)
 - [QuaternionLinearInterpolant](https://threejs.org/docs/pages/QuaternionLinearInterpolant.html.md)
 - [Ray](https://threejs.org/docs/pages/Ray.html.md)
+- [RayTracedRadiosity](https://threejs.org/docs/pages/RayTracedRadiosity.html.md)
 - [Raycaster](https://threejs.org/docs/pages/Raycaster.html.md)
 - [Sphere](https://threejs.org/docs/pages/Sphere.html.md)
 - [Triangle](https://threejs.org/docs/pages/Triangle.html.md)
@@ -8304,7 +8569,6 @@ The following documentation pages are available in markdown format at `https://t
 - [DotScreenPass](https://threejs.org/docs/pages/DotScreenPass.html.md)
 - [FXAAPass](https://threejs.org/docs/pages/FXAAPass.html.md)
 - [FilmPass](https://threejs.org/docs/pages/FilmPass.html.md)
-- [GTAOPass](https://threejs.org/docs/pages/GTAOPass.html.md)
 - [GlitchPass](https://threejs.org/docs/pages/GlitchPass.html.md)
 - [HalftonePass](https://threejs.org/docs/pages/HalftonePass.html.md)
 - [LUTPass](https://threejs.org/docs/pages/LUTPass.html.md)
@@ -8316,22 +8580,16 @@ The following documentation pages are available in markdown format at `https://t
 - [Pass](https://threejs.org/docs/pages/Pass.html.md)
 - [PassNode](https://threejs.org/docs/pages/PassNode.html.md)
 - [PixelationPassNode](https://threejs.org/docs/pages/PixelationPassNode.html.md)
-- [ReflectorForSSRPass](https://threejs.org/docs/pages/ReflectorForSSRPass.html.md)
 - [RenderPass](https://threejs.org/docs/pages/RenderPass.html.md)
 - [RenderPixelatedPass](https://threejs.org/docs/pages/RenderPixelatedPass.html.md)
 - [RenderTransitionPass](https://threejs.org/docs/pages/RenderTransitionPass.html.md)
 - [RetroPassNode](https://threejs.org/docs/pages/RetroPassNode.html.md)
-- [SAOPass](https://threejs.org/docs/pages/SAOPass.html.md)
 - [SMAAPass](https://threejs.org/docs/pages/SMAAPass.html.md)
 - [SSAAPassNode](https://threejs.org/docs/pages/SSAAPassNode.html.md)
 - [SSAARenderPass](https://threejs.org/docs/pages/SSAARenderPass.html.md)
-- [SSAOPass](https://threejs.org/docs/pages/SSAOPass.html.md)
-- [SSRPass](https://threejs.org/docs/pages/SSRPass.html.md)
-- [SavePass](https://threejs.org/docs/pages/SavePass.html.md)
 - [ShaderPass](https://threejs.org/docs/pages/ShaderPass.html.md)
 - [StereoCompositePassNode](https://threejs.org/docs/pages/StereoCompositePassNode.html.md)
 - [StereoPassNode](https://threejs.org/docs/pages/StereoPassNode.html.md)
-- [TAARenderPass](https://threejs.org/docs/pages/TAARenderPass.html.md)
 - [TexturePass](https://threejs.org/docs/pages/TexturePass.html.md)
 - [ToonOutlinePassNode](https://threejs.org/docs/pages/ToonOutlinePassNode.html.md)
 - [UnrealBloomPass](https://threejs.org/docs/pages/UnrealBloomPass.html.md)
@@ -8374,6 +8632,7 @@ The following documentation pages are available in markdown format at `https://t
 - [ConvertNode](https://threejs.org/docs/pages/ConvertNode.html.md)
 - [CubeMapNode](https://threejs.org/docs/pages/CubeMapNode.html.md)
 - [CubeTextureNode](https://threejs.org/docs/pages/CubeTextureNode.html.md)
+- [DeferredNode](https://threejs.org/docs/pages/DeferredNode.html.md)
 - [DenoiseNode](https://threejs.org/docs/pages/DenoiseNode.html.md)
 - [DepthOfFieldNode](https://threejs.org/docs/pages/DepthOfFieldNode.html.md)
 - [DirectionalLightDataNode](https://threejs.org/docs/pages/DirectionalLightDataNode.html.md)
@@ -8443,11 +8702,11 @@ The following documentation pages are available in markdown format at `https://t
 - [RecurrentDenoiseNode](https://threejs.org/docs/pages/RecurrentDenoiseNode.html.md)
 - [ReferenceAttributeNode](https://threejs.org/docs/pages/ReferenceAttributeNode.html.md)
 - [ReferenceBaseNode](https://threejs.org/docs/pages/ReferenceBaseNode.html.md)
-- [ReferenceElementNode](https://threejs.org/docs/pages/ReferenceElementNode.html.md)
 - [ReferenceNode](https://threejs.org/docs/pages/ReferenceNode.html.md)
 - [ReflectorNode](https://threejs.org/docs/pages/ReflectorNode.html.md)
 - [RenderOutputNode](https://threejs.org/docs/pages/RenderOutputNode.html.md)
 - [RendererReferenceNode](https://threejs.org/docs/pages/RendererReferenceNode.html.md)
+- [ReprojectedBeautyNode](https://threejs.org/docs/pages/ReprojectedBeautyNode.html.md)
 - [RotateNode](https://threejs.org/docs/pages/RotateNode.html.md)
 - [SMAANode](https://threejs.org/docs/pages/SMAANode.html.md)
 - [SSAONode](https://threejs.org/docs/pages/SSAONode.html.md)
@@ -8455,18 +8714,18 @@ The following documentation pages are available in markdown format at `https://t
 - [SSRNode](https://threejs.org/docs/pages/SSRNode.html.md)
 - [SSSNode](https://threejs.org/docs/pages/SSSNode.html.md)
 - [SampleNode](https://threejs.org/docs/pages/SampleNode.html.md)
-- [ScreenNode](https://threejs.org/docs/pages/ScreenNode.html.md)
 - [SetNode](https://threejs.org/docs/pages/SetNode.html.md)
 - [ShadowBaseNode](https://threejs.org/docs/pages/ShadowBaseNode.html.md)
 - [ShadowNode](https://threejs.org/docs/pages/ShadowNode.html.md)
 - [SharpenNode](https://threejs.org/docs/pages/SharpenNode.html.md)
+- [SkyNode](https://threejs.org/docs/pages/SkyNode.html.md)
 - [SobelOperatorNode](https://threejs.org/docs/pages/SobelOperatorNode.html.md)
 - [SplitNode](https://threejs.org/docs/pages/SplitNode.html.md)
 - [SpotLightDataNode](https://threejs.org/docs/pages/SpotLightDataNode.html.md)
 - [SpotLightNode](https://threejs.org/docs/pages/SpotLightNode.html.md)
 - [StackNode](https://threejs.org/docs/pages/StackNode.html.md)
-- [StorageArrayElementNode](https://threejs.org/docs/pages/StorageArrayElementNode.html.md)
 - [StorageBufferNode](https://threejs.org/docs/pages/StorageBufferNode.html.md)
+- [StorageStructNode](https://threejs.org/docs/pages/StorageStructNode.html.md)
 - [StorageTexture3DNode](https://threejs.org/docs/pages/StorageTexture3DNode.html.md)
 - [StorageTextureNode](https://threejs.org/docs/pages/StorageTextureNode.html.md)
 - [StructNode](https://threejs.org/docs/pages/StructNode.html.md)
@@ -8485,7 +8744,6 @@ The following documentation pages are available in markdown format at `https://t
 - [TileShadowNode](https://threejs.org/docs/pages/TileShadowNode.html.md)
 - [ToneMappingNode](https://threejs.org/docs/pages/ToneMappingNode.html.md)
 - [TransitionNode](https://threejs.org/docs/pages/TransitionNode.html.md)
-- [UniformArrayElementNode](https://threejs.org/docs/pages/UniformArrayElementNode.html.md)
 - [UniformArrayNode](https://threejs.org/docs/pages/UniformArrayNode.html.md)
 - [UniformGroupNode](https://threejs.org/docs/pages/UniformGroupNode.html.md)
 - [UniformNode](https://threejs.org/docs/pages/UniformNode.html.md)
@@ -8500,7 +8758,6 @@ The following documentation pages are available in markdown format at `https://t
 - [ViewportDepthTextureNode](https://threejs.org/docs/pages/ViewportDepthTextureNode.html.md)
 - [ViewportSharedTextureNode](https://threejs.org/docs/pages/ViewportSharedTextureNode.html.md)
 - [ViewportTextureNode](https://threejs.org/docs/pages/ViewportTextureNode.html.md)
-- [WorkgroupInfoElementNode](https://threejs.org/docs/pages/WorkgroupInfoElementNode.html.md)
 - [WorkgroupInfoNode](https://threejs.org/docs/pages/WorkgroupInfoNode.html.md)
 
 ### WebXR
@@ -8520,12 +8777,9 @@ The following documentation pages are available in markdown format at `https://t
 
 ### Shader Modules
 
-- [module-ACESFilmicToneMappingShader](https://threejs.org/docs/pages/module-ACESFilmicToneMappingShader.html.md)
 - [module-AfterimageShader](https://threejs.org/docs/pages/module-AfterimageShader.html.md)
-- [module-BasicShader](https://threejs.org/docs/pages/module-BasicShader.html.md)
 - [module-Bayer](https://threejs.org/docs/pages/module-Bayer.html.md)
 - [module-BleachBypassShader](https://threejs.org/docs/pages/module-BleachBypassShader.html.md)
-- [module-BlendShader](https://threejs.org/docs/pages/module-BlendShader.html.md)
 - [module-BokehShader](https://threejs.org/docs/pages/module-BokehShader.html.md)
 - [module-BokehShader2](https://threejs.org/docs/pages/module-BokehShader2.html.md)
 - [module-BrightnessContrastShader](https://threejs.org/docs/pages/module-BrightnessContrastShader.html.md)
@@ -8538,24 +8792,20 @@ The following documentation pages are available in markdown format at `https://t
 - [module-ColorifyShader](https://threejs.org/docs/pages/module-ColorifyShader.html.md)
 - [module-ConvolutionShader](https://threejs.org/docs/pages/module-ConvolutionShader.html.md)
 - [module-CopyShader](https://threejs.org/docs/pages/module-CopyShader.html.md)
-- [module-DOFMipMapShader](https://threejs.org/docs/pages/module-DOFMipMapShader.html.md)
-- [module-DepthLimitedBlurShader](https://threejs.org/docs/pages/module-DepthLimitedBlurShader.html.md)
 - [module-DigitalGlitch](https://threejs.org/docs/pages/module-DigitalGlitch.html.md)
 - [module-DotScreenShader](https://threejs.org/docs/pages/module-DotScreenShader.html.md)
-- [module-ExposureShader](https://threejs.org/docs/pages/module-ExposureShader.html.md)
 - [module-FXAAShader](https://threejs.org/docs/pages/module-FXAAShader.html.md)
 - [module-FilmShader](https://threejs.org/docs/pages/module-FilmShader.html.md)
 - [module-FocusShader](https://threejs.org/docs/pages/module-FocusShader.html.md)
-- [module-FreiChenShader](https://threejs.org/docs/pages/module-FreiChenShader.html.md)
-- [module-GTAOShader](https://threejs.org/docs/pages/module-GTAOShader.html.md)
-- [module-GammaCorrectionShader](https://threejs.org/docs/pages/module-GammaCorrectionShader.html.md)
 - [module-GeometryCompressionUtils](https://threejs.org/docs/pages/module-GeometryCompressionUtils.html.md)
 - [module-GeometryUtils](https://threejs.org/docs/pages/module-GeometryUtils.html.md)
 - [module-GroundedSkybox](https://threejs.org/docs/pages/module-GroundedSkybox.html.md)
 - [module-HalftoneShader](https://threejs.org/docs/pages/module-HalftoneShader.html.md)
+- [module-Halton](https://threejs.org/docs/pages/module-Halton.html.md)
 - [module-HorizontalBlurShader](https://threejs.org/docs/pages/module-HorizontalBlurShader.html.md)
 - [module-HorizontalTiltShiftShader](https://threejs.org/docs/pages/module-HorizontalTiltShiftShader.html.md)
 - [module-HueSaturationShader](https://threejs.org/docs/pages/module-HueSaturationShader.html.md)
+- [module-ImpostorUtils](https://threejs.org/docs/pages/module-ImpostorUtils.html.md)
 - [module-Interpolations](https://threejs.org/docs/pages/module-Interpolations.html.md)
 - [module-KaleidoShader](https://threejs.org/docs/pages/module-KaleidoShader.html.md)
 - [module-LuminosityHighPassShader](https://threejs.org/docs/pages/module-LuminosityHighPassShader.html.md)
@@ -8563,34 +8813,28 @@ The following documentation pages are available in markdown format at `https://t
 - [module-MeshletGeometryUtils](https://threejs.org/docs/pages/module-MeshletGeometryUtils.html.md)
 - [module-MirrorShader](https://threejs.org/docs/pages/module-MirrorShader.html.md)
 - [module-NURBSUtils](https://threejs.org/docs/pages/module-NURBSUtils.html.md)
-- [module-NormalMapShader](https://threejs.org/docs/pages/module-NormalMapShader.html.md)
 - [module-OutputShader](https://threejs.org/docs/pages/module-OutputShader.html.md)
 - [module-ParametricFunctions](https://threejs.org/docs/pages/module-ParametricFunctions.html.md)
-- [module-PoissonDenoiseShader](https://threejs.org/docs/pages/module-PoissonDenoiseShader.html.md)
 - [module-RGBShiftShader](https://threejs.org/docs/pages/module-RGBShiftShader.html.md)
 - [module-Raymarching](https://threejs.org/docs/pages/module-Raymarching.html.md)
-- [module-SAOShader](https://threejs.org/docs/pages/module-SAOShader.html.md)
 - [module-SMAAShader](https://threejs.org/docs/pages/module-SMAAShader.html.md)
-- [module-SSAOShader](https://threejs.org/docs/pages/module-SSAOShader.html.md)
-- [module-SSRShader](https://threejs.org/docs/pages/module-SSRShader.html.md)
 - [module-SceneUtils](https://threejs.org/docs/pages/module-SceneUtils.html.md)
 - [module-SepiaShader](https://threejs.org/docs/pages/module-SepiaShader.html.md)
 - [module-SkeletonUtils](https://threejs.org/docs/pages/module-SkeletonUtils.html.md)
 - [module-SobelOperatorShader](https://threejs.org/docs/pages/module-SobelOperatorShader.html.md)
 - [module-SoftParticles](https://threejs.org/docs/pages/module-SoftParticles.html.md)
 - [module-SortUtils](https://threejs.org/docs/pages/module-SortUtils.html.md)
-- [module-SubsurfaceScatteringShader](https://threejs.org/docs/pages/module-SubsurfaceScatteringShader.html.md)
+- [module-TechnicolorShader](https://threejs.org/docs/pages/module-TechnicolorShader.html.md)
 - [module-Text2D](https://threejs.org/docs/pages/module-Text2D.html.md)
+- [module-ToonShader](https://threejs.org/docs/pages/module-ToonShader.html.md)
 - [module-TriangleBlurShader](https://threejs.org/docs/pages/module-TriangleBlurShader.html.md)
 - [module-UVsDebug](https://threejs.org/docs/pages/module-UVsDebug.html.md)
 - [module-UniformsUtils](https://threejs.org/docs/pages/module-UniformsUtils.html.md)
-- [module-UnpackDepthRGBAShader](https://threejs.org/docs/pages/module-UnpackDepthRGBAShader.html.md)
 - [module-VelocityShader](https://threejs.org/docs/pages/module-VelocityShader.html.md)
 - [module-VerticalBlurShader](https://threejs.org/docs/pages/module-VerticalBlurShader.html.md)
 - [module-VerticalTiltShiftShader](https://threejs.org/docs/pages/module-VerticalTiltShiftShader.html.md)
 - [module-VignetteShader](https://threejs.org/docs/pages/module-VignetteShader.html.md)
 - [module-VolumeShader](https://threejs.org/docs/pages/module-VolumeShader.html.md)
 - [module-VoronoiNoise](https://threejs.org/docs/pages/module-VoronoiNoise.html.md)
-- [module-WaterRefractionShader](https://threejs.org/docs/pages/module-WaterRefractionShader.html.md)
 - [module-WebGLTextureUtils](https://threejs.org/docs/pages/module-WebGLTextureUtils.html.md)
 - [module-WebGPUTextureUtils](https://threejs.org/docs/pages/module-WebGPUTextureUtils.html.md)

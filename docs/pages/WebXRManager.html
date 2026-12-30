@@ -87,7 +87,7 @@ sub camera (e.g. the left eye in a stereo setup).</p>
 					<h3 class="name name-method" id="getCameraTexture" translate="no">.<a href="#getCameraTexture">getCameraTexture</a><span class="signature">( xrCamera : <span class="param-type">XRCamera</span> )</span><span class="type-signature"> : <a href="Texture.html">Texture</a></span> </h3>
 					<div class="method">
 						<div class="description">
-							<p>Retrieves an opaque texture from the view-aligned XRCamera.
+							<p>Retrieves an opaque texture from the view-aligned <code>XRCamera</code> (e.g. <code>view.camera</code> of an <code>XRView</code>).
 Only available during the current animation loop.</p>
 						</div>
 						<table class="params">
@@ -133,8 +133,8 @@ tasks like UI interaction.</p>
 					<div class="method">
 						<div class="description">
 							<p>Returns a group representing the <code>grip</code> space of the XR controller.
-Use this space for visualizing 3D objects that support the user in pointing
-tasks like UI interaction.</p>
+Use this space for visualizing 3D objects held in the user's hand, like
+a model of the controller.</p>
 <p>Note: If you want to show something in the user's hand AND offer a
 pointing ray at the same time, you'll want to attached the handheld object
 to the group returned by <code>getControllerGrip()</code> and the ray to the
@@ -165,7 +165,7 @@ controller.</p>
 <p>See <a href="WebXRDepthSensing.html#getMesh">WebXRDepthSensing#getMesh</a>.</p>
 						</div>
 						<dl class="details">
-							<dt class="tag-returns"><strong>Returns:</strong> The depth sensing mesh.</dt>
+							<dt class="tag-returns"><strong>Returns:</strong> The depth sensing mesh. Returns <code>null</code> if depth sensing is not available.</dt>
 						</dl>
 					</div>
 					<h3 class="name name-method" id="getDepthTexture" translate="no">.<a href="#getDepthTexture">getDepthTexture</a><span class="signature">()</span><span class="type-signature"> : <a href="Texture.html">Texture</a></span> </h3>
@@ -209,8 +209,8 @@ controller.</p>
 					<div class="method">
 						<div class="description">
 							<p>Returns a group representing the <code>hand</code> space of the XR controller.
-Use this space for visualizing 3D objects that support the user in pointing
-tasks like UI interaction.</p>
+Use this space for visualizing the user's tracked hand. The group's <code>joints</code>
+property holds a group for each hand joint.</p>
 						</div>
 						<table class="params">
 							<tbody>

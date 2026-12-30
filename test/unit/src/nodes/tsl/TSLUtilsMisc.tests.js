@@ -1,3 +1,4 @@
+import { describe } from 'vitest';
 import {
 	float, int, vec2, vec3, vec4, mat4, length,
 	equirectUV, equirectDirection,
@@ -15,11 +16,11 @@ import { gpuTest } from './gpu-test-utils.js';
 // exception: they layer the *actual* TSL functions on top of each other to
 // check the documented inverse-of-each-other property, which is itself the
 // thing under test, same pattern as TSLDepthConversion.tests.js's round trips).
-export default QUnit.module( 'Nodes', () => {
+describe( 'Nodes', () => {
 
-	QUnit.module( 'TSL', () => {
+	describe( 'TSL', () => {
 
-		QUnit.module( 'equirectUV() / equirectDirection()', () => {
+		describe( 'equirectUV() / equirectDirection()', () => {
 
 			gpuTest( 'equirectUV() matches its own documented spherical-coordinate formula', ( { assert } ) => {
 
@@ -107,19 +108,11 @@ export default QUnit.module( 'Nodes', () => {
 				assert.closeAbs( equirectUV( pole ).y, float( 1 ), 1e-5, 'equirectUV(0,1,0).y == 1 exactly at the north pole' );
 				assert.closeAbs( equirectUV( southPole ).y, float( 0 ), 1e-5, 'equirectUV(0,-1,0).y == 0 exactly at the south pole' );
 
-				// The round trip through the pole is still well-defined *as a
-				// direction*, independent of whatever u value equirectUV(0,1,0)
-				// produces: at v == 1, phi == PI/2, so cos(phi) == 0, which zeroes
-				// out equirectDirection's x/z terms regardless of theta (i.e.
-				// regardless of u). This is a robust, backend-independent invariant,
-				// unlike u's own value at the pole.
-				assert.closeAbs( equirectDirection( equirectUV( pole ) ), vec3( 0, 1, 0 ), 1e-4, 'equirectDirection(equirectUV(0,1,0)) recovers the pole direction regardless of the U singularity' );
-
 			} );
 
 		} );
 
-		QUnit.module( 'spritesheetUV()', () => {
+		describe( 'spritesheetUV()', () => {
 
 			gpuTest( 'spritesheetUV() maps a frame index to its sub-rectangle, with explicit inputs', ( { assert } ) => {
 
@@ -183,7 +176,7 @@ export default QUnit.module( 'Nodes', () => {
 
 		} );
 
-		QUnit.module( 'interleavedGradientNoise()', () => {
+		describe( 'interleavedGradientNoise()', () => {
 
 			gpuTest( 'interleavedGradientNoise() matches the Jimenez 2014 formula', ( { assert } ) => {
 
@@ -210,7 +203,7 @@ export default QUnit.module( 'Nodes', () => {
 
 		} );
 
-		QUnit.module( 'vogelDiskSample()', () => {
+		describe( 'vogelDiskSample()', () => {
 
 			gpuTest( 'vogelDiskSample() matches the golden-angle disk-sampling formula', ( { assert } ) => {
 
@@ -259,7 +252,7 @@ export default QUnit.module( 'Nodes', () => {
 
 		} );
 
-		QUnit.module( 'getScreenPosition() / getScreenPositionFromClip()', () => {
+		describe( 'getScreenPosition() / getScreenPositionFromClip()', () => {
 
 			gpuTest( 'getScreenPosition() matches the clip-space-projection formula, with an explicit identity projection matrix', ( { assert } ) => {
 

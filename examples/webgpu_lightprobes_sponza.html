@@ -22,8 +22,6 @@
 			<small>Position-dependent diffuse global illumination in Sponza. WASD to move, mouse to look.</small>
 		</div>
 
-		<progress id="progressBar" value="0" max="100" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)"></progress>
-
 		<script type="importmap">
 			{
 				"imports": {
@@ -43,9 +41,11 @@
 			import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 			import { FirstPersonControls } from 'three/addons/controls/FirstPersonControls.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
+			import { LoadingScreen } from 'three/addons/misc/LoadingScreen.js';
 			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 			import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 			import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
+			import { LightProbeGridVoxelBaker } from 'three/addons/lighting/LightProbeGridVoxelBaker.js';
 			import { LightProbeGridHelper } from 'three/addons/helpers/LightProbeGridHelper.js';
 			import { MeshletDrawingPipeline } from 'three/addons/pipelines/MeshletDrawingPipeline.js';
 
@@ -53,30 +53,25 @@
 			const SAMPLE_ASSETS_BASE_URL = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/';
 
 			let camera, scene, renderer, controls, timer;
-			let probes = null, probesHelper = null;
-			let probeFar, bakeIndex = 0, bakePass = 0;
-			let modelSize = null;
+			let model = null, probes = null, probeBaker = null, probesHelper = null;
 			let sunLight = null, sky = null;
 			let pipelines;
-
-			const _box = new THREE.Box3();
-			const _size = new THREE.Vector3();
 
 			const params = {
 				pipeline: 'Meshlet',
 				enabled: true,
 				showProbes: false,
-				probeSize: 0.2,
+				probeSize: 0.1,
 				boundsX: - 0.5,
 				boundsY: 6,
 				boundsZ: - 0.3,
 				sizeX: 23.3,
 				sizeY: 12.8,
 				sizeZ: 10.5,
-				countX: 10,
-				countY: 7,
-				countZ: 7,
-				bounces: 1,
+				countX: 24,
+				countY: 14,
+				countZ: 12,
+				bounces: 2,
 				lightAzimuth: - 75,
 				lightElevation: 60,
 				lightIntensity: 100.0,
@@ -113,6 +108,10 @@
 				renderer.toneMapping = THREE.ACESFilmicToneMapping;
 				renderer.toneMappingExposure = 1.0;
 				renderer.inspector = new Inspector();
+
+				const loadingScreen = new LoadingScreen( renderer );
+				loadingScreen.show();
+
 				document.body.appendChild( renderer.domElement );
 
 				// the clusters of the objects are culled and drawn on the GPU, also in the cubemap captures of the probes
@@ -126,25 +125,10 @@
 				controls.movementSpeed = 2.0;
 				controls.lookSpeed = 0.2;
 
-				const progressBar = document.getElementById( 'progressBar' );
-
-				const manager = new THREE.LoadingManager();
-				manager.onProgress = function ( url, loaded, total ) {
-
-					progressBar.value = loaded / total * 100;
-
-				};
-
-				manager.onLoad = function () {
-
-					progressBar.remove();
-
-				};
-
-				const loader = new GLTFLoader( manager );
+				const loader = new GLTFLoader();
 				const modelURL = await getSponzaModelURL();
 				const gltf = await loader.loadAsync( modelURL );
-				const model = gltf.scene;
+				model = gltf.scene;
 				const embeddedLights = [];
 
 				model.traverse( ( child ) => {
@@ -169,10 +153,6 @@
 				}
 
 				scene.add( model );
-
-				_box.setFromObject( model );
-				modelSize = _box.getSize( _size ).clone();
-				probeFar = Math.max( modelSize.x, modelSize.y, modelSize.z ) * 2.0;
 
 				sunLight = new SunLight( 0xfff2dc, 100.0 );
 				sunLight.castShadow = true;
@@ -277,6 +257,13 @@
 
 				}
 
+				if ( probeBaker ) {
+
+					probeBaker.dispose();
+					probeBaker = null;
+
+				}
+
 				if ( probes ) {
 
 					scene.remove( probes );
@@ -292,62 +279,27 @@
 				probes.visible = params.enabled;
 				scene.add( probes );
 
+				probeBaker = new LightProbeGridVoxelBaker( probes, {
+					voxelSize: 0.2,
+					bounces: params.bounces,
+					seeds: [[ params.boundsX, 4.0, params.boundsZ ]]
+				} );
+				probeBaker.voxelizeScene( model );
+
+				probesHelper = new LightProbeGridHelper( probes, params.probeSize );
+				probesHelper.visible = params.showProbes;
+				scene.add( probesHelper );
+
 				resetProbeBake();
 
 			}
 
 			function resetProbeBake() {
 
-				bakeIndex = 0;
-				bakePass = 0;
+				if ( ! probeBaker ) return;
 
-			}
-
-			function updateProbes() {
-
-				if ( probes === null || bakePass > params.bounces ) return;
-
-				const resolution = probes.resolution;
-				const totalProbes = resolution.x * resolution.y * resolution.z;
-				const count = Math.min( 16, totalProbes - bakeIndex );
-
-				// Keep the helper spheres out of the cubemap captures.
-				if ( probesHelper ) probesHelper.visible = false;
-
-				try {
-
-					// Publish a few probes per frame, finishing each pass before the next bounce.
-					probes.bake( renderer, scene, {
-						cubemapSize: 32,
-						near: 0.05,
-						far: probeFar,
-						start: bakeIndex,
-						count,
-						pass: bakePass
-					} );
-
-				} finally {
-
-					if ( probesHelper ) probesHelper.visible = params.showProbes;
-
-				}
-
-				if ( probesHelper === null ) {
-
-					probesHelper = new LightProbeGridHelper( probes, params.probeSize );
-					probesHelper.visible = params.showProbes;
-					scene.add( probesHelper );
-
-				}
-
-				bakeIndex += count;
-
-				if ( bakeIndex === totalProbes ) {
-
-					bakeIndex = 0;
-					bakePass ++;
-
-				}
+				probeBaker.bounces = params.bounces;
+				probeBaker.startBake( renderer, scene );
 
 			}
 
@@ -399,7 +351,7 @@
 
 				timer.update( timestamp );
 				controls.update( timer.getDelta() );
-				updateProbes();
+				if ( probeBaker ) probeBaker.step( renderer );
 				renderer.render( scene, camera );
 
 			}

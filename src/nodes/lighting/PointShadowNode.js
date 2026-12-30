@@ -177,7 +177,7 @@ const pointShadowFilter = /*@__PURE__*/ Fn( ( { filterFn, depthTexture, shadowCo
 		const dp = getDepth( viewZ.div( distance ) );
 
 		// percentage-closer filtering using cube texture sampling
-		result.assign( filterFn( { depthTexture, bd3D, dp, distance, shadow } ) );
+		result.assign( ( builder.context.shadowFilter || filterFn )( { depthTexture, bd3D, dp, distance, shadow } ) );
 
 	} );
 
