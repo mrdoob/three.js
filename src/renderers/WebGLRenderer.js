@@ -372,15 +372,21 @@ class WebGLRenderer {
 
 		function updateCurrentViewport() {
 
-			_currentViewport.copy( _viewport ).multiplyScalar( getTargetPixelRatio() );
+			const pixelRatio = getTargetPixelRatio();
 
-			if ( _viewport.x === 0 && _viewport.y === 0 && _viewport.z === _width && _viewport.w === _height ) {
+			_currentViewport.copy( _viewport ).multiplyScalar( pixelRatio ).round();
 
-				_currentViewport.floor();
+			// the drawing buffer size uses floor(), so viewports inside the canvas must not round past it
 
-			} else {
+			if ( _viewport.x + _viewport.z <= _width ) {
 
-				_currentViewport.round();
+				_currentViewport.z = Math.min( _currentViewport.z, Math.floor( _width * pixelRatio ) - _currentViewport.x );
+
+			}
+
+			if ( _viewport.y + _viewport.w <= _height ) {
+
+				_currentViewport.w = Math.min( _currentViewport.w, Math.floor( _height * pixelRatio ) - _currentViewport.y );
 
 			}
 
