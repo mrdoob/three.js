@@ -68,6 +68,20 @@ class ConvertNode extends Node {
 
 	}
 
+	setup( builder ) {
+
+		// the sampler has to be requested before the binding of the texture is generated
+
+		if ( this.node.isTextureNode === true && /^sampler/.test( this.convertTo ) ) {
+
+			builder.addSamplerNode( this.node );
+
+		}
+
+		return super.setup( builder );
+
+	}
+
 	serialize( data ) {
 
 		super.serialize( data );

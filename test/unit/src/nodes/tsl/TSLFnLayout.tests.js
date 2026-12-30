@@ -1,6 +1,6 @@
 import { describe } from 'vitest';
 
-import { Fn, float, glslFn, texture, uniform, vec2, wgslFn } from 'three/tsl';
+import { Fn, float, glslFn, sampler, texture, uniform, vec2, wgslFn } from 'three/tsl';
 import { DataTexture } from '../../../../../src/textures/DataTexture.js';
 import { gpuTest } from './gpu-test-utils.js';
 
@@ -37,6 +37,21 @@ const callNative = Fn( ( [ x ], builder ) => {
 
 }, { x: 'float', return: 'float' } );
 
+// lookup uses NearestFilter, the default of data textures
+
+const sampleNativeWGSL = wgslFn( 'fn sampleNative( map : texture_2d<f32>, mapSampler : sampler, p : vec2f ) -> f32 { return textureSampleLevel( map, mapSampler, p, 0.0 ).x; }' );
+const sampleNativeGLSL = glslFn( 'float sampleNative( sampler2D map, vec2 p ) { return textureLod( map, p, 0.0 ).x; }' );
+
+const callSampleNative = Fn( ( [ p ], builder ) => {
+
+	const map = texture( lookup );
+
+	if ( builder.renderer.backend.isWebGPUBackend !== true ) return sampleNativeGLSL( { map, p } );
+
+	return sampleNativeWGSL( { map, mapSampler: sampler( map ), p } );
+
+} );
+
 describe( 'Nodes', () => {
 
 	describe( 'TSL', () => {
@@ -70,6 +85,12 @@ describe( 'Nodes', () => {
 
 				assert.closeAbs( scaleByUniforms( float( 0 ) ), float( 0.5 ), 1e-6, 'the uniforms come first in this shader' );
 				assert.closeAbs( sampleLookup( vec2( 0.5 ) ), float( 0.2 ), 1e-3, 'red channel of the texel' );
+
+			} );
+
+			gpuTest( 'A native function samples a texture with NearestFilter', ( { assert } ) => {
+
+				assert.closeAbs( callSampleNative( vec2( 0.5 ) ), float( 0.2 ), 1e-3, 'red channel of the texel' );
 
 			} );
 
