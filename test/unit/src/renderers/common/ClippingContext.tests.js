@@ -8,6 +8,21 @@ import { ClippingGroup } from '../../../../../src/objects/ClippingGroup.js';
 import { Scene } from '../../../../../src/scenes/Scene.js';
 import ClippingContext from '../../../../../src/renderers/common/ClippingContext.js';
 
+function createGroup( ...constants ) {
+
+	const group = new ClippingGroup();
+	group.clippingPlanes = constants.map( constant => new Plane( new Vector3( 1, 0, 0 ), constant ) );
+
+	return group;
+
+}
+
+function getConstants( planes ) {
+
+	return planes.map( plane => plane.w );
+
+}
+
 function distance( point, plane ) {
 
 	return point.x * plane.x + point.y * plane.y + point.z * plane.z - plane.w;
@@ -60,6 +75,61 @@ describe( 'Renderers', () => {
 				assert.strictEqual( root.getGroupContext( parent ).getGroupContext( child ), context, 'group contexts are reused when switching cameras' );
 				assert.ok( Math.abs( distance( viewPoint, context.unionPlanes[ 0 ] ) + parent.clippingPlanes[ 0 ].distanceToPoint( worldPoint ) ) < 1e-12, 'union planes are in view space' );
 				assert.ok( Math.abs( distance( viewPoint, context.intersectionPlanes[ 0 ] ) + child.clippingPlanes[ 0 ].distanceToPoint( worldPoint ) ) < 1e-12, 'intersection planes are in view space' );
+
+			} );
+
+			test( 'update', () => {
+
+				const root = new ClippingContext();
+				root.updateGlobal( new Scene(), new PerspectiveCamera() );
+
+				const parentA = createGroup( 1 );
+				const parentB = createGroup( 2 );
+				const child = createGroup( 3 );
+
+				const context = root.getGroupContext( parentA ).getGroupContext( child );
+				const { unionPlanes, intersectionPlanes, cacheKey } = context;
+
+				assert.deepEqual( getConstants( unionPlanes ), [ 1, 3 ], 'planes of the parent are inherited' );
+
+				// different parent with the same version
+
+				assert.strictEqual( root.getGroupContext( parentB ).version, root.getGroupContext( parentA ).version, 'parents have the same version' );
+
+				root.getGroupContext( parentB ).getGroupContext( child );
+
+				assert.deepEqual( getConstants( context.unionPlanes ), [ 2, 3 ], 'planes of the new parent are used' );
+				assert.strictEqual( context.unionPlanes, unionPlanes, 'union planes array is reused' );
+				assert.strictEqual( context.intersectionPlanes, intersectionPlanes, 'intersection planes array is reused' );
+				assert.strictEqual( context.cacheKey, cacheKey, 'cache key does not change for the same number of planes' );
+
+				// plane added to the parent
+
+				parentB.clippingPlanes.push( new Plane( new Vector3( 1, 0, 0 ), 4 ) );
+				root.getGroupContext( parentB ).getGroupContext( child );
+
+				assert.deepEqual( getConstants( context.unionPlanes ), [ 2, 4, 3 ], 'planes added to the parent are inherited' );
+				assert.notStrictEqual( context.cacheKey, cacheKey, 'cache key changes with the number of planes' );
+
+			} );
+
+			test( 'getGroupContext', () => {
+
+				const root = new ClippingContext();
+				root.updateGlobal( new Scene(), new PerspectiveCamera() );
+
+				const parent = createGroup( 1 );
+				const child = createGroup();
+
+				const parentContext = root.getGroupContext( parent );
+
+				assert.notStrictEqual( parentContext, root, 'group with planes has its own context' );
+				assert.strictEqual( parentContext.getGroupContext( child ), parentContext, 'group without planes uses the parent context' );
+
+				parent.clipIntersection = true;
+				parent.clippingPlanes = [];
+
+				assert.strictEqual( root.getGroupContext( parent ), root, 'group with removed planes uses the parent context' );
 
 			} );
 
