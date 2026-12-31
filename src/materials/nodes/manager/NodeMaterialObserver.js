@@ -1138,6 +1138,9 @@ class NodeMaterialObserver {
 
 		}
 
+		// Compute writes do not change material properties or texture upload versions.
+		if ( nodeFrame.renderer._bindings.needsMipmapUpdate( renderObject ) ) return RenderObjectRefreshType.FULL;
+
 		const isStatic = renderObject.object.static === true;
 		const isBundle = renderObject.bundle !== null && renderObject.bundle.static === true && renderObjectData.version === renderObject.bundle.version;
 

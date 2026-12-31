@@ -235,7 +235,33 @@ class Bindings extends DataMap {
 	 */
 	updateForRender( renderObject ) {
 
-		this._updateBindings( this.getForRender( renderObject ) );
+		this._updateBindings( this.getForRender( renderObject ), renderObject );
+
+	}
+
+	/**
+	 * Returns whether a texture sampled by this render object needs new mipmaps.
+	 *
+	 * @param {RenderObject} renderObject - The render object.
+	 * @return {boolean} Whether a storage texture has pending mipmaps.
+	 */
+	needsMipmapUpdate( renderObject ) {
+
+		const bindings = this.get( renderObject ).storageTextureBindings;
+
+		if ( bindings !== undefined ) {
+
+			for ( const binding of bindings ) {
+
+				const texture = binding.texture;
+
+				if ( texture.isStorageTexture === true && texture.mipmapsAutoUpdate === true && this.get( texture ).needsMipmap === true && this.textures.needsMipmaps( texture ) ) return true;
+
+			}
+
+		}
+
+		return false;
 
 	}
 
@@ -474,12 +500,13 @@ class Bindings extends DataMap {
 	 * Updates the given array of bindings.
 	 *
 	 * @param {Array<BindGroup>} bindings - The bind groups.
+	 * @param {?RenderObject} [renderObject=null] - The render object, if any.
 	 */
-	_updateBindings( bindings ) {
+	_updateBindings( bindings, renderObject = null ) {
 
 		for ( const bindGroup of bindings ) {
 
-			this._update( bindGroup, bindings );
+			this._update( bindGroup, bindings, renderObject );
 
 		}
 
@@ -490,8 +517,9 @@ class Bindings extends DataMap {
 	 *
 	 * @param {BindGroup} bindGroup - The bind group to update.
 	 * @param {Array<BindGroup>} bindings - The bind groups.
+	 * @param {?RenderObject} renderObject - The render object, if any.
 	 */
-	_update( bindGroup, bindings ) {
+	_update( bindGroup, bindings, renderObject ) {
 
 		const { backend } = this;
 
@@ -588,6 +616,13 @@ class Bindings extends DataMap {
 
 					_cacheKeyIds[ cacheKeyLength ++ ] = texture.id;
 					version += texture.version;
+
+				}
+
+				if ( texture.isStorageTexture === true && binding.store === false && renderObject !== null ) {
+
+					const data = this.get( renderObject );
+					( data.storageTextureBindings ??= new Set() ).add( binding );
 
 				}
 
