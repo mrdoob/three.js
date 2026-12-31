@@ -443,7 +443,7 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 			result = ( light.isPointLight === true ) ? _distanceMaterial : _depthMaterial;
 
 			if ( ( renderer.localClippingEnabled && material.clipShadows === true && Array.isArray( material.clippingPlanes ) && material.clippingPlanes.length !== 0 ) ||
-				( material.displacementMap && material.displacementScale !== 0 ) ||
+				( material.displacementMap && ( material.displacementScale !== 0 || material.displacementBias !== 0 ) ) ||
 				( material.alphaMap && material.alphaTest > 0 ) ||
 				( material.map && material.alphaTest > 0 ) ||
 				( material.alphaToCoverage === true ) ) {
@@ -491,15 +491,20 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 		}
 
-		result.alphaMap = material.alphaMap;
+		if ( result !== _depthMaterial && result !== _distanceMaterial ) {
+
+			result.alphaMap = material.alphaMap;
+			result.map = material.map;
+			result.displacementMap = material.displacementMap;
+
+		}
+
 		result.alphaTest = ( material.alphaToCoverage === true ) ? 0.5 : material.alphaTest; // approximate alphaToCoverage by using a fixed alphaTest value
-		result.map = material.map;
 
 		result.clipShadows = material.clipShadows;
 		result.clippingPlanes = material.clippingPlanes;
 		result.clipIntersection = material.clipIntersection;
 
-		result.displacementMap = material.displacementMap;
 		result.displacementScale = material.displacementScale;
 		result.displacementBias = material.displacementBias;
 
