@@ -2168,6 +2168,18 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			}
 
+			if ( useMultisampledRTT( renderTarget ) ) {
+
+				if ( renderTarget.depthTexture !== null && renderTarget.resolveDepthBuffer === true ) {
+
+					renderTargetProperties.__useRenderToTexture = false;
+
+					warnOnce( 'WebGLTextures: Resolving multisampled depth textures is slow on mobile devices. Set "resolveDepthBuffer" to "false" if the depth is not needed after rendering or disable MSAA.' );
+
+				}
+
+			}
+
 			if ( ( renderTarget.samples > 0 ) && useMultisampledRTT( renderTarget ) === false ) {
 
 				renderTargetProperties.__webglMultisampledFramebuffer = _gl.createFramebuffer();
