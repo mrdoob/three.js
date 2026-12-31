@@ -117,6 +117,17 @@ class Scene extends Object3D {
 		 */
 		this.overrideMaterial = null;
 
+		/**
+		 * By default, objects are sorted into render lists according to their original
+		 * materials. Set this to `true` to use the transparency and transmission of
+		 * {@link Scene#overrideMaterial} for sorting and rendering instead. Materials
+		 * with {@link Material#allowOverride} set to `false` are unaffected.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.overrideMaterialTransparency = false;
+
 		if ( typeof __THREE_DEVTOOLS__ !== 'undefined' ) {
 
 			__THREE_DEVTOOLS__.dispatchEvent( new CustomEvent( 'observe', { detail: this } ) );
@@ -141,6 +152,7 @@ class Scene extends Object3D {
 		this.environmentRotation.copy( source.environmentRotation );
 
 		this.overrideMaterial = source.overrideMaterial !== null ? source.overrideMaterial.clone() : null;
+		this.overrideMaterialTransparency = source.overrideMaterialTransparency;
 
 		this.matrixAutoUpdate = source.matrixAutoUpdate;
 
