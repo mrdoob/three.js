@@ -64,6 +64,19 @@ function reversePainterSortStable( a, b ) {
 
 }
 
+function overridesTransparency( scene ) {
+
+	return scene.overrideMaterialTransparency === true && scene.overrideMaterial !== null && scene.overrideMaterial.isShadowPassMaterial !== true;
+
+}
+
+// Keep the source material on the render item for node overrides and callbacks.
+function getRenderListMaterial( scene, material ) {
+
+	return overridesTransparency( scene ) && material.allowOverride === true ? scene.overrideMaterial : material;
+
+}
+
 /**
  * Returns `true` if the given transparent material requires a double pass.
  *
@@ -321,6 +334,8 @@ class RenderList {
 
 		}
 
+		material = getRenderListMaterial( this.scene, material );
+
 		if ( material.transparent === true || material.transmission > 0 ||
 			( material.transmissionNode && material.transmissionNode.isNode ) ||
 			( material.backdropNode && material.backdropNode.isNode ) ) {
@@ -352,6 +367,8 @@ class RenderList {
 	unshift( object, geometry, material, groupOrder, z, group, clippingContext ) {
 
 		const renderItem = this.getNextRenderItem( object, geometry, material, groupOrder, z, group, clippingContext );
+
+		material = getRenderListMaterial( this.scene, material );
 
 		if ( material.transparent === true || material.transmission > 0 ||
 			( material.transmissionNode && material.transmissionNode.isNode ) ||
@@ -472,4 +489,5 @@ function resetRenderItem( renderItem ) {
 
 }
 
+export { getRenderListMaterial, overridesTransparency };
 export default RenderList;
