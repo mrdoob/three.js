@@ -6,6 +6,7 @@ import Info from './Info.js';
 import Pipelines from './Pipelines.js';
 import Bindings from './Bindings.js';
 import RenderLists from './RenderLists.js';
+import { getRenderListMaterial, overridesTransparency } from './RenderList.js';
 import RenderContexts from './RenderContexts.js';
 import Textures from './Textures.js';
 import Background from './Background.js';
@@ -1375,11 +1376,15 @@ class Renderer {
 
 		if ( item !== null ) {
 
-			// apply the material side the work item was queued with since the renderer changes the side
-			// temporarily, e.g. for the back and front pass of double-sided transparent materials
+			// Replay the temporary material state used when the draw was queued.
 
 			precompilationState.materialSide = item.material.side;
+			precompilationState.materialTransparent = item.material.transparent;
+			precompilationState.sourceMaterial = this._currentSourceMaterial;
+
 			item.material.side = item.side;
+			item.material.transparent = item.transparent;
+			this._currentSourceMaterial = item.sourceMaterial;
 
 		}
 
@@ -1406,7 +1411,13 @@ class Renderer {
 		this.setMRT( precompilationState.previousMRT );
 		this.contextNode = precompilationState.previousContextNode;
 
-		if ( precompilationState.item !== null ) precompilationState.item.material.side = precompilationState.materialSide;
+		if ( precompilationState.item !== null ) {
+
+			precompilationState.item.material.side = precompilationState.materialSide;
+			precompilationState.item.material.transparent = precompilationState.materialTransparent;
+			this._currentSourceMaterial = precompilationState.sourceMaterial;
+
+		}
 
 		this._currentRenderContext = precompilationState.previousRenderContext;
 		this._currentRenderObjectFunction = precompilationState.previousRenderObjectFunction;
@@ -3826,7 +3837,7 @@ class Renderer {
 
 			for ( const { material } of doublePassList ) {
 
-				material.side = BackSide;
+				getRenderListMaterial( scene, material ).side = BackSide;
 
 			}
 
@@ -3836,7 +3847,7 @@ class Renderer {
 
 			for ( const { material } of doublePassList ) {
 
-				material.side = FrontSide;
+				getRenderListMaterial( scene, material ).side = FrontSide;
 
 			}
 
@@ -3846,7 +3857,7 @@ class Renderer {
 
 			for ( const { material } of doublePassList ) {
 
-				material.side = DoubleSide;
+				getRenderListMaterial( scene, material ).side = DoubleSide;
 
 			}
 
@@ -4126,6 +4137,7 @@ class Renderer {
 		let materialDepthNode;
 		let materialPositionNode;
 		let materialSide;
+		let materialTransparent;
 		let materialDisplacementMap;
 		let materialDisplacementScale;
 		let materialDisplacementBias;
@@ -4151,6 +4163,7 @@ class Renderer {
 			materialDepthNode = ( overrideMaterial.isNodeMaterial ) ? overrideMaterial.depthNode : null;
 			materialPositionNode = ( overrideMaterial.isNodeMaterial ) ? overrideMaterial.positionNode : null;
 			materialSide = scene.overrideMaterial.side;
+			materialTransparent = overrideMaterial.transparent;
 			materialDisplacementMap = overrideMaterial.displacementMap;
 			materialDisplacementScale = overrideMaterial.displacementScale;
 			materialDisplacementBias = overrideMaterial.displacementBias;
@@ -4166,9 +4179,14 @@ class Renderer {
 			overrideMaterial.displacementMap = material.displacementMap;
 			overrideMaterial.displacementScale = material.displacementScale;
 			overrideMaterial.displacementBias = material.displacementBias;
-			overrideMaterial.transparent = material.transparent || material.transmission > 0 ||
-				( material.transmissionNode && material.transmissionNode.isNode ) ||
-				( material.backdropNode && material.backdropNode.isNode );
+
+			if ( ! overridesTransparency( scene ) ) {
+
+				overrideMaterial.transparent = material.transparent || material.transmission > 0 ||
+					( material.transmissionNode && material.transmissionNode.isNode ) ||
+					( material.backdropNode && material.backdropNode.isNode );
+
+			}
 
 			if ( overrideMaterial.isShadowPassMaterial ) {
 
@@ -4222,6 +4240,7 @@ class Renderer {
 			scene.overrideMaterial.depthNode = materialDepthNode;
 			scene.overrideMaterial.positionNode = materialPositionNode;
 			scene.overrideMaterial.side = materialSide;
+			scene.overrideMaterial.transparent = materialTransparent;
 			scene.overrideMaterial.displacementMap = materialDisplacementMap;
 			scene.overrideMaterial.displacementScale = materialDisplacementScale;
 			scene.overrideMaterial.displacementBias = materialDisplacementBias;
@@ -4341,11 +4360,13 @@ class Renderer {
 	_createObjectPipeline( object, material, scene, camera, lightsNode, group, clippingContext, passId ) {
 
 		// Store work items instead of promises - will be processed sequentially.
-		// The side is stored since the renderer might have changed it temporarily.
+		// Side and transparency can change temporarily during a draw.
 		this._compilationPromises.push( {
 			object,
 			material,
 			side: material.side,
+			transparent: material.transparent,
+			sourceMaterial: this._currentSourceMaterial,
 			scene,
 			camera,
 			lightsNode,
