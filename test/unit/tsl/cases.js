@@ -1427,6 +1427,63 @@ export const cases = {
 
 	},
 
+	'native call assigned to unread variable': ( language ) => {
+
+		const twice = language === 'wgsl'
+			? wgslFn( 'fn twice( value : f32 ) -> f32 { return value * 2.0; }' )
+			: glslFn( 'float twice( float value ) { return value * 2.0; }' );
+
+		return Fn( () => {
+
+			const res = uv().x.toVar( 'res' );
+			const unused = float( 0 ).toVar( 'unused' );
+
+			unused.assign( twice( res ) );
+
+			return res;
+
+		} )();
+
+	},
+
+	'native call in layout function return': ( language ) => {
+
+		const twice = language === 'wgsl'
+			? wgslFn( 'fn twice( value : f32 ) -> f32 { return value * 2.0; }' )
+			: glslFn( 'float twice( float value ) { return value * 2.0; }' );
+
+		const wrap = Fn( ( [ value ] ) => twice.call( value ).add( 1 ), { value: 'float', return: 'float' } );
+
+		return Fn( () => {
+
+			wrap( uv().x );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	'native call in inline function wrapper': ( language ) => {
+
+		const twice = language === 'wgsl'
+			? wgslFn( 'fn twice( value : f32 ) -> f32 { return value * 2.0; }' )
+			: glslFn( 'float twice( float value ) { return value * 2.0; }' );
+
+		const addOne = Fn( ( [ value ] ) => value.add( 1 ) );
+
+		return Fn( () => {
+
+			const unused = float( 0 ).toVar( 'unused' );
+
+			unused.assign( addOne( twice( uv().x ) ) );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
 	'function inline reuse': () => Fn( () => {
 
 		const square = Fn( ( [ value ] ) => value.mul( value ) );

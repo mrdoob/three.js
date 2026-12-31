@@ -24,27 +24,6 @@ const isAssignableExpression = ( builder, node ) => {
 };
 
 /**
- * Whether the code of one of the given function calls is known and not pure, see {@link NodeBuilder#addFunctionCall}.
- *
- * @private
- * @param {?Set<StackNode|FunctionCallNode>} functionCalls - The function calls.
- * @return {boolean} Whether a function is called that is not pure.
- */
-const hasCalledStack = ( functionCalls ) => {
-
-	if ( functionCalls === undefined ) return false;
-
-	for ( const call of functionCalls ) {
-
-		if ( call.isStackNode === true ) return true;
-
-	}
-
-	return false;
-
-};
-
-/**
  * Whether the given node of a stack calls a function that is not pure: the call is recorded for the node,
  * or it is the call itself, e.g. the call that a function returns.
  *
@@ -55,7 +34,7 @@ const hasCalledStack = ( functionCalls ) => {
  */
 const callsFunction = ( builder, node ) => {
 
-	if ( hasCalledStack( builder.getNodeProperties( node ).functionCalls ) ) return true;
+	if ( builder.getNodeProperties( node ).functionCalls !== undefined ) return true;
 
 	if ( node.isFunctionCallNode === true ) return node.isPure( builder ) === false;
 
@@ -78,17 +57,9 @@ const areDeadCalls = ( builder, functionCalls ) => {
 
 	for ( const call of functionCalls ) {
 
-		if ( call.isStackNode === true ) {
+		// a FunctionCallNode is only recorded when not pure (native code or a layout function with side effects)
 
-			if ( call.hasDeadStatements( builder ) === false ) return false;
-
-		} else if ( builder.calledStacks.size > 0 ) {
-
-			// the code of a native function is unknown, so a function that calls it is only removed if it is pure
-
-			return false;
-
-		}
+		if ( call.isStackNode !== true || call.hasDeadStatements( builder ) === false ) return false;
 
 	}
 
@@ -590,7 +561,7 @@ class StackNode extends Node {
 	 */
 	isPure( builder ) {
 
-		if ( hasCalledStack( builder.getNodeProperties( this ).functionCalls ) ) return false;
+		if ( builder.getNodeProperties( this ).functionCalls !== undefined ) return false;
 
 		if ( this.outputNode && callsFunction( builder, this.outputNode ) ) return false;
 

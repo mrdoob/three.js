@@ -1231,6 +1231,44 @@ value = twice( res );
 
 value
 
+// native call assigned to unread variable
+
+fn twice ( value : f32 ) -> f32 { return value * 2.0; }
+
+var res : f32;
+var unused : f32;
+
+res = nodeVarying0.x;
+unused = 0.0;
+unused = twice( res );
+
+res
+
+// native call in layout function return
+
+fn twice ( value : f32 ) -> f32 { return value * 2.0; }
+
+fn fn0 ( value : f32 ) -> f32 {
+
+	return ( twice( value ) + 1.0 );
+
+}
+
+fn0( nodeVarying0.x );
+
+1.0
+
+// native call in inline function wrapper
+
+fn twice ( value : f32 ) -> f32 { return value * 2.0; }
+
+var unused : f32;
+
+unused = 0.0;
+unused = ( twice( nodeVarying0.x ) + 1.0 );
+
+1.0
+
 // function inline reuse
 
 let nodeConst0 = ( 3.0 * 3.0 );
