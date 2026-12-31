@@ -782,14 +782,13 @@ class ShaderCallNodeInternal extends Node {
 
 			}
 
-			// a function that is not pure can assign values which are read, so the node of the stack that calls it is not
-			// dead code, see StackNode#isPure(). The body of a block, e.g. a branch of `If()`, has no output
+			// a function that is not pure can assign values which are read, so the node of the stack that calls it is only
+			// dead code if the statements of the function are too, see StackNode#hasDeadStatements(). The body of a block,
+			// e.g. a branch of `If()`, has no output
 
-			const stack = builder.getActiveStack();
+			if ( outputNode.outputNode && this.isPure( builder ) === false ) {
 
-			if ( stack !== undefined && stack._currentNode !== null && this.shaderNode.layout === null && outputNode.outputNode && this.isPure( builder ) === false ) {
-
-				builder.getNodeProperties( stack._currentNode ).callsFunction = true;
+				builder.addFunctionCall( outputNode );
 
 			}
 

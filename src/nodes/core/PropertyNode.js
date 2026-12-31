@@ -80,9 +80,9 @@ class PropertyNode extends Node {
 
 	isDeadCode( builder ) {
 
-		// a varying is read in another shader stage
+		// a varying is read in another shader stage and a property can be read after the function that is being built
 
-		return this.varying === false && builder.hasReadUsage( this ) === false;
+		return this.varying === false && builder.currentFunctionNode === null && builder.hasReadUsage( this ) === false;
 
 	}
 

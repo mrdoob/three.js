@@ -1034,6 +1034,43 @@ res = nodeVarying0.x;
 
 res
 
+// dead code removes inline call with branch assigned to unread variable
+
+1.0
+
+// dead code removes inline call with loop assigned to unread variable
+
+1.0
+
+// dead code removes chain of inline calls assigned to unread variable
+
+1.0
+
+// dead code keeps inline call with discard declared as unread variable
+
+float unread;
+
+if ( ( nodeVarying0.x > 0.5 ) ) {
+
+	discard;
+
+}
+
+unread = nodeVarying0.x;
+
+1.0
+
+// dead code keeps inline call in the parameter of a pure function
+
+float count;
+float unread;
+count = 0.0;
+unread = 0.0;
+count = ( count + 1.0 );
+unread = ( 3.0 * 2.0 );
+
+count
+
 // layout call without return value
 
 void fn0 ( float value ) {
@@ -1085,6 +1122,26 @@ fn0(  );
 1.0
 
 // dead code removes layout call of pure function assigned to unread variable
+
+1.0
+
+// dead code keeps layout call with discard assigned to unread variable
+
+float fn0 ( float value ) {
+
+	if ( ( value > 0.5 ) ) {
+
+		discard;
+
+	}
+
+	return value;
+
+}
+
+float unread;
+unread = 0.0;
+unread = fn0( nodeVarying0.x );
 
 1.0
 

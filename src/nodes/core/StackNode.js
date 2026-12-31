@@ -24,8 +24,29 @@ const isAssignableExpression = ( builder, node ) => {
 };
 
 /**
- * Whether the given node of a stack calls a function that is not pure: the node is marked by the call
- * of the function, or it is the call itself, e.g. the call that a function returns.
+ * Whether the code of one of the given function calls is known and not pure, see {@link NodeBuilder#addFunctionCall}.
+ *
+ * @private
+ * @param {?Set<StackNode|FunctionCallNode>} functionCalls - The function calls.
+ * @return {boolean} Whether a function is called that is not pure.
+ */
+const hasCalledStack = ( functionCalls ) => {
+
+	if ( functionCalls === undefined ) return false;
+
+	for ( const call of functionCalls ) {
+
+		if ( call.isStackNode === true ) return true;
+
+	}
+
+	return false;
+
+};
+
+/**
+ * Whether the given node of a stack calls a function that is not pure: the call is recorded for the node,
+ * or it is the call itself, e.g. the call that a function returns.
  *
  * @private
  * @param {NodeBuilder} builder - The current node builder.
@@ -34,22 +55,92 @@ const isAssignableExpression = ( builder, node ) => {
  */
 const callsFunction = ( builder, node ) => {
 
-	if ( builder.getNodeProperties( node ).callsFunction === true ) return true;
+	if ( hasCalledStack( builder.getNodeProperties( node ).functionCalls ) ) return true;
+
+	if ( node.isFunctionCallNode === true ) return node.isPure( builder ) === false;
 
 	return node.isShaderCallNodeInternal === true && node.isSetup( builder ) && node.isPure( builder ) === false;
 
 };
 
 /**
+ * Whether the given function calls have no effect besides their return values: a function that is not pure
+ * can assign values, but its calls can be removed if none of these values is read.
+ *
+ * @private
+ * @param {NodeBuilder} builder - The current node builder.
+ * @param {?Set<StackNode|FunctionCallNode>} functionCalls - The function calls.
+ * @return {boolean} Whether the calls are dead code if their return values are not read.
+ */
+const areDeadCalls = ( builder, functionCalls ) => {
+
+	if ( functionCalls === undefined ) return true;
+
+	for ( const call of functionCalls ) {
+
+		if ( call.isStackNode === true ) {
+
+			if ( call.hasDeadStatements( builder ) === false ) return false;
+
+		} else if ( builder.calledStacks.size > 0 ) {
+
+			// the code of a native function is unknown, so a function that calls it is only removed if it is pure
+
+			return false;
+
+		}
+
+	}
+
+	return true;
+
+};
+
+/**
+ * Whether the functions called by the given node of a stack have no effect besides their return values,
+ * see {@link areDeadCalls}.
+ *
+ * @private
+ * @param {NodeBuilder} builder - The current node builder.
+ * @param {Node} node - The node of the stack.
+ * @return {boolean} Whether the calls of the node are dead code if their return values are not read.
+ */
+const hasDeadCalls = ( builder, node ) => {
+
+	if ( node.isFunctionCallNode === true && node.isPure( builder ) === false ) return false;
+
+	if ( areDeadCalls( builder, builder.getNodeProperties( node ).functionCalls ) === false ) return false;
+
+	if ( node.isShaderCallNodeInternal === true && node.isSetup( builder ) && node.isPure( builder ) === false ) {
+
+		return node.getOutputNode( builder ).hasDeadStatements( builder );
+
+	}
+
+	return true;
+
+};
+
+/**
  * Whether the given node of a stack is dead code, see {@link Node#isDeadCode}. A node that calls a function
- * which is not pure is kept, since the function can assign values which are read, see {@link StackNode#isPure}.
+ * is kept if the function assigns values which are read, see {@link StackNode#hasDeadStatements}.
  *
  * @private
  * @param {NodeBuilder} builder - The current node builder.
  * @param {Node} node - The node to check.
  * @return {boolean} Whether the node is dead code.
  */
-const isDeadNode = ( builder, node ) => builder.getNodeProperties( node ).callsFunction !== true && node.isDeadCode( builder );
+const isDeadNode = ( builder, node ) => {
+
+	// the value of a statement is not used, so only its calls matter
+
+	const isStatement = builder.getDataFromNode( node ).statement === true;
+
+	if ( isStatement === false && node.isDeadCode( builder ) === false ) return false;
+
+	return hasDeadCalls( builder, node );
+
+};
 
 /**
  * Whether the dead code of the given stack is removed in the analyze stage. A value can be read in the next iteration
@@ -499,6 +590,8 @@ class StackNode extends Node {
 	 */
 	isPure( builder ) {
 
+		if ( hasCalledStack( builder.getNodeProperties( this ).functionCalls ) ) return false;
+
 		if ( this.outputNode && callsFunction( builder, this.outputNode ) ) return false;
 
 		return this.nodes.every( ( node ) => ( node.isVarNode === true || isAssignableExpression( builder, node ) ) && callsFunction( builder, node ) === false );
@@ -509,7 +602,53 @@ class StackNode extends Node {
 
 		// e.g. the branch of an `If()` that only assigns values which are never read
 
+		// a branch of a called function whose statements are checked is part of it, so it can also return a value
+
+		if ( builder.calledStacks.size > 0 ) return this.hasDeadStatements( builder );
+
 		return ! this.outputNode && this.nodes.every( ( node ) => isAssignableExpression( builder, node ) || isDeadNode( builder, node ) );
+
+	}
+
+	/**
+	 * Whether the statements of this stack are dead code, regardless of its output, e.g. the body of a function
+	 * that only assigns values which are never read. It depends on the reads that are analyzed so far.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {boolean} Whether the statements of the stack are dead code.
+	 */
+	hasDeadStatements( builder ) {
+
+		const { calledStacks } = builder;
+
+		// a stack can be reached by several nodes, e.g. a call and the output that returns it, but it is checked once.
+		// the check ends with the first stack that is not dead code
+
+		if ( calledStacks.has( this ) ) return true;
+
+		const isRoot = calledStacks.size === 0;
+
+		calledStacks.add( this );
+
+		let isDead = areDeadCalls( builder, builder.getNodeProperties( this ).functionCalls );
+
+		if ( isDead && this.outputNode ) isDead = hasDeadCalls( builder, this.outputNode );
+
+		if ( isDead ) {
+
+			isDead = this.nodes.every( ( node ) => {
+
+				if ( isAssignableExpression( builder, node ) ) return hasDeadCalls( builder, node );
+
+				return isDeadNode( builder, node );
+
+			} );
+
+		}
+
+		if ( isRoot ) calledStacks.clear();
+
+		return isDead;
 
 	}
 
@@ -573,7 +712,9 @@ class StackNode extends Node {
 					const stages = builder.getDataFromNode( node, 'any' ).stages;
 					const parents = stages && stages[ builder.shaderStage ];
 
-					if ( node.isVarNode && parents && parents.length === 1 && parents[ 0 ] && parents[ 0 ].isStackNode ) {
+					const isOnlyInStack = parents && parents.length === 1 && parents[ 0 ] && parents[ 0 ].isStackNode;
+
+					if ( node.isVarNode && isOnlyInStack && hasDeadCalls( builder, node ) ) {
 
 						continue; // skip var nodes that are only used in .toVarying()
 

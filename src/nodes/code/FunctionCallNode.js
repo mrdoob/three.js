@@ -80,9 +80,7 @@ class FunctionCallNode extends Node {
 
 	setup( builder ) {
 
-		// a call of a function that is not pure is not pure, see StackNode#isPure()
-
-		if ( this.isPure( builder ) === false ) builder.getNodeProperties( this ).callsFunction = true;
+		if ( this.isPure( builder ) === false ) builder.addFunctionCall( this );
 
 		return super.setup( builder );
 

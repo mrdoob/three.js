@@ -1,4 +1,4 @@
-import { Break, Continue, Fn, If, Loop, Switch, array, atomicAdd, atomicCompareExchangeWeak, bool, clamp, color, context, cubeTexture, determinant, float, grayscale, hue, int, inverse, ivec3, mat2, mat3, mat4, mix, mul, overloadingFn, overrideNode, reference, saturation, select, storage, texture, texture3D, time, transpose, uint, uniform, uniformArray, uv, vec2, vec3, vec4, vibrance } from '../../../src/Three.TSL.js';
+import { Break, Continue, Discard, Fn, If, Loop, Switch, array, atomicAdd, atomicCompareExchangeWeak, bool, clamp, color, context, cubeTexture, determinant, float, grayscale, hue, int, inverse, ivec3, mat2, mat3, mat4, mix, mul, overloadingFn, overrideNode, reference, saturation, select, storage, texture, texture3D, time, transpose, uint, uniform, uniformArray, uv, vec2, vec3, vec4, vibrance } from '../../../src/Three.TSL.js';
 import { Texture } from '../../../src/textures/Texture.js';
 import { CubeTexture } from '../../../src/textures/CubeTexture.js';
 import { Data3DTexture } from '../../../src/textures/Data3DTexture.js';
@@ -1106,6 +1106,120 @@ export const cases = {
 
 	} )(),
 
+	'dead code removes inline call with branch assigned to unread variable': () => Fn( () => {
+
+		const limit = Fn( ( [ value ] ) => {
+
+			const res = value.toVar( 'res' );
+
+			If( value.greaterThan( 0.5 ), () => {
+
+				res.assign( 1 );
+
+			} );
+
+			return res;
+
+		} );
+
+		const unread = float( 0 ).toVar( 'unread' );
+
+		unread.assign( limit( uv().x ) );
+
+		return float( 1 );
+
+	} )(),
+
+	'dead code removes inline call with loop assigned to unread variable': () => Fn( () => {
+
+		const power = Fn( ( [ value ] ) => {
+
+			const res = value.toVar( 'res' );
+
+			Loop( 3, () => {
+
+				res.mulAssign( value );
+
+			} );
+
+			return res;
+
+		} );
+
+		const unread = float( 0 ).toVar( 'unread' );
+
+		unread.assign( power( uv().x ) );
+
+		return float( 1 );
+
+	} )(),
+
+	'dead code removes chain of inline calls assigned to unread variable': () => Fn( () => {
+
+		let chain = Fn( () => {
+
+			const res = uv().x.toVar( 'res' );
+
+			res.mulAssign( 2 );
+
+			return res;
+
+		} );
+
+		// Each function must be checked once, otherwise the build time is exponential.
+		for ( let i = 0; i < 14; i ++ ) {
+
+			const inner = chain;
+
+			chain = Fn( () => inner() );
+
+		}
+
+		const unread = float( 0 ).toVar( 'unread' );
+
+		unread.assign( chain() );
+
+		return float( 1 );
+
+	} )(),
+
+	'dead code keeps inline call with discard declared as unread variable': () => Fn( () => {
+
+		const mask = Fn( ( [ value ] ) => {
+
+			Discard( value.greaterThan( 0.5 ) );
+
+			return value;
+
+		} );
+
+		mask( uv().x ).toVar( 'unread' );
+
+		return float( 1 );
+
+	} )(),
+
+	'dead code keeps inline call in the parameter of a pure function': () => Fn( () => {
+
+		const count = float( 0 ).toVar( 'count' );
+		const unread = float( 0 ).toVar( 'unread' );
+
+		const increment = Fn( () => {
+
+			count.addAssign( 1 );
+
+			return float( 3 );
+
+		} );
+
+		const twice = Fn( ( [ value ] ) => value.mul( 2 ) );
+
+		unread.assign( twice( increment() ) );
+
+		return count;
+
+	} )(),
+
 	// The calls of functions with layout follow the same rules, a function with layout is pure if it does not assign values.
 
 	'layout call without return value': () => {
@@ -1205,6 +1319,28 @@ export const cases = {
 			const unread = float( 0 ).toVar( 'unread' );
 
 			unread.assign( square( uv().x ) );
+
+			return float( 1 );
+
+		} )();
+
+	},
+
+	'dead code keeps layout call with discard assigned to unread variable': () => {
+
+		const mask = Fn( ( [ value ] ) => {
+
+			Discard( value.greaterThan( 0.5 ) );
+
+			return value;
+
+		}, { value: 'float', return: 'float' } );
+
+		return Fn( () => {
+
+			const unread = float( 0 ).toVar( 'unread' );
+
+			unread.assign( mask( uv().x ) );
 
 			return float( 1 );
 
