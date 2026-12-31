@@ -75,6 +75,14 @@ class RenderObjects {
 		this._chainMaps = {};
 
 		/**
+		 * Separate shader variants for transparent draws with an override material.
+		 *
+		 * @private
+		 * @type {Object<string,ChainMap>}
+		 */
+		this._transparentOverrideChainMaps = {};
+
+		/**
 		 * Stores all render objects created by this component.
 		 *
 		 * @private
@@ -99,7 +107,7 @@ class RenderObjects {
 	 */
 	get( object, material, scene, camera, lightsNode, renderContext, clippingContext, passId ) {
 
-		const chainMap = this.getChainMap( passId );
+		const chainMap = this.getChainMap( material, passId );
 
 		const sourceMaterial = this.renderer._currentSourceMaterial;
 		const sourceMaterialVersion = sourceMaterial !== null ? sourceMaterial.version : 0;
@@ -190,12 +198,16 @@ class RenderObjects {
 	/**
 	 * Returns a chain map for the given pass ID.
 	 *
+	 * @param {Material} material - The material used for the draw.
 	 * @param {string} [passId='default'] - The pass ID.
 	 * @return {ChainMap} The chain map.
 	 */
-	getChainMap( passId = 'default' ) {
+	getChainMap( material, passId = 'default' ) {
 
-		return this._chainMaps[ passId ] || ( this._chainMaps[ passId ] = new ChainMap() );
+		// The same override can switch between opaque and transparent without a material version change.
+		const maps = this.renderer._currentSourceMaterial !== null && material.transparent === true ? this._transparentOverrideChainMaps : this._chainMaps;
+
+		return maps[ passId ] || ( maps[ passId ] = new ChainMap() );
 
 	}
 
@@ -213,6 +225,7 @@ class RenderObjects {
 		this._renderObjects.clear();
 
 		this._chainMaps = {};
+		this._transparentOverrideChainMaps = {};
 
 	}
 
@@ -234,7 +247,7 @@ class RenderObjects {
 	 */
 	createRenderObject( nodes, geometries, renderer, object, material, scene, camera, lightsNode, renderContext, clippingContext, passId ) {
 
-		const chainMap = this.getChainMap( passId );
+		const chainMap = this.getChainMap( material, passId );
 
 		const renderObject = new RenderObject( nodes, geometries, renderer, object, material, scene, camera, lightsNode, renderContext, clippingContext );
 
