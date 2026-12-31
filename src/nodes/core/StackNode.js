@@ -685,7 +685,11 @@ class StackNode extends Node {
 
 					const isOnlyInStack = parents && parents.length === 1 && parents[ 0 ] && parents[ 0 ].isStackNode;
 
-					if ( node.isVarNode && isOnlyInStack && hasDeadCalls( builder, node ) ) {
+					// the calls of a variable that is used in .toVarying() are evaluated in the vertex stage
+
+					const isVertexVar = builder.shaderStage === 'fragment' && stages && stages.vertex !== undefined;
+
+					if ( node.isVarNode && isOnlyInStack && ( isVertexVar || hasDeadCalls( builder, node ) ) ) {
 
 						continue; // skip var nodes that are only used in .toVarying()
 

@@ -1484,6 +1484,22 @@ export const cases = {
 
 	},
 
+	'native call in variable used as varying': ( language ) => {
+
+		const twice = language === 'wgsl'
+			? wgslFn( 'fn twice( value : f32 ) -> f32 { return value * 2.0; }' )
+			: glslFn( 'float twice( float value ) { return value * 2.0; }' );
+
+		return Fn( () => {
+
+			const res = twice( uv().x ).toVar( 'res' );
+
+			return res.toVarying( 'vRes' );
+
+		} )();
+
+	},
+
 	'function inline reuse': () => Fn( () => {
 
 		const square = Fn( ( [ value ] ) => value.mul( value ) );

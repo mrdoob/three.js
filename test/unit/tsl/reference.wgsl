@@ -1269,6 +1269,10 @@ unused = ( twice( nodeVarying0.x ) + 1.0 );
 
 1.0
 
+// native call in variable used as varying
+
+vRes
+
 // function inline reuse
 
 let nodeConst0 = ( 3.0 * 3.0 );
