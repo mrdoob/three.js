@@ -3,6 +3,7 @@ import { FrustumArray } from '../../math/FrustumArray.js';
 import { Matrix4 } from '../../math/Matrix4.js';
 import { Vector4 } from '../../math/Vector4.js';
 import { error } from '../../utils.js';
+import { overridesTransparency } from './RenderList.js';
 
 const _vector4 = /*@__PURE__*/ new Vector4();
 
@@ -272,7 +273,8 @@ class StandardDrawingPipeline {
 
 		}
 
-		if ( object.isBundleGroup === true && renderer.backend.beginBundle !== undefined ) {
+		// A cached bundle can't be sorted together with the rest of the scene.
+		if ( object.isBundleGroup === true && renderer.backend.beginBundle !== undefined && ! overridesTransparency( renderList.scene ) ) {
 
 			const baseRenderList = renderList;
 
