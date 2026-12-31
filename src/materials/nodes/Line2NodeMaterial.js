@@ -558,8 +558,21 @@ class Line2NodeMaterial extends NodeMaterial {
 	 */
 	setupPosition( builder ) {
 
-		const viewPosition = cameraProjectionMatrixInverse.mul( mvpLine );
-		const localPosition = modelWorldMatrixInverse.mul( cameraWorldMatrix ).mul( vec4( viewPosition.xyz.div( viewPosition.w ), 1 ) );
+		const unprojectedPosition = cameraProjectionMatrixInverse.mul( mvpLine ).toVar();
+		const viewPosition = vec4( unprojectedPosition.xyz.div( unprojectedPosition.w ), 1 ).toVar();
+		const localPosition = modelWorldMatrixInverse.mul( cameraWorldMatrix ).mul( viewPosition );
+
+		// custom nodes and morph targets modify the position after this point
+
+		const hasCustomPosition = this.positionNode !== null || this.vertexNode !== null || builder.geometry.morphAttributes.position !== undefined;
+
+		if ( this._useWorldUnits && ! this._useDash && ! hasCustomPosition ) {
+
+			// the depth shift in mvpLine moves the vertices along the view ray so the varying must be updated
+
+			worldPos.assign( viewPosition );
+
+		}
 
 		positionLocal.assign( localPosition.xyz );
 
