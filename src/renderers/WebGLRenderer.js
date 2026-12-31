@@ -2040,7 +2040,7 @@ class WebGLRenderer {
 
 			const overrideMaterial = scene.isScene === true ? scene.overrideMaterial : null;
 
-			if ( overrideMaterial !== null ) {
+			if ( overrideMaterial !== null && scene.overrideMaterialTransparency !== true ) {
 
 				return;
 
