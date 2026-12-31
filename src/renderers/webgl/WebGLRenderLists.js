@@ -51,7 +51,7 @@ function reversePainterSortStable( a, b ) {
 }
 
 
-function WebGLRenderList() {
+function WebGLRenderList( scene ) {
 
 	const renderItems = [];
 	let renderItemsIndex = 0;
@@ -80,6 +80,12 @@ function WebGLRenderList() {
 	}
 
 	function getNextRenderItem( object, geometry, material, groupOrder, z, group ) {
+
+		if ( scene?.overrideMaterialTransparency === true && scene.overrideMaterial !== null && material.allowOverride === true ) {
+
+			material = scene.overrideMaterial;
+
+		}
 
 		let renderItem = renderItems[ renderItemsIndex ];
 
@@ -127,11 +133,11 @@ function WebGLRenderList() {
 
 		const renderItem = getNextRenderItem( object, geometry, material, groupOrder, z, group );
 
-		if ( material.transmission > 0.0 ) {
+		if ( renderItem.material.transmission > 0.0 ) {
 
 			transmissive.push( renderItem );
 
-		} else if ( material.transparent === true ) {
+		} else if ( renderItem.material.transparent === true ) {
 
 			transparent.push( renderItem );
 
@@ -147,11 +153,11 @@ function WebGLRenderList() {
 
 		const renderItem = getNextRenderItem( object, geometry, material, groupOrder, z, group );
 
-		if ( material.transmission > 0.0 ) {
+		if ( renderItem.material.transmission > 0.0 ) {
 
 			transmissive.unshift( renderItem );
 
-		} else if ( material.transparent === true ) {
+		} else if ( renderItem.material.transparent === true ) {
 
 			transparent.unshift( renderItem );
 
@@ -218,14 +224,14 @@ function WebGLRenderLists() {
 
 		if ( listArray === undefined ) {
 
-			list = new WebGLRenderList();
+			list = new WebGLRenderList( scene );
 			lists.set( scene, [ list ] );
 
 		} else {
 
 			if ( renderCallDepth >= listArray.length ) {
 
-				list = new WebGLRenderList();
+				list = new WebGLRenderList( scene );
 				listArray.push( list );
 
 			} else {
