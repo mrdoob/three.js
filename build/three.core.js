@@ -1,6 +1,6 @@
 /**
  * @license
- * Copyright 2010-2026 Three.js Authors
+ * Copyright 2010-2027 Three.js Authors
  * SPDX-License-Identifier: MIT
  */
 const REVISION = '189dev';
