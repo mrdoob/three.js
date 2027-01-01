@@ -357,7 +357,7 @@ class SMAANode extends Node {
 			// Local contrast adaptation in action:
 			edges.xy.mulAssign( vec2( step( float( 0.5 ).mul( maxDelta ), delta.xy ) ) );
 
-			return vec4( edges, 0, 0 );
+			return edges;
 
 		} );
 
