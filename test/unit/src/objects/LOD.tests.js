@@ -123,6 +123,65 @@ describe( 'Objects', () => {
 
 		} );
 
+		test.each( [ 0, 10 ] )( 'removeLevel at distance %i resets the active index', ( distance ) => {
+
+			const lod = new LOD();
+			const camera = new PerspectiveCamera();
+			lod.addLevel( new Object3D(), 0 );
+			lod.addLevel( new Object3D(), 10 );
+
+			camera.position.z = 20;
+			camera.updateMatrixWorld();
+			lod.update( camera );
+			assert.strictEqual( lod.getCurrentLevel(), 1 );
+
+			const remaining = lod.levels[ distance === 0 ? 1 : 0 ].object;
+			remaining.visible = false;
+
+			lod.addEventListener( 'childremoved', () => {
+
+				assert.strictEqual( lod.getCurrentLevel(), 0 );
+
+			} );
+
+			lod.removeLevel( distance );
+			assert.strictEqual( lod.getCurrentLevel(), 0 );
+			assert.isFalse( remaining.visible );
+
+			lod.update( camera );
+			assert.strictEqual( lod.getCurrentLevel(), 0 );
+			assert.isFalse( remaining.visible );
+
+		} );
+
+		test( 'removeLevel ends a transition before dispatching removed', () => {
+
+			const lod = new LOD();
+			const camera = new PerspectiveCamera();
+			const far = new Object3D();
+			lod.transition = true;
+			lod.addLevel( new Object3D(), 0 );
+			lod.addLevel( far, 10, 0.2 );
+
+			camera.position.z = 9;
+			camera.updateMatrixWorld();
+			lod.update( camera );
+			assert.strictEqual( lod.getTransitionProgress(), 0.5 );
+
+			far.addEventListener( 'removed', () => {
+
+				assert.strictEqual( lod.getTransitionProgress(), 0 );
+
+			} );
+
+			lod.removeLevel( 10 );
+			assert.strictEqual( lod.getTransitionProgress(), 0 );
+
+			lod.update( camera );
+			assert.strictEqual( lod.getTransitionProgress(), 0 );
+
+		} );
+
 		test( 'update with transition', () => {
 
 			const lod = new LOD();

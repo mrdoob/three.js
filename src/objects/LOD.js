@@ -178,6 +178,14 @@ class LOD extends Object3D {
 			if ( levels[ i ].distance === distance ) {
 
 				const removedElements = levels.splice( i, 1 );
+
+				if ( levels.length === 1 ) {
+
+					this._currentLevel = 0;
+					this._transitionProgress = 0;
+
+				}
+
 				this.remove( removedElements[ 0 ].object );
 
 				return true;
