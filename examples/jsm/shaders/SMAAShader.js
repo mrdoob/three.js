@@ -468,13 +468,7 @@ const SMAABlendShader = {
 				vec4 Cop = textureLod( colorTex, texcoord, 0.0 );
 				float s = abs( offset.x ) > abs( offset.y ) ? abs( offset.x ) : abs( offset.y );
 
-				// WebGL port note: Added gamma correction
-				C.xyz = pow(C.xyz, vec3(2.2));
-				Cop.xyz = pow(Cop.xyz, vec3(2.2));
-				vec4 mixed = mix(C, Cop, s);
-				mixed.xyz = pow(mixed.xyz, vec3(1.0 / 2.2));
-
-				return mixed;
+				return mix( C, Cop, s );
 			}
 		}
 
