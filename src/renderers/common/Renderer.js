@@ -1906,6 +1906,10 @@ class Renderer {
 
 					this._nodes.updateAfter( renderObject );
 
+				} else {
+
+					this._bindings.updateStorageTextureMipmaps( renderObject );
+
 				}
 
 			}
@@ -4304,6 +4308,10 @@ class Renderer {
 
 			this._nodes.updateForRender( renderObject );
 			this._bindings.updateSharedForRender( renderObject );
+
+		} else {
+
+			this._bindings.updateStorageTextureMipmaps( renderObject );
 
 		}
 

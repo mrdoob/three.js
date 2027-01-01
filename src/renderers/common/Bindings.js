@@ -76,6 +76,15 @@ class Bindings extends DataMap {
 		 */
 		this._sharedBindGroups = new WeakMap();
 
+		/**
+		 * Number of storage textures with pending mipmap updates.
+		 *
+		 * @private
+		 * @type {number}
+		 * @default 0
+		 */
+		this._storageTextureMipmapCount = 0;
+
 		// assign bindings to pipelines and textures
 
 		this.pipelines.bindings = this;
@@ -269,6 +278,38 @@ class Bindings extends DataMap {
 						}
 
 					}
+
+				} else if ( binding.isSampledTexture === true && this._storageTextureMipmapCount > 0 ) {
+
+					this._updateStorageTextureMipmap( binding );
+
+				}
+
+			}
+
+		}
+
+	}
+
+	/**
+	 * Generates mipmaps for any storage texture bindings of the given render object
+	 * that have been modified by a compute pass.
+	 *
+	 * @param {RenderObject} renderObject - The render object.
+	 */
+	updateStorageTextureMipmaps( renderObject ) {
+
+		if ( this._storageTextureMipmapCount === 0 ) return;
+
+		const bindings = this.getForRender( renderObject );
+
+		for ( const bindGroup of bindings ) {
+
+			for ( const binding of bindGroup.bindings ) {
+
+				if ( binding.isSampledTexture === true ) {
+
+					this._updateStorageTextureMipmap( binding );
 
 				}
 
@@ -471,6 +512,43 @@ class Bindings extends DataMap {
 	}
 
 	/**
+	 * Marks a storage texture for mipmap generation when written to, or generates
+	 * its mipmaps when sampled after a compute write.
+	 *
+	 * @private
+	 * @param {SampledTexture} binding - The sampled texture binding.
+	 */
+	_updateStorageTextureMipmap( binding ) {
+
+		const texture = binding.texture;
+
+		if ( texture !== null && texture.isStorageTexture === true && texture.mipmapsAutoUpdate === true && this.textures.needsMipmaps( texture ) ) {
+
+			const textureData = this.get( texture );
+
+			if ( binding.store === true ) {
+
+				if ( textureData.needsMipmap !== true ) {
+
+					textureData.needsMipmap = true;
+					this._storageTextureMipmapCount ++;
+
+				}
+
+			} else if ( textureData.needsMipmap === true ) {
+
+				this.backend.generateMipmaps( texture );
+
+				textureData.needsMipmap = false;
+				this._storageTextureMipmapCount --;
+
+			}
+
+		}
+
+	}
+
+	/**
 	 * Updates the given array of bindings.
 	 *
 	 * @param {Array<BindGroup>} bindings - The bind groups.
@@ -591,23 +669,7 @@ class Bindings extends DataMap {
 
 				}
 
-				if ( texture.isStorageTexture === true && texture.mipmapsAutoUpdate === true ) {
-
-					const textureData = this.get( texture );
-
-					if ( binding.store === true ) {
-
-						textureData.needsMipmap = true;
-
-					} else if ( this.textures.needsMipmaps( texture ) && textureData.needsMipmap === true ) {
-
-						this.backend.generateMipmaps( texture );
-
-						textureData.needsMipmap = false;
-
-					}
-
-				}
+				this._updateStorageTextureMipmap( binding );
 
 			} else if ( binding.isSampler ) {
 
