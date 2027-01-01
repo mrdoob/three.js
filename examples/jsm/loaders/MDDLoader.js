@@ -115,12 +115,6 @@ class MDDLoader extends Loader {
 		const totalFrames = view.getUint32( 0 );
 		const totalPoints = view.getUint32( 4 );
 
-		if ( data.byteLength < 8 + totalFrames * 4 + totalFrames * totalPoints * 12 ) {
-
-			throw new Error( 'THREE.MDDLoader: Unexpected end of file.' );
-
-		}
-
 		let offset = 8;
 
 		// animation clip
