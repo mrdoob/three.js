@@ -41,6 +41,26 @@ describe( 'Objects', () => {
 
 		} );
 
+		test( 'setMorphAt when increasing the active instance count', () => {
+
+			const object = new InstancedMesh( new BoxGeometry(), new MeshBasicMaterial(), 2 );
+			const morph = new Mesh();
+
+			object.count = 1;
+			morph.morphTargetInfluences = [ 0.25 ];
+			object.setMorphAt( 0, morph );
+
+			object.count = 2;
+			morph.morphTargetInfluences = [ 0.75 ];
+			object.setMorphAt( 1, morph );
+
+			object.getMorphAt( 0, morph );
+			assert.deepEqual( morph.morphTargetInfluences, [ 0.25 ] );
+			object.getMorphAt( 1, morph );
+			assert.deepEqual( morph.morphTargetInfluences, [ 0.75 ] );
+
+		} );
+
 		test( 'clone', () => {
 
 			const geometry = new BoxGeometry();
