@@ -177,6 +177,21 @@ class ReferenceAttributeNode extends Node {
 	}
 
 	/**
+	 * Reuse the vertex inputs when a material reads the same property as
+	 * another node, e.g. the instance matrix used by the built-in transform.
+	 *
+	 * @param {NodeBuilder} builder - The current node builder.
+	 * @return {number|string} The hash.
+	 */
+	getHash( builder ) {
+
+		if ( this.object !== null || this.constructor !== ReferenceAttributeNode ) return this.id;
+
+		return `referenceAttribute:${ this.getNodeType( builder ) }:${ this.property }`;
+
+	}
+
+	/**
 	 * Returns the value of the referred property of the given object.
 	 *
 	 * @param {Object} object - The object.
