@@ -1,6 +1,6 @@
 /**
  * @license
- * Copyright 2010-2026 Three.js Authors
+ * Copyright 2010-2027 Three.js Authors
  * SPDX-License-Identifier: MIT
  *
  * The CommonJS build of three is deprecated. three is ESM-only going forward;

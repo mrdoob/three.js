@@ -159,7 +159,7 @@ const mvpLine = Fn( ( { material } ) => {
 
 	If( perspective, () => {
 
-		If( start.z.lessThan( 0.0 ).and( end.z.greaterThan( 0.0 ) ), () => {
+		If( start.z.lessThan( 0.0 ).and( end.z.greaterThanEqual( 0.0 ) ), () => {
 
 			const alpha = trimSegmentAlpha( { start, end } );
 			end.assign( vec4( mix( start.xyz, end.xyz, alpha ), end.w ) );

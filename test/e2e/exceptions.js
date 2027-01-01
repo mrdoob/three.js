@@ -84,6 +84,7 @@ export const slowList = [
 	'webgl_morphtargets_face', // Async model and texture decoding.
 	'webgl_performance', // Async shader compilation before the model is added.
 	'webgpu_compute_reduce', // The first GPU timing starts after one second and is read back in the rendered frame.
+	'webgpu_loader_gltf_compressed', // KTX2 textures are transcoded in workers.
 	'webgpu_loader_materialx', // Loads its materials one by one.
 	'webgpu_meshlets_instanced', // Async preparation and shader compilation.
 	'webgpu_performance' // Async model decoding.

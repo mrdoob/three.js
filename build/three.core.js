@@ -1,9 +1,9 @@
 /**
  * @license
- * Copyright 2010-2026 Three.js Authors
+ * Copyright 2010-2027 Three.js Authors
  * SPDX-License-Identifier: MIT
  */
-const REVISION = '188';
+const REVISION = '189dev';
 
 /**
  * Represents mouse buttons and interaction types in context of controls.
@@ -6182,15 +6182,15 @@ class Matrix3 {
 	 * Sets the elements of the matrix.The arguments are supposed to be
 	 * in row-major order.
 	 *
-	 * @param {number} [n11] - 1-1 matrix element.
-	 * @param {number} [n12] - 1-2 matrix element.
-	 * @param {number} [n13] - 1-3 matrix element.
-	 * @param {number} [n21] - 2-1 matrix element.
-	 * @param {number} [n22] - 2-2 matrix element.
-	 * @param {number} [n23] - 2-3 matrix element.
-	 * @param {number} [n31] - 3-1 matrix element.
-	 * @param {number} [n32] - 3-2 matrix element.
-	 * @param {number} [n33] - 3-3 matrix element.
+	 * @param {number} n11 - 1-1 matrix element.
+	 * @param {number} n12 - 1-2 matrix element.
+	 * @param {number} n13 - 1-3 matrix element.
+	 * @param {number} n21 - 2-1 matrix element.
+	 * @param {number} n22 - 2-2 matrix element.
+	 * @param {number} n23 - 2-3 matrix element.
+	 * @param {number} n31 - 3-1 matrix element.
+	 * @param {number} n32 - 3-2 matrix element.
+	 * @param {number} n33 - 3-3 matrix element.
 	 * @return {Matrix3} A reference to this matrix.
 	 */
 	set( n11, n12, n13, n21, n22, n23, n31, n32, n33 ) {
@@ -6778,7 +6778,7 @@ function createColorManagement() {
 
 			}
 
-			if ( this.spaces[ sourceColorSpace ].primaries !== this.spaces[ targetColorSpace ].primaries ) {
+			if ( ! this.equalsGamut( sourceColorSpace, targetColorSpace ) ) {
 
 				color.applyMatrix3( this.spaces[ sourceColorSpace ].toXYZ );
 				color.applyMatrix3( this.spaces[ targetColorSpace ].fromXYZ );
@@ -6832,6 +6832,30 @@ function createColorManagement() {
 		getLuminanceCoefficients: function ( target, colorSpace = this.workingColorSpace ) {
 
 			return target.fromArray( this.spaces[ colorSpace ].luminanceCoefficients );
+
+		},
+
+		/**
+		 * Returns true if two color spaces are equivalent, by shallow equality
+		 * of primaries, white point, and transfer functions. Derived config
+		 * properties are not compared, for performance reasons.
+		 */
+		equals: function ( a, b ) {
+
+			return this.spaces[ a ].primaries === this.spaces[ b ].primaries
+				&& this.spaces[ a ].whitePoint === this.spaces[ b ].whitePoint
+				&& this.spaces[ a ].transfer === this.spaces[ b ].transfer;
+
+		},
+
+		/**
+		 * Returns true if two color spaces are equivalent, exclusive of their
+		 * transfer functions. See {@link ColorManagement#equals}.
+		 */
+		equalsGamut: function ( a, b ) {
+
+			return this.spaces[ a ].primaries === this.spaces[ b ].primaries
+				&& this.spaces[ a ].whitePoint === this.spaces[ b ].whitePoint;
 
 		},
 
@@ -7836,7 +7860,7 @@ class Texture extends EventDispatcher {
 
 		this.userData = JSON.parse( JSON.stringify( source.userData ) );
 
-		this.needsUpdate = true;
+		this.version ++;
 
 		return this;
 
@@ -7927,6 +7951,8 @@ class Texture extends EventDispatcher {
 			offset: [ this.offset.x, this.offset.y ],
 			center: [ this.center.x, this.center.y ],
 			rotation: this.rotation,
+			matrixAutoUpdate: this.matrixAutoUpdate,
+			matrix: this.matrix.toArray(),
 
 			wrap: [ this.wrapS, this.wrapT ],
 
@@ -10200,22 +10226,22 @@ class Matrix4 {
 	 * Sets the elements of the matrix.The arguments are supposed to be
 	 * in row-major order.
 	 *
-	 * @param {number} [n11] - 1-1 matrix element.
-	 * @param {number} [n12] - 1-2 matrix element.
-	 * @param {number} [n13] - 1-3 matrix element.
-	 * @param {number} [n14] - 1-4 matrix element.
-	 * @param {number} [n21] - 2-1 matrix element.
-	 * @param {number} [n22] - 2-2 matrix element.
-	 * @param {number} [n23] - 2-3 matrix element.
-	 * @param {number} [n24] - 2-4 matrix element.
-	 * @param {number} [n31] - 3-1 matrix element.
-	 * @param {number} [n32] - 3-2 matrix element.
-	 * @param {number} [n33] - 3-3 matrix element.
-	 * @param {number} [n34] - 3-4 matrix element.
-	 * @param {number} [n41] - 4-1 matrix element.
-	 * @param {number} [n42] - 4-2 matrix element.
-	 * @param {number} [n43] - 4-3 matrix element.
-	 * @param {number} [n44] - 4-4 matrix element.
+	 * @param {number} n11 - 1-1 matrix element.
+	 * @param {number} n12 - 1-2 matrix element.
+	 * @param {number} n13 - 1-3 matrix element.
+	 * @param {number} n14 - 1-4 matrix element.
+	 * @param {number} n21 - 2-1 matrix element.
+	 * @param {number} n22 - 2-2 matrix element.
+	 * @param {number} n23 - 2-3 matrix element.
+	 * @param {number} n24 - 2-4 matrix element.
+	 * @param {number} n31 - 3-1 matrix element.
+	 * @param {number} n32 - 3-2 matrix element.
+	 * @param {number} n33 - 3-3 matrix element.
+	 * @param {number} n34 - 3-4 matrix element.
+	 * @param {number} n41 - 4-1 matrix element.
+	 * @param {number} n42 - 4-2 matrix element.
+	 * @param {number} n43 - 4-3 matrix element.
+	 * @param {number} n44 - 4-4 matrix element.
 	 * @return {Matrix4} A reference to this matrix.
 	 */
 	set( n11, n12, n13, n14, n21, n22, n23, n24, n31, n32, n33, n34, n41, n42, n43, n44 ) {
@@ -17543,7 +17569,7 @@ class BufferAttribute extends EventDispatcher {
 	 */
 	clone() {
 
-		return new this.constructor( this.array, this.itemSize ).copy( this );
+		return new this.constructor( new this.array.constructor( 0 ), this.itemSize ).copy( this );
 
 	}
 
@@ -21750,6 +21776,12 @@ class Material extends EventDispatcher {
 		if ( this.dispersion !== undefined ) data.dispersion = this.dispersion;
 		if ( this.retroreflectivity !== undefined ) data.retroreflectivity = this.retroreflectivity;
 
+		if ( this.retroreflectivityMap && this.retroreflectivityMap.isTexture ) {
+
+			data.retroreflectivityMap = this.retroreflectivityMap.toJSON( meta ).uuid;
+
+		}
+
 		if ( this.iridescence !== undefined ) data.iridescence = this.iridescence;
 		if ( this.iridescenceIOR !== undefined ) data.iridescenceIOR = this.iridescenceIOR;
 		if ( this.iridescenceThicknessMinimum !== undefined ) data.iridescenceThicknessMinimum = this.iridescenceThicknessMinimum;
@@ -22108,6 +22140,7 @@ class Material extends EventDispatcher {
 		if ( json.clearcoatNormalMap !== undefined ) this.clearcoatNormalMap = textures[ json.clearcoatNormalMap ] || null;
 		if ( json.clearcoatNormalScale !== undefined ) this.clearcoatNormalScale = new Vector2().fromArray( json.clearcoatNormalScale );
 		if ( json.diffuseRoughnessMap !== undefined ) this.diffuseRoughnessMap = textures[ json.diffuseRoughnessMap ] || null;
+		if ( json.retroreflectivityMap !== undefined ) this.retroreflectivityMap = textures[ json.retroreflectivityMap ] || null;
 
 		if ( json.iridescenceMap !== undefined ) this.iridescenceMap = textures[ json.iridescenceMap ] || null;
 		if ( json.iridescenceThicknessMap !== undefined ) this.iridescenceThicknessMap = textures[ json.iridescenceThicknessMap ] || null;
@@ -25709,8 +25742,20 @@ class InstancedMesh extends Mesh {
 
 		this.instanceMatrix.copy( source.instanceMatrix );
 
-		this.morphTexture = source.morphTexture !== null ? source.morphTexture.clone() : null;
 		this.instanceColor = source.instanceColor !== null ? source.instanceColor.clone() : null;
+
+		if ( source.morphTexture !== null ) {
+
+			const { data, width, height } = source.morphTexture.image;
+
+			this.morphTexture = source.morphTexture.clone();
+			this.morphTexture.source = new TextureSource( { data: data.slice(), width, height } );
+
+		} else {
+
+			this.morphTexture = null;
+
+		}
 
 		this.count = source.count;
 
@@ -25763,11 +25808,15 @@ class InstancedMesh extends Mesh {
 	 */
 	getMorphAt( index, object ) {
 
+		if ( object.morphTargetInfluences === undefined ) object.morphTargetInfluences = [];
+
 		const objectInfluences = object.morphTargetInfluences;
 
 		const array = this.morphTexture.source.data.data;
 
-		const len = objectInfluences.length + 1; // All influences + the baseInfluenceSum
+		const len = this.morphTexture.source.data.width; // All influences + the baseInfluenceSum
+
+		objectInfluences.length = len - 1;
 
 		const dataIndex = index * len + 1; // Skip the baseInfluenceSum at the beginning
 
@@ -25811,6 +25860,8 @@ class InstancedMesh extends Mesh {
 			// the mesh represents this single instance
 
 			_mesh$1.matrixWorld = _instanceWorldMatrix;
+
+			if ( this.morphTexture !== null ) this.getMorphAt( instanceId, _mesh$1 );
 
 			_mesh$1.raycast( raycaster, _instanceIntersects );
 
@@ -25984,12 +26035,12 @@ class Frustum {
 	/**
 	 * Sets the frustum planes by copying the given planes.
 	 *
-	 * @param {Plane} [p0] - The first plane that encloses the frustum.
-	 * @param {Plane} [p1] - The second plane that encloses the frustum.
-	 * @param {Plane} [p2] - The third plane that encloses the frustum.
-	 * @param {Plane} [p3] - The fourth plane that encloses the frustum.
-	 * @param {Plane} [p4] - The fifth plane that encloses the frustum.
-	 * @param {Plane} [p5] - The sixth plane that encloses the frustum.
+	 * @param {Plane} p0 - The first plane that encloses the frustum.
+	 * @param {Plane} p1 - The second plane that encloses the frustum.
+	 * @param {Plane} p2 - The third plane that encloses the frustum.
+	 * @param {Plane} p3 - The fourth plane that encloses the frustum.
+	 * @param {Plane} p4 - The fifth plane that encloses the frustum.
+	 * @param {Plane} p5 - The sixth plane that encloses the frustum.
 	 * @return {Frustum} A reference to this frustum.
 	 */
 	set( p0, p1, p2, p3, p4, p5 ) {
@@ -28013,16 +28064,19 @@ class BatchedMesh extends Mesh {
 		this._multiDrawCount = source._multiDrawCount;
 		this._mergedDrawCount = source._mergedDrawCount;
 
+		const indirectImage = source._indirectTexture.image;
 		this._indirectTexture = source._indirectTexture.clone();
-		this._indirectTexture.image.data = this._indirectTexture.image.data.slice();
+		this._indirectTexture.source = new TextureSource( { data: indirectImage.data.slice(), width: indirectImage.width, height: indirectImage.height } );
 
+		const matricesImage = source._matricesTexture.image;
 		this._matricesTexture = source._matricesTexture.clone();
-		this._matricesTexture.image.data = this._matricesTexture.image.data.slice();
+		this._matricesTexture.source = new TextureSource( { data: matricesImage.data.slice(), width: matricesImage.width, height: matricesImage.height } );
 
 		if ( source._colorsTexture !== null ) {
 
+			const colorsImage = source._colorsTexture.image;
 			this._colorsTexture = source._colorsTexture.clone();
-			this._colorsTexture.image.data = this._colorsTexture.image.data.slice();
+			this._colorsTexture.source = new TextureSource( { data: colorsImage.data.slice(), width: colorsImage.width, height: colorsImage.height } );
 
 		} else {
 
@@ -39778,6 +39832,18 @@ class MeshPhysicalMaterial extends MeshStandardMaterial {
 		this.iridescenceThicknessMap = null;
 
 		/**
+		 * The red channel of this texture is multiplied against `retroreflectivity`,
+		 * for per-pixel control over the strength of retroreflection.
+		 *
+		 * `retroreflectivityMap` represents non-color data. Any texture assigned must have
+		 * `texture.colorSpace = NoColorSpace` (default).
+		 *
+		 * @type {?Texture}
+		 * @default null
+		 */
+		this.retroreflectivityMap = null;
+
+		/**
 		 * The sheen tint. It is multiplied by {@link MeshPhysicalMaterial#sheen}, so
 		 * it must be set to a non-black color for sheen to be visible.
 		 *
@@ -40218,6 +40284,7 @@ class MeshPhysicalMaterial extends MeshStandardMaterial {
 		this.iridescenceThicknessMap = source.iridescenceThicknessMap;
 
 		this.retroreflectivity = source.retroreflectivity;
+		this.retroreflectivityMap = source.retroreflectivityMap;
 
 		this.sheen = source.sheen;
 		this.sheenColor.copy( source.sheenColor );
@@ -50591,6 +50658,9 @@ class ObjectLoader extends Loader {
 				if ( data.center !== undefined ) texture.center.fromArray( data.center );
 				if ( data.rotation !== undefined ) texture.rotation = data.rotation;
 
+				if ( data.matrixAutoUpdate !== undefined ) texture.matrixAutoUpdate = data.matrixAutoUpdate;
+				if ( data.matrix !== undefined ) texture.matrix.fromArray( data.matrix );
+
 				if ( data.wrap !== undefined ) {
 
 					texture.wrapS = parseConstant( data.wrap[ 0 ], TEXTURE_WRAPPING );
@@ -52771,7 +52841,9 @@ class Audio extends Object3D {
 
 			// update current progress
 
-			this._progress += Math.max( this.context.currentTime - this._startedAt, 0 ) * this.playbackRate;
+			const rate = this.playbackRate * Math.pow( 2, this.detune / 1200 ); // see https://webaudio.github.io/web-audio-api/#computedplaybackrate
+
+			this._progress += Math.max( this.context.currentTime - this._startedAt, 0 ) * rate;
 
 			if ( this.loop === true ) {
 
@@ -52990,7 +53062,7 @@ class Audio extends Object3D {
 	 *
 	 * Can only be used with compatible audio sources that allow playback control.
 	 *
-	 * @param {number} [value] - The playback rate to set.
+	 * @param {number} value - The playback rate to set.
 	 * @return {Audio|undefined} A reference to this instance.
 	 */
 	setPlaybackRate( value ) {
@@ -54744,7 +54816,7 @@ class AnimationObjectGroup {
 	 *
 	 * @param {...Object3D} arguments - An arbitrary number of 3D objects that share the same animation state.
 	 */
-	constructor() {
+	constructor( /*...arguments*/ ) {
 
 		/**
 		 * This flag can be used for type testing.
@@ -54814,7 +54886,7 @@ class AnimationObjectGroup {
 	 *
 	 * @param {...Object3D} arguments - The 3D objects to add.
 	 */
-	add() {
+	add( /*...arguments*/ ) {
 
 		const objects = this._objects,
 			indicesByUUID = this._indicesByUUID,
@@ -54907,7 +54979,7 @@ class AnimationObjectGroup {
 	 *
 	 * @param {...Object3D} arguments - The 3D objects to remove.
 	 */
-	remove() {
+	remove( /*...arguments*/ ) {
 
 		const objects = this._objects,
 			indicesByUUID = this._indicesByUUID,
@@ -54961,7 +55033,7 @@ class AnimationObjectGroup {
 	 *
 	 * @param {...Object3D} arguments - The 3D objects to uncache.
 	 */
-	uncache() {
+	uncache( /*...arguments*/ ) {
 
 		const objects = this._objects,
 			indicesByUUID = this._indicesByUUID,
