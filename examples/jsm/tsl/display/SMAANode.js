@@ -1,4 +1,4 @@
-import { HalfFloatType, LinearFilter, NearestFilter, RenderTarget, Texture, Vector2, QuadMesh, NodeMaterial, Node, RendererUtils } from 'three/webgpu';
+import { HalfFloatType, LinearFilter, NearestFilter, RenderTarget, RGFormat, Texture, Vector2, QuadMesh, NodeMaterial, Node, RendererUtils } from 'three/webgpu';
 import { abs, Fn, NodeUpdateType, uv, uniform, convertToTexture, vec2, vec4, passTexture, max, step, dot, float, texture, If, Loop, int, Break, sqrt, sign, mix, context } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -51,12 +51,12 @@ class SMAANode extends Node {
 		this.updateBeforeType = NodeUpdateType.FRAME;
 
 		/**
-		 * The render target used for the edges pass.
+		 * The edge pass writes two binary flags, one per axis.
 		 *
 		 * @private
 		 * @type {RenderTarget}
 		 */
-		this._renderTargetEdges = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
+		this._renderTargetEdges = new RenderTarget( 1, 1, { depthBuffer: false, format: RGFormat } );
 		this._renderTargetEdges.texture.name = 'SMAA / Edges';
 
 		/**
