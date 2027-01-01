@@ -2,7 +2,6 @@ import {
 	HalfFloatType,
 	LinearFilter,
 	NearestFilter,
-	RGFormat,
 	ShaderMaterial,
 	Texture,
 	UniformsUtils,
@@ -36,7 +35,7 @@ class SMAAPass extends Pass {
 
 		this._edgesRT = new WebGLRenderTarget( 1, 1, {
 			depthBuffer: false,
-			format: RGFormat
+			type: HalfFloatType
 		} );
 		this._edgesRT.texture.name = 'SMAAPass.edges';
 
