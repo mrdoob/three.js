@@ -75,7 +75,7 @@ const builds = [
 				dir: 'build',
 				minifyInternalExports: false,
 				entryFileNames: '[name]',
-				banner: '/**\n * @license\n * Copyright 2010-2026 Three.js Authors\n * SPDX-License-Identifier: MIT\n */'
+				banner: '/**\n * @license\n * Copyright 2010-2027 Three.js Authors\n * SPDX-License-Identifier: MIT\n */'
 			}
 		]
 	}
