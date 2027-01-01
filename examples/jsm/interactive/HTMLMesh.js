@@ -8,7 +8,8 @@ import {
 	Color
 } from 'three';
 
-const _eventTypes = [ 'pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'click' ];
+const _mouseEvents = [ 'mousedown', 'mousemove', 'mouseup', 'click' ];
+const _pointerEvents = [ 'pointerdown', 'pointermove', 'pointerup' ];
 
 /**
  * This class can be used to render a DOM element onto a canvas and use it as a texture
@@ -37,10 +38,12 @@ class HTMLMesh extends Mesh {
 	 * Constructs a new HTML mesh.
 	 *
 	 * @param {HTMLElement} dom - The DOM element to display as a plane mesh.
+	 * @param {Object} [options={}] - The options.
+	 * @param {boolean} [options.legacyEvents=false] - Whether to only forward mouse events, which can't be canceled.
 	 */
-	constructor( dom ) {
+	constructor( dom, { legacyEvents = false } = {} ) {
 
-		const texture = new HTMLTexture( dom );
+		const texture = new HTMLTexture( dom, legacyEvents );
 
 		const geometry = new PlaneGeometry( texture.image.width * 0.001, texture.image.height * 0.001 );
 		const material = new MeshBasicMaterial( { map: texture, toneMapped: false, transparent: true } );
@@ -55,7 +58,15 @@ class HTMLMesh extends Mesh {
 		 */
 		this._onEvent = onEvent.bind( this );
 
-		for ( const type of _eventTypes ) this.addEventListener( type, this._onEvent );
+		/**
+		 * The types of the forwarded events.
+		 *
+		 * @private
+		 * @type {Array<string>}
+		 */
+		this._eventTypes = legacyEvents ? _mouseEvents : [ ..._pointerEvents, ..._mouseEvents ];
+
+		for ( const type of this._eventTypes ) this.addEventListener( type, this._onEvent );
 
 		/**
 		 * Resizes the plane when the DOM element changes its size.
@@ -85,7 +96,7 @@ class HTMLMesh extends Mesh {
 
 		canvases.delete( this.material.map.dom );
 
-		for ( const type of _eventTypes ) this.removeEventListener( type, this._onEvent );
+		for ( const type of this._eventTypes ) this.removeEventListener( type, this._onEvent );
 
 	}
 
@@ -108,14 +119,14 @@ function onResize() {
 
 class HTMLTexture extends CanvasTexture {
 
-	constructor( dom ) {
+	constructor( dom, legacyEvents ) {
 
 		super( html2canvas( dom ) );
 
 		this.dom = dom;
 
-		// The state of the current press, see updatePress().
-		this.press = { active: false, elements: null, preventMouseEvents: false };
+		// The state of the current press, see updatePress(). It is not tracked for legacy events.
+		this.press = legacyEvents ? null : { active: false, elements: null, preventMouseEvents: false };
 
 		this.anisotropy = 16;
 		this.colorSpace = SRGBColorSpace;
@@ -741,23 +752,28 @@ function updatePress( press, event ) {
 
 function htmlevent( element, event, x, y, press ) {
 
-	if ( updatePress( press, event ) === false ) return;
+	if ( press !== null && updatePress( press, event ) === false ) return;
 
 	const EventClass = event.startsWith( 'pointer' ) ? PointerEvent : MouseEvent;
 
 	const eventInit = {
 		clientX: ( x * element.offsetWidth ) + element.offsetLeft,
 		clientY: ( y * element.offsetHeight ) + element.offsetTop,
-		view: element.ownerDocument.defaultView,
-		cancelable: true,
-		buttons: press.active ? 1 : 0
+		view: element.ownerDocument.defaultView
 	};
 
-	if ( EventClass === PointerEvent ) {
+	if ( press !== null ) {
 
-		eventInit.button = event === 'pointermove' ? - 1 : 0;
-		eventInit.isPrimary = true;
-		eventInit.pointerType = 'mouse';
+		eventInit.cancelable = true;
+		eventInit.buttons = press.active ? 1 : 0;
+
+		if ( EventClass === PointerEvent ) {
+
+			eventInit.button = event === 'pointermove' ? - 1 : 0;
+			eventInit.isPrimary = true;
+			eventInit.pointerType = 'mouse';
+
+		}
 
 	}
 
@@ -772,9 +788,9 @@ function htmlevent( element, event, x, y, press ) {
 	// Like in a browser, only the elements a press started on can be clicked.
 
 	const isDown = event === 'pointerdown' || event === 'mousedown';
-	const pressedElements = press.elements;
+	const pressedElements = press !== null ? press.elements : null;
 
-	if ( event === 'click' ) press.elements = null;
+	if ( press !== null && event === 'click' ) press.elements = null;
 
 	dispatch( window );
 
@@ -791,7 +807,7 @@ function htmlevent( element, event, x, y, press ) {
 
 			if ( x > rect.left && x < rect.right && y > rect.top && y < rect.bottom && ( event !== 'click' || pressedElements === null || pressedElements.has( element ) ) ) {
 
-				if ( isDown ) pressedElements.add( element );
+				if ( isDown && pressedElements !== null ) pressedElements.add( element );
 
 				dispatch( element );
 

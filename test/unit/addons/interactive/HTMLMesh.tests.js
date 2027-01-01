@@ -13,7 +13,7 @@ const RIGHT = new Vector2( 0.75, 0.5 );
 
 const disposables = [];
 
-function createPage() {
+function createPage( options ) {
 
 	// Two buttons side by side, each covers one half of the page.
 
@@ -32,7 +32,7 @@ function createPage() {
 
 	document.body.appendChild( dom );
 
-	const mesh = new HTMLMesh( dom );
+	const mesh = new HTMLMesh( dom, options );
 
 	disposables.push( () => {
 
@@ -65,12 +65,12 @@ function dispatch( mesh, types, data ) {
 
 }
 
-function testSlider() {
+function testSlider( options ) {
 
 	const parameters = { value: 0 };
 	const gui = new GUI( { width: 300 } );
 	const controller = gui.add( parameters, 'value', 0, 1 );
-	const mesh = new HTMLMesh( gui.domElement );
+	const mesh = new HTMLMesh( gui.domElement, options );
 
 	const page = gui.domElement.getBoundingClientRect();
 	const slider = controller.domElement.querySelector( '.slider' ).getBoundingClientRect();
@@ -212,6 +212,21 @@ describe( 'Addons', () => {
 			} );
 
 			test( 'lil-gui sliders can be dragged', () => testSlider() );
+
+			test( 'legacyEvents only dispatches mouse events', () => {
+
+				const { mesh, left } = createPage( { legacyEvents: true } );
+				const events = record( left );
+				left.addEventListener( 'mousedown', event => event.preventDefault() );
+
+				dispatch( mesh, [ ...MOVE, ...PRESS ], LEFT );
+
+				assert.deepEqual( getTypes( events ), [ 'mousemove', 'mousedown', 'mouseup', 'click' ] );
+				assert.isTrue( events.every( event => event.cancelable === false ) );
+
+			} );
+
+			test( 'lil-gui sliders can be dragged with legacyEvents', () => testSlider( { legacyEvents: true } ) );
 
 			test( 'dispose() removes all event listeners', () => {
 

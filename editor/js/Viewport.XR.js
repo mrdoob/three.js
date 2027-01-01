@@ -147,7 +147,9 @@ class XR {
 
 				group = new InteractiveGroup();
 
-				const mesh = new HTMLMesh( sidebar );
+				// UINumber and UIInteger use setPointerCapture(), which doesn't work with synthetic pointer events
+
+				const mesh = new HTMLMesh( sidebar, { legacyEvents: true } );
 				mesh.name = 'picker'; // Make Selector be aware of the menu
 				mesh.position.set( 0.5, 1.0, - 0.5 );
 				mesh.rotation.y = - 0.5;
