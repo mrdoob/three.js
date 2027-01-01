@@ -491,15 +491,20 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 		}
 
-		result.alphaMap = material.alphaMap;
+		// Only assign maps that the depth/distance shader will actually sample.
+		// Assigning them unconditionally leaks them onto the shared
+		// _depthMaterial/_distanceMaterial when alphaTest is 0 (#36214)
+		const useAlphaMap = material.alphaTest > 0 || material.alphaToCoverage === true;
+
+		result.alphaMap = useAlphaMap ? material.alphaMap : null;
 		result.alphaTest = ( material.alphaToCoverage === true ) ? 0.5 : material.alphaTest; // approximate alphaToCoverage by using a fixed alphaTest value
-		result.map = material.map;
+		result.map = useAlphaMap ? material.map : null;
 
 		result.clipShadows = material.clipShadows;
 		result.clippingPlanes = material.clippingPlanes;
 		result.clipIntersection = material.clipIntersection;
 
-		result.displacementMap = material.displacementMap;
+		result.displacementMap = material.displacementScale !== 0 ? material.displacementMap : null;
 		result.displacementScale = material.displacementScale;
 		result.displacementBias = material.displacementBias;
 
