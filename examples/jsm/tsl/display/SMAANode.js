@@ -51,7 +51,7 @@ class SMAANode extends Node {
 		this.updateBeforeType = NodeUpdateType.FRAME;
 
 		/**
-		 * The edge pass writes two binary flags, one per axis.
+		 * The render target used for the edges pass.
 		 *
 		 * @private
 		 * @type {RenderTarget}
