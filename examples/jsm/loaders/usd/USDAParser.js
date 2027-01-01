@@ -1,5 +1,6 @@
 // Pre-compiled regex patterns for performance
-const DEF_MATCH_REGEX = /^def\s+(?:(\w+)\s+)?"?([^"]+)"?$/;
+const PRIM_MATCH_REGEX = /^(def|over|class)\s+(?:(\w+)\s+)?"?([^"]+)"?$/;
+const SUBLAYER_REGEX = /@([^@]+)@\s*(?:\(([^)]*)\))?/g;
 const VARIANT_STRING_REGEX = /^string\s+(\w+)$/;
 const ATTR_MATCH_REGEX = /^(?:uniform\s+)?(\w+(?:\[\])?)\s+(.+)$/;
 // Preserve metadata blocks without changing the legacy parseText value shape.
@@ -10,6 +11,13 @@ const SpecType = {
 	Attribute: 1,
 	Prim: 6,
 	Relationship: 8
+};
+
+// Specifiers (must match USDCParser/USDComposer)
+const Specifier = {
+	def: 0,
+	over: 1,
+	class: 2
 };
 
 class USDAParser {
@@ -487,6 +495,12 @@ class USDAParser {
 
 			}
 
+			if ( header.subLayers !== undefined ) {
+
+				this._extractSubLayers( header.subLayers, rootFields );
+
+			}
+
 		}
 
 		specsByPath[ '/' ] = { specType: SpecType.Prim, fields: rootFields };
@@ -502,18 +516,19 @@ class USDAParser {
 				if ( key === '#usda 1.0' ) continue;
 				if ( key === 'variants' ) continue;
 
-				// Check for primitive definitions
+				// Check for primitive definitions and overrides
 				// Matches both 'def TypeName "name"' and 'def "name"' (no type)
-				const defMatch = key.match( DEF_MATCH_REGEX );
-				if ( defMatch ) {
+				const primMatch = key.match( PRIM_MATCH_REGEX );
+				if ( primMatch ) {
 
-					const typeName = defMatch[ 1 ] || '';
-					const name = defMatch[ 2 ];
+					const specifier = Specifier[ primMatch[ 1 ] ];
+					const typeName = primMatch[ 2 ] || '';
+					const name = primMatch[ 3 ];
 					const path = parentPath === '/' ? '/' + name : parentPath + '/' + name;
 
 					primChildren.push( name );
 
-					const primFields = { typeName };
+					const primFields = { specifier, typeName };
 					const primData = data[ key ];
 
 					// Extract attributes and relationships from this prim
@@ -539,42 +554,26 @@ class USDAParser {
 
 		walkTree( root, '/' );
 
-		// Fallback: infer elementSize for primvars:skel:jointIndices/jointWeights
-		// when not explicitly declared in the USDA text
-		this._inferSkelElementSize( specsByPath );
-
 		return { specsByPath };
 
 	}
 
-	_inferSkelElementSize( specsByPath ) {
+	_extractSubLayers( text, rootFields ) {
 
-		// For each mesh prim with primvars:skel:jointIndices/jointWeights but no
-		// elementSize, infer it from the data: elementSize = array.length / numVertices.
-		for ( const path in specsByPath ) {
+		// Each entry is an asset path with an optional layer offset,
+		// e.g. [@./geometry.usda@, @./animation.usda@ (offset = 10; scale = 2)]
+		rootFields.subLayers = [];
+		rootFields.subLayerOffsets = [];
 
-			const spec = specsByPath[ path ];
-			if ( spec.specType !== SpecType.Prim || spec.fields.typeName !== 'Mesh' ) continue;
+		for ( const [ , assetPath, layerOffset = '' ] of text.matchAll( SUBLAYER_REGEX ) ) {
 
-			const pointsSpec = specsByPath[ path + '.points' ];
-			if ( ! pointsSpec || ! pointsSpec.fields.default ) continue;
+			const offset = layerOffset.match( /\boffset\s*=\s*([^\s;,]+)/ );
+			const scale = layerOffset.match( /\bscale\s*=\s*([^\s;,]+)/ );
 
-			const numVertices = pointsSpec.fields.default.length / 3;
-			if ( numVertices === 0 ) continue;
-
-			this._inferElementSize( specsByPath[ path + '.primvars:skel:jointIndices' ], numVertices );
-			this._inferElementSize( specsByPath[ path + '.primvars:skel:jointWeights' ], numVertices );
+			rootFields.subLayers.push( assetPath );
+			rootFields.subLayerOffsets.push( [ offset ? parseFloat( offset[ 1 ] ) : 0, scale ? parseFloat( scale[ 1 ] ) : 1 ] );
 
 		}
-
-	}
-
-	_inferElementSize( attrSpec, numVertices ) {
-
-		if ( ! attrSpec || attrSpec.fields.elementSize !== undefined || ! attrSpec.fields.default ) return;
-
-		const len = attrSpec.fields.default.length;
-		if ( len > 0 && len % numVertices === 0 ) attrSpec.fields.elementSize = len / numVertices;
 
 	}
 
@@ -584,8 +583,8 @@ class USDAParser {
 
 		for ( const key in data ) {
 
-			// Skip nested defs (handled by walkTree)
-			if ( key.startsWith( 'def ' ) ) continue;
+			// Skip nested prims (handled by walkTree)
+			if ( PRIM_MATCH_REGEX.test( key ) ) continue;
 
 			if ( key === 'prepend references' ) {
 
@@ -654,7 +653,7 @@ class USDAParser {
 			// Handle xformOpOrder
 			if ( key.includes( 'xformOpOrder' ) ) {
 
-				const ops = data[ key ]
+				const ops = data[ key ] === 'None' ? undefined : data[ key ]
 					.replace( /[\[\]]/g, '' )
 					.split( ',' )
 					.map( s => s.trim().replace( /"/g, '' ) );
@@ -713,10 +712,11 @@ class USDAParser {
 					for ( const frameKey in rawValue ) {
 
 						const frame = parseFloat( frameKey );
-						if ( isNaN( frame ) ) continue;
+						const value = this._parseAttributeValue( valueType, rawValue[ frameKey ] );
+						if ( isNaN( frame ) || value === undefined ) continue;
 
 						times.push( frame );
-						values.push( this._parseAttributeValue( valueType, rawValue[ frameKey ] ) );
+						values.push( value );
 
 					}
 
@@ -754,6 +754,9 @@ class USDAParser {
 
 					}
 
+					const elementSize = data[ VALUE_METADATA ]?.[ key ]?.elementSize;
+					if ( elementSize !== undefined ) specsByPath[ attrPath ].fields.elementSize = parseInt( elementSize );
+
 				}
 
 			}
@@ -764,7 +767,8 @@ class USDAParser {
 
 	_parseAttributeValue( valueType, rawValue ) {
 
-		if ( rawValue === undefined || rawValue === null || rawValue === 'None' || typeof rawValue === 'object' ) return undefined;
+		// Time samples are followed by a comma
+		if ( rawValue === undefined || rawValue === null || rawValue === 'None' || rawValue === 'None,' || typeof rawValue === 'object' ) return undefined;
 
 		const str = String( rawValue ).trim();
 

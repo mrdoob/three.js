@@ -1163,6 +1163,8 @@ class USDCParser {
 			case TypeEnum.Permission:
 			case TypeEnum.Variability:
 				return payload;
+			case TypeEnum.ValueBlock:
+				return undefined;
 
 			// Vec2h: Two half-floats fit in 4 bytes, stored directly
 			case TypeEnum.Vec2h: {
@@ -1286,20 +1288,25 @@ class USDCParser {
 
 		}
 
-		// Resolve each value
+		// Convert times to array if needed
+		const timesArray = times instanceof Float64Array ? Array.from( times ) : ( Array.isArray( times ) ? times : [ times ] );
+
+		// Resolve each value, blocked samples have none
+		const sampleTimes = [];
 		const values = [];
 		for ( let i = 0; i < numValues; i ++ ) {
 
-			values.push( this._readValue( valueReps[ i ] ) );
+			const value = this._readValue( valueReps[ i ] );
+			if ( value === undefined ) continue;
+
+			sampleTimes.push( timesArray[ i ] );
+			values.push( value );
 
 		}
 
 		reader.seek( savedOffset );
 
-		// Convert times to array if needed
-		const timesArray = times instanceof Float64Array ? Array.from( times ) : ( Array.isArray( times ) ? times : [ times ] );
-
-		return { times: timesArray, values };
+		return { times: sampleTimes, values };
 
 	}
 
@@ -1402,6 +1409,37 @@ class USDCParser {
 
 			}
 
+			case TypeEnum.StringVector: {
+
+				const count = reader.readUint64();
+				const strings = [];
+				for ( let i = 0; i < count; i ++ ) {
+
+					const index = reader.readUint32();
+					strings.push( this.tokens[ this.strings[ index ] ] || '' );
+
+				}
+
+				return strings;
+
+			}
+
+			case TypeEnum.LayerOffsetVector: {
+
+				const count = reader.readUint64();
+				const layerOffsets = [];
+				for ( let i = 0; i < count; i ++ ) {
+
+					const offset = reader.readFloat64();
+					const scale = reader.readFloat64();
+					layerOffsets.push( [ offset, scale ] );
+
+				}
+
+				return layerOffsets;
+
+			}
+
 			case TypeEnum.DoubleVector: {
 
 				// DoubleVector is a count-prefixed array of doubles
@@ -1494,6 +1532,7 @@ class USDCParser {
 				// Arrays follow in order: Explicit, Add, Prepend, Append, Delete, Reorder
 				// Each array: uint64 count + count * uint32 path indices
 				const flags = reader.readUint8();
+				const isExplicit = ( flags & 0x01 ) !== 0;
 				const hasExplicitItems = ( flags & 0x02 ) !== 0;
 				const hasAddItems = ( flags & 0x04 ) !== 0;
 				const hasDeleteItems = ( flags & 0x08 ) !== 0;
@@ -1535,7 +1574,7 @@ class USDCParser {
 				if ( appendPaths && appendPaths.length > 0 ) return appendPaths;
 				if ( addPaths && addPaths.length > 0 ) return addPaths;
 
-				return null;
+				return isExplicit ? [] : null;
 
 			}
 

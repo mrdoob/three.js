@@ -59,6 +59,13 @@ const SpecType = {
 	VariantSet: 11
 };
 
+// Specifiers (must match USDAParser/USDCParser)
+const Specifier = {
+	Def: 0,
+	Over: 1,
+	Class: 2
+};
+
 // UsdGeomCamera fallback values (OpenUSD schema)
 const USD_CAMERA_DEFAULTS = {
 	projection: 'perspective',
@@ -74,8 +81,8 @@ const USD_CAMERA_DEFAULTS = {
 
 /**
  * USDComposer handles scene composition from parsed USD data.
- * This includes reference resolution, variant selection, transform handling,
- * and building the Three.js scene graph.
+ * This includes sublayers, reference resolution, variant selection, transform
+ * handling, and building the Three.js scene graph.
  *
  * Works with specsByPath format from USDCParser.
  */
@@ -101,13 +108,15 @@ class USDComposer {
 	 */
 	compose( parsedData, assets = {}, variantSelections = {}, basePath = '' ) {
 
-		this.specsByPath = parsedData.specsByPath;
 		this.assets = assets;
 		this.externalVariantSelections = variantSelections;
-		this.basePath = basePath;
 		this.skinnedMeshes = [];
 		this.skeletons = {};
 		this.texturePromises = [];
+
+		// Combine the layer with its sublayers
+		this._composeLayers( parsedData, basePath );
+		this._removeUndefinedPrims();
 
 		// Build indexes for O(1) lookups
 		this._buildIndexes();
@@ -115,7 +124,7 @@ class USDComposer {
 		// Get FPS from root spec
 		const rootSpec = this.specsByPath[ '/' ];
 		const rootFields = rootSpec ? rootSpec.fields : {};
-		this.fps = rootFields.timeCodesPerSecond || rootFields.framesPerSecond || 24;
+		this.fps = this._getTimeCodesPerSecond( rootFields );
 
 		const group = new Group();
 		this._buildHierarchy( group, '/' );
@@ -396,6 +405,273 @@ class USDComposer {
 			}
 
 		}
+
+	}
+
+	/**
+	 * Combine a layer with its sublayers into one set of specs, which then looks
+	 * as if all opinions had been authored in a single layer.
+	 */
+	_composeLayers( parsedData, basePath ) {
+
+		const layers = this._getLayerStack( parsedData, basePath );
+
+		if ( layers.length === 1 ) {
+
+			this.specsByPath = parsedData.specsByPath;
+			this.basePath = basePath;
+			return;
+
+		}
+
+		// The parsed layers can be referenced from elsewhere, so the opinions are
+		// collected in new specs. Going from the weakest to the strongest layer keeps
+		// the order of the children in which USD composes them.
+		const specsByPath = {};
+
+		const applySpec = ( path, specType, fields, layer ) => {
+
+			if ( specsByPath[ path ] === undefined ) specsByPath[ path ] = { specType, fields: {} };
+
+			this._applyOpinions( specsByPath[ path ].fields, fields, layer );
+
+		};
+
+		for ( let i = layers.length - 1; i >= 0; i -- ) {
+
+			const layer = layers[ i ];
+
+			for ( const path in layer.specsByPath ) {
+
+				// Layer metadata (units, up axis, frame rate) doesn't compose
+				if ( path === '/' && i > 0 ) continue;
+
+				const { specType, fields } = layer.specsByPath[ path ];
+
+				applySpec( path, specType, fields, layer );
+
+				// Text layers have the order of the transforms in the fields of the prim,
+				// binary layers have it in an attribute
+				if ( 'xformOpOrder' in fields ) applySpec( path + '.xformOpOrder', SpecType.Attribute, { default: fields.xformOpOrder }, layer );
+
+			}
+
+		}
+
+		this.specsByPath = specsByPath;
+
+		// Asset paths are relative to the package now
+		this.basePath = '';
+
+	}
+
+	/**
+	 * Collect a layer and its sublayers from the strongest to the weakest. A layer is
+	 * stronger than its sublayers, and these are authored in strength order.
+	 */
+	_getLayerStack( parsedData, basePath ) {
+
+		const layers = [];
+		const visited = new Set();
+
+		const addLayer = ( { specsByPath }, basePath, offset, scale ) => {
+
+			visited.add( specsByPath );
+			layers.push( { specsByPath, basePath, offset, scale } );
+
+			const fields = specsByPath[ '/' ]?.fields || {};
+			const subLayers = fields.subLayers || [];
+			const subLayerOffsets = fields.subLayerOffsets || [];
+
+			for ( let i = 0; i < subLayers.length; i ++ ) {
+
+				const path = this._anchorAssetPath( subLayers[ i ], basePath );
+				const subLayer = this.assets[ path ];
+
+				if ( ! subLayer?.specsByPath ) {
+
+					console.warn( 'USDLoader: Sublayer not found:', subLayers[ i ] );
+					continue;
+
+				}
+
+				// A layer has nothing to add in a weaker position. This also ends cycles.
+				if ( visited.has( subLayer.specsByPath ) ) continue;
+
+				let [ subLayerOffset, subLayerScale ] = subLayerOffsets[ i ] || [ 0, 1 ];
+
+				if ( subLayerScale <= 0 ) {
+
+					console.warn( 'USDLoader: Invalid scale of sublayer:', subLayers[ i ] );
+					subLayerOffset = 0;
+					subLayerScale = 1;
+
+				}
+
+				// Time codes of the sublayer -> time codes of this layer
+				subLayerScale *= this._getTimeCodesPerSecond( fields ) / this._getTimeCodesPerSecond( subLayer.specsByPath[ '/' ]?.fields || {} );
+
+				addLayer( subLayer, this._getBasePath( path ), offset + scale * subLayerOffset, scale * subLayerScale );
+
+			}
+
+		};
+
+		addLayer( parsedData, basePath, 0, 1 );
+
+		return layers;
+
+	}
+
+	/**
+	 * Apply the opinions of a layer about a prim or property over those of weaker layers.
+	 */
+	_applyOpinions( fields, opinions, layer ) {
+
+		// The strongest layer with a value or time samples provides both. A blocked
+		// value is authored as undefined.
+		if ( 'default' in opinions || 'timeSamples' in opinions ) {
+
+			delete fields.default;
+			delete fields.timeSamples;
+
+		}
+
+		const isAsset = opinions.typeName === 'asset';
+
+		for ( const name in opinions ) {
+
+			let value = opinions[ name ];
+
+			// The parser doesn't support the value, or it became an attribute
+			if ( value === null || name === 'xformOpOrder' ) continue;
+
+			if ( name === 'typeName' ) {
+
+				if ( value === '' ) continue;
+
+			} else if ( name === 'specifier' ) {
+
+				if ( value === Specifier.Over ) continue;
+
+			} else if ( name === 'default' ) {
+
+				if ( isAsset ) value = this._anchorAssetValue( value, layer.basePath );
+
+			} else if ( name === 'timeSamples' ) {
+
+				value = {
+					times: value.times.map( time => layer.offset + layer.scale * time ),
+					values: isAsset ? value.values.map( value => this._anchorAssetValue( value, layer.basePath ) ) : value.values
+				};
+
+			} else if ( name === 'references' ) {
+
+				// The references of all layers are prepended, and the same one counts once
+				const references = this._parseReferences( value ).map( reference => this._anchorAssetValue( reference, layer.basePath ) );
+
+				value = [ ...new Set( [ ...references, ...( fields.references || [] ) ] ) ];
+
+			} else if ( name === 'payload' ) {
+
+				value = this._anchorAssetValue( value, layer.basePath );
+
+			} else if ( name === 'variantSelection' ) {
+
+				value = { ...fields.variantSelection, ...value };
+
+			} else if ( name === 'variantSetChildren' || name === 'variantChildren' || name === 'properties' ) {
+
+				value = [ ...new Set( [ ...( fields[ name ] || [] ), ...value ] ) ];
+
+			}
+
+			fields[ name ] = value;
+
+		}
+
+	}
+
+	/**
+	 * Make the asset paths in a value or reference relative to the package.
+	 */
+	_anchorAssetValue( value, basePath ) {
+
+		if ( typeof value !== 'string' || value === '' ) return value;
+		if ( ! value.includes( '@' ) ) return this._anchorAssetPath( value, basePath );
+
+		return value.replace( /@([^@]+)@/g, ( match, path ) => '@' + this._anchorAssetPath( path, basePath ) + '@' );
+
+	}
+
+	/**
+	 * Get the path of an asset in the package from the path that a layer uses.
+	 */
+	_anchorAssetPath( assetPath, basePath ) {
+
+		const segments = basePath ? basePath.split( '/' ) : [];
+
+		for ( const segment of assetPath.split( '/' ) ) {
+
+			if ( segment === '..' ) segments.pop();
+			else if ( segment !== '.' ) segments.push( segment );
+
+		}
+
+		return segments.join( '/' );
+
+	}
+
+	/**
+	 * Get the number of time codes per second from the metadata of a layer.
+	 */
+	_getTimeCodesPerSecond( rootFields ) {
+
+		return rootFields.timeCodesPerSecond || rootFields.framesPerSecond || 24;
+
+	}
+
+	/**
+	 * Remove the prims that aren't part of the scene: overrides of prims that no layer
+	 * defines, classes, and everything below them.
+	 */
+	_removeUndefinedPrims() {
+
+		const removedPaths = new Set();
+
+		for ( const path in this.specsByPath ) {
+
+			const spec = this.specsByPath[ path ];
+
+			// Overrides in variants apply to prims outside of the variant
+			if ( spec.specType !== SpecType.Prim || path === '/' || path.includes( '{' ) ) continue;
+
+			// Binary layers can omit the specifier of an override
+			const { specifier = Specifier.Over } = spec.fields;
+
+			if ( specifier === Specifier.Class || ( specifier === Specifier.Over && this._getReferences( spec ).length === 0 ) ) {
+
+				removedPaths.add( path );
+
+			}
+
+		}
+
+		if ( removedPaths.size === 0 ) return;
+
+		const specsByPath = {};
+
+		for ( const path in this.specsByPath ) {
+
+			let primPath = path.split( '.' )[ 0 ];
+
+			while ( primPath !== '' && ! removedPaths.has( primPath ) ) primPath = primPath.slice( 0, primPath.lastIndexOf( '/' ) );
+
+			if ( primPath === '' ) specsByPath[ path ] = this.specsByPath[ path ];
+
+		}
+
+		this.specsByPath = specsByPath;
 
 	}
 
@@ -1052,11 +1328,28 @@ class USDComposer {
 	 */
 	_getReferences( spec ) {
 
+		const results = this._parseReferences( spec.fields.references );
+
+		if ( results.length === 0 && spec.fields.payload ) {
+
+			const payload = spec.fields.payload;
+			if ( typeof payload === 'string' ) results.push( payload );
+			else if ( payload.assetPath ) results.push( '@' + payload.assetPath + '@' );
+
+		}
+
+		return results;
+
+	}
+
+	/**
+	 * Split the value of a references field into single references.
+	 */
+	_parseReferences( references ) {
+
 		const results = [];
 
-		if ( spec.fields.references && spec.fields.references.length > 0 ) {
-
-			const ref = spec.fields.references[ 0 ];
+		for ( const ref of references || [] ) {
 
 			if ( typeof ref === 'string' ) {
 
@@ -1073,14 +1366,6 @@ class USDComposer {
 				results.push( '@' + ref.assetPath + '@' );
 
 			}
-
-		}
-
-		if ( results.length === 0 && spec.fields.payload ) {
-
-			const payload = spec.fields.payload;
-			if ( typeof payload === 'string' ) results.push( payload );
-			else if ( payload.assetPath ) results.push( '@' + payload.assetPath + '@' );
 
 		}
 
@@ -1368,6 +1653,8 @@ class USDComposer {
 		const hasSkinning = jointIndices && jointWeights &&
 			jointIndices.length > 0 && jointWeights.length > 0;
 
+		if ( hasSkinning ) this._inferElementSize( attrs );
+
 		// Collect GeomSubsets for multi-material support
 		const geomSubsets = this._getGeomSubsets( path );
 
@@ -1450,6 +1737,23 @@ class USDComposer {
 		this.applyTransform( mesh, spec.fields, attrs );
 
 		return mesh;
+
+	}
+
+	/**
+	 * Infer the number of joints per vertex when primvars:skel:jointIndices has no
+	 * elementSize: elementSize = array.length / numVertices.
+	 */
+	_inferElementSize( attrs ) {
+
+		const numVertices = attrs[ 'points' ] ? attrs[ 'points' ].length / 3 : 0;
+		const numJoints = attrs[ 'primvars:skel:jointIndices' ].length;
+
+		if ( attrs[ 'primvars:skel:jointIndices:elementSize' ] === undefined && numVertices > 0 && numJoints % numVertices === 0 ) {
+
+			attrs[ 'primvars:skel:jointIndices:elementSize' ] = numJoints / numVertices;
+
+		}
 
 	}
 

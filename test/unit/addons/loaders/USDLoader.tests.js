@@ -5,6 +5,16 @@ import { USDLoader } from '../../../../examples/jsm/loaders/USDLoader.js';
 import { USDComposer, SpecType } from '../../../../examples/jsm/loaders/usd/USDComposer.js';
 import { USDAParser } from '../../../../examples/jsm/loaders/usd/USDAParser.js';
 import { USDCParser } from '../../../../examples/jsm/loaders/usd/USDCParser.js';
+import { strToU8, zipSync } from '../../../../examples/jsm/libs/fflate.module.js';
+
+// Loads a package. Its first file is the root layer.
+function loadPackage( files ) {
+
+	const entries = Object.entries( files ).map( ( [ name, data ] ) => [ name, typeof data === 'string' ? strToU8( data ) : data ] );
+
+	return new USDLoader().parse( zipSync( Object.fromEntries( entries ) ).buffer );
+
+}
 
 describe( 'Addons', () => {
 
@@ -408,6 +418,346 @@ def Xform "Root"
 				assert.strictEqual( box.material.opacity, 0.5, 'A Cube takes its displayOpacity.' );
 				assert.ok( box.material.transparent, 'A Cube with displayOpacity below 1 is transparent.' );
 				assert.deepEqual( can.material.color.toArray(), [ 1, 0, 0 ], 'A Cylinder takes its displayColor.' );
+
+			} );
+
+			test( 'composes sublayers by strength', () => {
+
+				const scene = loadPackage( {
+					'root.usda': `#usda 1.0
+(
+	subLayers = [@./look.usda@, @./shape.usda@]
+)
+
+over "World"
+{
+	over "Ball"
+	{
+		double radius = 3
+	}
+}
+`,
+					'look.usda': `#usda 1.0
+(
+	subLayers = [@./paint.usda@]
+)
+
+over "World"
+{
+	over "Ball"
+	{
+		double radius = 5
+	}
+}
+`,
+					'paint.usda': `#usda 1.0
+
+over "World"
+{
+	over "Ball"
+	{
+		color3f[] primvars:displayColor = [(1, 0, 0)]
+	}
+}
+`,
+					'shape.usda': `#usda 1.0
+
+def Xform "World"
+{
+	def Sphere "Ball"
+	{
+		double radius = 1
+		color3f[] primvars:displayColor = [(0, 0, 1)]
+		double3 xformOp:translate = (1, 2, 3)
+		uniform token[] xformOpOrder = ["xformOp:translate"]
+	}
+}
+`
+				} );
+
+				const ball = scene.getObjectByName( 'Ball' );
+
+				assert.strictEqual( ball.geometry.parameters.radius, 3, 'A layer is stronger than its sublayers.' );
+				assert.deepEqual( ball.material.color.toArray(), [ 1, 0, 0 ], 'An earlier sublayer, with everything below it, is stronger than a later one.' );
+				assert.deepEqual( ball.position.toArray(), [ 1, 2, 3 ], 'Other properties keep the value of the weaker layer.' );
+
+			} );
+
+			test( 'hides weaker values and animation', () => {
+
+				const scene = loadPackage( {
+					'root.usda': `#usda 1.0
+(
+	subLayers = [@./base.usda@]
+)
+
+over "World"
+{
+	over "Still"
+	{
+		double3 xformOp:translate = (5, 0, 0)
+	}
+
+	over "Moving"
+	{
+		double3 xformOp:translate.timeSamples = {
+			0: (0, 0, 0),
+			24: (1, 0, 0),
+		}
+	}
+
+	over "Blocked"
+	{
+		double radius = None
+	}
+}
+`,
+					'base.usda': `#usda 1.0
+
+def Xform "World"
+{
+	def Xform "Still"
+	{
+		double3 xformOp:translate.timeSamples = {
+			0: (0, 0, 0),
+			24: (9, 0, 0),
+		}
+		uniform token[] xformOpOrder = ["xformOp:translate"]
+	}
+
+	def Xform "Moving"
+	{
+		double3 xformOp:translate = (9, 0, 0)
+		uniform token[] xformOpOrder = ["xformOp:translate"]
+	}
+
+	def Sphere "Blocked"
+	{
+		double radius = 9
+	}
+}
+`
+				} );
+
+				const tracks = scene.animations[ 0 ].tracks;
+
+				assert.deepEqual( tracks.map( track => track.name ), [ 'Moving.position' ], 'A value hides weaker time samples.' );
+				assert.deepEqual( Array.from( tracks[ 0 ].values ), [ 0, 0, 0, 1, 0, 0 ], 'Time samples hide a weaker value.' );
+				assert.deepEqual( scene.getObjectByName( 'Still' ).position.toArray(), [ 5, 0, 0 ] );
+				assert.strictEqual( scene.getObjectByName( 'Blocked' ).geometry.parameters.radius, 1, '`None` leaves the property without a value.' );
+
+			} );
+
+			test( 'ignores classes and overrides of undefined prims', () => {
+
+				const scene = loadPackage( {
+					'root.usda': `#usda 1.0
+(
+	subLayers = [@./base.usda@]
+)
+
+over "World"
+{
+	over "Missing"
+	{
+		def Sphere "Child"
+		{
+		}
+	}
+
+	def Sphere "Added"
+	{
+	}
+}
+`,
+					'base.usda': `#usda 1.0
+
+def Xform "World"
+{
+	class Sphere "Template"
+	{
+	}
+}
+`
+				} );
+
+				assert.ok( scene.getObjectByName( 'Added' ) );
+				assert.notOk( scene.getObjectByName( 'Missing' ) );
+				assert.notOk( scene.getObjectByName( 'Child' ) );
+				assert.notOk( scene.getObjectByName( 'Template' ) );
+
+			} );
+
+			test( 'retimes the animation of sublayers', () => {
+
+				const walk = ( name, rate ) => `#usda 1.0
+(
+	timeCodesPerSecond = ${ rate }
+)
+
+def Xform "${ name }"
+{
+	def Xform "${ name }Walker"
+	{
+		double3 xformOp:translate.timeSamples = {
+			0: (0, 0, 0),
+			${ rate }: (1, 0, 0),
+		}
+		uniform token[] xformOpOrder = ["xformOp:translate"]
+	}
+}
+`;
+
+				const scene = loadPackage( {
+					'root.usda': `#usda 1.0
+(
+	subLayers = [
+		@./slow.usda@ (offset = 24; scale = 2),
+		@./fine.usda@
+	]
+	timeCodesPerSecond = 24
+)
+`,
+					'slow.usda': walk( 'Slow', 24 ),
+					'fine.usda': walk( 'Fine', 48 )
+				} );
+
+				const times = name => Array.from( scene.animations[ 0 ].tracks.find( track => track.name === name + '.position' ).times );
+
+				assert.deepEqual( times( 'SlowWalker' ), [ 1, 3 ], 'The offset and scale of a sublayer are applied.' );
+				assert.deepEqual( times( 'FineWalker' ), [ 0, 1 ], 'A sublayer with another rate keeps its speed.' );
+
+			} );
+
+			test( 'resolves references from the layer that contains them', () => {
+
+				const lamp = name => `#usda 1.0
+(
+	subLayers = [@./shade.usda@]
+)
+
+def Xform "Lamp"
+{
+	def Cube "${ name }"
+	{
+	}
+}
+`;
+				const shade = radius => `#usda 1.0
+
+def Xform "Lamp"
+{
+	def Sphere "Shade${ radius }"
+	{
+		double radius = ${ radius }
+	}
+}
+`;
+
+				const scene = loadPackage( {
+					'root.usda': `#usda 1.0
+(
+	subLayers = [@./room/room.usda@]
+)
+
+over "World"
+{
+	over "Table" (
+		prepend references = @./lamp.usda@</Lamp>
+	)
+	{
+	}
+}
+`,
+					'lamp.usda': lamp( 'Big' ),
+					'shade.usda': shade( 2 ),
+					'room/room.usda': `#usda 1.0
+
+def Xform "World"
+{
+	def Xform "Table" (
+		prepend references = [@./lamp.usda@</Lamp>, @../lamp.usda@</Lamp>]
+	)
+	{
+	}
+}
+`,
+					'room/lamp.usda': lamp( 'Small' ),
+					'room/shade.usda': shade( 1 )
+				} );
+
+				const names = [];
+				scene.getObjectByName( 'Table' ).traverse( object => object.isMesh && names.push( object.name ) );
+
+				assert.deepEqual( names.sort(), [ 'Big', 'Shade1', 'Shade2', 'Small' ], 'The references of both layers are loaded once, with their sublayers.' );
+
+			} );
+
+			test( 'skips missing and recursive sublayers', () => {
+
+				const scene = loadPackage( {
+					'root.usda': `#usda 1.0
+(
+	subLayers = [@./missing.usda@, @./ball.usda@]
+)
+`,
+					'ball.usda': `#usda 1.0
+(
+	subLayers = [@./root.usda@]
+)
+
+def Sphere "Ball"
+{
+}
+`
+				} );
+
+				assert.ok( scene.getObjectByName( 'Ball' ).isMesh );
+
+			} );
+
+			test( 'composes binary layers', () => {
+
+				// (
+				//     subLayers = [
+				//         @./ball.usda@ (offset = 24; scale = 2)
+				//     ]
+				// )
+				//
+				// over "World"
+				// {
+				//     over "Ball"
+				//     {
+				//         double radius = None
+				//     }
+				// }
+				const root = 'UFhSLVVTREMACAAAAAAAAB8CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAOEAAAAAAAAAAQAEAAAAAAAAABAAAAAEAAAAAAAAABwAAAAEAAAAAAAAACAAAAA0AAAAAAAAAbQAAAAAAAABrAAAAAAAAAAD1CjstKQAuL2JhbGwudXNkYQBzdWJMYXllcnMKAPA8T2Zmc2V0cwBXb3JsZABwcmltQ2hpbGRyZW4AAEJhbGwAcmFkaXVzAHByb3BlcnRpZXMAZG91YmxlAHR5cGVOYW1lAGRlZmF1bHQAAQAAAAAAAAABAAAABwAAAAAAAAAMAAAAAAAAAACgAgAAAEQRAQAEASwAAAAAAAAAACBYAAEAMDIAZAcAQQAxAHwIADMpAIgIABOUCAARCggAoAtAAAAAAAAAM0ALAAAAAAAAABIAAAAAAAAAAPAAAQAAAEFVEQD9BPwF+wb5BAAAAAAAAAAEAAAAAAAAAAgAAAAAAAAAAGABAAAAAQAKAAAAAAAAAACABgAAAFT+A/EJAAAAAAAAAABwAAAAAEH//wQAAAAAAAAACAAAAAAAAAAAYAEAAAABAAkAAAAAAAAAAHACAAAABQAECgAAAAAAAAAAgAcAAABU/wD7BgAAAAAAAABUT0tFTlMAAAAAAAAAAAAAoAAAAAAAAACDAAAAAAAAAFNUUklOR1MAAAAAAAAAAAAjAQAAAAAAAAwAAAAAAAAARklFTERTAAAAAAAAAAAAAC8BAAAAAAAAUAAAAAAAAABGSUVMRFNFVFMAAAAAAAAAfwEAAAAAAAAiAAAAAAAAAFBBVEhTAAAAAAAAAAAAAAChAQAAAAAAAEMAAAAAAAAAU1BFQ1MAAAAAAAAAAAAAAOQBAAAAAAAAOwAAAAAAAAA=';
+
+				const scene = loadPackage( {
+					'root.usdc': Uint8Array.from( atob( root ), char => char.charCodeAt( 0 ) ),
+					'ball.usda': `#usda 1.0
+
+def Xform "World"
+{
+	def Sphere "Ball"
+	{
+		double radius = 3
+	}
+
+	def Xform "Walker"
+	{
+		double3 xformOp:translate.timeSamples = {
+			0: (0, 0, 0),
+			24: (1, 0, 0),
+		}
+		uniform token[] xformOpOrder = ["xformOp:translate"]
+	}
+}
+`
+				} );
+
+				assert.strictEqual( scene.getObjectByName( 'Ball' ).geometry.parameters.radius, 1, 'A blocked value is read from the binary layer.' );
+				assert.deepEqual( Array.from( scene.animations[ 0 ].tracks[ 0 ].times ), [ 1, 3 ], 'Sublayers and their offsets are read from the binary layer.' );
 
 			} );
 
