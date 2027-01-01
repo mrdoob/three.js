@@ -8,7 +8,8 @@ const browserTests = [
 	'test/unit/src/loaders/ImageBitmapLoader.tests.js',
 	'test/unit/src/loaders/ImageLoader.tests.js',
 	'test/unit/src/nodes/display/ViewportDepthTextureNode.tests.js',
-	'test/unit/src/nodes/display/ViewportTextureNode.tests.js'
+	'test/unit/src/nodes/display/ViewportTextureNode.tests.js',
+	'test/unit/src/renderers/webgl/WebGLShadowMap.tests.js'
 ];
 const addonsBrowserTests = [
 	'test/unit/addons/loaders/GLTFLoader.tests.js',
