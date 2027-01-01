@@ -13,14 +13,19 @@ import { DRACOLoader as DracoJSLoader } from '../libs/draco.module.min.js';
  * to a Draco-compressed glTF file using [glTF-Pipeline](https://github.com/CesiumGS/gltf-pipeline).
  * When using Draco with glTF, an instance of `DRACOLoader` will be used internally by {@link GLTFLoader}.
  *
- * `DRACOLoader` decodes on the main thread with [draco.js](https://github.com/mrdoob/draco.js), a
- * JavaScript decoder. Triangle meshes using version 2.2 of the Draco bitstream are supported.
- * Point clouds and older bitstreams are not.
+ * It is recommended to create one DRACOLoader instance and reuse it to avoid creating
+ * multiple sets of workers.
+ *
+ * `DRACOLoader` decodes in workers with [draco.js](https://github.com/mrdoob/draco.js), a JavaScript
+ * decoder. It falls back to the main thread if workers are not available. Triangle meshes using
+ * version 2.2 of the Draco bitstream are supported. Point clouds and older bitstreams are not.
  *
  * ```js
  * const loader = new DRACOLoader();
  * const geometry = await loader.loadAsync( 'models/draco/bunny.drc' );
  * geometry.computeVertexNormals(); // optional
+ *
+ * loader.dispose();
  * ```
  *
  * @augments Loader
@@ -62,6 +67,17 @@ class DRACOLoader extends DracoJSLoader {
 	 */
 
 	/**
+	 * Sets the maximum number of Web Workers to be used during decoding.
+	 * A lower limit may be preferable if workers are also for other tasks in the application.
+	 * Use `0` to decode on the main thread.
+	 *
+	 * @method
+	 * @name DRACOLoader#setWorkerLimit
+	 * @param {number} workerLimit - The worker limit.
+	 * @return {DRACOLoader} A reference to this loader.
+	 */
+
+	/**
 	 * The decoder is part of the loader, so there is no path to configure anymore.
 	 *
 	 * @deprecated
@@ -84,20 +100,6 @@ class DRACOLoader extends DracoJSLoader {
 	setDecoderConfig() {
 
 		console.warn( 'THREE.DRACOLoader: setDecoderConfig() has been deprecated and will be removed in r194.' ); // @deprecated, r184
-
-		return this;
-
-	}
-
-	/**
-	 * The loader does not use workers anymore.
-	 *
-	 * @deprecated
-	 * @return {DRACOLoader} A reference to this loader.
-	 */
-	setWorkerLimit() {
-
-		console.warn( 'THREE.DRACOLoader: setWorkerLimit() is no longer needed. It has been deprecated and will be removed in r199.' ); // @deprecated, r189
 
 		return this;
 
