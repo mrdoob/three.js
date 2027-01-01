@@ -8,6 +8,8 @@ import {
 	Color
 } from 'three';
 
+const _eventTypes = [ 'pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'click' ];
+
 /**
  * This class can be used to render a DOM element onto a canvas and use it as a texture
  * for a plane mesh.
@@ -21,6 +23,10 @@ import {
  * const mesh = new HTMLMesh( gui.domElement );
  * scene.add( mesh );
  * ```
+ *
+ * The pointer and mouse events of the mesh are forwarded to the DOM element. Like in a browser,
+ * calling `preventDefault()` on `pointerdown` suppresses the mouse events of this press, except
+ * for `click`. The events are synthetic, so methods like `setPointerCapture()` can't be used with them.
  *
  * @augments Mesh
  * @three_import import { HTMLMesh } from 'three/addons/interactive/HTMLMesh.js';
@@ -49,10 +55,7 @@ class HTMLMesh extends Mesh {
 		 */
 		this._onEvent = onEvent.bind( this );
 
-		this.addEventListener( 'mousedown', this._onEvent );
-		this.addEventListener( 'mousemove', this._onEvent );
-		this.addEventListener( 'mouseup', this._onEvent );
-		this.addEventListener( 'click', this._onEvent );
+		for ( const type of _eventTypes ) this.addEventListener( type, this._onEvent );
 
 		/**
 		 * Resizes the plane when the DOM element changes its size.
@@ -82,10 +85,7 @@ class HTMLMesh extends Mesh {
 
 		canvases.delete( this.material.map.dom );
 
-		this.removeEventListener( 'mousedown', this._onEvent );
-		this.removeEventListener( 'mousemove', this._onEvent );
-		this.removeEventListener( 'mouseup', this._onEvent );
-		this.removeEventListener( 'click', this._onEvent );
+		for ( const type of _eventTypes ) this.removeEventListener( type, this._onEvent );
 
 	}
 
@@ -113,6 +113,9 @@ class HTMLTexture extends CanvasTexture {
 		super( html2canvas( dom ) );
 
 		this.dom = dom;
+
+		// The state of the current press, see updatePress().
+		this.press = { active: false, elements: null, preventMouseEvents: false };
 
 		this.anisotropy = 16;
 		this.colorSpace = SRGBColorSpace;
@@ -156,7 +159,7 @@ class HTMLTexture extends CanvasTexture {
 
 		if ( event.data ) {
 
-			htmlevent( this.dom, event.type, event.data.x, event.data.y );
+			htmlevent( this.dom, event.type, event.data.x, event.data.y, this.press );
 
 		}
 
@@ -706,15 +709,74 @@ function html2canvas( element ) {
 
 }
 
-function htmlevent( element, event, x, y ) {
+function updatePress( press, event ) {
 
-	const mouseEventInit = {
+	// Returns false if the event must not be dispatched because pointerdown was canceled.
+	// pointerup does not end this, a browser suppresses the mouseup that follows as well.
+
+	const isMouseEvent = event === 'mousedown' || event === 'mousemove' || event === 'mouseup';
+
+	if ( isMouseEvent && press.preventMouseEvents ) return false;
+
+	if ( event === 'pointerdown' || event === 'mousedown' ) {
+
+		press.active = true;
+		press.elements = new WeakSet();
+
+	} else if ( event === 'pointerup' || event === 'mouseup' ) {
+
+		press.active = false;
+
+	}
+
+	if ( event === 'pointerdown' || event === 'click' || ( event === 'pointermove' && ! press.active ) ) {
+
+		press.preventMouseEvents = false;
+
+	}
+
+	return true;
+
+}
+
+function htmlevent( element, event, x, y, press ) {
+
+	if ( updatePress( press, event ) === false ) return;
+
+	const EventClass = event.startsWith( 'pointer' ) ? PointerEvent : MouseEvent;
+
+	const eventInit = {
 		clientX: ( x * element.offsetWidth ) + element.offsetLeft,
 		clientY: ( y * element.offsetHeight ) + element.offsetTop,
-		view: element.ownerDocument.defaultView
+		view: element.ownerDocument.defaultView,
+		cancelable: true,
+		buttons: press.active ? 1 : 0
 	};
 
-	window.dispatchEvent( new MouseEvent( event, mouseEventInit ) );
+	if ( EventClass === PointerEvent ) {
+
+		eventInit.button = event === 'pointermove' ? - 1 : 0;
+		eventInit.isPrimary = true;
+		eventInit.pointerType = 'mouse';
+
+	}
+
+	function dispatch( target ) {
+
+		const canceled = target.dispatchEvent( new EventClass( event, eventInit ) ) === false;
+
+		if ( canceled && event === 'pointerdown' ) press.preventMouseEvents = true;
+
+	}
+
+	// Like in a browser, only the elements a press started on can be clicked.
+
+	const isDown = event === 'pointerdown' || event === 'mousedown';
+	const pressedElements = press.elements;
+
+	if ( event === 'click' ) press.elements = null;
+
+	dispatch( window );
 
 	const rect = element.getBoundingClientRect();
 
@@ -727,9 +789,11 @@ function htmlevent( element, event, x, y ) {
 
 			const rect = element.getBoundingClientRect();
 
-			if ( x > rect.left && x < rect.right && y > rect.top && y < rect.bottom ) {
+			if ( x > rect.left && x < rect.right && y > rect.top && y < rect.bottom && ( event !== 'click' || pressedElements === null || pressedElements.has( element ) ) ) {
 
-				element.dispatchEvent( new MouseEvent( event, mouseEventInit ) );
+				if ( isDown ) pressedElements.add( element );
+
+				dispatch( element );
 
 				if ( element instanceof HTMLInputElement && element.type === 'range' && ( event === 'mousedown' || event === 'click' ) ) {
 
