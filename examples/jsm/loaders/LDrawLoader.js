@@ -1411,9 +1411,6 @@ class LDrawPartsGeometryCache {
 			// Ensure the file data is loaded and pre parsed.
 			await parseCache.ensureDataLoaded( fileName );
 
-			const info = parseCache.getData( fileName );
-			const promise = this.processIntoMesh( info );
-
 			// Now that the file has loaded it's possible that another part parse has been waiting in parallel
 			// so check the cache again to see if it's been added since the last async operation so we don't
 			// do unnecessary work.
@@ -1422,6 +1419,9 @@ class LDrawPartsGeometryCache {
 				return this.getCachedModel( fileName );
 
 			}
+
+			const info = parseCache.getData( fileName );
+			const promise = this.processIntoMesh( info );
 
 			// Cache object if it's a part so it can be reused later.
 			if ( isPartType( info.type ) ) {

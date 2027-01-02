@@ -1,11 +1,11 @@
 /**
  * @license
- * Copyright 2010-2026 Three.js Authors
+ * Copyright 2010-2027 Three.js Authors
  * SPDX-License-Identifier: MIT
  */
 import { Material, LineBasicMaterial, LineDashedMaterial, NoBlending, warnOnce, MeshNormalMaterial, SRGBColorSpace, RenderTarget, CubeTexture, BoxGeometry, BackSide, Mesh, Scene, LinearMipmapLinearFilter, LinearFilter, CubeCamera, EquirectangularReflectionMapping, EquirectangularRefractionMapping, CubeReflectionMapping, CubeRefractionMapping, warn, AddOperation, MixOperation, MultiplyOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial, MeshPhysicalMaterial, MeshToonMaterial, MeshMatcapMaterial, SpriteMaterial, PointsMaterial, Vector2, ShadowMaterial, WebGLCoordinateSystem, Vector3, DynamicDrawUsage, Uint32BufferAttribute, Uint16BufferAttribute, error, ByteType, UnsignedByteType, ShortType, UnsignedShortType, HalfFloatType, IntType, UnsignedIntType, FloatType, AlphaFormat, RedFormat, RedIntegerFormat, DepthFormat, DepthStencilFormat, RGFormat, RGIntegerFormat, RGBFormat, RGBIntegerFormat, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt248Type, UnsignedInt5999Type, UnsignedInt101111Type, getByteLength, DoubleSide, Vector4, DepthTexture, ColorManagement, SRGBTransfer, SphereGeometry, Color, Matrix2, Matrix3, Matrix4, NormalBlending, LinearMipmapNearestFilter, NearestMipmapLinearFilter, REVISION, Data3DTexture, Texture, Plane, EventDispatcher, PerspectiveCamera, ArrayCamera, PlaneGeometry, RGBAFormat, FrontSide, CustomBlending, AddEquation, ZeroFactor, CylinderGeometry, Quaternion, WebXRController, RAD2DEG, FramebufferTexture, Frustum, FrustumArray, LinearSRGBColorSpace, floorPowerOfTwo, NoToneMapping, PCFShadowMap, PCFSoftShadowMap, RenderObjectRefreshType, VSMShadowMap, yieldToMain, NoColorSpace, createCanvasElement, DataTexture, RGBAIntegerFormat, MaxEquation, MinEquation, ReverseSubtractEquation, SubtractEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcAlphaFactor, SrcColorFactor, OneFactor, CullFaceNone, CullFaceBack, CullFaceFront, MaterialBlending, MultiplyBlending, SubtractiveBlending, AdditiveBlending, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessEqualDepth, LessDepth, AlwaysDepth, NeverDepth, ReversedDepthFuncs, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, RG11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, RED_GREEN_RGTC2_Format, SIGNED_RED_GREEN_RGTC2_Format, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, NearestMipmapNearestFilter, NearestFilter, NotEqualCompare, GreaterCompare, GreaterEqualCompare, EqualCompare, LessEqualCompare, LessCompare, AlwaysCompare, NeverCompare, LinearTransfer, Compatibility, isTypedArray, NotEqualStencilFunc, GreaterStencilFunc, GreaterEqualStencilFunc, EqualStencilFunc, LessEqualStencilFunc, LessStencilFunc, AlwaysStencilFunc, NeverStencilFunc, DecrementWrapStencilOp, IncrementWrapStencilOp, DecrementStencilOp, IncrementStencilOp, InvertStencilOp, ReplaceStencilOp, ZeroStencilOp, KeepStencilOp, WebGPUCoordinateSystem, SpotLight, PointLight, DirectionalLight, RectAreaLight, AmbientLight, HemisphereLight, LinearToneMapping, ReinhardToneMapping, CineonToneMapping, ACESFilmicToneMapping, AgXToneMapping, NeutralToneMapping, Group, Loader, FileLoader, MaterialLoader, ObjectLoader } from './three.core.js';
 export { AdditiveAnimationBlendMode, AnimationAction, AnimationClip, AnimationLoader, AnimationMixer, AnimationObjectGroup, AnimationUtils, ArcCurve, ArrowHelper, AttachedBindMode, Audio, AudioAnalyser, AudioContext, AudioListener, AudioLoader, AxesHelper, BasicDepthPacking, BasicShadowMap, BatchedMesh, BezierInterpolant, Bone, BooleanKeyframeTrack, Box2, Box3, Box3Helper, BoxHelper, BufferAttribute, BufferGeometry, BufferGeometryLoader, Cache, Camera, CameraHelper, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Clock, ColorKeyframeTrack, CompressedArrayTexture, CompressedCubeTexture, CompressedTexture, CompressedTextureLoader, ConeGeometry, Controls, CubeDepthTexture, CubeTextureLoader, CubicBezierCurve, CubicBezierCurve3, CubicInterpolant, CullFaceFrontBack, Curve, CurvePath, CustomToneMapping, Cylindrical, DataArrayTexture, DataTextureLoader, DataUtils, DefaultLoadingManager, DetachedBindMode, DirectionalLightHelper, DiscreteInterpolant, DodecahedronGeometry, DynamicCopyUsage, DynamicReadUsage, EdgesGeometry, EllipseCurve, Euler, ExternalTexture, ExtrudeGeometry, Float16BufferAttribute, Float32BufferAttribute, Fog, FogExp2, GLBufferAttribute, GLSL1, GLSL3, GridHelper, HTMLTexture, HemisphereLightHelper, IcosahedronGeometry, ImageBitmapLoader, ImageLoader, ImageUtils, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, Int16BufferAttribute, Int32BufferAttribute, Int8BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Interpolant, InterpolateBezier, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InterpolationSamplingMode, InterpolationSamplingType, KeyframeTrack, LOD, LatheGeometry, Layers, Light, LightProbe, LightShadow, Line, Line3, LineCurve, LineCurve3, LineLoop, LineSegments, LinearInterpolant, LinearMipMapLinearFilter, LinearMipMapNearestFilter, LoaderUtils, LoadingManager, LoopOnce, LoopPingPong, LoopRepeat, MOUSE, MathUtils, MeshDepthMaterial, MeshDistanceMaterial, NearestMipMapLinearFilter, NearestMipMapNearestFilter, NoNormalPacking, NormalAnimationBlendMode, NormalGAPacking, NormalRGPacking, NumberKeyframeTrack, Object3D, ObjectSpaceNormalMap, OctahedronGeometry, OrthographicCamera, Path, PlaneHelper, PointLightHelper, Points, PolarGridHelper, PolyhedronGeometry, PositionalAudio, PropertyBinding, PropertyMixer, QuadraticBezierCurve, QuadraticBezierCurve3, QuaternionKeyframeTrack, QuaternionLinearInterpolant, RGBADepthPacking, RGBDepthPacking, RGDepthPacking, RawShaderMaterial, Ray, Raycaster, RenderTarget3D, RingGeometry, ShaderMaterial, Shape, ShapeGeometry, ShapePath, ShapeUtils, Skeleton, SkeletonHelper, SkinnedMesh, Source, Sphere, Spherical, SphericalHarmonics3, SplineCurve, SpotLightHelper, Sprite, StaticCopyUsage, StaticDrawUsage, StaticReadUsage, StereoCamera, StreamCopyUsage, StreamDrawUsage, StreamReadUsage, StringKeyframeTrack, TOUCH, TangentSpaceNormalMap, TetrahedronGeometry, TextureLoader, TextureSource, TextureUtils, Timer, TimestampQuery, TorusGeometry, TorusKnotGeometry, Triangle, TriangleFanDrawMode, TriangleStripDrawMode, TrianglesDrawMode, TubeGeometry, UVMapping, Uint8BufferAttribute, Uint8ClampedBufferAttribute, Uniform, UniformsGroup, VectorKeyframeTrack, VideoFrameTexture, VideoTexture, WebGL3DRenderTarget, WebGLArrayRenderTarget, WebGLRenderTarget, WireframeGeometry, WrapAroundEnding, ZeroCurvatureEnding, ZeroSlopeEnding, getConsoleFunction, log, setConsoleFunction } from './three.core.js';
-import { NodeMaterial, float, materialLineDashOffset, materialLineScale, materialLineDashSize, materialLineGapSize, dashSize, gapSize, varying, attribute, varyingProperty, Fn, cameraProjectionMatrix, vec2, vec4, modelViewMatrix, viewport, If, positionGeometry, mix, vec3, materialLineWidth, screenDPR, uv, smoothstep, diffuseColor, viewportOpaqueMipTexture, cameraProjectionMatrixInverse, modelWorldMatrixInverse, cameraWorldMatrix, positionLocal, positionPrevious, materialOpacity, colorSpaceToWorking, packNormalToRGB, normalView, equirectUV, positionWorldDirection, texture, nodeProxy, Node, cubeTexture, NodeUpdateType, LightingNode, materialEnvRotation, materialSpecularStrength, materialReflectivity, negateOnBackSide, normalViewGeometry, materialLightMap, BRDF_Lambert, positionViewDirection, F_Schlick, specularColor, shininess, materialShininess, materialSpecular, iridescenceThickness, iridescenceIOR, metalness, Schlick_to_F0, cameraPosition, positionWorld, normalWorld, roughness, diffuseContribution, specularColorBlended, specularF90, modelWorldMatrix, cameraViewMatrix, ior, thickness, attenuationColor, attenuationDistance, dispersion, transmission, DFGLUT, EON_DirectionalAlbedo, diffuseRoughness, iridescence, EnvironmentBRDF_MultiScattering, BRDF_Sheen, sheenRoughness, sheen, clearcoatNormalView, BRDF_GGX, clearcoatRoughness, retroreflectivity, BRDF_EON, positionView, LTC_Uv, mat3, LTC_Evaluate, bentNormalView, EnvironmentBRDF, clearcoat, pow4, Loop, length, refract, normalize, div, viewportMipTexture, cameraViewport, screenSize, log2, textureBicubicLevel, log, exp, clamp, pmremTexture, isolate, materialEnvIntensity, materialMetalness, materialRoughness, getRoughness, materialIOR, materialSpecularColor, materialSpecularIntensity, min, pow2, materialDiffuseRoughness, materialClearcoat, materialClearcoatRoughness, materialSheen, materialSheenRoughness, materialRetroreflectivity, materialIridescence, materialIridescenceIOR, materialIridescenceThickness, materialAnisotropy, anisotropy, alphaT, anisotropyT, TBNViewMatrix, anisotropyB, materialTransmission, materialThickness, materialAttenuationDistance, materialAttenuationColor, materialDispersion, materialClearcoatNormal, subBuild, materialReference, matcapUV, reference$1 as reference, materialRotation, rotate, materialPointSize, uniform, viewportSize, renderGroup, property, max, depthToViewZ, cameraNear, cameraFar, Discard, int, Break, LTC_Evaluate_Volume, BasicPointShadowFilter, BasicShadowFilter, VSMShadowFilter, hashString, hashArray, ChainMap, Color4, backgroundIntensity, backgroundBlurriness, backgroundRotation, normalWorldGeometry, abs, select, textureSize, floor, nodeObject, stack, getTextureType, shaderStages, mergeContext, getTypeFromLength, getCurrentStack, setCurrentStack, FunctionNode, ParameterNode, texture3D, isArrayAsParameter, defaultBuildStages, AnalyticLightNode, lightTargetDirection, lightPosition, lightProjectionUV, getDistanceAttenuation, remap, atan, lightShadowMatrix, sub, acos, saturate, lightViewPosition, StackTrace, textureMatrix, screenUV, reference as reference$1, fog, densityFogFactor, rangeFogFactor, builtin, LightsNode, context, renderOutput, cross, sqrt, inverseSqrt, dot, ggxConvolution, uint, ggxIntegration, sphericalGaussianBlur, InspectorBase, highpModelViewMatrix, highpModelNormalViewMatrix, QuadMesh, CodeNode, TextureNode, vectorComponents, NodeAccess, VarNode, ExpressionNode, PointLightNode, linearToneMapping, reinhardToneMapping, cineonToneMapping, acesFilmicToneMapping, agxToneMapping, neutralToneMapping, output, StorageBufferAttribute } from './three.nodes.js';
+import { NodeMaterial, float, materialLineDashOffset, materialLineScale, materialLineDashSize, materialLineGapSize, dashSize, gapSize, varying, attribute, varyingProperty, Fn, cameraProjectionMatrix, vec2, vec4, modelViewMatrix, viewport, If, positionGeometry, mix, vec3, materialLineWidth, screenDPR, uv, smoothstep, diffuseColor, viewportOpaqueMipTexture, cameraProjectionMatrixInverse, modelWorldMatrixInverse, cameraWorldMatrix, positionLocal, positionPrevious, materialOpacity, colorSpaceToWorking, packNormalToRGB, normalView, equirectUV, positionWorldDirection, texture, Node, cubeTexture, NodeUpdateType, nodeProxy, LightingNode, materialEnvRotation, materialSpecularStrength, materialReflectivity, negateOnBackSide, normalViewGeometry, materialLightMap, BRDF_Lambert, positionViewDirection, F_Schlick, specularColor, shininess, materialShininess, materialSpecular, iridescenceThickness, iridescenceIOR, metalness, Schlick_to_F0, cameraPosition, positionWorld, normalWorld, roughness, diffuseContribution, specularColorBlended, specularF90, modelWorldMatrix, cameraViewMatrix, ior, thickness, attenuationColor, attenuationDistance, dispersion, transmission, DFGLUT, EON_DirectionalAlbedo, diffuseRoughness, iridescence, EnvironmentBRDF_MultiScattering, BRDF_Sheen, sheenRoughness, sheen, clearcoatNormalView, BRDF_GGX, clearcoatRoughness, retroreflectivity, BRDF_EON, positionView, LTC_Uv, mat3, LTC_Evaluate, bentNormalView, EnvironmentBRDF, clearcoat, pow4, Loop, length, refract, normalize, div, cameraViewport, screenSize, log2, textureBicubicLevel, log, exp, viewportMipTexture, clamp, pmremTexture, isolate, materialEnvIntensity, materialMetalness, materialRoughness, getRoughness, materialIOR, materialSpecularColor, materialSpecularIntensity, min, pow2, materialDiffuseRoughness, materialClearcoat, materialClearcoatRoughness, materialSheen, materialSheenRoughness, materialRetroreflectivity, materialIridescence, materialIridescenceIOR, materialIridescenceThickness, materialAnisotropy, anisotropy, alphaT, anisotropyT, TBNViewMatrix, anisotropyB, materialTransmission, materialThickness, materialAttenuationDistance, materialAttenuationColor, materialDispersion, materialClearcoatNormal, subBuild, materialReference, matcapUV, reference$1 as reference, materialRotation, rotate, materialPointSize, viewportSize, uniform, renderGroup, property, max, depthToViewZ, cameraNear, cameraFar, Discard, int, Break, LTC_Evaluate_Volume, BasicPointShadowFilter, BasicShadowFilter, VSMShadowFilter, hashString, hashArray, ChainMap, Color4, backgroundIntensity, backgroundBlurriness, backgroundRotation, normalWorldGeometry, abs, select, textureSize, floor, nodeObject, stack, getTextureType, shaderStages, mergeContext, getTypeFromLength, setCurrentStack, FunctionNode, ParameterNode, isArrayAsParameter, defaultBuildStages, getCurrentStack, texture3D, AnalyticLightNode, lightTargetDirection, lightPosition, lightProjectionUV, getDistanceAttenuation, remap, atan, lightShadowMatrix, sub, acos, saturate, lightViewPosition, StackTrace, textureMatrix, screenUV, reference as reference$1, fog, densityFogFactor, rangeFogFactor, builtin, LightsNode, context, renderOutput, cross, sqrt, inverseSqrt, dot, ggxConvolution, uint, ggxIntegration, sphericalGaussianBlur, InspectorBase, highpModelViewMatrix, highpModelNormalViewMatrix, QuadMesh, CodeNode, TextureNode, vectorComponents, NodeAccess, VarNode, ExpressionNode, PointLightNode, linearToneMapping, reinhardToneMapping, cineonToneMapping, acesFilmicToneMapping, agxToneMapping, neutralToneMapping, output, StorageBufferAttribute } from './three.nodes.js';
 export { AONode, ArrayElementNode, ArrayNode, AssignNode, AtomicFunctionNode, AttributeNode, BarrierNode, BitcastNode, BitcountNode, BlendMode, BufferAttributeNode, BufferNode, BuiltinNode, BumpMapNode, BypassNode, ClippingNode, ColorSpaceNode, ComputeBuiltinNode, ComputeNode, ConditionalNode, ConstNode, ContextNode, ConvertNode, CubeTextureNode, DebugNode, DeferredNode, EventNode, FlipNode, FrontFacingNode, FunctionCallNode, FunctionOverloadingNode, IndexNode, InputNode, InspectorNode, IrradianceNode, IsolateNode, JoinNode, LightingContextNode, LoopNode, MRTNode, MaterialNode, MaterialReferenceNode, MathNode, MaxMipLevelNode, MemberNode, ModelNode, NodeError, NodeMaterialObserver, NodeShaderStage, NodeType, NodeUtils, NormalMapNode, Object3DNode, OperatorNode, OutputStructNode, OverrideContextNode, PMREMNode, PackFloatNode, Packed4x8IntegerNode, PassNode, PointShadowNode, PointUVNode, PropertyNode, RTTNode, RangeNode, ReferenceAttributeNode, ReferenceBaseNode, ReferenceNode, ReflectorNode, RenderOutputNode, RendererReferenceNode, RendererUtils, RotateNode, SampleNode, SetNode, ShadowBaseNode, ShadowNode, SplitNode, StackNode, StorageBufferNode, StorageInstancedBufferAttribute, StorageStructNode, StorageTexture3DNode, StorageTextureNode, StructNode, StructTypeNode, SubBuildNode, SubgroupFunctionNode, Three_Nodes as TSL, Texture3DNode, TextureSizeNode, ToneMappingNode, ToonOutlinePassNode, UniformArrayNode, UniformGroupNode, UniformNode, UnpackFloatNode, UserDataNode, VaryingNode, VelocityNode, VertexColorNode, ViewportDepthNode, ViewportDepthTextureNode, ViewportSharedTextureNode, ViewportTextureNode, WorkgroupInfoNode, defaultShaderStages } from './three.nodes.js';
 
 /**
@@ -510,7 +510,7 @@ const mvpLine = Fn( ( { material } ) => {
 
 	If( perspective, () => {
 
-		If( start.z.lessThan( 0.0 ).and( end.z.greaterThan( 0.0 ) ), () => {
+		If( start.z.lessThan( 0.0 ).and( end.z.greaterThanEqual( 0.0 ) ), () => {
 
 			const alpha = trimSegmentAlpha( { start, end } );
 			end.assign( vec4( mix( start.xyz, end.xyz, alpha ), end.w ) );
@@ -1651,6 +1651,19 @@ class BasicLightingModel extends LightingModel {
 	}
 
 	/**
+	 * Lights have no effect on basic materials, so the model is only evaluated
+	 * for material lightings like environment maps, light maps or AO.
+	 *
+	 * @param {LightsNode} lightsNode - The lights node.
+	 * @return {boolean} Whether the lighting model is required or not.
+	 */
+	isRequired( /*lightsNode*/ ) {
+
+		return false;
+
+	}
+
+	/**
 	 * Implements the baked indirect lighting with its modulation.
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
@@ -1843,6 +1856,12 @@ class MeshBasicNodeMaterial extends NodeMaterial {
 	 */
 	setupLightingModel() {
 
+		if ( this.lightsNode !== null ) {
+
+			warnOnce( 'MeshBasicNodeMaterial: "lightsNode" is not supported.' );
+
+		}
+
 		return new BasicLightingModel();
 
 	}
@@ -1922,6 +1941,18 @@ class PhongLightingModel extends BasicLightingModel {
 		 * @default true
 		 */
 		this.specular = specular;
+
+	}
+
+	/**
+	 * Unlike the basic model, this model is affected by lights.
+	 *
+	 * @param {LightsNode} lightsNode - The lights node.
+	 * @return {boolean} Whether the lighting model is required or not.
+	 */
+	isRequired( lightsNode ) {
+
+		return lightsNode.hasLights !== false;
 
 	}
 
@@ -3516,7 +3547,7 @@ class MeshStandardNodeMaterial extends NodeMaterial {
 	 *
 	 * @param {NodeBuilder} builder - The current node builder.
 	 */
-	setupVariants() {
+	setupVariants( /*builder*/ ) {
 
 		// METALNESS
 
@@ -3800,8 +3831,8 @@ class MeshPhysicalNodeMaterial extends MeshStandardNodeMaterial {
 
 		/**
 		 * The retroreflective strength of physical materials is by default inferred from the
-		 * `retroreflectivity` property. This node property allows to overwrite the default
-		 * and define the retroreflective strength with a node instead.
+		 * `retroreflectivity` and `retroreflectivityMap` properties. This node property allows to overwrite the
+		 * default and define the retroreflective strength with a node instead.
 		 *
 		 * If you don't want to overwrite the retroreflective strength but modify the existing
 		 * value instead, use {@link materialRetroreflectivity}.
@@ -5542,6 +5573,16 @@ const _protoKeysCache = new WeakMap();
 const _cacheKeyValues$1 = [ 0, 0, 0, 0, 0 ];
 const _enumProperties = [ 'side', 'blending', 'combine', 'normalMapType' ];
 
+// These properties don't affect shader code and must not trigger a node build.
+
+const _excludedProperties = new Set( [
+	'depthFunc', 'depthTest', 'depthWrite', 'colorWrite',
+	'blendSrc', 'blendDst', 'blendEquation', 'blendSrcAlpha', 'blendDstAlpha', 'blendEquationAlpha', 'blendColor', 'blendAlpha',
+	'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits',
+	'stencilWrite', 'stencilWriteMask', 'stencilFunc', 'stencilRef', 'stencilFuncMask', 'stencilFail', 'stencilZFail', 'stencilZPass',
+	'toneMapped', 'shadowSide', 'clipShadows', 'wireframeLinewidth', 'allowOverride', 'forceSinglePass'
+] );
+
 function getKeys( obj ) {
 
 	const keys = Object.keys( obj );
@@ -6351,6 +6392,7 @@ class RenderObject {
 		for ( const property of getKeys( material ) ) {
 
 			if ( /^(is[A-Z]|_)|^(visible|version|uuid|name|opacity|userData|iridescenceThicknessRange)$/.test( property ) ) continue;
+			if ( _excludedProperties.has( property ) ) continue;
 
 			const value = material[ property ];
 
@@ -6425,6 +6467,10 @@ class RenderObject {
 			cacheKey += /*property + ':' +*/ valueKey + ',';
 
 		}
+
+		// the depth setup in NodeMaterial only depends on whether depth is used at all
+
+		cacheKey += ( material.depthTest || material.depthWrite ) + ',';
 
 		cacheKey += this.clippingContextCacheKey + ',';
 
@@ -7890,10 +7936,11 @@ class Info {
 	 *
 	 * @param {Texture} texture
 	 * @param {Object} options - The texture's size and level information.
+	 * @param {Object} [resource=texture] - The resource to track.
 	 */
-	createTexture( texture, options ) {
+	createTexture( texture, options, resource = texture ) {
 
-		this._createResource( texture, 'textures', this._getTextureMemorySize( texture, options ) );
+		this._createResource( resource, 'textures', this._getTextureMemorySize( texture, options ) );
 
 	}
 
@@ -7919,11 +7966,11 @@ class Info {
 	/**
 	 * Tracks texture memory explicitly, updating counts and byte tracking.
 	 *
-	 * @param {Texture} texture
+	 * @param {Object} resource - The tracked resource.
 	 */
-	destroyTexture( texture ) {
+	destroyTexture( resource ) {
 
-		this._destroyResource( texture );
+		this._destroyResource( resource );
 
 	}
 
@@ -9118,7 +9165,7 @@ class Bindings extends DataMap {
 	}
 
 	/**
-	 * Updates only the shared uniform buffers of the given render object.
+	 * Updates only the shared uniform and storage buffers of the given render object.
 	 *
 	 * @param {RenderObject} renderObject - The render object.
 	 */
@@ -9130,21 +9177,23 @@ class Bindings extends DataMap {
 
 			for ( const binding of bindGroup.bindings ) {
 
-				if ( ( binding.isNodeUniformsGroup === true || binding.isNodeUniformBuffer === true ) && binding.groupNode.shared === true ) {
+				const isSharedBinding = ( binding.isNodeUniformsGroup === true || binding.isNodeUniformBuffer === true || binding.isNodeStorageBuffer === true ) && binding.groupNode.shared === true;
 
-					const updatedGroup = this.nodes.updateGroup( binding );
+				if ( isSharedBinding ) {
 
-					if ( updatedGroup === false ) continue;
+					if ( binding.isNodeStorageBuffer === true ) {
 
-					const updated = binding.update();
+						this._updateStorageBuffer( binding );
 
-					if ( updated ) {
+					} else {
 
-						this.backend.updateBinding( binding );
+						if ( this.nodes.updateGroup( binding ) === true ) {
+
+							this._updateUniformBuffer( binding );
+
+						}
 
 					}
-
-					if ( binding.updateRanges.length > 0 ) binding.clearUpdateRanges();
 
 				}
 
@@ -9219,10 +9268,7 @@ class Bindings extends DataMap {
 
 					} else if ( binding.isStorageBuffer ) {
 
-						const attribute = binding.attribute;
-						const attributeType = attribute.isIndirectStorageBufferAttribute ? AttributeType.INDIRECT : AttributeType.STORAGE;
-
-						this.attributes.update( attribute, attributeType );
+						this._updateStorageBuffer( binding );
 
 					}
 
@@ -9315,6 +9361,41 @@ class Bindings extends DataMap {
 	}
 
 	/**
+	 * Updates the attribute of the given storage buffer binding.
+	 *
+	 * @private
+	 * @param {NodeStorageBuffer} binding - The storage buffer binding.
+	 */
+	_updateStorageBuffer( binding ) {
+
+		const attribute = binding.attribute;
+		const attributeType = attribute.isIndirectStorageBufferAttribute ? AttributeType.INDIRECT : AttributeType.STORAGE;
+
+		this.attributes.update( attribute, attributeType );
+
+	}
+
+	/**
+	 * Updates the given uniform buffer binding.
+	 *
+	 * @private
+	 * @param {UniformBuffer} binding - The uniform buffer binding.
+	 */
+	_updateUniformBuffer( binding ) {
+
+		const updated = binding.update();
+
+		if ( updated ) {
+
+			this.backend.updateBinding( binding );
+
+		}
+
+		if ( binding.updateRanges.length > 0 ) binding.clearUpdateRanges();
+
+	}
+
+	/**
 	 * Updates the given array of bindings.
 	 *
 	 * @param {Array<BindGroup>} bindings - The bind groups.
@@ -9360,11 +9441,9 @@ class Bindings extends DataMap {
 			if ( binding.isStorageBuffer ) {
 
 				const attribute = binding.attribute;
-				const attributeType = attribute.isIndirectStorageBufferAttribute ? AttributeType.INDIRECT : AttributeType.STORAGE;
-
 				const bindingData = backend.get( binding );
 
-				this.attributes.update( attribute, attributeType );
+				this._updateStorageBuffer( binding );
 
 				// generation: a new buffer is created if the attribute has been disposed while in use
 
@@ -9388,13 +9467,7 @@ class Bindings extends DataMap {
 
 			if ( binding.isUniformBuffer ) {
 
-				const updated = binding.update();
-
-				if ( updated ) {
-
-					backend.updateBinding( binding );
-
-				}
+				this._updateUniformBuffer( binding );
 
 			} else if ( binding.isSampledTexture ) {
 
@@ -9430,7 +9503,9 @@ class Bindings extends DataMap {
 
 				}
 
-				if ( backend.get( texture ).externalTexture !== undefined || textureData.isDefaultTexture ) {
+				const { isXRTexture, isDefaultTexture } = backend.get( texture );
+
+				if ( isXRTexture === true || isDefaultTexture === true ) {
 
 					cacheBindings = false;
 
@@ -9476,12 +9551,6 @@ class Bindings extends DataMap {
 					}
 
 				}
-
-			}
-
-			if ( binding.isBuffer && binding.updateRanges.length > 0 ) {
-
-				binding.clearUpdateRanges();
 
 			}
 
@@ -10943,28 +11012,57 @@ class Textures extends DataMap {
 
 					}
 
-					if ( textureData.isDefaultTexture === undefined || textureData.isDefaultTexture === true ) {
+					const source = texture.source;
+					const nativeTextures = this.get( source );
+					const cacheKey = backend.getTextureCacheKey( texture, options );
 
-						backend.createTexture( texture, options );
+					let nativeTexture = nativeTextures[ cacheKey ];
 
-						if ( textureData.isDefaultTexture === true ) this.info.updateTexture( texture, options );
+					if ( textureData.cacheKey !== cacheKey || textureData.sourceUuid !== source.uuid ) {
 
-						textureData.isDefaultTexture = false;
+						if ( textureData.initialized === true ) this._releaseTexture( texture );
+
+						if ( nativeTexture === undefined ) {
+
+							backend.createTexture( texture, options );
+
+							nativeTexture = { name: texture.name, data: backend.get( texture ), version: -1, usedTimes: 0 };
+							nativeTextures[ cacheKey ] = nativeTexture;
+
+							this.info.createTexture( texture, options, nativeTexture );
+
+						} else {
+
+							backend.set( texture, nativeTexture.data );
+
+						}
+
+						nativeTexture.usedTimes ++;
+
+						textureData.sourceUuid = source.uuid;
+						textureData.nativeTextures = nativeTextures;
+						textureData.cacheKey = cacheKey;
 						textureData.generation = texture.version;
 
 					}
 
-					if ( texture.source.dataReady === true ) {
+					if ( nativeTexture.version !== source.version ) {
 
-						backend.updateTexture( texture, options );
+						if ( source.dataReady === true ) {
 
-						texture.clearUpdateRanges();
+							backend.updateTexture( texture, options );
 
-					}
+							texture.clearUpdateRanges();
 
-					if ( options.needsMipmaps && getMipmaps( texture ).length === 0 && texture.mipmapsAutoUpdate === true ) {
+							nativeTexture.version = source.version;
 
-						backend.generateMipmaps( texture );
+						}
+
+						if ( options.needsMipmaps && getMipmaps( texture ).length === 0 && texture.mipmapsAutoUpdate === true ) {
+
+							backend.generateMipmaps( texture );
+
+						}
 
 					}
 
@@ -10978,7 +11076,6 @@ class Textures extends DataMap {
 
 				backend.createDefaultTexture( texture );
 
-				textureData.isDefaultTexture = true;
 				textureData.generation = texture.version;
 
 			}
@@ -10995,7 +11092,7 @@ class Textures extends DataMap {
 
 			//
 
-			this.info.createTexture( texture, options );
+			if ( textureData.nativeTextures === undefined ) this.info.createTexture( texture, options );
 
 			//
 
@@ -11228,13 +11325,7 @@ class Textures extends DataMap {
 			this._tracked.delete( textureData.ref );
 			this._registry.unregister( textureData.ref );
 
-			// if a texture is not ready for use, it falls back to a default texture so it's possible
-			// to use it for rendering. If a texture in this state is disposed, it's important to
-			// not destroy/delete the underlying GPU texture object since it is cached and shared with
-			// other textures.
-
-			const isDefaultTexture = textureData.isDefaultTexture;
-			this.backend.destroyTexture( texture, isDefaultTexture );
+			this._releaseTexture( texture );
 
 			// delete cached bind groups so they don't point to destroyed textures
 
@@ -11285,6 +11376,44 @@ class Textures extends DataMap {
 
 			this.delete( texture );
 
+		}
+
+	}
+
+	/**
+	 * Releases the GPU texture of the given texture and destroys it if no
+	 * other texture shares it.
+	 *
+	 * @private
+	 * @param {Texture} texture - The texture.
+	 */
+	_releaseTexture( texture ) {
+
+		const textureData = this.get( texture );
+		const { nativeTextures, cacheKey } = textureData;
+
+		if ( nativeTextures !== undefined ) {
+
+			const nativeTexture = nativeTextures[ cacheKey ];
+
+			nativeTexture.usedTimes --;
+
+			if ( nativeTexture.usedTimes === 0 ) {
+
+				this.backend.destroyTexture( texture );
+				this.info.destroyTexture( nativeTexture );
+
+				delete nativeTextures[ cacheKey ];
+
+			} else {
+
+				this.backend.delete( texture );
+
+			}
+
+		} else {
+
+			this.backend.destroyTexture( texture );
 			this.info.destroyTexture( texture );
 
 		}
@@ -13161,6 +13290,7 @@ class NodeData {
 		this.readUsageCount = undefined;
 		this.writeUsageCount = undefined;
 		this.stack = undefined;
+		this.readOutside = undefined;
 		this.stages = undefined;
 		this.snippet = undefined;
 		this.propertyName = undefined;
@@ -13674,6 +13804,21 @@ class NodeBuilder {
 		 * @type {Array<StackNode>}
 		 */
 		this.activeStacks = [];
+
+		/**
+		 * The stacks of the called function whose statements are checked, see {@link StackNode#hasDeadStatements}.
+		 *
+		 * @type {Set<StackNode>}
+		 */
+		this.calledStacks = new Set();
+
+		/**
+		 * The active stack that calls the function which is being built, see {@link NodeBuilder#flowStagesNode}.
+		 *
+		 * @type {?StackNode}
+		 * @default null
+		 */
+		this.callerStack = null;
 
 		/**
 		 * The current sub-build TSL function(Fn).
@@ -14481,6 +14626,10 @@ class NodeBuilder {
 
 			nodeData.readUsageCount = nodeData.readUsageCount === undefined ? 1 : nodeData.readUsageCount + 1;
 
+			// a variable which is only read while its stack is built is local to it, see hasVariableRead()
+
+			if ( nodeData.stack !== undefined && this.activeStacks.includes( nodeData.stack ) === false ) nodeData.readOutside = true;
+
 		}
 
 		return nodeData.usageCount;
@@ -14496,6 +14645,26 @@ class NodeBuilder {
 	hasReadUsage( node ) {
 
 		return this._hasUsage( node, 'readUsageCount' );
+
+	}
+
+	/**
+	 * Returns whether the value of the given variable has been read or can still be read. If the variable is declared by the called function
+	 * whose statements are checked, see {@link StackNode#hasDeadStatements}, the reads of the function itself do not
+	 * count: they are only relevant where its return value is used, which generates the function.
+	 *
+	 * @param {VarNode} node - The variable to check.
+	 * @return {boolean} Whether the variable is read.
+	 */
+	hasVariableRead( node ) {
+
+		const { stack, readOutside } = this.getDataFromNode( node.getShared( this ) );
+
+		if ( this.calledStacks.has( stack ) ) return readOutside === true;
+
+		// a global variable can be read after the function that is being built
+
+		return this.isGlobalVariable( node ) || this.hasReadUsage( node );
 
 	}
 
@@ -14596,7 +14765,7 @@ class NodeBuilder {
 	 * Generates the array declaration string.
 	 *
 	 * @param {string} type - The type.
-	 * @param {?number} [count] - The count.
+	 * @param {number} count - The count.
 	 * @return {string} The generated value as a shader string.
 	 */
 	generateArrayDeclaration( type, count ) {
@@ -14609,7 +14778,7 @@ class NodeBuilder {
 	 * Generates the array shader string for the given type and value.
 	 *
 	 * @param {string} type - The type.
-	 * @param {?number} [count] - The count.
+	 * @param {number} count - The count.
 	 * @param {?Array<Node>} [values=null] - The default values.
 	 * @return {string} The generated value as a shader string.
 	 */
@@ -14645,7 +14814,7 @@ class NodeBuilder {
 	 * Generates the struct shader string.
 	 *
 	 * @param {string} type - The type.
-	 * @param {Array<Object>} [membersLayout] - The count.
+	 * @param {Array<Object>} membersLayout - The layout of the struct members.
 	 * @param {?Array<Node>} [values=null] - The default values.
 	 * @return {string} The generated value as a shader string.
 	 */
@@ -15227,6 +15396,28 @@ class NodeBuilder {
 	}
 
 	/**
+	 * Records the call of a function that is not pure for the node of the active stack that is being built, or for
+	 * the stack itself if it is building its output, so the call is not dead code if the function has side effects, see {@link StackNode#hasDeadStatements}.
+	 *
+	 * @param {StackNode|FunctionCallNode} call - The code of the called function, or the call if its code is unknown.
+	 */
+	addFunctionCall( call ) {
+
+		const stack = this.getActiveStack();
+
+		// the code of a function with layout is built apart from the stack that calls it, which records the call itself
+
+		if ( stack === undefined || stack === this.callerStack ) return;
+
+		const properties = this.getNodeProperties( stack._currentNode || stack );
+
+		if ( properties.functionCalls === undefined ) properties.functionCalls = new Set();
+
+		properties.functionCalls.add( call );
+
+	}
+
+	/**
 	 * Creates a block that repeats its code, e.g. a loop body, used in the current context.
 	 * The block keeps its parent block, the context and its position in the active stack.
 	 *
@@ -15408,7 +15599,13 @@ class NodeBuilder {
 	 */
 	getDataFromNode( node, shaderStage = this.shaderStage, cache = null ) {
 
-		cache = cache === null ? ( node.isGlobal( this ) ? this.globalCache : this.cache ) : cache;
+		if ( cache === null ) {
+
+			cache = this.cache;
+
+			if ( cache !== this.globalCache && node.isGlobal( this ) ) cache = this.globalCache;
+
+		}
 
 		let nodeData = cache.getData( node );
 
@@ -15420,11 +15617,14 @@ class NodeBuilder {
 
 		}
 
-		if ( nodeData[ shaderStage ] === undefined ) nodeData[ shaderStage ] = new NodeData();
-
-		//
-
 		let data = nodeData[ shaderStage ];
+
+		if ( data === undefined ) {
+
+			data = new NodeData();
+			nodeData[ shaderStage ] = data;
+
+		}
 
 		if ( this.subBuildLayers.length === 0 ) return data;
 
@@ -16045,7 +16245,10 @@ class NodeBuilder {
 
 			this.currentFunctionNode = fn;
 
-			fn.code = this.buildFunctionCode( shaderNode );
+			const { code, pure } = this.flowFunctionNode( shaderNode );
+
+			fn.code = code;
+			fn._pure = pure;
 
 			this.currentFunctionNode = previous;
 
@@ -16139,8 +16342,6 @@ class NodeBuilder {
 		const flowData = this.flowStagesNode( callNode, layout.type );
 
 		shaderNode.layout = layout;
-
-		if ( this.currentFunctionNode !== null ) this.getDataFromNode( this.currentFunctionNode ).pure = flowData.pure;
 
 		flowData.parameters = parameters;
 
@@ -16469,6 +16670,7 @@ class NodeBuilder {
 		const previousBuildStage = this.buildStage;
 		const previousStack = this.stack;
 		const previousFlowBlock = this.flowBlock;
+		const previousCallerStack = this.callerStack;
 
 		const flow = {
 			code: ''
@@ -16480,6 +16682,7 @@ class NodeBuilder {
 		this.cache = new NodeCache();
 		this.stack = stack();
 		this.flowBlock = null;
+		this.callerStack = this.getActiveStack() || null;
 
 		for ( const buildStage of defaultBuildStages ) {
 
@@ -16493,7 +16696,7 @@ class NodeBuilder {
 
 		// whether a function call only computes its value, the data of its nodes is in the cache of this flow
 
-		flow.pure = node.isShaderCallNodeInternal === true && node.isPure( this );
+		flow.pure = node.isShaderCallNodeInternal === true && ( node.isPure( this ) || node.getOutputNode( this ).hasDeadStatements( this ) );
 
 		this.flow = previousFlow;
 		this.vars = previousVars;
@@ -16501,6 +16704,7 @@ class NodeBuilder {
 		this.cache = previousCache;
 		this.stack = previousStack;
 		this.flowBlock = previousFlowBlock;
+		this.callerStack = previousCallerStack;
 
 		this.setBuildStage( previousBuildStage );
 
@@ -16523,13 +16727,13 @@ class NodeBuilder {
 	}
 
 	/**
-	 * Builds the given shader node.
+	 * Generates the function of the given shader node.
 	 *
 	 * @abstract
 	 * @param {ShaderNodeInternal} shaderNode - The shader node.
-	 * @return {string} The function code.
+	 * @return {{code: string, pure: boolean}} The function code and whether the function is pure.
 	 */
-	buildFunctionCode( /* shaderNode */ ) {
+	flowFunctionNode( /* shaderNode */ ) {
 
 		warn( 'Abstract function.' );
 
@@ -19714,6 +19918,14 @@ class ClippingContext {
 		this.unionPlanes = [];
 
 		/**
+		 * The id of the clipping context's parent context.
+		 *
+		 * @type {?number}
+		 * @readonly
+		 */
+		this.parentId = null;
+
+		/**
 		 * The version of the clipping context's parent context.
 		 *
 		 * @type {?number}
@@ -19797,10 +20009,15 @@ class ClippingContext {
 
 		let update = false;
 
-		if ( parentContext.version !== this.parentVersion ) {
+		if ( parentContext.id !== this.parentId || parentContext.version !== this.parentVersion ) {
 
-			this.intersectionPlanes = Array.from( parentContext.intersectionPlanes );
-			this.unionPlanes = Array.from( parentContext.unionPlanes );
+			this.intersectionPlanes.length = 0;
+			this.intersectionPlanes.push( ...parentContext.intersectionPlanes );
+
+			this.unionPlanes.length = 0;
+			this.unionPlanes.push( ...parentContext.unionPlanes );
+
+			this.parentId = parentContext.id;
 			this.parentVersion = parentContext.version;
 
 		}
@@ -19872,7 +20089,9 @@ class ClippingContext {
 	 */
 	getGroupContext( clippingGroup ) {
 
-		if ( this.shadowPass && ! clippingGroup.clipShadows ) return this;
+		// keep the current context if the group has no clipping planes or if during a shadow pass the group does not clip shadows
+
+		if ( clippingGroup.clippingPlanes.length === 0 || ( this.shadowPass && clippingGroup.clipShadows === false ) ) return this;
 
 		let context = this.clippingGroupContexts.get( clippingGroup );
 
@@ -20874,7 +21093,7 @@ class XRManager extends EventDispatcher {
 	/**
 	 * Returns the foveation value.
 	 *
-	 * @return {number|undefined} The foveation value.
+	 * @return {number} The foveation value.
 	 */
 	getFoveation() {
 
@@ -21170,7 +21389,8 @@ class XRManager extends EventDispatcher {
 
 		const webgpuBinding = this.getWebGPUBinding();
 		const projectionLayerInit = {
-			colorFormat: webgpuBinding.getPreferredColorFormat()
+			colorFormat: webgpuBinding.getPreferredColorFormat(),
+			scaleFactor: this.getFramebufferScaleFactor()
 		};
 
 		// Request depth unless the runtime reports that it does not use it.
@@ -21694,7 +21914,6 @@ class XRManager extends EventDispatcher {
 
 				const attributes = gl.getContextAttributes();
 				await renderer.backend.makeXRCompatible();
-				this.setFoveation( this.getFoveation() );
 
 				if ( renderer.depth ) {
 
@@ -21707,7 +21926,7 @@ class XRManager extends EventDispatcher {
 				const projectionlayerInit = {
 					colorFormat: gl.RGBA8,
 					depthFormat: glDepthFormat,
-					scaleFactor: this._framebufferScaleFactor,
+					scaleFactor: this.getFramebufferScaleFactor(),
 					clearOnAccess: false
 				};
 
@@ -21782,7 +22001,6 @@ class XRManager extends EventDispatcher {
 
 				// fallback to XRWebGLLayer
 				await renderer.backend.makeXRCompatible();
-				this.setFoveation( this.getFoveation() );
 
 				const layerInit = {
 					antialias: renderer.currentSamples > 0,
@@ -21817,6 +22035,8 @@ class XRManager extends EventDispatcher {
 			}
 
 			//
+
+			this.setFoveation( this.getFoveation() );
 
 			renderer._animation.setAnimationLoop( this._onAnimationFrame );
 			renderer._animation.setContext( session );
@@ -24089,9 +24309,6 @@ const _vector4 = /*@__PURE__*/ new Vector4();
 
 const _shadowSide = { [ FrontSide ]: BackSide, [ BackSide ]: FrontSide, [ DoubleSide ]: DoubleSide };
 
-// The time in milliseconds an async compilation works before it yields to the main thread.
-const _compileYieldInterval = 8;
-
 // The maximum number of pipelines an async compilation creates at the same time.
 // Too many pipelines in flight stall the rendering of new frames.
 const _maxCompilingPipelines = 16;
@@ -24105,8 +24322,14 @@ const _maxCompilingPipelines = 16;
  */
 class CompileScheduler {
 
-	constructor() {
+	/**
+	 * Constructs a new compile scheduler.
+	 *
+	 * @param {number} [yieldInterval=8] - The time budget in milliseconds.
+	 */
+	constructor( yieldInterval = 8 ) {
 
+		this.yieldInterval = yieldInterval;
 		this.lastYieldTime = performance.now();
 
 	}
@@ -24118,7 +24341,7 @@ class CompileScheduler {
 	 */
 	needsYield() {
 
-		return performance.now() - this.lastYieldTime >= _compileYieldInterval;
+		return performance.now() - this.lastYieldTime >= this.yieldInterval;
 
 	}
 
@@ -25089,6 +25312,15 @@ class Renderer {
 	}
 
 	/**
+	 * Compile options.
+	 *
+	 * @typedef {Object} Renderer~CompileOptions
+	 * @property {onProgressCallback} [onProgress] - Executed while the compilation is in progress.
+	 * @property {number} [yieldInterval=8] - The time in milliseconds the compilation works before it yields
+	 * to the main thread. Higher values shorten the compilation but lower the frame rate in the meantime.
+	 */
+
+	/**
 	 * Compiles all materials in the given scene. This can be useful to avoid a
 	 * phenomenon which is called "shader compilation stutter", which occurs when
 	 * rendering an object with a new shader for the first time.
@@ -25102,10 +25334,20 @@ class Renderer {
 	 * @param {Object3D} scene - The scene or 3D object to precompile.
 	 * @param {Camera} camera - The camera that is used to render the scene.
 	 * @param {?Scene} [targetScene=null] - If the first argument is a 3D object, this parameter must represent the scene the 3D object is going to be added.
-	 * @param {onProgressCallback} [onProgress] - Executed while the compilation is in progress.
+	 * @param {Renderer~CompileOptions} [options] - The compile options.
 	 * @return {Promise} A Promise that resolves when the compile has been finished.
 	 */
-	async compileAsync( scene, camera, targetScene = null, onProgress = null ) {
+	async compileAsync( scene, camera, targetScene = null, options = {} ) {
+
+		if ( typeof options === 'function' ) {
+
+			warnOnce( 'Renderer: The "onProgress" parameter of "compileAsync()" has been moved to the "options" parameter.' ); // @deprecated r189
+
+			options = { onProgress: options };
+
+		}
+
+		const { onProgress = null, yieldInterval } = options;
 
 		if ( this._isDeviceLost === true ) return;
 
@@ -25262,7 +25504,7 @@ class Renderer {
 		const total = compilationPromises.length;
 		let loaded = 0;
 
-		const scheduler = new CompileScheduler();
+		const scheduler = new CompileScheduler( yieldInterval );
 		const compilingPipelines = new Set();
 
 		const onLoaded = () => {
@@ -25283,7 +25525,7 @@ class Renderer {
 
 				// compute work queued by the drawing pipeline, e.g. its culling
 
-				await this.compileComputeAsync( item.computeNodes );
+				await this.compileComputeAsync( item.computeNodes, { yieldInterval } );
 
 				onLoaded();
 
@@ -25448,10 +25690,20 @@ class Renderer {
 	 *
 	 * @async
 	 * @param {Node|Array<Node>} computeNodes - The compute node(s).
-	 * @param {onProgressCallback} [onProgress] - Executed while the compilation is in progress.
+	 * @param {Renderer~CompileOptions} [options] - The compile options.
 	 * @return {Promise} A Promise that resolves when the compile has been finished.
 	 */
-	async compileComputeAsync( computeNodes, onProgress = null ) {
+	async compileComputeAsync( computeNodes, options = {} ) {
+
+		if ( typeof options === 'function' ) {
+
+			warnOnce( 'Renderer: The "onProgress" parameter of "compileComputeAsync()" has been moved to the "options" parameter.' ); // @deprecated r189
+
+			options = { onProgress: options };
+
+		}
+
+		const { onProgress = null, yieldInterval } = options;
 
 		if ( this._isDeviceLost === true ) return;
 
@@ -25488,7 +25740,7 @@ class Renderer {
 		const pending = computeList.filter( isCompiling ).map( ( computeNode ) => compiling.get( computeNode ).promise.then( onLoaded ) );
 		const newNodes = computeList.filter( ( computeNode ) => isCompiling( computeNode ) === false );
 
-		const promise = newNodes.length > 0 ? this._compileComputeAsync( newNodes, onLoaded ) : Promise.resolve();
+		const promise = newNodes.length > 0 ? this._compileComputeAsync( newNodes, onLoaded, yieldInterval ) : Promise.resolve();
 		newNodes.forEach( ( computeNode ) => compiling.set( computeNode, { version: computeNode.version, promise } ) );
 
 		try {
@@ -25516,11 +25768,12 @@ class Renderer {
 	 * @async
 	 * @param {Array<Node>} computeList - The compute nodes.
 	 * @param {Function} onLoaded - Executed each time a compute node has been compiled.
+	 * @param {number} [yieldInterval] - The time in milliseconds the compilation works before it yields to the main thread.
 	 * @return {Promise} A Promise that resolves when the compile has been finished.
 	 */
-	async _compileComputeAsync( computeList, onLoaded ) {
+	async _compileComputeAsync( computeList, onLoaded, yieldInterval ) {
 
-		const scheduler = new CompileScheduler();
+		const scheduler = new CompileScheduler( yieldInterval );
 		const compilingPipelines = new Set();
 
 		const pipelines = this._pipelines;
@@ -28431,6 +28684,7 @@ class Renderer {
 
 	}
 
+	/* eslint-disable jsdoc/check-param-names */
 	/**
 	 * Alias for `compileAsync()`.
 	 *
@@ -28438,14 +28692,15 @@ class Renderer {
 	 * @param {Object3D} scene - The scene or 3D object to precompile.
 	 * @param {Camera} camera - The camera that is used to render the scene.
 	 * @param {?Scene} [targetScene=null] - If the first argument is a 3D object, this parameter must represent the scene the 3D object is going to be added.
-	 * @param {onProgressCallback} [onProgress] - Executed while the compilation is in progress.
-	 * @return {function(Object3D, Camera, ?Scene, ?onProgressCallback): Promise|undefined} A Promise that resolves when the compile has been finished.
+	 * @param {Renderer~CompileOptions} [options] - The compile options.
+	 * @return {function(Object3D, Camera, ?Scene, Renderer~CompileOptions): Promise|undefined} A Promise that resolves when the compile has been finished.
 	 */
 	get compile() {
 
 		return this.compileAsync;
 
 	}
+	/* eslint-enable jsdoc/check-param-names */
 
 }
 
@@ -30197,12 +30452,12 @@ class GLSLNodeBuilder extends NodeBuilder {
 	}
 
 	/**
-	 * Builds the given shader node.
+	 * Generates the function of the given shader node.
 	 *
 	 * @param {ShaderNodeInternal} shaderNode - The shader node.
-	 * @return {string} The GLSL function code.
+	 * @return {{code: string, pure: boolean}} The GLSL function code and whether the function is pure.
 	 */
-	buildFunctionCode( shaderNode ) {
+	flowFunctionNode( shaderNode ) {
 
 		const layout = shaderNode.layout;
 		const flowData = this.flowShaderNode( shaderNode );
@@ -30228,7 +30483,7 @@ ${ flowData.code }
 
 		//
 
-		return code;
+		return { code, pure: flowData.pure };
 
 	}
 
@@ -32057,6 +32312,24 @@ class Backend {
 	destroySampler( /*binding*/ ) { }
 
 	/**
+	 * Returns a cache key that is used to share GPU textures between textures with the same source.
+	 *
+	 * @param {Texture} texture - The texture.
+	 * @param {Object} options - The texture's size information.
+	 * @return {string} The cache key.
+	 */
+	getTextureCacheKey( texture, options ) {
+
+		return [
+			options.width, options.height, options.depth,
+			texture.internalFormat, texture.format, texture.type, texture.normalized, texture.colorSpace,
+			texture.mipmaps.length, texture.generateMipmaps, texture.mipmapsAutoUpdate,
+			texture.premultiplyAlpha, texture.flipY
+		].join();
+
+	}
+
+	/**
 	 * Creates a default texture for the given texture that can be used
 	 * as a placeholder until the actual texture is ready for usage.
 	 *
@@ -32096,9 +32369,8 @@ class Backend {
 	 *
 	 * @abstract
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( /*texture, isDefaultTexture*/ ) { }
+	destroyTexture( /*texture*/ ) { }
 
 	/**
 	 * Returns texture data as a typed array.
@@ -32650,7 +32922,7 @@ class DualAttributeData {
 		this.bufferType = attributeData.bufferType;
 		this.pbo = attributeData.pbo;
 		this.byteLength = attributeData.byteLength;
-		this.bytesPerElement = attributeData.BYTES_PER_ELEMENT;
+		this.bytesPerElement = attributeData.bytesPerElement;
 		this.version = attributeData.version;
 		this.isInteger = attributeData.isInteger;
 		this.activeBufferIndex = 0;
@@ -35721,7 +35993,8 @@ class WebGLTextureUtils {
 
 		backend.set( texture, {
 			textureGPU,
-			glTextureType
+			glTextureType,
+			isDefaultTexture: true
 		} );
 
 	}
@@ -36186,16 +36459,17 @@ class WebGLTextureUtils {
 	 * Destroys the GPU data for the given texture object.
 	 *
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( texture, isDefaultTexture = false ) {
+	destroyTexture( texture ) {
 
 		const { gl, backend } = this;
-		const { textureGPU } = backend.get( texture );
+		const { textureGPU, isDefaultTexture } = backend.get( texture );
 
 		this.deallocateRenderBuffers( texture.renderTarget );
 
-		if ( isDefaultTexture === false && texture.isExternalTexture !== true ) {
+		// default textures are cached and shared with other textures so they must not be destroyed
+
+		if ( isDefaultTexture !== true && texture.isExternalTexture !== true ) {
 
 			gl.deleteTexture( textureGPU );
 
@@ -38802,6 +39076,24 @@ class WebGLBackend extends Backend {
 	// textures
 
 	/**
+	 * Returns a cache key that is used to share GPU textures between textures with the same source.
+	 *
+	 * @param {Texture} texture - The texture.
+	 * @param {Object} options - The texture's size information.
+	 * @return {string} The cache key.
+	 */
+	getTextureCacheKey( texture, options ) {
+
+		return [
+			super.getTextureCacheKey( texture, options ),
+			texture.unpackAlignment,
+			texture.wrapS, texture.wrapT, texture.wrapR,
+			texture.magFilter, texture.minFilter, texture.anisotropy, texture.compareFunction
+		].join();
+
+	}
+
+	/**
 	 * Creates a default texture for the given texture that can be used
 	 * as a placeholder until the actual texture is ready for usage.
 	 *
@@ -38852,11 +39144,10 @@ class WebGLBackend extends Backend {
 	 * Destroys the GPU data for the given texture object.
 	 *
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( texture, isDefaultTexture = false ) {
+	destroyTexture( texture ) {
 
-		this.textureUtils.destroyTexture( texture, isDefaultTexture );
+		this.textureUtils.destroyTexture( texture );
 
 	}
 
@@ -38981,7 +39272,13 @@ class WebGLBackend extends Backend {
 				const parallel = this.parallel;
 				const checkStatus = () => {
 
-					if ( gl.getProgramParameter( programGPU, parallel.COMPLETION_STATUS_KHR ) ) {
+					if ( this.has( pipeline ) === false ) {
+
+						// the pipeline has been destroyed while its program was linking
+
+						resolve();
+
+					} else if ( gl.getProgramParameter( programGPU, parallel.COMPLETION_STATUS_KHR ) ) {
 
 						this._completeCompile( renderObject, pipeline );
 						resolve();
@@ -39265,7 +39562,13 @@ class WebGLBackend extends Backend {
 
 				const checkStatus = () => {
 
-					if ( gl.getProgramParameter( programGPU, parallel.COMPLETION_STATUS_KHR ) ) {
+					if ( this.has( computePipeline ) === false ) {
+
+						// the pipeline has been destroyed while its program was linking
+
+						resolve();
+
+					} else if ( gl.getProgramParameter( programGPU, parallel.COMPLETION_STATUS_KHR ) ) {
 
 						this._completeComputeCompile( computePipeline, bindings );
 						resolve();
@@ -40737,6 +41040,15 @@ class NodeStorageBuffer extends StorageBuffer {
 		 * @type {UniformGroupNode}
 		 */
 		this.groupNode = groupNode;
+
+		/**
+		 * This flag can be used for type testing.
+		 *
+		 * @type {boolean}
+		 * @readonly
+		 * @default true
+		 */
+		this.isNodeStorageBuffer = true;
 
 	}
 
@@ -42945,7 +43257,10 @@ class WebGPUTextureUtils {
 
 		}
 
-		this.backend.get( texture ).texture = textureGPU;
+		const textureData = this.backend.get( texture );
+
+		textureData.texture = textureGPU;
+		textureData.isDefaultTexture = true;
 
 	}
 
@@ -42963,7 +43278,7 @@ class WebGPUTextureUtils {
 		if ( textureData.initialized ) {
 
 			// Skip creation for external XR textures - they are already set up
-			if ( textureData.externalTexture === true ) {
+			if ( textureData.isXRTexture === true ) {
 
 				return;
 
@@ -43132,14 +43447,15 @@ class WebGPUTextureUtils {
 	 * Destroys the GPU data for the given texture object.
 	 *
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( texture, isDefaultTexture = false ) {
+	destroyTexture( texture ) {
 
 		const backend = this.backend;
 		const textureData = backend.get( texture );
 
-		if ( textureData.texture !== undefined && isDefaultTexture === false && texture.isExternalTexture !== true && textureData.externalTexture !== true ) textureData.texture.destroy();
+		// default textures are cached and shared with other textures so they must not be destroyed
+
+		if ( textureData.texture !== undefined && textureData.isDefaultTexture !== true && texture.isExternalTexture !== true && textureData.isXRTexture !== true ) textureData.texture.destroy();
 
 		if ( textureData.msaaTexture !== undefined ) textureData.msaaTexture.destroy();
 
@@ -45306,7 +45622,7 @@ class WGSLNodeBuilder extends NodeBuilder {
 	 * Generates the array declaration string.
 	 *
 	 * @param {string} type - The type.
-	 * @param {?number} [count] - The count.
+	 * @param {number} count - The count.
 	 * @return {string} The generated value as a shader string.
 	 */
 	generateArrayDeclaration( type, count ) {
@@ -46379,12 +46695,12 @@ class WGSLNodeBuilder extends NodeBuilder {
 	}
 
 	/**
-	 * Builds the given shader node.
+	 * Generates the function of the given shader node.
 	 *
 	 * @param {ShaderNodeInternal} shaderNode - The shader node.
-	 * @return {string} The WGSL function code.
+	 * @return {{code: string, pure: boolean}} The WGSL function code and whether the function is pure.
 	 */
-	buildFunctionCode( shaderNode ) {
+	flowFunctionNode( shaderNode ) {
 
 		const layout = shaderNode.layout;
 		const flowData = this.flowShaderNode( shaderNode );
@@ -46414,7 +46730,7 @@ ${ flowData.code }
 
 		//
 
-		return code;
+		return { code, pure: flowData.pure };
 
 	}
 
@@ -48707,64 +49023,54 @@ class WebGPUBindingUtils {
 
 				const textureData = backend.get( binding.texture );
 
-				let resourceGPU;
+				const mipLevelCount = binding.store ? 1 : textureData.texture.mipLevelCount;
+				const baseMipLevel = binding.store ? binding.mipLevel : 0;
+				let propertyName = `view-${ textureData.texture.width }-${ textureData.texture.height }`;
 
-				if ( textureData.externalTexture !== undefined ) {
+				if ( textureData.texture.depthOrArrayLayers > 1 ) {
 
-					resourceGPU = device.importExternalTexture( { source: textureData.externalTexture } );
+					propertyName += `-${ textureData.texture.depthOrArrayLayers }`;
 
-				} else {
+				}
 
-					const mipLevelCount = binding.store ? 1 : textureData.texture.mipLevelCount;
-					const baseMipLevel = binding.store ? binding.mipLevel : 0;
-					let propertyName = `view-${ textureData.texture.width }-${ textureData.texture.height }`;
+				propertyName += `-${ mipLevelCount }-${ baseMipLevel }`;
 
-					if ( textureData.texture.depthOrArrayLayers > 1 ) {
+				let resourceGPU = textureData[ propertyName ];
 
-						propertyName += `-${ textureData.texture.depthOrArrayLayers }`;
+				if ( resourceGPU === undefined ) {
 
-					}
+					const aspectGPU = binding.texture.isDepthTexture ? GPUTextureAspect.DepthOnly : GPUTextureAspect.All;
 
-					propertyName += `-${ mipLevelCount }-${ baseMipLevel }`;
+					let dimensionViewGPU;
 
-					resourceGPU = textureData[ propertyName ];
+					if ( binding.isSampledCubeTexture ) {
 
-					if ( resourceGPU === undefined ) {
+						dimensionViewGPU = GPUTextureViewDimension.Cube;
 
-						const aspectGPU = binding.texture.isDepthTexture ? GPUTextureAspect.DepthOnly : GPUTextureAspect.All;
+					} else if ( binding.texture.isArrayTexture || binding.texture.isDataArrayTexture || binding.texture.isCompressedArrayTexture ) {
 
-						let dimensionViewGPU;
+						// Prefer the texture's actual array flag over the cached 3D binding type.
+						// Layered render targets can become array textures after shader compilation.
+						dimensionViewGPU = GPUTextureViewDimension.TwoDArray;
 
-						if ( binding.isSampledCubeTexture ) {
+					} else if ( binding.isSampledTexture3D ) {
 
-							dimensionViewGPU = GPUTextureViewDimension.Cube;
+						dimensionViewGPU = GPUTextureViewDimension.ThreeD;
 
-						} else if ( binding.texture.isArrayTexture || binding.texture.isDataArrayTexture || binding.texture.isCompressedArrayTexture ) {
+					} else {
 
-							// Prefer the texture's actual array flag over the cached 3D binding type.
-							// Layered render targets can become array textures after shader compilation.
-							dimensionViewGPU = GPUTextureViewDimension.TwoDArray;
-
-						} else if ( binding.isSampledTexture3D ) {
-
-							dimensionViewGPU = GPUTextureViewDimension.ThreeD;
-
-						} else {
-
-							dimensionViewGPU = GPUTextureViewDimension.TwoD;
-
-						}
-
-						_viewDescriptor$1.aspect = aspectGPU;
-						_viewDescriptor$1.dimension = dimensionViewGPU;
-						_viewDescriptor$1.mipLevelCount = mipLevelCount;
-						_viewDescriptor$1.baseMipLevel = baseMipLevel;
-
-						resourceGPU = textureData[ propertyName ] = textureData.texture.createView( _viewDescriptor$1 );
-
-						_viewDescriptor$1.reset();
+						dimensionViewGPU = GPUTextureViewDimension.TwoD;
 
 					}
+
+					_viewDescriptor$1.aspect = aspectGPU;
+					_viewDescriptor$1.dimension = dimensionViewGPU;
+					_viewDescriptor$1.mipLevelCount = mipLevelCount;
+					_viewDescriptor$1.baseMipLevel = baseMipLevel;
+
+					resourceGPU = textureData[ propertyName ] = textureData.texture.createView( _viewDescriptor$1 );
+
+					_viewDescriptor$1.reset();
 
 				}
 
@@ -50979,7 +51285,7 @@ class WebGPUBackend extends Backend {
 
 		textureData.texture = colorTexture;
 		textureData.format = colorTexture.format;
-		textureData.externalTexture = true;
+		textureData.isXRTexture = true;
 		textureData.xrViewDescriptors = viewDescriptors;
 		textureData.initialized = true;
 
@@ -50989,7 +51295,7 @@ class WebGPUBackend extends Backend {
 
 			depthTextureData.xrDepthTexture = depthTexture;
 			depthTextureData.xrViewDescriptors = viewDescriptors;
-			depthTextureData.externalTexture = true;
+			depthTextureData.isXRTexture = true;
 			depthTextureData.format = depthTexture.format;
 			depthTextureData.initialized = true;
 
@@ -51201,7 +51507,7 @@ class WebGPUBackend extends Backend {
 
 		for ( let i = 0; i < textures.length; i ++ ) {
 
-			if ( this.get( textures[ i ] ).externalTexture === true ) return true;
+			if ( this.get( textures[ i ] ).isXRTexture === true ) return true;
 
 		}
 
@@ -51380,7 +51686,7 @@ class WebGPUBackend extends Backend {
 
 				const textureData = this.get( textures[ i ] );
 
-				if ( textureData.externalTexture === true ) {
+				if ( textureData.isXRTexture === true ) {
 
 					textureViews.push( ...this._createExternalTextureViews( renderContext, textureData ) );
 					continue;
@@ -53299,11 +53605,10 @@ class WebGPUBackend extends Backend {
 	 * Destroys the GPU data for the given texture object.
 	 *
 	 * @param {Texture} texture - The texture.
-	 * @param {boolean} [isDefaultTexture=false] - Whether the texture uses a default GPU texture or not.
 	 */
-	destroyTexture( texture, isDefaultTexture = false ) {
+	destroyTexture( texture ) {
 
-		this.textureUtils.destroyTexture( texture, isDefaultTexture );
+		this.textureUtils.destroyTexture( texture );
 
 	}
 

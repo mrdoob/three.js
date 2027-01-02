@@ -77,7 +77,25 @@ class MDDLoader extends Loader {
 		loader.setResponseType( 'arraybuffer' );
 		loader.load( url, function ( data ) {
 
-			onLoad( scope.parse( data ) );
+			try {
+
+				onLoad( scope.parse( data ) );
+
+			} catch ( e ) {
+
+				if ( onError ) {
+
+					onError( e );
+
+				} else {
+
+					console.error( e );
+
+				}
+
+				scope.manager.itemError( url );
+
+			}
 
 		}, onProgress, onError );
 
@@ -102,7 +120,7 @@ class MDDLoader extends Loader {
 		// animation clip
 
 		const times = new Float32Array( totalFrames );
-		const values = new Float32Array( totalFrames * totalFrames ).fill( 0 );
+		const values = new Float32Array( totalFrames * totalFrames );
 
 		for ( let i = 0; i < totalFrames; i ++ ) {
 

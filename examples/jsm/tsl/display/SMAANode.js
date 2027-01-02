@@ -1,4 +1,4 @@
-import { HalfFloatType, LinearFilter, NearestFilter, RenderTarget, Texture, Vector2, QuadMesh, NodeMaterial, Node, RendererUtils } from 'three/webgpu';
+import { HalfFloatType, LinearFilter, NearestFilter, RenderTarget, RGFormat, Texture, Vector2, QuadMesh, NodeMaterial, Node, RendererUtils } from 'three/webgpu';
 import { abs, Fn, NodeUpdateType, uv, uniform, convertToTexture, vec2, vec4, passTexture, max, step, dot, float, texture, If, Loop, int, Break, sqrt, sign, mix, context } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -56,7 +56,7 @@ class SMAANode extends Node {
 		 * @private
 		 * @type {RenderTarget}
 		 */
-		this._renderTargetEdges = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
+		this._renderTargetEdges = new RenderTarget( 1, 1, { depthBuffer: false, format: RGFormat } );
 		this._renderTargetEdges.texture.name = 'SMAA / Edges';
 
 		/**
@@ -357,7 +357,7 @@ class SMAANode extends Node {
 			// Local contrast adaptation in action:
 			edges.xy.mulAssign( vec2( step( float( 0.5 ).mul( maxDelta ), delta.xy ) ) );
 
-			return vec4( edges, 0, 0 );
+			return edges;
 
 		} );
 
