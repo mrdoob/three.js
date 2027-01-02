@@ -25,7 +25,7 @@
 			import * as THREE from 'three';
 
 			import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
-			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+			import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 			import Stats from 'three/addons/libs/stats.module.js';
 			import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 
@@ -42,8 +42,6 @@
 			};
 
 			let stemMesh, blossomMesh;
-			let stemGeometry, blossomGeometry;
-			let stemMaterial, blossomMaterial;
 
 			let sampler;
 			const count = api.count;
@@ -75,28 +73,55 @@
 
 			};
 
-			const loader = new GLTFLoader();
+			init();
 
-			loader.load( './models/gltf/Flower/Flower.glb', function ( gltf ) {
+			function createStemGeometry() {
 
-				const _stemMesh = gltf.scene.getObjectByName( 'Stem' );
-				const _blossomMesh = gltf.scene.getObjectByName( 'Blossom' );
+				const geometries = [ new THREE.CylinderGeometry( 0.06, 0.09, 1, 5 ).toNonIndexed().translate( 0, 0.5, 0 ) ];
 
-				stemGeometry = _stemMesh.geometry.clone();
-				blossomGeometry = _blossomMesh.geometry.clone();
+				for ( let i = 0; i < 3; i ++ ) {
 
-				const defaultTransform = new THREE.Matrix4()
-					.makeRotationX( Math.PI )
-					.multiply( new THREE.Matrix4().makeScale( 7, 7, 7 ) );
+					const leaf = new THREE.OctahedronGeometry( 0.35 );
+					leaf.scale( 0.4, 1, 0.15 );
+					leaf.translate( 0, 0.35, 0 );
+					leaf.rotateX( 0.7 );
+					leaf.rotateY( i * Math.PI * 2 / 3 );
+					geometries.push( leaf );
 
-				stemGeometry.applyMatrix4( defaultTransform );
-				blossomGeometry.applyMatrix4( defaultTransform );
+				}
 
-				stemMaterial = _stemMesh.material;
-				blossomMaterial = _blossomMesh.material;
+				// Point the flower along +Z, so that lookAt() aligns it with the surface normal.
+				return mergeGeometries( geometries ).rotateX( Math.PI / 2 );
 
-				stemMesh = new THREE.InstancedMesh( stemGeometry, stemMaterial, count );
-				blossomMesh = new THREE.InstancedMesh( blossomGeometry, blossomMaterial, count );
+			}
+
+			function createBlossomGeometry() {
+
+				const geometries = [ new THREE.OctahedronGeometry( 0.14 ).translate( 0, 1.05, 0 ) ];
+
+				for ( let i = 0; i < 5; i ++ ) {
+
+					const petal = new THREE.OctahedronGeometry( 0.25 );
+					petal.scale( 0.65, 0.25, 1 );
+					petal.translate( 0, 0, 0.25 );
+					petal.rotateX( - 0.4 );
+					petal.rotateY( i * Math.PI * 2 / 5 );
+					petal.translate( 0, 1, 0 );
+					geometries.push( petal );
+
+				}
+
+				return mergeGeometries( geometries ).rotateX( Math.PI / 2 );
+
+			}
+
+			function init() {
+
+				const stemMaterial = new THREE.MeshStandardMaterial( { color: 0x59c3b5, flatShading: true } );
+				const blossomMaterial = new THREE.MeshStandardMaterial( { flatShading: true } );
+
+				stemMesh = new THREE.InstancedMesh( createStemGeometry(), stemMaterial, count );
+				blossomMesh = new THREE.InstancedMesh( createBlossomGeometry(), blossomMaterial, count );
 
 				// Assign random colors to the blossoms.
 				const color = new THREE.Color();
@@ -115,11 +140,7 @@
 
 				resample();
 
-				init();
-
-			} );
-
-			function init() {
+				//
 
 				camera = new THREE.PerspectiveCamera( 60, window.innerWidth / window.innerHeight, 0.1, 100 );
 				camera.position.set( 25, 25, 25 );
@@ -291,26 +312,22 @@
 
 			function render() {
 
-				if ( stemMesh && blossomMesh ) {
+				const time = Date.now() * 0.001;
 
-					const time = Date.now() * 0.001;
+				scene.rotation.x = Math.sin( time / 4 );
+				scene.rotation.y = Math.sin( time / 2 );
 
-					scene.rotation.x = Math.sin( time / 4 );
-					scene.rotation.y = Math.sin( time / 2 );
+				for ( let i = 0; i < api.count; i ++ ) {
 
-					for ( let i = 0; i < api.count; i ++ ) {
-
-						updateParticle( i );
-
-					}
-
-					stemMesh.instanceMatrix.needsUpdate = true;
-					blossomMesh.instanceMatrix.needsUpdate = true;
-
-					stemMesh.computeBoundingSphere();
-					blossomMesh.computeBoundingSphere();
+					updateParticle( i );
 
 				}
+
+				stemMesh.instanceMatrix.needsUpdate = true;
+				blossomMesh.instanceMatrix.needsUpdate = true;
+
+				stemMesh.computeBoundingSphere();
+				blossomMesh.computeBoundingSphere();
 
 				renderer.render( scene, camera );
 

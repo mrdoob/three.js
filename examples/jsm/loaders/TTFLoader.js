@@ -12,7 +12,7 @@ import opentype from 'https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/+esm';
  *
  * ```js
  * const loader = new TTFLoader();
- * const json = await loader.loadAsync( 'fonts/ttf/kenpixel.ttf' );
+ * const json = await loader.loadAsync( 'fonts/Silkscreen/Silkscreen-Regular.ttf' );
  * const font = new Font( json );
  * ```
  *
