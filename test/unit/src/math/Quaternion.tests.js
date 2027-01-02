@@ -690,11 +690,11 @@ describe( 'Maths', () => {
 
 			const a = e.clone();
 			a.slerpQuaternions( a, f, 0.25 );
-			assert.ok( a.angleTo( expected ) <= eps, 'this is the source quaternion' );
+			assert.ok( a.equals( expected ), 'this is the source quaternion' );
 
 			const b = f.clone();
 			b.slerpQuaternions( e, b, 0.25 );
-			assert.ok( b.angleTo( expected ) <= eps, 'this is the target quaternion' );
+			assert.ok( b.equals( expected ), 'this is the target quaternion' );
 
 		} );
 
