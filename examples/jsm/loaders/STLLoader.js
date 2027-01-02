@@ -2,6 +2,7 @@ import {
 	BufferAttribute,
 	BufferGeometry,
 	Color,
+	ColorManagement,
 	FileLoader,
 	Float32BufferAttribute,
 	Loader,
@@ -211,6 +212,21 @@ class STLLoader extends Loader {
 
 			const color = new Color();
 
+			// Cache 15-bit RGB555 conversions to the working color space; skip when conversion is a no-op.
+			const needsColorConversion = ColorManagement.enabled && ColorManagement.workingColorSpace !== SRGBColorSpace;
+			let colorCache = null;
+
+			if ( hasColors && needsColorConversion ) {
+
+				color.setRGB( defaultR, defaultG, defaultB, SRGBColorSpace );
+				defaultR = color.r;
+				defaultG = color.g;
+				defaultB = color.b;
+
+				colorCache = new Map();
+
+			}
+
 			for ( let face = 0; face < faces; face ++ ) {
 
 				const start = dataOffset + face * faceLength;
@@ -226,9 +242,35 @@ class STLLoader extends Loader {
 
 						// facet has its own unique color
 
-						r = ( packedColor & 0x1F ) / 31;
-						g = ( ( packedColor >> 5 ) & 0x1F ) / 31;
-						b = ( ( packedColor >> 10 ) & 0x1F ) / 31;
+						if ( colorCache !== null ) {
+
+							// Key by the full 15-bit RGB555 value so gamut-converting working spaces stay exact.
+							let cached = colorCache.get( packedColor );
+
+							if ( cached === undefined ) {
+
+								color.setRGB(
+									( packedColor & 0x1F ) / 31,
+									( ( packedColor >> 5 ) & 0x1F ) / 31,
+									( ( packedColor >> 10 ) & 0x1F ) / 31,
+									SRGBColorSpace
+								);
+								cached = [ color.r, color.g, color.b ];
+								colorCache.set( packedColor, cached );
+
+							}
+
+							r = cached[ 0 ];
+							g = cached[ 1 ];
+							b = cached[ 2 ];
+
+						} else {
+
+							r = ( packedColor & 0x1F ) / 31;
+							g = ( ( packedColor >> 5 ) & 0x1F ) / 31;
+							b = ( ( packedColor >> 10 ) & 0x1F ) / 31;
+
+						}
 
 					} else {
 
@@ -255,11 +297,9 @@ class STLLoader extends Loader {
 
 					if ( hasColors ) {
 
-						color.setRGB( r, g, b, SRGBColorSpace );
-
-						colors[ componentIdx ] = color.r;
-						colors[ componentIdx + 1 ] = color.g;
-						colors[ componentIdx + 2 ] = color.b;
+						colors[ componentIdx ] = r;
+						colors[ componentIdx + 1 ] = g;
+						colors[ componentIdx + 2 ] = b;
 
 					}
 
