@@ -1194,6 +1194,46 @@ value = twice( res );
 
 value
 
+// native call assigned to unread variable
+
+float twice ( float value ) { return value * 2.0; }
+
+float res;
+float unused;
+res = nodeVarying0.x;
+unused = 0.0;
+unused = twice( res );
+
+res
+
+// native call in layout function return
+
+float twice ( float value ) { return value * 2.0; }
+
+float fn0 ( float value ) {
+
+	return ( twice( value ) + 1.0 );
+
+}
+
+fn0( nodeVarying0.x );
+
+1.0
+
+// native call in inline function wrapper
+
+float twice ( float value ) { return value * 2.0; }
+
+float unused;
+unused = 0.0;
+unused = ( twice( nodeVarying0.x ) + 1.0 );
+
+1.0
+
+// native call in variable used as varying
+
+vRes
+
 // function inline reuse
 
 float nodeConst0 = ( 3.0 * 3.0 );
