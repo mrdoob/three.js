@@ -164,7 +164,6 @@ class GutterFillGenerator {
 				const levelTexture = new StorageTexture( 1, 1 );
 				levelTexture.type = HalfFloatType;
 				levelTexture.format = RGBAFormat;
-				levelTexture.generateMipmaps = false;
 
 				levels.push( { texture: levelTexture, passes: [ null, null, null, null ] } );
 

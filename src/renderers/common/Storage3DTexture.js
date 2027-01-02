@@ -48,6 +48,16 @@ class Storage3DTexture extends Texture {
 		this.minFilter = LinearFilter;
 
 		/**
+		 * Whether to generate mipmaps (if possible) for a texture.
+		 *
+		 * Overwritten and set to `false` by default.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.generateMipmaps = false;
+
+		/**
 		 * This defines how the texture is wrapped in the depth direction and corresponds to
 		 * *W* in UVW mapping.
 		 *
@@ -63,17 +73,6 @@ class Storage3DTexture extends Texture {
 		 * @default true
 		 */
 		this.isStorageTexture = true;
-
-		/**
-		 * Whether the renderer regenerates the mipmaps automatically.
-		 *
-		 * Overwritten and set to `false` by default since the WebGPU backend
-		 * does not support mipmap generation for 3D textures.
-		 *
-		 * @type {boolean}
-		 * @default false
-		 */
-		this.mipmapsAutoUpdate = false;
 
 		/**
 		 * Indicates whether this texture is a 3D texture.
