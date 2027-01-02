@@ -1,5 +1,5 @@
-import { Fn, If, cross, distance, dot, float, getViewPosition, int, luminance, max, min, mix, mul, nodeObject, normalize, outputStruct, passTexture, reference, reflect, struct, sub, texture, textureSize, trunc, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth, projectionDepth, getScreenPositionAndDepth } from 'three/tsl';
-import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, NodeUpdateType, QuadMesh, RedFormat, RenderTarget, RendererUtils, Node, Vector2, Vector3 } from 'three/webgpu';
+import { Fn, If, Loop, cross, distance, dot, float, getViewPosition, int, isDepthInFront, ivec2, luminance, max, min, mix, mul, nodeObject, normalize, outputStruct, passTexture, reference, reflect, screenCoordinate, screenSize, struct, sub, texture, textureSize, trunc, uniform, uv, vec2, vec3, vec4, context, isBackgroundDepth, projectionDepth, getScreenPositionAndDepth } from 'three/tsl';
+import { FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, NearestFilter, NodeUpdateType, QuadMesh, RedFormat, RenderTarget, RendererUtils, Node, Vector2, Vector3 } from 'three/webgpu';
 import { bindAnalyticNoise } from '../utils/RNoise.js';
 import { ENV_RAY_LENGTH, getSpecularDominantFactor, ggxReflectionSample } from '../utils/SpecularHelpers.js';
 import { boxBlur } from './boxBlur.js';
@@ -8,6 +8,9 @@ import { traceLinear } from '../utils/traceLinear.js';
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
 let _rendererState;
+
+// The size in pixels of the depth tiles that mirror rays skip where they pass in front of them.
+const TILE_SIZE = 16;
 
 // Maximum ray-march step count; `quality` (0..1) scales it to a fixed per-ray count.
 const MAX_STEPS = 64;
@@ -366,6 +369,32 @@ class SSRNode extends Node {
 		this._sharedContext = null;
 
 		/**
+		 * The render target for the nearest projected depth of every tile. `null` when `stochastic` is `true`.
+		 *
+		 * @private
+		 * @type {?RenderTarget}
+		 */
+		this._tileRenderTarget = null;
+
+		/**
+		 * The material that is used to render the tiles. `null` when `stochastic` is `true`.
+		 *
+		 * @private
+		 * @type {?NodeMaterial}
+		 */
+		this._tileMaterial = null;
+
+		if ( stochastic === false ) {
+
+			this._tileRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: FloatType, format: RedFormat, minFilter: NearestFilter, magFilter: NearestFilter } );
+			this._tileRenderTarget.texture.name = 'SSR / Tiles';
+
+			this._tileMaterial = new NodeMaterial();
+			this._tileMaterial.name = 'SSRNode.Tiles';
+
+		}
+
+		/**
 		 * The blur material.
 		 *
 		 * @private
@@ -475,6 +504,42 @@ class SSRNode extends Node {
 
 		this._blurMaterial.fragmentNode = boxBlur( texture( this._ssrRenderTarget.texture ), { size: this._blurQuality, separation: this._blurSpread } );
 		this._blurMaterial.needsUpdate = true;
+
+	}
+
+	/**
+	 * Builds the tile material's node graph.
+	 *
+	 * @private
+	 */
+	_buildTileMaterial() {
+
+		this._tileMaterial.fragmentNode = Fn( () => {
+
+			// the depth may have another size than the drawing buffer, so a texel can be in more than one tile
+
+			const size = vec2( textureSize( this.depthNode ) ).toConst();
+			const tile = screenCoordinate.xy.floor().toConst();
+			const start = ivec2( tile.div( screenSize ).mul( size ) ).toConst();
+			const end = ivec2( tile.add( 1 ).div( screenSize ).mul( size ).ceil().min( size ) ).toConst();
+
+			const depthAt = ( texel ) => projectionDepth( this.depthNode.sample( vec2( texel ).add( 0.5 ).div( size ) ).r, this._cameraNear, this._cameraFar );
+
+			const nearest = depthAt( start ).toVar();
+
+			Loop( { start: start.y, end: end.y, name: 'y' }, { start: start.x, end: end.x, name: 'x' }, ( { x, y } ) => {
+
+				const depth = depthAt( ivec2( x, y ) ).toConst();
+
+				nearest.assign( isDepthInFront( depth, nearest ).select( depth, nearest ) );
+
+			} );
+
+			return vec4( nearest );
+
+		} )();
+
+		this._tileMaterial.needsUpdate = true;
 
 	}
 
@@ -620,8 +685,6 @@ class SSRNode extends Node {
 
 		const size = renderer.getDrawingBufferSize( _size );
 
-		_quadMesh.material = this._ssrMaterial;
-
 		this.setSize( size.width, size.height );
 
 		// Advance the noise index once per frame (matches SSGI / Denoise).
@@ -632,8 +695,22 @@ class SSRNode extends Node {
 		renderer.setMRT( null );
 		renderer.setClearColor( 0x000000, 0 );
 
+		// tiles
+
+		if ( this.stochastic === false ) {
+
+			this._tileRenderTarget.setSize( Math.ceil( size.width / TILE_SIZE ), Math.ceil( size.height / TILE_SIZE ) );
+
+			_quadMesh.material = this._tileMaterial;
+			renderer.setRenderTarget( this._tileRenderTarget );
+			_quadMesh.name = 'SSR / Tiles';
+			_quadMesh.render( renderer );
+
+		}
+
 		// ssr
 
+		_quadMesh.material = this._ssrMaterial;
 		renderer.setRenderTarget( ssrRenderTarget );
 		_quadMesh.name = 'SSR / Trace';
 		_quadMesh.render( renderer );
@@ -870,6 +947,8 @@ class SSRNode extends Node {
 				parameter: ( index ) => sampleFraction( index.add( 1 ) ),
 				near,
 				far,
+				tiles: this.stochastic === false ? texture( this._tileRenderTarget.texture ) : null,
+				sampleIndex: ( s ) => int( s.mul( totalStep ).sub( 0.01 ).ceil() ).sub( 1 ), // a little early rather than late
 				refine: this.binaryRefine,
 				acceptHit: ( uvS, s, raw, lastS ) => {
 
@@ -975,6 +1054,7 @@ class SSRNode extends Node {
 
 		if ( this.stochastic === false ) {
 
+			this._buildTileMaterial();
 			this._buildBlurMaterial();
 
 		}
@@ -1000,6 +1080,9 @@ class SSRNode extends Node {
 
 		this._ssrRenderTarget.dispose();
 		this._blurRenderTarget.dispose();
+
+		this._tileRenderTarget?.dispose();
+		this._tileMaterial?.dispose();
 
 		this._ssrMaterial.dispose();
 		this._blurMaterial.dispose();
