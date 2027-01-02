@@ -516,7 +516,8 @@ class LDrawParsedCache {
 				material: face.material,
 				vertices: face.vertices.map( v => v.clone() ),
 				normals: face.normals.map( () => null ),
-				faceNormal: null
+				faceNormal: null,
+				doubleSided: face.doubleSided
 			};
 
 		} );
