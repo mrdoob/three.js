@@ -1,4 +1,4 @@
-import { DRACOLoader as DracoJSLoader } from '../libs/draco.module.min.js';
+import { DRACOLoader as DracoJSLoader } from '../libs/draco.min.js';
 
 /**
  * A loader for the Draco format.
