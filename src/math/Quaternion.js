@@ -770,7 +770,19 @@ class Quaternion {
 	 */
 	slerpQuaternions( qa, qb, t ) {
 
-		return this.copy( qa ).slerp( qb, t );
+		// qb may be this
+
+		_q._x = qb._x;
+		_q._y = qb._y;
+		_q._z = qb._z;
+		_q._w = qb._w;
+
+		this._x = qa._x;
+		this._y = qa._y;
+		this._z = qa._z;
+		this._w = qa._w;
+
+		return this.slerp( _q, t );
 
 	}
 
@@ -904,5 +916,7 @@ class Quaternion {
 	}
 
 }
+
+const _q = /*@__PURE__*/ new Quaternion();
 
 export { Quaternion };

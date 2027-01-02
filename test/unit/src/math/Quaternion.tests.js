@@ -682,6 +682,22 @@ describe( 'Maths', () => {
 
 		} );
 
+		test( 'slerpQuaternions with this as an argument', () => {
+
+			const e = new Quaternion().setFromAxisAngle( new Vector3( 0, 1, 0 ), 0.4 );
+			const f = new Quaternion().setFromAxisAngle( new Vector3( 1, 0, 0 ), 1.2 );
+			const expected = new Quaternion().slerpQuaternions( e, f, 0.25 );
+
+			const a = e.clone();
+			a.slerpQuaternions( a, f, 0.25 );
+			assert.ok( a.equals( expected ), 'this is the source quaternion' );
+
+			const b = f.clone();
+			b.slerpQuaternions( e, b, 0.25 );
+			assert.ok( b.equals( expected ), 'this is the target quaternion' );
+
+		} );
+
 		test( 'random', () => {
 
 			const a = new Quaternion();
