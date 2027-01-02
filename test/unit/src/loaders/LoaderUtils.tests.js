@@ -16,6 +16,13 @@ describe( 'Loaders', () => {
 
 		} );
 
+		test( 'resolveURL', () => {
+
+			const svg = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg">\n<rect width="1" height="1"/></svg>';
+			assert.equal( LoaderUtils.resolveURL( svg, 'https://example.com/assets/' ), svg );
+
+		} );
+
 	} );
 
 } );
