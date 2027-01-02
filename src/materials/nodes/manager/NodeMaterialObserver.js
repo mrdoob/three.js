@@ -607,7 +607,7 @@ class NodeMaterialObserver {
 	 * @param {Object} materialData - The monitored material data.
 	 * @return {boolean} Whether the given material is equal to its monitored data or not.
 	 */
-	equalsMaterialData( material, materialData ) {
+	equalsMaterialData( material, materialData, bindings ) {
 
 		const { properties, values } = materialData;
 
@@ -641,6 +641,8 @@ class NodeMaterialObserver {
 				}
 
 			} else if ( mtlValue.isTexture === true ) {
+
+				if ( mtlValue.isStorageTexture === true && mtlValue.mipmapsAutoUpdate === true && bindings.get( mtlValue ).needsMipmap === true && bindings.textures.needsMipmaps( mtlValue ) ) changed = true;
 
 				const textureData = this.getTextureData( mtlValue );
 
@@ -707,7 +709,7 @@ class NodeMaterialObserver {
 
 			materialData._renderId = renderId;
 
-			if ( this.equalsMaterialData( material, materialData ) === false ) materialData._version ++;
+			if ( this.equalsMaterialData( material, materialData, renderObject.renderer._bindings ) === false ) materialData._version ++;
 
 		}
 
