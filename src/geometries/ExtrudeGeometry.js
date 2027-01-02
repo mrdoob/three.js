@@ -1,11 +1,17 @@
 import { BufferGeometry } from '../core/BufferGeometry.js';
-import { Float32BufferAttribute } from '../core/BufferAttribute.js';
+import { BufferAttribute, Float32BufferAttribute } from '../core/BufferAttribute.js';
 import * as Curves from '../extras/curves/Curves.js';
 import { Vector2 } from '../math/Vector2.js';
 import { Vector3 } from '../math/Vector3.js';
 import { Shape } from '../extras/core/Shape.js';
 import { ShapeUtils } from '../extras/ShapeUtils.js';
 import { error } from '../utils.js';
+
+// points closer than this are the same point
+const DISTANCE_EPSILON = 1e-6;
+
+// curves whose tangents differ by less than this, as 1 - cos( angle ), continue smoothly into each other
+const TANGENT_EPSILON = 1e-4;
 
 /**
  * Creates extruded geometry from a path shape.
@@ -61,6 +67,9 @@ class ExtrudeGeometry extends BufferGeometry {
 
 		const verticesArray = [];
 		const uvArray = [];
+		const normalArrays = [];
+
+		const smoothNormals = options.smoothNormals ?? false;
 
 		for ( let i = 0, l = shapes.length; i < l; i ++ ) {
 
@@ -74,7 +83,27 @@ class ExtrudeGeometry extends BufferGeometry {
 		this.setAttribute( 'position', new Float32BufferAttribute( verticesArray, 3 ) );
 		this.setAttribute( 'uv', new Float32BufferAttribute( uvArray, 2 ) );
 
-		this.computeVertexNormals();
+		if ( smoothNormals ) {
+
+			// each shape has its own array
+
+			const normalArray = new Float32Array( verticesArray.length );
+			let offset = 0;
+
+			for ( const normals of normalArrays ) {
+
+				normalArray.set( normals, offset );
+				offset += normals.length;
+
+			}
+
+			this.setAttribute( 'normal', new BufferAttribute( normalArray, 3 ) );
+
+		} else {
+
+			this.computeVertexNormals();
+
+		}
 
 		// functions
 
@@ -558,6 +587,46 @@ class ExtrudeGeometry extends BufferGeometry {
 
 			}
 
+			/* Normals */
+
+			let normals, normalIndex, bevelNormals;
+
+			if ( smoothNormals ) {
+
+				// two lids, and two triangles for each side wall face
+
+				const layers = steps + bevelSegments * 2;
+				const triangles = flen * 2 + vlen * layers * 2;
+
+				normals = new Float32Array( triangles * 9 );
+				normalIndex = 0;
+				normalArrays.push( normals );
+
+				// How far the side wall's normal points outward, x, and along the extrusion, y, at each layer. A bevel is
+				// a quarter of an ellipse, from the lid to the side wall.
+
+				bevelNormals = [];
+
+				for ( let layer = 0; layer <= layers; layer ++ ) {
+
+					const bevelNormal = new Vector2( 1, 0 );
+					const layersFromLid = Math.min( layer, layers - layer );
+
+					if ( layersFromLid < bevelSegments && bevelSize !== 0 ) {
+
+						const angle = layersFromLid / bevelSegments * Math.PI / 2;
+						const direction = layer < bevelSegments ? - 1 : 1;
+
+						bevelNormal.set( bevelThickness * Math.sin( angle ), direction * bevelSize * Math.cos( angle ) ).normalize();
+
+					}
+
+					bevelNormals.push( bevelNormal );
+
+				}
+
+			}
+
 			/* Faces */
 
 			// Top and bottom faces
@@ -575,6 +644,9 @@ class ExtrudeGeometry extends BufferGeometry {
 
 				const start = verticesArray.length / 3;
 
+				const bottomNormal = extrudeByPath ? splineTube.tangents[ 0 ].clone().negate() : new Vector3( 0, 0, - 1 );
+				const topNormal = extrudeByPath ? splineTube.tangents[ steps ] : new Vector3( 0, 0, 1 );
+
 				if ( bevelEnabled ) {
 
 					let layer = 0; // steps + 1
@@ -585,7 +657,7 @@ class ExtrudeGeometry extends BufferGeometry {
 					for ( let i = 0; i < flen; i ++ ) {
 
 						const face = faces[ i ];
-						f3( face[ 2 ] + offset, face[ 1 ] + offset, face[ 0 ] + offset );
+						f3( face[ 2 ] + offset, face[ 1 ] + offset, face[ 0 ] + offset, bottomNormal );
 
 					}
 
@@ -597,7 +669,7 @@ class ExtrudeGeometry extends BufferGeometry {
 					for ( let i = 0; i < flen; i ++ ) {
 
 						const face = faces[ i ];
-						f3( face[ 0 ] + offset, face[ 1 ] + offset, face[ 2 ] + offset );
+						f3( face[ 0 ] + offset, face[ 1 ] + offset, face[ 2 ] + offset, topNormal );
 
 					}
 
@@ -608,7 +680,7 @@ class ExtrudeGeometry extends BufferGeometry {
 					for ( let i = 0; i < flen; i ++ ) {
 
 						const face = faces[ i ];
-						f3( face[ 2 ], face[ 1 ], face[ 0 ] );
+						f3( face[ 2 ], face[ 1 ], face[ 0 ], bottomNormal );
 
 					}
 
@@ -617,7 +689,7 @@ class ExtrudeGeometry extends BufferGeometry {
 					for ( let i = 0; i < flen; i ++ ) {
 
 						const face = faces[ i ];
-						f3( face[ 0 ] + vlen * steps, face[ 1 ] + vlen * steps, face[ 2 ] + vlen * steps );
+						f3( face[ 0 ] + vlen * steps, face[ 1 ] + vlen * steps, face[ 2 ] + vlen * steps, topNormal );
 
 					}
 
@@ -633,13 +705,13 @@ class ExtrudeGeometry extends BufferGeometry {
 
 				const start = verticesArray.length / 3;
 				let layeroffset = 0;
-				sidewalls( contour, layeroffset );
+				sidewalls( contour, layeroffset, shape );
 				layeroffset += contour.length;
 
 				for ( let h = 0, hl = holes.length; h < hl; h ++ ) {
 
 					const ahole = holes[ h ];
-					sidewalls( ahole, layeroffset );
+					sidewalls( ahole, layeroffset, shape.holes[ h ] );
 
 					//, true
 					layeroffset += ahole.length;
@@ -652,7 +724,9 @@ class ExtrudeGeometry extends BufferGeometry {
 
 			}
 
-			function sidewalls( contour, layeroffset ) {
+			function sidewalls( contour, layeroffset, path ) {
+
+				const edgeNormals = smoothNormals ? getEdgeNormals( contour, path ) : null;
 
 				let i = contour.length;
 
@@ -676,7 +750,44 @@ class ExtrudeGeometry extends BufferGeometry {
 
 						f4( a, b, c, d );
 
+						if ( smoothNormals ) {
+
+							// in the order f4() adds the vertices: a, b, d, b, c, d
+
+							const { start, end } = edgeNormals[ k ];
+
+							addSideNormal( end, s );
+							addSideNormal( start, s );
+							addSideNormal( end, s + 1 );
+
+							addSideNormal( start, s );
+							addSideNormal( start, s + 1 );
+							addSideNormal( end, s + 1 );
+
+						}
+
 					}
+
+				}
+
+			}
+
+			// Adds the normal of a side wall vertex, given the normal of the outline
+
+			function addSideNormal( { x, y }, layer ) {
+
+				if ( extrudeByPath ) {
+
+					const n = splineTube.normals[ layer ];
+					const b = splineTube.binormals[ layer ];
+
+					addNormal( n.x * x + b.x * y, n.y * x + b.y * y, n.z * x + b.z * y );
+
+				} else {
+
+					const bevelNormal = bevelNormals[ layer ];
+
+					addNormal( x * bevelNormal.x, y * bevelNormal.x, bevelNormal.y );
 
 				}
 
@@ -691,11 +802,19 @@ class ExtrudeGeometry extends BufferGeometry {
 			}
 
 
-			function f3( a, b, c ) {
+			function f3( a, b, c, normal ) {
 
 				addVertex( a );
 				addVertex( b );
 				addVertex( c );
+
+				if ( smoothNormals ) {
+
+					addNormal( normal.x, normal.y, normal.z );
+					addNormal( normal.x, normal.y, normal.z );
+					addNormal( normal.x, normal.y, normal.z );
+
+				}
 
 				const nextIndex = verticesArray.length / 3;
 				const uvs = uvgen.generateTopUV( scope, verticesArray, nextIndex - 3, nextIndex - 2, nextIndex - 1 );
@@ -743,6 +862,17 @@ class ExtrudeGeometry extends BufferGeometry {
 
 				uvArray.push( vector2.x );
 				uvArray.push( vector2.y );
+
+			}
+
+
+			// PERFORMANCE: written straight into a typed array, which is much faster than growing a plain one
+
+			function addNormal( x, y, z ) {
+
+				normals[ normalIndex ++ ] = x;
+				normals[ normalIndex ++ ] = y;
+				normals[ normalIndex ++ ] = z;
 
 			}
 
@@ -863,6 +993,53 @@ const WorldUVGenerator = {
 
 };
 
+// Returns the 2D normals at the start and end of each edge of an outline. Neighboring edges share
+// the average of their normals, except at the corners of the path.
+function getEdgeNormals( points, path ) {
+
+	const corners = getCorners( path );
+	const isCorner = points.map( point => corners.some( corner => corner.distanceTo( point ) < DISTANCE_EPSILON ) );
+
+	const normals = points.map( ( point, i ) => {
+
+		const next = points[ ( i + 1 ) % points.length ];
+		return new Vector2( point.y - next.y, next.x - point.x ).normalize();
+
+	} );
+
+	// the normal at each point, between the edges before and after it
+	const averages = normals.map( ( normal, i ) => normal.clone().add( normals.at( i - 1 ) ).normalize() );
+
+	return normals.map( ( normal, i ) => {
+
+		const next = ( i + 1 ) % points.length;
+		return {
+			start: isCorner[ i ] ? normal : averages[ i ],
+			end: isCorner[ next ] ? normal : averages[ next ]
+		};
+
+	} );
+
+}
+
+// Returns the points where one curve of a path doesn't continue smoothly into the next.
+function getCorners( path ) {
+
+	if ( path.curves.length === 0 ) return [];
+
+	const start = path.curves.at( 0 ).getPoint( 0 );
+	const end = path.curves.at( - 1 ).getPoint( 1 );
+
+	// the outline is always closed, and lines without a length have no direction
+	const curves = [ ...path.curves, new Curves.LineCurve( end, start ) ]
+		.filter( curve => ! curve.isLineCurve || curve.v1.distanceTo( curve.v2 ) > DISTANCE_EPSILON );
+
+	return curves
+		.filter( ( curve, i ) => curve.getTangent( 0 ).dot( curves.at( i - 1 ).getTangent( 1 ) ) < 1 - TANGENT_EPSILON )
+		.map( curve => curve.getPoint( 0 ) );
+
+}
+
 function toJSON( shapes, options, data ) {
 
 	data.shapes = [];
@@ -906,6 +1083,7 @@ function toJSON( shapes, options, data ) {
  * @property {number} [bevelSegments=3] - Number of bevel layers.
  * @property {?Curve} [extrudePath=null] - A 3D spline path along which the shape should be extruded. Bevels not supported for path extrusion.
  * @property {Object} [UVGenerator] - An object that provides UV generator functions for custom UV generation.
+ * @property {boolean} [smoothNormals=false] - Whether to shade curves and bevels smoothly. Corners of the shape stay sharp.
  **/
 
 export { ExtrudeGeometry };
