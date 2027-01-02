@@ -404,6 +404,26 @@ function isPrimitiveType( type ) {
 
 }
 
+// Subobject references and embedded files must use the same spelling to find each other.
+function normalizeFileName( fileName ) {
+
+	fileName = fileName.trim().replace( /\\/g, '/' );
+
+	// Standardized subfolders
+	if ( fileName.startsWith( 's/' ) ) {
+
+		fileName = 'parts/' + fileName;
+
+	} else if ( fileName.startsWith( '48/' ) ) {
+
+		fileName = 'p/' + fileName;
+
+	}
+
+	return fileName;
+
+}
+
 class LineParser {
 
 	constructor( line, lineNumber ) {
@@ -696,7 +716,7 @@ class LDrawParsedCache {
 					this.setData( currentEmbeddedFileName, currentEmbeddedText );
 
 					// New embedded text file
-					currentEmbeddedFileName = line.substring( 7 );
+					currentEmbeddedFileName = normalizeFileName( line.substring( 7 ) );
 					currentEmbeddedText = '';
 
 				} else {
@@ -793,7 +813,7 @@ class LDrawParsedCache {
 
 									// Start embedded text files parsing
 									parsingEmbeddedFiles = true;
-									currentEmbeddedFileName = lp.getRemainingString();
+									currentEmbeddedFileName = normalizeFileName( lp.getRemainingString() );
 									currentEmbeddedText = '';
 
 									bfcCertified = false;
@@ -909,16 +929,7 @@ class LDrawParsedCache {
 
 					} else {
 
-						// Standardized subfolders
-						if ( fileName.startsWith( 's/' ) ) {
-
-							fileName = 'parts/' + fileName;
-
-						} else if ( fileName.startsWith( '48/' ) ) {
-
-							fileName = 'p/' + fileName;
-
-						}
+						fileName = normalizeFileName( fileName );
 
 					}
 
