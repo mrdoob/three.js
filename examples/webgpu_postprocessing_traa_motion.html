@@ -44,7 +44,7 @@
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-			import { DRACOLoader, DRACO_GLTF_CONFIG } from 'three/addons/loaders/DRACOLoader.js';
+			import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 			import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 			import { Inspector } from 'three/addons/inspector/Inspector.js';
 
@@ -111,7 +111,7 @@
 				// the car that moves
 
 				const loader = new GLTFLoader();
-				loader.setDRACOLoader( new DRACOLoader().setDecoderPath( DRACO_GLTF_CONFIG ) );
+				loader.setDRACOLoader( new DRACOLoader() );
 
 				const gltf = await loader.loadAsync( 'models/gltf/ferrari.glb' );
 				car = gltf.scene;
