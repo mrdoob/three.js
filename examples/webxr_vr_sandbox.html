@@ -9,6 +9,14 @@
 		<meta property="og:url" content="https://threejs.org/examples/webxr_vr_sandbox.html">
 		<meta property="og:image" content="https://threejs.org/examples/screenshots/webxr_vr_sandbox.jpg">
 		<link type="text/css" rel="stylesheet" href="main.css">
+		<style>
+			/* HTMLMesh adds the hover class to the buttons, :hover doesn't work in the scene */
+			.lil-gui button.hover {
+				background: var(--number-color);
+				border-color: var(--number-color);
+				color: #000;
+			}
+		</style>
 	</head>
 	<body>
 		<script type="importmap">
@@ -169,6 +177,8 @@
 				gui.add( parameters, 'p', 1, 10, 1 ).onChange( onChange );
 				gui.add( parameters, 'q', 0, 10, 1 ).onChange( onChange );
 				gui.add( parameters, 'thickness', 0, 1 ).onChange( onThicknessChange );
+				gui.add( { randomColor: () => torus.material.color.setHSL( Math.random(), 1, 0.7 ) }, 'randomColor' ).name( 'random color' );
+				gui.add( { reset: () => gui.reset() }, 'reset' );
 				gui.domElement.style.visibility = 'hidden';
 
 				const group = new InteractiveGroup();
