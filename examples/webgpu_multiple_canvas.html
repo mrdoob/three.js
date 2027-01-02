@@ -34,14 +34,10 @@
 
 			.list-item {
 				display: inline-block;
+				vertical-align: top;
 				margin: 1em;
 				padding: 1em;
 				box-shadow: 1px 2px 4px 0px rgba(0,0,0,0.25);
-			}
-
-			.list-item > canvas:nth-child(1) {
-				width: 200px;
-				height: 200px;
 			}
 
 			.list-item > div:nth-child(2) {
@@ -74,7 +70,7 @@
 		<script type="module">
 
 			import * as THREE from 'three';
-			import { color } from 'three/tsl';
+			import { color, linearDepth, reflector, viewportLinearDepth } from 'three/tsl';
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -92,13 +88,18 @@
 
 			//
 
-			let renderer;
+			let renderer, scene;
 
-			const scenes = [];
+			const views = [];
 
 			init();
 
 			function init() {
+
+				// all canvases render the same scene, so they share the internal render objects
+
+				scene = new THREE.Scene();
+				scene.backgroundNode = color( 0xeeeeee );
 
 				const geometries = [
 					new THREE.BoxGeometry( 1, 1, 1 ),
@@ -107,45 +108,7 @@
 					new THREE.CylinderGeometry( 0.5, 0.5, 1, 12 )
 				];
 
-				const content = document.getElementById( 'content' );
-
-				for ( let i = 0; i < 40; i ++ ) {
-
-					const scene = new THREE.Scene();
-					scene.backgroundNode = color( 0xeeeeee );
-
-					// make a list item
-					const element = document.createElement( 'div' );
-					element.className = 'list-item';
-
-					const sceneCanvas = document.createElement( 'canvas' );
-					element.appendChild( sceneCanvas );
-
-					const descriptionElement = document.createElement( 'div' );
-					descriptionElement.innerText = 'Scene ' + ( i + 1 );
-					element.appendChild( descriptionElement );
-
-					const canvasTarget = new THREE.CanvasTarget( sceneCanvas );
-					canvasTarget.setPixelRatio( window.devicePixelRatio );
-					canvasTarget.setSize( 200, 200 );
-
-					// the element that represents the area we want to render the scene
-					scene.userData.canvasTarget = canvasTarget;
-					content.appendChild( element );
-
-					const camera = new THREE.PerspectiveCamera( 50, 1, 1, 10 );
-					camera.position.z = 2;
-					scene.userData.camera = camera;
-
-					const controls = new OrbitControls( scene.userData.camera, scene.userData.canvasTarget.domElement );
-					controls.minDistance = 2;
-					controls.maxDistance = 5;
-					controls.enablePan = false;
-					controls.enableZoom = false;
-					scene.userData.controls = controls;
-
-					// add one random mesh to each scene
-					const geometry = geometries[ geometries.length * Math.random() | 0 ];
+				for ( let i = 0; i < geometries.length; i ++ ) {
 
 					const material = new THREE.MeshStandardMaterial( {
 
@@ -156,15 +119,84 @@
 
 					} );
 
-					scene.add( new THREE.Mesh( geometry, material ) );
+					const mesh = new THREE.Mesh( geometries[ i ], material );
+					mesh.position.set( Math.cos( i * Math.PI / 2 ) * 1.6, 0.5, Math.sin( i * Math.PI / 2 ) * 1.6 );
+					scene.add( mesh );
 
-					scene.add( new THREE.HemisphereLight( 0xaaaaaa, 0x444444, 3 ) );
+				}
 
-					const light = new THREE.DirectionalLight( 0xffffff, 1.5 );
-					light.position.set( 1, 1, 1 );
-					scene.add( light );
+				// refraction
 
-					scenes.push( scene );
+				const glass = new THREE.Mesh(
+					new THREE.SphereGeometry( 0.6, 32, 16 ),
+					new THREE.MeshPhysicalMaterial( { roughness: 0, transmission: 1, thickness: 1.2 } )
+				);
+				glass.position.y = 0.6;
+				scene.add( glass );
+
+				// reflection, with bounces: false the reflection is updated once per frame and camera
+
+				const reflection = reflector( { bounces: false, samples: 4 } );
+				reflection.target.rotateX( - Math.PI / 2 );
+				scene.add( reflection.target );
+
+				const floor = new THREE.Mesh( new THREE.CircleGeometry( 3, 64 ), new THREE.MeshBasicNodeMaterial() );
+				floor.material.colorNode = reflection.mul( 0.5 );
+				floor.rotateX( - Math.PI / 2 );
+				scene.add( floor );
+
+				// depth based effect, foam where the meshes cross the water surface
+
+				const water = new THREE.Mesh( new THREE.CircleGeometry( 3, 64 ), new THREE.MeshBasicNodeMaterial( { transparent: true, depthWrite: false } ) );
+				water.material.opacityNode = viewportLinearDepth.sub( linearDepth() ).mul( 50 ).oneMinus().saturate();
+				water.position.y = 0.2;
+				water.rotateX( - Math.PI / 2 );
+				scene.add( water );
+
+				scene.add( new THREE.HemisphereLight( 0xaaaaaa, 0x444444, 3 ) );
+
+				const light = new THREE.DirectionalLight( 0xffffff, 1.5 );
+				light.position.set( 1, 1, 1 );
+				scene.add( light );
+
+				//
+
+				const content = document.getElementById( 'content' );
+
+				for ( let i = 0; i < 12; i ++ ) {
+
+					// make a list item
+					const element = document.createElement( 'div' );
+					element.className = 'list-item';
+
+					const sceneCanvas = document.createElement( 'canvas' );
+					element.appendChild( sceneCanvas );
+
+					const descriptionElement = document.createElement( 'div' );
+					descriptionElement.innerText = 'View ' + ( i + 1 );
+					element.appendChild( descriptionElement );
+
+					// canvases of different sizes and both camera types
+					const width = 200;
+					const height = ( i % 3 === 2 ) ? 150 : 200;
+					const aspect = width / height;
+
+					const canvasTarget = new THREE.CanvasTarget( sceneCanvas );
+					canvasTarget.setPixelRatio( window.devicePixelRatio );
+					canvasTarget.setSize( width, height );
+
+					content.appendChild( element );
+
+					const camera = ( i % 4 === 2 ) ? new THREE.OrthographicCamera( - 2.5 * aspect, 2.5 * aspect, 2.5, - 2.5, 1, 20 ) : new THREE.PerspectiveCamera( 50, aspect, 1, 20 );
+
+					// the golden angle makes consecutive views look at the scene from different sides
+					camera.position.setFromSphericalCoords( 6, Math.PI / 3, i * 2.4 );
+
+					const controls = new OrbitControls( camera, canvasTarget.domElement );
+					controls.enablePan = false;
+					controls.enableZoom = false;
+
+					views.push( { canvasTarget, camera } );
 
 				}
 
@@ -177,18 +209,10 @@
 
 			function animate() {
 
-				scenes.forEach( function ( scene ) {
+				views.forEach( function ( view ) {
 
-					// so something moves
-					//scene.children[ 0 ].rotation.y = Date.now() * 0.001;
-
-					// get the canvas and camera for this scene
-					const { canvasTarget, camera } = scene.userData;
-
-					//camera.aspect = width / height; // not changing in this example
-					//camera.updateProjectionMatrix();
-
-					//scene.userData.controls.update();
+					// get the canvas and camera for this view
+					const { canvasTarget, camera } = view;
 
 					renderer.setCanvasTarget( canvasTarget );
 					renderer.render( scene, camera );
