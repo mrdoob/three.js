@@ -215,6 +215,15 @@ class RenderObject {
 		this.attributes = null;
 
 		/**
+		 * Node-only buffers from the last attribute binding. A geometry change invalidates
+		 * the vertex layout, but these buffers still need disposal until the next binding.
+		 *
+		 * @type {?Array<BufferAttribute>}
+		 * @default null
+		 */
+		this.nodeAttributes = null;
+
+		/**
 		 * An object holding the version of the
 		 * attributes. The keys are the attribute names
 		 * and the values are the attribute versions.
@@ -392,6 +401,7 @@ class RenderObject {
 
 			this.attributes = null;
 			this.attributesId = null;
+			this.nodeAttributes = null;
 
 		};
 
@@ -609,15 +619,15 @@ class RenderObject {
 
 		if ( this.attributes !== null ) return this.attributes;
 
-		const nodeAttributes = this.getNodeBuilderState().nodeAttributes;
 		const geometry = this.geometry;
 
 		const attributes = [];
 		const vertexBuffers = new Set();
 
 		const attributesId = {};
+		let nodeAttributes = null;
 
-		for ( const nodeAttribute of nodeAttributes ) {
+		for ( const nodeAttribute of this.getNodeBuilderState().nodeAttributes ) {
 
 			let attribute;
 
@@ -625,6 +635,14 @@ class RenderObject {
 
 				// node attribute
 				attribute = nodeAttribute.node.getObjectAttribute( this.object );
+
+				// A node can reuse a geometry buffer that is later detached before disposal.
+				if ( attribute !== undefined && this._geometries.isGeometryAttribute( geometry, attribute ) === false ) {
+
+					if ( nodeAttributes === null ) nodeAttributes = [];
+					nodeAttributes.push( attribute );
+
+				}
 
 			} else {
 
@@ -658,6 +676,7 @@ class RenderObject {
 
 		this.attributes = attributes;
 		this.attributesId = attributesId;
+		this.nodeAttributes = nodeAttributes;
 		this.vertexBuffers = Array.from( vertexBuffers.values() );
 
 		return attributes;
