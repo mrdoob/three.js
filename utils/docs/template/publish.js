@@ -110,11 +110,11 @@ function addParamAttributes( params ) {
 	return params.filter( ( { name } ) => name && ! name.includes( '.' ) ).map( param => {
 
 		let itemName = updateItemName( param );
+		const types = buildItemTypeStrings( param );
 
-		if ( param.type && param.type.names && param.type.names.length ) {
+		if ( types.length ) {
 
-			const escapedTypes = param.type.names.map( name => linkto( name, htmlsafe( name ) ) );
-			itemName += ' : <span class="param-type">' + escapedTypes.join( ' | ' ) + '</span>';
+			itemName += ' : <span class="param-type">' + types.join( ' | ' ) + '</span>';
 
 		}
 
@@ -124,21 +124,20 @@ function addParamAttributes( params ) {
 
 }
 
+function getTypeNames( item ) {
+
+	const names = item.type.names;
+
+	// JSDoc stores the leading "?" separately from the type names.
+	return item.nullable && ! names.includes( 'null' ) ? names.concat( 'null' ) : names;
+
+}
+
 function buildItemTypeStrings( item ) {
 
-	const types = [];
+	if ( ! item || ! item.type || ! item.type.names ) return [];
 
-	if ( item && item.type && item.type.names ) {
-
-		item.type.names.forEach( name => {
-
-			types.push( linkto( name, htmlsafe( name ) ) );
-
-		} );
-
-	}
-
-	return types;
+	return getTypeNames( item ).map( name => linkto( name, htmlsafe( name ) ) );
 
 }
 
@@ -904,6 +903,7 @@ exports.publish = ( taffyData, opts, tutorials ) => {
 
 	// add template helpers
 	view.find = find;
+	view.getTypeNames = getTypeNames;
 	view.linkto = linkto;
 	view.resolveAuthorLinks = resolveAuthorLinks;
 	view.htmlsafe = htmlsafe;
