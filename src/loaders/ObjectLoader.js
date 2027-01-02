@@ -485,7 +485,7 @@ class ObjectLoader extends Loader {
 
 				const url = image;
 
-				const path = /^(\/\/)|([a-z]+:(\/\/)?)/i.test( url ) ? url : scope.resourcePath + url;
+				const path = /^\/\/|[a-z]:/i.test( url ) ? url : scope.resourcePath + url;
 
 				return loadImage( path );
 
@@ -586,7 +586,7 @@ class ObjectLoader extends Loader {
 
 				const url = image;
 
-				const path = /^(\/\/)|([a-z]+:(\/\/)?)/i.test( url ) ? url : scope.resourcePath + url;
+				const path = /^\/\/|[a-z]:/i.test( url ) ? url : scope.resourcePath + url;
 
 				return await loader.loadAsync( path );
 
