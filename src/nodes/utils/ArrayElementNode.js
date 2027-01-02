@@ -149,7 +149,9 @@ class ArrayElementNode extends Node {
 
 		}
 
-		return super.setup( builder );
+		const properties = builder.getNodeProperties( this );
+		properties.node = arrayNode;
+		properties.indexNode = this.indexNode.context( { assign: false } ); // the index is only read, even if the element is assigned
 
 	}
 
@@ -161,10 +163,12 @@ class ArrayElementNode extends Node {
 	 */
 	generateAccess( builder ) {
 
-		const indexType = this.indexNode.getNodeType( builder );
+		const { indexNode } = builder.getNodeProperties( this );
+
+		const indexType = indexNode.getNodeType( builder );
 
 		const nodeSnippet = this.node.build( builder );
-		const indexSnippet = this.indexNode.build( builder, ! builder.isVector( indexType ) && builder.isInteger( indexType ) ? indexType : 'uint' );
+		const indexSnippet = indexNode.build( builder, ! builder.isVector( indexType ) && builder.isInteger( indexType ) ? indexType : 'uint' );
 
 		return `${ nodeSnippet }[ ${ indexSnippet } ]`;
 
