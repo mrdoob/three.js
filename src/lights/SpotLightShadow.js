@@ -42,15 +42,22 @@ class SpotLightShadow extends LightShadow {
 		 */
 		this.aspect = 1;
 
+		// the far value configured on the shadow camera, restored when light.distance is 0
+		this._configuredFar = this.camera.far;
+		// the far value written by the last update; a different value was set by the application
+		this._appliedFar = this.camera.far;
+
 	}
 
 	updateMatrices( light ) {
 
 		const camera = this.camera;
 
+		if ( camera.far !== this._appliedFar ) this._configuredFar = camera.far;
+
 		const fov = RAD2DEG * 2 * light.angle * this.focus;
 		const aspect = ( this.mapSize.width / this.mapSize.height ) * this.aspect;
-		const far = light.distance || camera.far;
+		const far = light.distance || this._configuredFar;
 
 		if ( fov !== camera.fov || aspect !== camera.aspect || far !== camera.far ) {
 
@@ -60,6 +67,8 @@ class SpotLightShadow extends LightShadow {
 			camera.updateProjectionMatrix();
 
 		}
+
+		this._appliedFar = camera.far;
 
 		super.updateMatrices( light );
 
@@ -71,6 +80,9 @@ class SpotLightShadow extends LightShadow {
 
 		this.focus = source.focus;
 		this.aspect = source.aspect;
+
+		this._configuredFar = source._configuredFar;
+		this._appliedFar = source._appliedFar;
 
 		return this;
 
