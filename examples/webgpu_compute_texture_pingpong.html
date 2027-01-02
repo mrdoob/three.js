@@ -78,6 +78,9 @@
 				pingTexture = new THREE.StorageTexture( width, height );
 				pongTexture = new THREE.StorageTexture( width, height );
 
+				pingTexture.generateMipmaps = true;
+				pongTexture.generateMipmaps = true;
+
 				if ( hdr ) {
 
 					pingTexture.type = THREE.HalfFloatType;
