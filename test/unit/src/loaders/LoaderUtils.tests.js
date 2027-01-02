@@ -16,6 +16,18 @@ describe( 'Loaders', () => {
 
 		} );
 
+		test( 'resolveURL', () => {
+
+			const path = 'https://example.com/assets/';
+
+			assert.equal( LoaderUtils.resolveURL( 'model.glb', path ), 'https://example.com/assets/model.glb' );
+			assert.equal( LoaderUtils.resolveURL( 'data:text/plain,abc', path ), 'data:text/plain,abc' );
+
+			const svg = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg">\n<rect width="1" height="1"/></svg>';
+			assert.equal( LoaderUtils.resolveURL( svg, path ), svg );
+
+		} );
+
 	} );
 
 } );
