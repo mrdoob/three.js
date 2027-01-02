@@ -155,6 +155,10 @@ class AtomicFunctionNode extends Node {
 		const b = this.valueNode;
 		const c = this.compareNode;
 
+		const isStoreMinMax = method === AtomicFunctionNode.ATOMIC_STORE_MAX || method === AtomicFunctionNode.ATOMIC_STORE_MIN;
+
+		if ( isStoreMinMax ) builder.enableAtomicVec2uMinMax();
+
 		const params = [];
 
 		params.push( `&${ a.build( builder, inputType ) }` );
@@ -173,7 +177,7 @@ class AtomicFunctionNode extends Node {
 		}
 
 		const methodSnippet = `${ builder.getMethod( method, type ) }( ${ params.join( ', ' ) } )`;
-		const isVoid = parents ? ( parents.length === 1 && parents[ 0 ].isStackNode === true ) : false;
+		const isVoid = isStoreMinMax || ( parents ? ( parents.length === 1 && parents[ 0 ].isStackNode === true ) : false );
 
 		if ( isVoid ) {
 
@@ -226,6 +230,18 @@ class AtomicFunctionNode extends Node {
 	static get ATOMIC_MIN() {
 
 		return 'atomicMin';
+
+	}
+
+	static get ATOMIC_STORE_MAX() {
+
+		return 'atomicStoreMax';
+
+	}
+
+	static get ATOMIC_STORE_MIN() {
+
+		return 'atomicStoreMin';
 
 	}
 
@@ -361,6 +377,38 @@ export const atomicMax = ( pointerNode, valueNode ) => atomicFunc( AtomicFunctio
  * @returns {AtomicFunctionNode}
  */
 export const atomicMin = ( pointerNode, valueNode ) => atomicFunc( AtomicFunctionNode.ATOMIC_MIN, pointerNode, valueNode );
+
+/**
+ * Stores, in an `atomic<vec2u>` variable, the maximum between its current value and a parameter,
+ * both compared as 64-bit unsigned integers with `x` as the low and `y` as the high 32 bits.
+ * Unlike {@link atomicMax}, it returns nothing. Requires the `atomic-vec2u-min-max` feature.
+ *
+ * @tsl
+ * @function
+ * @param {Node} pointerNode - An `atomic<vec2u>` variable or element of an atomic buffer.
+ * @param {Node<uvec2>} valueNode - The value that mutates the atomic variable.
+ */
+export const atomicStoreMax = ( pointerNode, valueNode ) => {
+
+	atomicFunc( AtomicFunctionNode.ATOMIC_STORE_MAX, pointerNode, valueNode );
+
+};
+
+/**
+ * Stores, in an `atomic<vec2u>` variable, the minimum between its current value and a parameter,
+ * both compared as 64-bit unsigned integers with `x` as the low and `y` as the high 32 bits.
+ * Unlike {@link atomicMin}, it returns nothing. Requires the `atomic-vec2u-min-max` feature.
+ *
+ * @tsl
+ * @function
+ * @param {Node} pointerNode - An `atomic<vec2u>` variable or element of an atomic buffer.
+ * @param {Node<uvec2>} valueNode - The value that mutates the atomic variable.
+ */
+export const atomicStoreMin = ( pointerNode, valueNode ) => {
+
+	atomicFunc( AtomicFunctionNode.ATOMIC_STORE_MIN, pointerNode, valueNode );
+
+};
 
 /**
  * Stores, in an atomic variable, the bitwise AND of its value with a parameter

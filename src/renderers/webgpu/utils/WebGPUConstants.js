@@ -345,7 +345,8 @@ export const GPUFeatureName = {
 	DualSourceBlending: 'dual-source-blending',
 	Subgroups: 'subgroups',
 	TextureFormatsTier1: 'texture-formats-tier1',
-	TextureFormatsTier2: 'texture-formats-tier2'
+	TextureFormatsTier2: 'texture-formats-tier2',
+	AtomicVec2uMinMax: 'atomic-vec2u-min-max'
 };
 
 export const GPUFeatureMap = {
