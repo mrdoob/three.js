@@ -431,6 +431,7 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 	function getDepthMaterial( object, material, light, type ) {
 
 		let result = null;
+		let resultIsShared = false;
 
 		const customMaterial = ( light.isPointLight === true ) ? object.customDistanceMaterial : object.customDepthMaterial;
 
@@ -441,6 +442,7 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 		} else {
 
 			result = ( light.isPointLight === true ) ? _distanceMaterial : _depthMaterial;
+			resultIsShared = true;
 
 			if ( ( renderer.localClippingEnabled && material.clipShadows === true && Array.isArray( material.clippingPlanes ) && material.clippingPlanes.length !== 0 ) ||
 				( material.displacementMap && material.displacementScale !== 0 ) ||
@@ -473,6 +475,7 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 				}
 
 				result = cachedMaterial;
+				resultIsShared = false;
 
 			}
 
@@ -491,15 +494,15 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 		}
 
-		result.alphaMap = material.alphaMap;
+		result.alphaMap = resultIsShared ? null : material.alphaMap;
 		result.alphaTest = ( material.alphaToCoverage === true ) ? 0.5 : material.alphaTest; // approximate alphaToCoverage by using a fixed alphaTest value
-		result.map = material.map;
+		result.map = resultIsShared ? null : material.map;
 
 		result.clipShadows = material.clipShadows;
 		result.clippingPlanes = material.clippingPlanes;
 		result.clipIntersection = material.clipIntersection;
 
-		result.displacementMap = material.displacementMap;
+		result.displacementMap = resultIsShared ? null : material.displacementMap;
 		result.displacementScale = material.displacementScale;
 		result.displacementBias = material.displacementBias;
 
