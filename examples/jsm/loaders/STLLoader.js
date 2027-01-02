@@ -285,6 +285,8 @@ class STLLoader extends Loader {
 		function parseASCII( data ) {
 
 			const geometry = new BufferGeometry();
+			const patternSolid = /solid([\s\S]*?)endsolid/g;
+			const patternFace = /facet([\s\S]*?)endfacet/g;
 			const patternName = /solid\s(.+)/;
 			let faceCounter = 0;
 
@@ -304,39 +306,21 @@ class STLLoader extends Loader {
 			let startVertex = 0;
 			let endVertex = 0;
 
-			let solidStart;
-			let solidEnd = 0;
-
-			while ( ( solidStart = data.indexOf( 'solid', solidEnd ) ) !== - 1 ) {
-
-				solidEnd = data.indexOf( 'endsolid', solidStart + 5 );
-
-				if ( solidEnd === - 1 ) break;
-
-				solidEnd += 8;
+			while ( ( result = patternSolid.exec( data ) ) !== null ) {
 
 				startVertex = endVertex;
 
-				const solid = data.slice( solidStart, solidEnd );
+				const solid = result[ 0 ];
 
 				const name = ( result = patternName.exec( solid ) ) !== null ? result[ 1 ] : '';
 				groupNames.push( name );
 
-				let faceStart;
-				let faceEnd = 0;
-
-				while ( ( faceStart = solid.indexOf( 'facet', faceEnd ) ) !== - 1 ) {
-
-					faceEnd = solid.indexOf( 'endfacet', faceStart + 5 );
-
-					if ( faceEnd === - 1 ) break;
-
-					faceEnd += 8;
+				while ( ( result = patternFace.exec( solid ) ) !== null ) {
 
 					let vertexCountPerFace = 0;
 					let normalCountPerFace = 0;
 
-					const text = solid.slice( faceStart, faceEnd );
+					const text = result[ 0 ];
 
 					while ( ( result = patternNormal.exec( text ) ) !== null ) {
 
