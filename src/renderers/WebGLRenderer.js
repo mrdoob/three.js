@@ -52,7 +52,7 @@ import { WebGLUtils } from './webgl/WebGLUtils.js';
 import { WebXRManager } from './webxr/WebXRManager.js';
 import { WebGLMaterials } from './webgl/WebGLMaterials.js';
 import { WebGLUniformsGroups } from './webgl/WebGLUniformsGroups.js';
-import { createCanvasElement, probeAsync, error, warn, log } from '../utils.js';
+import { createCanvasElement, probeAsync, error, warn, log, toPhysicalPixels } from '../utils.js';
 import { ColorManagement } from '../math/ColorManagement.js';
 import { getDFGLUT } from './shaders/DFGLUTData.js';
 
@@ -828,7 +828,7 @@ class WebGLRenderer {
 
 			}
 
-			state.viewport( _currentViewport.copy( _viewport ).multiplyScalar( getTargetPixelRatio() ).floor() );
+			state.viewport( toPhysicalPixels( _viewport, getTargetPixelRatio(), _currentViewport ) );
 
 		};
 
@@ -865,7 +865,7 @@ class WebGLRenderer {
 
 			}
 
-			state.scissor( _currentScissor.copy( _scissor ).multiplyScalar( getTargetPixelRatio() ).floor() );
+			state.scissor( toPhysicalPixels( _scissor, getTargetPixelRatio(), _currentScissor ) );
 
 		};
 
@@ -3094,8 +3094,8 @@ class WebGLRenderer {
 
 			} else {
 
-				_currentViewport.copy( _viewport ).multiplyScalar( _pixelRatio ).floor();
-				_currentScissor.copy( _scissor ).multiplyScalar( _pixelRatio ).floor();
+				toPhysicalPixels( _viewport, _pixelRatio, _currentViewport );
+				toPhysicalPixels( _scissor, _pixelRatio, _currentScissor );
 				_currentScissorTest = _scissorTest;
 
 			}

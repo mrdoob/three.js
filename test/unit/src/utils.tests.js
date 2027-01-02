@@ -1,6 +1,7 @@
 import { assert, describe, test } from 'vitest';
 
-import { arrayMin, arrayMax, getTypedArray } from '../../../src/utils.js';
+import { arrayMin, arrayMax, getTypedArray, toPhysicalPixels } from '../../../src/utils.js';
+import { Vector4 } from '../../../src/math/Vector4.js';
 
 describe( 'utils', () => {
 
@@ -40,6 +41,38 @@ describe( 'utils', () => {
 		assert.ok( getTypedArray( 'Uint32Array', new ArrayBuffer() ) instanceof Uint32Array, 'Uint32Array' );
 		assert.ok( getTypedArray( 'Float32Array', new ArrayBuffer() ) instanceof Float32Array, 'Float32Array' );
 		assert.ok( getTypedArray( 'Float64Array', new ArrayBuffer() ) instanceof Float64Array, 'Float64Array' );
+
+	} );
+
+	test( 'toPhysicalPixels', () => {
+
+		const size = 303;
+		const tileSize = 101;
+		const region = new Vector4();
+		const pixels = new Vector4();
+
+		for ( const pixelRatio of [ 1, 1.1, 1.25, 1.5, 1.75, 2 ] ) {
+
+			const canvasSize = Math.floor( size * pixelRatio );
+
+			toPhysicalPixels( region.set( 0, 0, size, size ), pixelRatio, pixels );
+			assert.deepEqual( pixels.toArray(), [ 0, 0, canvasSize, canvasSize ], 'A full region matches the canvas size' );
+
+			let end = 0;
+
+			for ( let start = 0; start < size; start += tileSize ) {
+
+				toPhysicalPixels( region.set( start, start, tileSize, tileSize ), pixelRatio, pixels );
+				assert.equal( pixels.x, end, 'Tiles share a vertical edge' );
+				assert.equal( pixels.y, end, 'Tiles share a horizontal edge' );
+
+				end = pixels.x + pixels.width;
+
+			}
+
+			assert.equal( end, canvasSize, 'The last tile ends at the edge of the canvas' );
+
+		}
 
 	} );
 

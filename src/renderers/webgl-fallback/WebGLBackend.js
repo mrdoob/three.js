@@ -13,11 +13,13 @@ import WebGLCapabilities from './utils/WebGLCapabilities.js';
 import { GLFeatureName } from './utils/WebGLConstants.js';
 import { WebGLBufferRenderer } from './WebGLBufferRenderer.js';
 
-import { isTypedArray, warnOnce, warn, error } from '../../utils.js';
+import { isTypedArray, warnOnce, warn, error, toPhysicalPixels } from '../../utils.js';
 import { WebGLCoordinateSystem, Compatibility } from '../../constants.js';
+import { Vector4 } from '../../math/Vector4.js';
 import WebGLTimestampQueryPool from './utils/WebGLTimestampQueryPool.js';
 
 const _invalidationArray = [];
+const _viewport = /*@__PURE__*/ new Vector4();
 
 /**
  * A backend implementation targeting WebGL 2.
@@ -1297,17 +1299,9 @@ class WebGLBackend extends Backend {
 
 					if ( vp !== undefined ) {
 
-						const x = vp.x * pixelRatio;
-						const y = vp.y * pixelRatio;
-						const width = vp.width * pixelRatio;
-						const height = vp.height * pixelRatio;
+						const { x, y, width, height } = toPhysicalPixels( vp, pixelRatio, _viewport );
 
-						state.viewport(
-							Math.floor( x ),
-							Math.floor( renderObject.context.height - height - y ),
-							Math.floor( width ),
-							Math.floor( height )
-						);
+						state.viewport( x, renderObject.context.height - height - y, width, height );
 
 					}
 

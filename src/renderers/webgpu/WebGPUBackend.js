@@ -15,8 +15,9 @@ import WebGPUTextureUtils from './utils/WebGPUTextureUtils.js';
 
 import { WebGPUCoordinateSystem, REVISION, HalfFloatType, Compatibility, CustomBlending } from '../../constants.js';
 import { Color } from '../../math/Color.js';
+import { Vector4 } from '../../math/Vector4.js';
 import WebGPUTimestampQueryPool from './utils/WebGPUTimestampQueryPool.js';
-import { error, warnOnce } from '../../utils.js';
+import { error, warnOnce, toPhysicalPixels } from '../../utils.js';
 
 import GPUBufferDescriptor from './descriptors/GPUBufferDescriptor.js';
 import GPUCommandEncoderDescriptor from './descriptors/GPUCommandEncoderDescriptor.js';
@@ -44,6 +45,7 @@ const _texelCopyTextureInfoDst = new GPUTexelCopyTextureInfo();
 const _textureDescriptor = new GPUTextureDescriptor();
 const _viewDescriptor = new GPUTextureViewDescriptor();
 const _extent3D = new GPUExtent3D();
+const _viewport = /*@__PURE__*/ new Vector4();
 
 /**
  * A backend implementation targeting WebGPU.
@@ -2361,11 +2363,13 @@ class WebGPUBackend extends Backend {
 
 					if ( vp && ! isBundleEncoder ) {
 
+						const { x, y, width, height } = toPhysicalPixels( vp, pixelRatio, _viewport );
+
 						pass.setViewport(
-							Math.floor( vp.x * pixelRatio ),
-							Math.floor( vp.y * pixelRatio ),
-							Math.floor( vp.width * pixelRatio ),
-							Math.floor( vp.height * pixelRatio ),
+							x,
+							y,
+							width,
+							height,
 							context.viewportValue.minDepth,
 							context.viewportValue.maxDepth
 						);
