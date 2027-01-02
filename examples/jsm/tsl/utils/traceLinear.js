@@ -1,4 +1,4 @@
-import { Break, If, Loop, bool, float, int, isDepthInFront, projectionDepth, vec2 } from 'three/tsl';
+import { Break, Continue, If, Loop, bool, float, int, isDepthInFront, ivec2, max, min, mix, projectionDepth, textureSize, vec2 } from 'three/tsl';
 
 /**
  * Marches a screen-space ray through the depth one sample at a time, inside the calling TSL function.
@@ -15,9 +15,12 @@ import { Break, If, Loop, bool, float, int, isDepthInFront, projectionDepth, vec
  * receives the parameter of the previous sample, to widen its tolerance to the step, and tests the refined hit without it.
  * @param {boolean} [options.refine=false] - Whether a hit is bisected towards the sample before it, where the ray was in front.
  * @param {Function} [options.refineHit] - TSL predicate (UV, parameter, raw depth): whether the ray can hit the surface it is behind at a bisection sample.
+ * @param {?TextureNode} [options.tiles=null] - The nearest projected depth in every tile of the screen. The samples
+ * in tiles that the ray passes in front of are skipped, which does not change the result.
+ * @param {Function} [options.sampleIndex] - Returns the index of the first sample at or after a ray parameter, the inverse of `parameter`. Required by `tiles`.
  * @return {Object} Hit flag, UV, raw depth and parameter.
  */
-export function traceLinear( depthNode, origin, end, { steps, parameter, near, far, acceptHit = () => bool( true ), refine = false, refineHit = () => bool( true ) } ) {
+export function traceLinear( depthNode, origin, end, { steps, parameter, near, far, acceptHit = () => bool( true ), refine = false, refineHit = () => bool( true ), tiles = null, sampleIndex = null } ) {
 
 	const delta = end.sub( origin ).toConst();
 
@@ -33,9 +36,32 @@ export function traceLinear( depthNode, origin, end, { steps, parameter, near, f
 
 	const inFrontAt = ( s, raw ) => isDepthInFront( origin.z.add( delta.z.mul( s ) ), projectionDepth( raw, near, far ) );
 
+	let sample, tileCount, tileDelta, tileAhead;
+
+	if ( tiles !== null ) {
+
+		sample = int( 0 ).toVar(); // the next one, as the loop runs fewer times than there are samples
+
+		tileCount = vec2( textureSize( tiles ) ).toConst();
+		tileDelta = delta.xy.mul( tileCount ).toConst();
+		tileDelta = mix( tileDelta, vec2( 1e-6 ), vec2( tileDelta.abs().lessThan( vec2( 1e-6 ) ) ) ).toConst();
+		tileAhead = vec2( tileDelta.greaterThan( vec2( 0 ) ) ).toConst();
+
+	}
+
 	Loop( steps, ( { i } ) => {
 
-		const s = parameter( float( i ) ).toConst();
+		if ( tiles !== null ) {
+
+			If( sample.greaterThanEqual( steps ), () => {
+
+				Break();
+
+			} );
+
+		}
+
+		const s = parameter( float( tiles !== null ? sample : i ) ).toConst();
 		const sampleUV = origin.xy.add( delta.xy.mul( s ) ).toConst();
 
 		If( s.greaterThan( 1 ).or( sampleUV.lessThan( vec2( 0 ) ).any() ).or( sampleUV.greaterThan( vec2( 1 ) ).any() ), () => {
@@ -43,6 +69,31 @@ export function traceLinear( depthNode, origin, end, { steps, parameter, near, f
 			Break();
 
 		} );
+
+		if ( tiles !== null ) {
+
+			sample.addAssign( 1 );
+
+			const tile = sampleUV.mul( tileCount ).floor().min( tileCount.sub( 1 ) ).toConst();
+			const nearest = tiles.load( ivec2( tile ) ).r.toConst();
+
+			// where the ray leaves the tile
+
+			const exits = tile.add( tileAhead ).sub( origin.xy.mul( tileCount ) ).div( tileDelta ).toConst();
+			const exit = min( exits.x, exits.y ).clamp( s, 1 ).toConst();
+
+			const passesInFront = ( s ) => isDepthInFront( origin.z.add( delta.z.mul( s ) ), nearest );
+
+			If( passesInFront( s ).and( passesInFront( exit ) ), () => {
+
+				sample.assign( max( sample, sampleIndex( exit ) ) );
+				previousS.assign( parameter( float( sample ).sub( 1 ) ) );
+				previousInFront.assign( true );
+				Continue();
+
+			} );
+
+		}
 
 		const raw = depthNode.sample( sampleUV ).r.toConst();
 		const inFront = inFrontAt( s, raw ).toConst();
