@@ -51,7 +51,30 @@ function getStrideLength( vectorLength ) {
 
 }
 
+/**
+ * Counts the geometry's vertex buffers. Multiple interleaved attributes
+ * can occupy a single vertex buffer slot.
+ *
+ * @param {BufferGeometry} geometry - The geometry.
+ * @return {number} The number of vertex buffers.
+ */
+function getVertexBufferCount( geometry ) {
+
+	const buffers = new Set();
+
+	for ( const name in geometry.attributes ) {
+
+		const attribute = geometry.attributes[ name ];
+		buffers.add( attribute.isInterleavedBufferAttribute ? attribute.data : attribute );
+
+	}
+
+	return buffers.size;
+
+}
+
 export {
+	getVertexBufferCount,
 	getFloatLength,
 	getVectorLength,
 	getStrideLength

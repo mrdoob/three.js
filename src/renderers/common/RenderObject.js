@@ -1,4 +1,5 @@
 import { hashArray, hashString } from '../../nodes/core/NodeUtils.js';
+import { getVertexBufferCount } from './BufferUtils.js';
 
 let _id = 0;
 const _protoKeysCache = new WeakMap();
@@ -783,6 +784,10 @@ class RenderObject {
 			if ( attribute.normalized ) cacheKey += 'n,';
 
 		}
+
+		// Interleaving can leave room to bind instance data as vertex buffers.
+
+		if ( this.object.isInstancedMesh ) cacheKey += 'buffers-' + getVertexBufferCount( geometry ) + ',';
 
 		// structural equality isn't sufficient for morph targets since the
 		// data are maintained in textures. only if the targets are all equal

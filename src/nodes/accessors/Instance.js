@@ -12,13 +12,15 @@ import { storage } from './StorageBufferNode.js';
 import { instanceIndex } from '../core/IndexNode.js';
 
 import { InterleavedBufferAttribute } from '../../core/InterleavedBufferAttribute.js';
+import { getVertexBufferCount } from '../../renderers/common/BufferUtils.js';
 import { DynamicDrawUsage } from '../../constants.js';
 
 const _previousInstanceMatrices = /*@__PURE__*/ new WeakMap();
 const _previousMatrices = /*@__PURE__*/ new WeakMap();
 
-// The default limit of vertex buffers in WebGPU.
+// The default vertex input limits in WebGPU.
 const MAX_VERTEX_BUFFERS = 8;
+const MAX_VERTEX_ATTRIBUTES = 16;
 
 /**
  * Creates the appropriate node for instanced matrix transformations.
@@ -208,11 +210,13 @@ function canReferenceInstanceData( object, builder ) {
 
 	if ( builder.renderer.isRenderer !== true ) return false;
 
-	// the instance data take up to three vertex buffers next to the ones of the geometry
+	// Each matrix needs one vertex buffer and four attribute locations.
 
-	const instanceBuffers = 1 + ( object.instanceColor !== null ? 1 : 0 ) + ( builder.needsPreviousData() ? 1 : 0 );
+	const matrices = builder.needsPreviousData() ? 2 : 1;
+	const colors = object.instanceColor !== null ? 1 : 0;
 
-	return Object.keys( object.geometry.attributes ).length + instanceBuffers <= MAX_VERTEX_BUFFERS;
+	return getVertexBufferCount( object.geometry ) + matrices + colors <= MAX_VERTEX_BUFFERS &&
+		Object.keys( object.geometry.attributes ).length + matrices * 4 + colors <= MAX_VERTEX_ATTRIBUTES;
 
 }
 
