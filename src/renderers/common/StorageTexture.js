@@ -44,6 +44,16 @@ class StorageTexture extends Texture {
 		this.minFilter = LinearFilter;
 
 		/**
+		 * Whether to generate mipmaps (if possible) for a texture.
+		 *
+		 * Overwritten and set to `false` by default.
+		 *
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.generateMipmaps = false;
+
+		/**
 		 * This flag can be used for type testing.
 		 *
 		 * @type {boolean}
