@@ -29,7 +29,7 @@
 					"three/webgpu": "../build/three.webgpu.js",
 					"three/tsl": "../build/three.tsl.js",
 					"three/addons/": "./jsm/",
-					"three-mesh-bvh/webgpu": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/src/webgpu/index.js"
+					"three-mesh-bvh/webgpu": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.10.1/src/webgpu/index.js"
 				}
 			}
 		</script>
@@ -343,7 +343,7 @@
 
 			}
 
-			function bake() {
+			async function bake() {
 
 				setLightMap( null );
 
@@ -365,7 +365,7 @@
 				// rays through a BVH of the scene, with the bounces cached in a light map of their own
 
 				radiosity = new RayTracedRadiosity( { cacheSize: world.cacheSize } );
-				radiosity.update( renderer, scene );
+				await radiosity.update( renderer, scene );
 
 				// the light map accumulates one sample per frame in animate()
 
@@ -450,12 +450,12 @@
 
 			}
 
-			function animate() {
+			async function animate() {
 
 				if ( needsBake ) {
 
-					bake();
 					needsBake = false;
+					await bake();
 
 				}
 
