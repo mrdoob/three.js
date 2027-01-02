@@ -24,8 +24,8 @@
 
 			import * as THREE from 'three';
 
+			import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
 			import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
-			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 			import Stats from 'three/addons/libs/stats.module.js';
 			import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 
@@ -42,8 +42,6 @@
 			};
 
 			let stemMesh, blossomMesh;
-			let stemGeometry, blossomGeometry;
-			let stemMaterial, blossomMaterial;
 
 			let sampler;
 			const count = api.count;
@@ -75,25 +73,32 @@
 
 			};
 
-			const loader = new GLTFLoader();
+			init();
 
-			loader.load( './models/gltf/Flower/Flower.glb', function ( gltf ) {
+			// Lofts [ z, inner radius, outer radius ] sections. The radius swings between both to form petals.
+			function createPetalGeometry( petals, sections ) {
 
-				const _stemMesh = gltf.scene.getObjectByName( 'Stem' );
-				const _blossomMesh = gltf.scene.getObjectByName( 'Blossom' );
+				return new LoftGeometry( sections.map( ( [ z, inner, outer ] ) => {
 
-				stemGeometry = _stemMesh.geometry.clone();
-				blossomGeometry = _blossomMesh.geometry.clone();
+					return Array.from( { length: petals * 4 }, ( _, i ) => {
 
-				const defaultTransform = new THREE.Matrix4()
-					.makeRotationX( Math.PI )
-					.multiply( new THREE.Matrix4().makeScale( 7, 7, 7 ) );
+						const radius = THREE.MathUtils.lerp( inner, outer, Math.abs( Math.cos( i * Math.PI / 4 ) ) );
+						const angle = i / ( petals * 4 ) * Math.PI * 2;
+						return new THREE.Vector3( Math.cos( angle ) * radius, Math.sin( angle ) * radius, z );
 
-				stemGeometry.applyMatrix4( defaultTransform );
-				blossomGeometry.applyMatrix4( defaultTransform );
+					} );
 
-				stemMaterial = _stemMesh.material;
-				blossomMaterial = _blossomMesh.material;
+				} ) );
+
+			}
+
+			function init() {
+
+				const stemGeometry = createPetalGeometry( 3, [[ 0, 0.08, 0.08 ], [ 0.35, 0.06, 0.3 ], [ 0.45, 0.06, 0.5 ], [ 0.2, 0.05, 0.05 ], [ 1, 0.05, 0.05 ]] );
+				const stemMaterial = new THREE.MeshStandardMaterial( { color: 0x59c3b5, flatShading: true } );
+
+				const blossomGeometry = createPetalGeometry( 5, [[ 0.95, 0, 0 ], [ 1.05, 0.2, 0.35 ], [ 1.25, 0.25, 0.5 ], [ 1.1, 0.08, 0.12 ], [ 1.2, 0, 0 ]] );
+				const blossomMaterial = new THREE.MeshStandardMaterial( { flatShading: true } );
 
 				stemMesh = new THREE.InstancedMesh( stemGeometry, stemMaterial, count );
 				blossomMesh = new THREE.InstancedMesh( blossomGeometry, blossomMaterial, count );
@@ -115,11 +120,7 @@
 
 				resample();
 
-				init();
-
-			} );
-
-			function init() {
+				//
 
 				camera = new THREE.PerspectiveCamera( 60, window.innerWidth / window.innerHeight, 0.1, 100 );
 				camera.position.set( 25, 25, 25 );
@@ -291,26 +292,22 @@
 
 			function render() {
 
-				if ( stemMesh && blossomMesh ) {
+				const time = Date.now() * 0.001;
 
-					const time = Date.now() * 0.001;
+				scene.rotation.x = Math.sin( time / 4 );
+				scene.rotation.y = Math.sin( time / 2 );
 
-					scene.rotation.x = Math.sin( time / 4 );
-					scene.rotation.y = Math.sin( time / 2 );
+				for ( let i = 0; i < api.count; i ++ ) {
 
-					for ( let i = 0; i < api.count; i ++ ) {
-
-						updateParticle( i );
-
-					}
-
-					stemMesh.instanceMatrix.needsUpdate = true;
-					blossomMesh.instanceMatrix.needsUpdate = true;
-
-					stemMesh.computeBoundingSphere();
-					blossomMesh.computeBoundingSphere();
+					updateParticle( i );
 
 				}
+
+				stemMesh.instanceMatrix.needsUpdate = true;
+				blossomMesh.instanceMatrix.needsUpdate = true;
+
+				stemMesh.computeBoundingSphere();
+				blossomMesh.computeBoundingSphere();
 
 				renderer.render( scene, camera );
 
