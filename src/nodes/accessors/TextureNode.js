@@ -515,6 +515,18 @@ class TextureNode extends UniformNode {
 
 		}
 
+		// A pass can compensate for reduced resolution on implicit mip lookups.
+
+		let biasNode = this.biasNode;
+
+		if ( builder.context.textureBias && builder.shaderStage === 'fragment' && this.sampler === true &&
+			biasNode === null && levelNode === null && gradNode === null && this.compareNode === null && this.gatherNode === null &&
+			texture.isDepthTexture !== true && ( texture.generateMipmaps || texture.mipmaps.length > 1 ) ) {
+
+			biasNode = builder.context.textureBias;
+
+		}
+
 		if ( this.gatherNode !== null ) {
 
 			builder.addSamplerNode( this );
@@ -523,7 +535,7 @@ class TextureNode extends UniformNode {
 
 		properties.uvNode = uvNode;
 		properties.levelNode = levelNode;
-		properties.biasNode = this.biasNode;
+		properties.biasNode = biasNode;
 		properties.compareNode = compareNode;
 		properties.compareStepNode = compareStepNode;
 		// the gradients are properties of their own, so they are analyzed as the other inputs

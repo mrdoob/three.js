@@ -39,7 +39,7 @@
 		<script type="module">
 
 			import * as THREE from 'three/webgpu';
-			import { mrt, output, pass, velocity } from 'three/tsl';
+			import { context, mrt, output, pass, uniform, velocity } from 'three/tsl';
 			import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 			import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
 
@@ -52,6 +52,7 @@
 			const params = {
 				upscaleMethod: 'TAAU',
 				resolutionScale: 0.5,
+				mipBias: true,
 				sharpening: true,
 				sharpness: 0.2,
 			};
@@ -114,6 +115,8 @@
 
 				renderPipeline = new THREE.RenderPipeline( renderer );
 				const scenePass = pass( scene, camera );
+				const textureBias = uniform( 0 );
+				scenePass.contextNode = context( { textureBias } );
 				scenePass.setResolutionScale( params.resolutionScale );
 				scenePass.setMRT( mrt( {
 					output: output,
@@ -134,7 +137,18 @@
 				const taauNode = taau( scenePassColor, scenePassDepth, scenePassVelocity, camera );
 				const sharpenNode = sharpen( taauNode.getTextureNode(), params.sharpness );
 
+				function updateMipBias() {
+
+					// sample textures at the mip level of the output resolution
+
+					const enabled = params.upscaleMethod === 'TAAU' && params.mipBias;
+					textureBias.value = enabled ? Math.log2( scenePass.getResolutionScale() ) : 0;
+
+				}
+
 				function updatePipeline() {
+
+					updateMipBias();
 
 					if ( params.upscaleMethod === 'TAAU' ) {
 
@@ -157,8 +171,10 @@
 				gui.add( params, 'resolutionScale', 0.25, 1.0, 0.25 ).onChange( ( value ) => {
 
 					scenePass.setResolutionScale( value );
+					updateMipBias();
 
 				} );
+				gui.add( params, 'mipBias' ).onChange( updateMipBias );
 				gui.add( params, 'sharpening' ).onChange( updatePipeline );
 				gui.add( params, 'sharpness', 0, 2, 0.05 ).onChange( ( value ) => {
 
