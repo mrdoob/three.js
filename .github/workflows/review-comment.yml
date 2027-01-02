@@ -1,0 +1,74 @@
+name: Review comment
+
+# Posts a review as github-actions[bot]. Running the workflow again for the same
+# PR updates the existing comment. Only users with write access can run it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: PR number
+        required: true
+        type: string
+      body:
+        description: Comment in Markdown
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: review-comment-${{ inputs.number }}
+
+jobs:
+  comment:
+    name: Comment on PR
+    runs-on: ubuntu-slim
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment on PR
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        # The inputs are passed as environment variables so they are never evaluated as code.
+        env:
+          NUMBER: ${{ inputs.number }}
+          BODY: ${{ inputs.body }}
+        with:
+          script: |
+            const { NUMBER, BODY } = process.env;
+
+            if (!/^[1-9]\d*$/.test(NUMBER)) throw new Error(`Invalid PR number: ${NUMBER}`);
+
+            const { owner, repo } = context.repo;
+            const number = Number(NUMBER);
+
+            // Fails if the number belongs to an issue
+            await github.rest.pulls.get({ owner, repo, pull_number: number });
+
+            const marker = '<!-- review-comment -->';
+
+            const body = [
+              marker,
+              BODY,
+              '',
+              '_Automated review by Claude. It can be wrong, a maintainer makes the final decision._',
+            ].join('\n');
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: number,
+              per_page: 100,
+            });
+
+            const comment = comments.find(({ user, body }) => user?.login === 'github-actions[bot]' && body?.startsWith(marker));
+
+            if (comment) {
+
+              await github.rest.issues.updateComment({ owner, repo, comment_id: comment.id, body });
+
+            } else {
+
+              await github.rest.issues.createComment({ owner, repo, issue_number: number, body });
+
+            }
