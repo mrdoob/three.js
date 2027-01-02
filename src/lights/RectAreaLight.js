@@ -1,4 +1,5 @@
 import { Light } from './Light.js';
+import { RectAreaLightShadow } from './RectAreaLightShadow.js';
 
 /**
  * This class emits light uniformly across the face a rectangular plane.
@@ -7,7 +8,7 @@ import { Light } from './Light.js';
  *
  * Important Notes:
  *
- * - There is no shadow support.
+ * - Shadows are only supported with `WebGPURenderer`.
  * - Only PBR materials are supported.
  * - You have to include `RectAreaLightUniformsLib` (`WebGLRenderer`) or `RectAreaLightTexturesLib` (`WebGPURenderer`)
  * into your app and init the uniforms/textures.
@@ -66,6 +67,13 @@ class RectAreaLight extends Light {
 		 */
 		this.height = height;
 
+		/**
+		 * This property holds the light's shadow configuration.
+		 *
+		 * @type {RectAreaLightShadow}
+		 */
+		this.shadow = new RectAreaLightShadow();
+
 	}
 
 	/**
@@ -88,12 +96,22 @@ class RectAreaLight extends Light {
 
 	}
 
+	dispose() {
+
+		super.dispose();
+
+		this.shadow.dispose();
+
+	}
+
 	copy( source, recursive ) {
 
 		super.copy( source, recursive );
 
 		this.width = source.width;
 		this.height = source.height;
+
+		this.shadow = source.shadow.clone();
 
 		return this;
 
@@ -105,6 +123,8 @@ class RectAreaLight extends Light {
 
 		data.object.width = this.width;
 		data.object.height = this.height;
+
+		data.object.shadow = this.shadow.toJSON();
 
 		return data;
 
