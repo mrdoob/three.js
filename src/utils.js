@@ -534,6 +534,27 @@ function toReversedProjectionMatrix( projectionMatrix ) {
 }
 
 /**
+ * Converts a viewport or scissor region from logical to physical pixels. The edges are
+ * rounded down rather than the size so adjacent regions never leave a gap.
+ *
+ * @private
+ * @param {Vector4} region - The region in logical pixels.
+ * @param {number} pixelRatio - The pixel ratio.
+ * @param {Vector4} target - The method writes the result in this target object.
+ * @return {Vector4} The region in physical pixels.
+ */
+function toPhysicalPixels( region, pixelRatio, target ) {
+
+	const left = Math.floor( region.x * pixelRatio );
+	const bottom = Math.floor( region.y * pixelRatio );
+	const right = Math.floor( ( region.x + region.width ) * pixelRatio );
+	const top = Math.floor( ( region.y + region.height ) * pixelRatio );
+
+	return target.set( left, bottom, right - left, top - bottom );
+
+}
+
+/**
  * Used to select the correct depth functions
  * when reversed depth buffer is used.
  *
@@ -552,4 +573,4 @@ const ReversedDepthFuncs = {
 	[ GreaterEqualDepth ]: LessEqualDepth,
 };
 
-export { arrayMin, arrayMax, arrayNeedsUint32, minHeapPush, minHeapPop, getTypedArray, createElementNS, createCanvasElement, setConsoleFunction, getConsoleFunction, log, warn, error, warnOnce, probeAsync, yieldToMain, toNormalizedProjectionMatrix, toReversedProjectionMatrix, isTypedArray, ReversedDepthFuncs };
+export { arrayMin, arrayMax, arrayNeedsUint32, minHeapPush, minHeapPop, getTypedArray, createElementNS, createCanvasElement, setConsoleFunction, getConsoleFunction, log, warn, error, warnOnce, probeAsync, yieldToMain, toNormalizedProjectionMatrix, toReversedProjectionMatrix, toPhysicalPixels, isTypedArray, ReversedDepthFuncs };

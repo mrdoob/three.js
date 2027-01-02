@@ -37,7 +37,7 @@ import { float, vec3, vec4, Fn } from '../../nodes/tsl/TSLCore.js';
 import { reference } from '../../nodes/accessors/ReferenceNode.js';
 import { highpModelNormalViewMatrix, highpModelViewMatrix } from '../../nodes/accessors/ModelNode.js';
 import { context } from '../../nodes/core/ContextNode.js';
-import { error, warn, warnOnce, yieldToMain } from '../../utils.js';
+import { error, warn, warnOnce, yieldToMain, toPhysicalPixels } from '../../utils.js';
 
 const _scene = /*@__PURE__*/ new Scene();
 const _drawingBufferSize = /*@__PURE__*/ new Vector2();
@@ -2074,10 +2074,8 @@ class Renderer {
 		const pixelRatio = this._outputRenderTarget ? 1 : target._pixelRatio;
 		const scissorTest = this._outputRenderTarget ? this._outputRenderTarget.scissorTest : target._scissorTest;
 
-		frameBufferTarget.viewport.copy( viewport );
-		frameBufferTarget.scissor.copy( scissor );
-		frameBufferTarget.viewport.multiplyScalar( pixelRatio );
-		frameBufferTarget.scissor.multiplyScalar( pixelRatio );
+		toPhysicalPixels( viewport, pixelRatio, frameBufferTarget.viewport );
+		toPhysicalPixels( scissor, pixelRatio, frameBufferTarget.scissor );
 		frameBufferTarget.scissorTest = scissorTest;
 		frameBufferTarget.multiview = outputRenderTarget !== null ? outputRenderTarget.multiview : false;
 		frameBufferTarget.useArrayDepthTexture = outputRenderTarget !== null ? outputRenderTarget.useArrayDepthTexture : false;
@@ -2233,13 +2231,13 @@ class Renderer {
 		const minDepth = ( viewport.minDepth === undefined ) ? 0 : viewport.minDepth;
 		const maxDepth = ( viewport.maxDepth === undefined ) ? 1 : viewport.maxDepth;
 
-		renderContext.viewportValue.copy( viewport ).multiplyScalar( pixelRatio ).floor();
+		toPhysicalPixels( viewport, pixelRatio, renderContext.viewportValue );
 		renderContext.viewportValue.width >>= activeMipmapLevel;
 		renderContext.viewportValue.height >>= activeMipmapLevel;
 		renderContext.viewportValue.minDepth = minDepth;
 		renderContext.viewportValue.maxDepth = maxDepth;
 
-		renderContext.scissorValue.copy( scissor ).multiplyScalar( pixelRatio ).floor();
+		toPhysicalPixels( scissor, pixelRatio, renderContext.scissorValue );
 		renderContext.scissorValue.width >>= activeMipmapLevel;
 		renderContext.scissorValue.height >>= activeMipmapLevel;
 
