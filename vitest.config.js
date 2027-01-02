@@ -11,6 +11,8 @@ const browserTests = [
 	'test/unit/src/nodes/display/ViewportTextureNode.tests.js'
 ];
 const addonsBrowserTests = [
+	'test/unit/addons/interactive/HTMLMesh.tests.js',
+	'test/unit/addons/interactive/InteractiveGroup.tests.js',
 	'test/unit/addons/loaders/GLTFLoader.tests.js',
 	'test/unit/addons/loaders/USDLoader.tests.js',
 	'test/unit/addons/loaders/FBXLoader.tests.js',

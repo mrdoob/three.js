@@ -7,12 +7,13 @@ import {
 const _pointer = new Vector2();
 const _event = { type: '', data: _pointer };
 
-// The XR events that are mapped to "standard" pointer events.
+// The XR events that are mapped to "standard" pointer and mouse events, in the order
+// a browser dispatches them. 'select' is fired before 'selectend' but a browser dispatches
+// 'click' last, so 'click' is handled separately in onXRControllerEvent().
 const _events = {
-	'move': 'mousemove',
-	'select': 'click',
-	'selectstart': 'mousedown',
-	'selectend': 'mouseup'
+	'move': [ 'pointermove', 'mousemove' ],
+	'selectstart': [ 'pointerdown', 'mousedown' ],
+	'selectend': [ 'pointerup', 'mouseup' ]
 };
 
 const _raycaster = new Raycaster();
@@ -72,6 +73,15 @@ class InteractiveGroup extends Group {
 		 */
 		this.controllers = [];
 
+		/**
+		 * The active select action of each XR controller: the object it started on
+		 * and whether it was completed.
+		 *
+		 * @private
+		 * @type {Map<Group, {object: ?Object3D, completed: boolean}>}
+		 */
+		this._selects = new Map();
+
 		this._onPointerEvent = this.onPointerEvent.bind( this );
 		this._onXRControllerEvent = this.onXRControllerEvent.bind( this );
 
@@ -110,21 +120,44 @@ class InteractiveGroup extends Group {
 
 		const controller = event.target;
 
+		const select = this._selects.get( controller );
+
+		if ( event.type === 'select' ) {
+
+			if ( select !== undefined ) select.completed = true;
+			return;
+
+		}
+
 		_raycaster.setFromXRController( controller );
 
 		const intersections = _raycaster.intersectObjects( this.children, false );
+		const object = intersections.length > 0 ? intersections[ 0 ].object : null;
 
-		if ( intersections.length > 0 ) {
+		if ( event.type === 'selectstart' ) this._selects.set( controller, { object, completed: false } );
+		if ( event.type === 'selectend' ) this._selects.delete( controller );
 
-			const intersection = intersections[ 0 ];
+		if ( object !== null ) {
 
-			const object = intersection.object;
-			const uv = intersection.uv;
+			const uv = intersections[ 0 ].uv;
 
-			_event.type = _events[ event.type ];
 			_event.data.set( uv.x, 1 - uv.y );
 
-			object.dispatchEvent( _event );
+			for ( const type of _events[ event.type ] ) {
+
+				_event.type = type;
+				object.dispatchEvent( _event );
+
+			}
+
+			// Like in a browser, a click must start and end on the same object.
+
+			if ( event.type === 'selectend' && select !== undefined && select.completed && select.object === object ) {
+
+				_event.type = 'click';
+				object.dispatchEvent( _event );
+
+			}
 
 		}
 
@@ -174,7 +207,9 @@ class InteractiveGroup extends Group {
 
 	/**
 	 * Calling this method makes sure the interactive group listens to events of
-	 * the given XR controller.
+	 * the given XR controller. They are dispatched to 3D objects as the pointer and mouse
+	 * events of a browser: `pointerdown`, `mousedown`, `pointerup`, `mouseup` and `click`
+	 * for a select action, `pointermove` and `mousemove` for a move.
 	 *
 	 * @param {Group} controller - The XR controller.
 	 */
@@ -201,6 +236,8 @@ class InteractiveGroup extends Group {
 			controller.removeEventListener( 'selectend', this._onXRControllerEvent );
 
 		}
+
+		this._selects.clear();
 
 	}
 
