@@ -3,9 +3,7 @@ import {
 	BufferGeometry,
 	Color,
 	FileLoader,
-	Float32BufferAttribute,
 	Loader,
-	Vector3,
 	SRGBColorSpace
 } from 'three';
 
@@ -282,61 +280,148 @@ class STLLoader extends Loader {
 
 		}
 
+		function growFloat32Array( array, minCapacity ) {
+
+			let capacity = array.length * 2;
+			while ( capacity < minCapacity ) capacity *= 2;
+
+			const resized = new Float32Array( capacity );
+			resized.set( array );
+
+			return resized;
+
+		}
+
+		function trimFloat32Array( array, length ) {
+
+			if ( length === array.length ) return array;
+
+			return length * 4 >= array.length * 3 ? array.subarray( 0, length ) : array.slice( 0, length );
+
+		}
+
 		function parseASCII( data ) {
 
 			const geometry = new BufferGeometry();
-			const patternSolid = /solid([\s\S]*?)endsolid/g;
-			const patternFace = /facet([\s\S]*?)endfacet/g;
-			const patternName = /solid\s(.+)/;
-			let faceCounter = 0;
+			const patternFloat = /\s+([+-]?(?:\d*)(?:\.\d*)?(?:[eE][+-]?\d+)?)/.source;
+			const pattern = new RegExp(
+				'facet\\s+normal' + patternFloat + patternFloat + patternFloat +
+				'\\s+outer\\s+loop' +
+				'\\s+vertex' + patternFloat + patternFloat + patternFloat +
+				'\\s+vertex' + patternFloat + patternFloat + patternFloat +
+				'\\s+vertex' + patternFloat + patternFloat + patternFloat +
+				'\\s+endloop\\s+endfacet' +
+				'|facet([\\s\\S]*?)endfacet' +
+				'|endsolid[^\\r\\n]*' +
+				'|solid(?:[ \\t]([^\\r\\n]+))?',
+				'g'
+			);
 
-			const patternFloat = /[\s]+([+-]?(?:\d*)(?:\.\d*)?(?:[eE][+-]?\d+)?)/.source;
-			const patternVertex = new RegExp( 'vertex' + patternFloat + patternFloat + patternFloat, 'g' );
-			const patternNormal = new RegExp( 'normal' + patternFloat + patternFloat + patternFloat, 'g' );
+			let patternNormal = null;
+			let patternVertex = null;
 
-			const vertices = [];
-			const normals = [];
+			const initialCapacity = Math.max( 1024, Math.floor( data.length / 180 ) * 9 );
+			let vertices = new Float32Array( initialCapacity );
+			let normals = new Float32Array( initialCapacity );
+			let offset = 0;
+
 			const groupNames = [];
-
-			const normal = new Vector3();
+			let groupCount = 0;
+			let startVertex = 0;
+			let faceCounter = 0;
+			let inSolid = false;
+			let nx = 0, ny = 0, nz = 0;
 
 			let result;
 
-			let groupCount = 0;
-			let startVertex = 0;
-			let endVertex = 0;
+			while ( ( result = pattern.exec( data ) ) !== null ) {
 
-			while ( ( result = patternSolid.exec( data ) ) !== null ) {
+				if ( result[ 1 ] !== undefined ) {
 
-				startVertex = endVertex;
+					if ( ! inSolid ) continue;
 
-				const solid = result[ 0 ];
+					if ( offset + 9 > vertices.length ) {
 
-				const name = ( result = patternName.exec( solid ) ) !== null ? result[ 1 ] : '';
-				groupNames.push( name );
+						vertices = growFloat32Array( vertices, offset + 9 );
+						normals = growFloat32Array( normals, offset + 9 );
 
-				while ( ( result = patternFace.exec( solid ) ) !== null ) {
+					}
 
-					let vertexCountPerFace = 0;
+					nx = parseFloat( result[ 1 ] );
+					ny = parseFloat( result[ 2 ] );
+					nz = parseFloat( result[ 3 ] );
+
+					vertices[ offset ] = parseFloat( result[ 4 ] );
+					vertices[ offset + 1 ] = parseFloat( result[ 5 ] );
+					vertices[ offset + 2 ] = parseFloat( result[ 6 ] );
+					vertices[ offset + 3 ] = parseFloat( result[ 7 ] );
+					vertices[ offset + 4 ] = parseFloat( result[ 8 ] );
+					vertices[ offset + 5 ] = parseFloat( result[ 9 ] );
+					vertices[ offset + 6 ] = parseFloat( result[ 10 ] );
+					vertices[ offset + 7 ] = parseFloat( result[ 11 ] );
+					vertices[ offset + 8 ] = parseFloat( result[ 12 ] );
+
+					normals[ offset ] = nx;
+					normals[ offset + 1 ] = ny;
+					normals[ offset + 2 ] = nz;
+					normals[ offset + 3 ] = nx;
+					normals[ offset + 4 ] = ny;
+					normals[ offset + 5 ] = nz;
+					normals[ offset + 6 ] = nx;
+					normals[ offset + 7 ] = ny;
+					normals[ offset + 8 ] = nz;
+
+					offset += 9;
+					faceCounter ++;
+
+				} else if ( result[ 13 ] !== undefined ) {
+
+					if ( ! inSolid ) continue;
+
+					if ( patternNormal === null ) {
+
+						patternNormal = new RegExp( 'normal' + patternFloat + patternFloat + patternFloat, 'g' );
+						patternVertex = new RegExp( 'vertex' + patternFloat + patternFloat + patternFloat, 'g' );
+
+					}
+
+					const text = result[ 13 ];
 					let normalCountPerFace = 0;
+					let vertexCountPerFace = 0;
+					let match;
 
-					const text = result[ 0 ];
+					patternNormal.lastIndex = 0;
 
-					while ( ( result = patternNormal.exec( text ) ) !== null ) {
+					while ( ( match = patternNormal.exec( text ) ) !== null ) {
 
-						normal.x = parseFloat( result[ 1 ] );
-						normal.y = parseFloat( result[ 2 ] );
-						normal.z = parseFloat( result[ 3 ] );
+						nx = parseFloat( match[ 1 ] );
+						ny = parseFloat( match[ 2 ] );
+						nz = parseFloat( match[ 3 ] );
 						normalCountPerFace ++;
 
 					}
 
-					while ( ( result = patternVertex.exec( text ) ) !== null ) {
+					patternVertex.lastIndex = 0;
 
-						vertices.push( parseFloat( result[ 1 ] ), parseFloat( result[ 2 ] ), parseFloat( result[ 3 ] ) );
-						normals.push( normal.x, normal.y, normal.z );
+					while ( ( match = patternVertex.exec( text ) ) !== null ) {
+
+						if ( offset + 3 > vertices.length ) {
+
+							vertices = growFloat32Array( vertices, offset + 3 );
+							normals = growFloat32Array( normals, offset + 3 );
+
+						}
+
+						vertices[ offset ] = parseFloat( match[ 1 ] );
+						vertices[ offset + 1 ] = parseFloat( match[ 2 ] );
+						vertices[ offset + 2 ] = parseFloat( match[ 3 ] );
+
+						normals[ offset ] = nx;
+						normals[ offset + 1 ] = ny;
+						normals[ offset + 2 ] = nz;
+
+						offset += 3;
 						vertexCountPerFace ++;
-						endVertex ++;
 
 					}
 
@@ -358,20 +443,31 @@ class STLLoader extends Loader {
 
 					faceCounter ++;
 
+				} else if ( result[ 0 ].charCodeAt( 0 ) === 115 /* 's' */ ) {
+
+					if ( inSolid ) continue;
+
+					inSolid = true;
+					startVertex = offset / 3;
+					groupNames.push( result[ 14 ] !== undefined ? result[ 14 ] : '' );
+
+				} else {
+
+					if ( ! inSolid ) continue;
+
+					const endVertex = offset / 3;
+
+					geometry.userData.groupNames = groupNames;
+					geometry.addGroup( startVertex, endVertex - startVertex, groupCount );
+					groupCount ++;
+					inSolid = false;
+
 				}
-
-				const start = startVertex;
-				const count = endVertex - startVertex;
-
-				geometry.userData.groupNames = groupNames;
-
-				geometry.addGroup( start, count, groupCount );
-				groupCount ++;
 
 			}
 
-			geometry.setAttribute( 'position', new Float32BufferAttribute( vertices, 3 ) );
-			geometry.setAttribute( 'normal', new Float32BufferAttribute( normals, 3 ) );
+			geometry.setAttribute( 'position', new BufferAttribute( trimFloat32Array( vertices, offset ), 3 ) );
+			geometry.setAttribute( 'normal', new BufferAttribute( trimFloat32Array( normals, offset ), 3 ) );
 
 			return geometry;
 
