@@ -63,6 +63,66 @@ describe( 'Lights', () => {
 
 		} );
 
+		test( 'updateMatrices() restores the configured far when distance returns to 0', () => {
+
+			const light = new SpotLight();
+			const shadow = light.shadow;
+
+			light.distance = 10;
+			shadow.updateMatrices( light );
+			assert.strictEqual( shadow.camera.far, 10, 'far follows a limited distance' );
+
+			light.distance = 0;
+			shadow.updateMatrices( light );
+			assert.strictEqual( shadow.camera.far, 500, 'far returns to the configured far when distance is unlimited' );
+
+			light.distance = 20;
+			shadow.updateMatrices( light );
+			assert.strictEqual( shadow.camera.far, 20, 'far follows a limited distance again' );
+
+			light.distance = 0;
+			shadow.updateMatrices( light );
+			assert.strictEqual( shadow.camera.far, 500, 'far returns to the configured far again' );
+
+		} );
+
+		test( 'updateMatrices() keeps a far value configured by the application', () => {
+
+			const light = new SpotLight();
+			const shadow = light.shadow;
+
+			shadow.camera.far = 30;
+			shadow.updateMatrices( light );
+			assert.strictEqual( shadow.camera.far, 30, 'a far set by the application is kept while distance is unlimited' );
+
+			light.distance = 20;
+			shadow.updateMatrices( light );
+			assert.strictEqual( shadow.camera.far, 20, 'far follows a limited distance' );
+
+			light.distance = 0;
+			shadow.updateMatrices( light );
+			assert.strictEqual( shadow.camera.far, 30, 'far returns to the value set by the application' );
+
+		} );
+
+		test( 'clone() keeps the configured far', () => {
+
+			const light = new SpotLight();
+			light.shadow.camera.far = 30;
+			light.shadow.updateMatrices( light );
+
+			const clone = light.clone();
+			assert.notStrictEqual( clone.shadow, light.shadow, 'clone() creates a new shadow' );
+
+			clone.distance = 20;
+			clone.shadow.updateMatrices( clone );
+			clone.distance = 0;
+			clone.shadow.updateMatrices( clone );
+
+			assert.strictEqual( clone.shadow.camera.far, 30, 'the clone restores the configured far' );
+
+		} );
+
 		test( 'toJSON', () => {
 
 			const light = new SpotLight();
