@@ -770,8 +770,6 @@ class Quaternion {
 	 */
 	slerpQuaternions( qa, qb, t ) {
 
-		// copying qa would overwrite qb, so go from qb to qa instead
-
 		if ( this === qb ) return this.slerp( qa, 1 - t );
 
 		return this.copy( qa ).slerp( qb, t );
