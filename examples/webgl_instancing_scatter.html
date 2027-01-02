@@ -25,7 +25,6 @@
 			import * as THREE from 'three';
 
 			import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
-			import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 			import Stats from 'three/addons/libs/stats.module.js';
 			import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 
@@ -75,53 +74,18 @@
 
 			init();
 
-			function createStemGeometry() {
-
-				const geometries = [ new THREE.CylinderGeometry( 0.06, 0.09, 1, 5 ).toNonIndexed().translate( 0, 0.5, 0 ) ];
-
-				for ( let i = 0; i < 3; i ++ ) {
-
-					const leaf = new THREE.OctahedronGeometry( 0.35 );
-					leaf.scale( 0.4, 1, 0.15 );
-					leaf.translate( 0, 0.35, 0 );
-					leaf.rotateX( 0.7 );
-					leaf.rotateY( i * Math.PI * 2 / 3 );
-					geometries.push( leaf );
-
-				}
-
-				// Point the flower along +Z, so that lookAt() aligns it with the surface normal.
-				return mergeGeometries( geometries ).rotateX( Math.PI / 2 );
-
-			}
-
-			function createBlossomGeometry() {
-
-				const geometries = [ new THREE.OctahedronGeometry( 0.14 ).translate( 0, 1.05, 0 ) ];
-
-				for ( let i = 0; i < 5; i ++ ) {
-
-					const petal = new THREE.OctahedronGeometry( 0.25 );
-					petal.scale( 0.65, 0.25, 1 );
-					petal.translate( 0, 0, 0.25 );
-					petal.rotateX( - 0.4 );
-					petal.rotateY( i * Math.PI * 2 / 5 );
-					petal.translate( 0, 1, 0 );
-					geometries.push( petal );
-
-				}
-
-				return mergeGeometries( geometries ).rotateX( Math.PI / 2 );
-
-			}
-
 			function init() {
 
-				const stemMaterial = new THREE.MeshStandardMaterial( { color: 0x59c3b5, flatShading: true } );
-				const blossomMaterial = new THREE.MeshStandardMaterial( { flatShading: true } );
+				// The flower points along +Z so that lookAt() aligns it with the surface normal.
 
-				stemMesh = new THREE.InstancedMesh( createStemGeometry(), stemMaterial, count );
-				blossomMesh = new THREE.InstancedMesh( createBlossomGeometry(), blossomMaterial, count );
+				const stemGeometry = new THREE.CylinderGeometry( 0.05, 0.12, 1, 4 ).rotateX( Math.PI / 2 ).translate( 0, 0, 0.5 );
+				const stemMaterial = new THREE.MeshStandardMaterial( { color: 0x59c3b5, flatShading: true } );
+
+				const blossomGeometry = new THREE.ConeGeometry( 0.45, 0.25, 6, 1, true ).rotateX( - Math.PI / 2 ).translate( 0, 0, 1.1 );
+				const blossomMaterial = new THREE.MeshStandardMaterial( { flatShading: true, side: THREE.DoubleSide } );
+
+				stemMesh = new THREE.InstancedMesh( stemGeometry, stemMaterial, count );
+				blossomMesh = new THREE.InstancedMesh( blossomGeometry, blossomMaterial, count );
 
 				// Assign random colors to the blossoms.
 				const color = new THREE.Color();
