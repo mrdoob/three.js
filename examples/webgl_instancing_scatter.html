@@ -24,6 +24,7 @@
 
 			import * as THREE from 'three';
 
+			import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
 			import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 			import Stats from 'three/addons/libs/stats.module.js';
 			import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
@@ -74,15 +75,30 @@
 
 			init();
 
+			// Lofts [ z, inner radius, outer radius ] sections. The radius swings between both to form petals.
+			function createPetalGeometry( petals, sections ) {
+
+				return new LoftGeometry( sections.map( ( [ z, inner, outer ] ) => {
+
+					return Array.from( { length: petals * 4 }, ( _, i ) => {
+
+						const radius = THREE.MathUtils.lerp( inner, outer, Math.abs( Math.cos( i * Math.PI / 4 ) ) );
+						const angle = i / ( petals * 4 ) * Math.PI * 2;
+						return new THREE.Vector3( Math.cos( angle ) * radius, Math.sin( angle ) * radius, z );
+
+					} );
+
+				} ) );
+
+			}
+
 			function init() {
 
-				// The flower points along +Z so that lookAt() aligns it with the surface normal.
-
-				const stemGeometry = new THREE.CylinderGeometry( 0.05, 0.12, 1, 4 ).rotateX( Math.PI / 2 ).translate( 0, 0, 0.5 );
+				const stemGeometry = createPetalGeometry( 3, [[ 0, 0.08, 0.08 ], [ 0.35, 0.06, 0.3 ], [ 0.45, 0.06, 0.5 ], [ 0.2, 0.05, 0.05 ], [ 1, 0.05, 0.05 ]] );
 				const stemMaterial = new THREE.MeshStandardMaterial( { color: 0x59c3b5, flatShading: true } );
 
-				const blossomGeometry = new THREE.ConeGeometry( 0.45, 0.25, 6, 1, true ).rotateX( - Math.PI / 2 ).translate( 0, 0, 1.1 );
-				const blossomMaterial = new THREE.MeshStandardMaterial( { flatShading: true, side: THREE.DoubleSide } );
+				const blossomGeometry = createPetalGeometry( 5, [[ 0.95, 0, 0 ], [ 1.05, 0.2, 0.35 ], [ 1.25, 0.25, 0.5 ], [ 1.1, 0.08, 0.12 ], [ 1.2, 0, 0 ]] );
+				const blossomMaterial = new THREE.MeshStandardMaterial( { flatShading: true } );
 
 				stemMesh = new THREE.InstancedMesh( stemGeometry, stemMaterial, count );
 				blossomMesh = new THREE.InstancedMesh( blossomGeometry, blossomMaterial, count );
