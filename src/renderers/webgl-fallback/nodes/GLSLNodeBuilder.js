@@ -461,13 +461,12 @@ ${ flowData.code }
 		if ( nodeData.pboNode === undefined ) {
 
 			const { attributeUtils } = this.renderer.backend;
-			const attribute = storageBufferNode.value;
 
-			const pboNode = new TextureNode( attributeUtils.getPBO( attribute ), null, null );
+			const pboNode = new TextureNode( attributeUtils.getPBO( storageBufferNode.value ), null, null );
 			pboNode.setPrecision( 'high' );
-			pboNode.onRenderUpdate( () => { // upload CPU updates of the attribute
+			pboNode.onRenderUpdate( () => { // upload CPU updates of the attribute, which can be replaced
 
-				attributeUtils.getPBO( attribute );
+				pboNode.value = attributeUtils.getPBO( storageBufferNode.value );
 
 			} );
 

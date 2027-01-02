@@ -26,6 +26,8 @@ const gpuTests = [
 	'test/unit/src/nodes/tsl/!(TSLCore).tests.js',
 	'test/unit/src/nodes/lighting/EnvironmentNode.tests.js',
 	'test/unit/src/renderers/webgpu/WebGPUBackend.tests.js',
+	'test/unit/addons/gpgpu/CountingSort.tests.js',
+	'test/unit/addons/objects/GaussianSplatGroup.tests.js',
 	'test/unit/addons/tsl/RNoise.tests.js'
 ];
 const maxWorkers = Math.max( 1, Math.floor( availableParallelism() * 0.75 ) );
